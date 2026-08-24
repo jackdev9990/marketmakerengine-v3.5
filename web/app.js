@@ -4669,8 +4669,22 @@ function draw() {
     ctx.lineWidth = 1;
     ctx.font = `${labelSize}px ${fontStack(cfg('chart.font'))}`;
     ctx.textBaseline = 'top';
+    /* THE SAME BOUNDARY THE REST OF THE CHART USES.
+     *
+     * This split on the UTC day and nothing else, while session CVD, the VWAP session anchor and
+     * every TPO profile split on `data.session` - which carries a real offset: Hong Kong is two
+     * hours, London seven, NASDAQ thirteen and a half. Pick one of those and the chart drew a
+     * line labelled as a session boundary thirteen hours from where its own profiles began. Two
+     * answers to "where does the day start", on one pane, one of them wrong.
+     *
+     * It calls the model's own function rather than re-deriving the rule, because a second copy
+     * agrees only until somebody changes one of them. */
+    const offH = sessionOffsetMs() / 3_600_000;
+    const sessionDay = typeof _pro?.sessionKeyOf === 'function'
+      ? (t) => _pro.sessionKeyOf(t, 'Session', offH)
+      : (t) => Math.floor(t / 86_400_000);      // module absent: the behaviour that shipped
     for (let i = 1; i < bars.length; i++) {
-      if (Math.floor(bars[i].timeStart / 86_400_000) === Math.floor(bars[i - 1].timeStart / 86_400_000)) continue;
+      if (sessionDay(bars[i].timeStart) === sessionDay(bars[i - 1].timeStart)) continue;
       const x = Math.round(i * bw) + 0.5;
       if (x > barsW) continue;
       ctx.beginPath();
@@ -4680,7 +4694,10 @@ function draw() {
       if (showLabel) {
         ctx.setLineDash([]);
         ctx.fillStyle = PALETTE.sessionMarker;
-        ctx.fillText(TF.mmdd(tz(), bars[i].timeStart), x + 3, 3);
+        /* The label names the session that STARTS here, on the clock the boundary was computed
+           on - otherwise a NASDAQ session opening at 13:30 UTC wears the following calendar day
+           for its last ten and a half hours. */
+        ctx.fillText(TF.mmdd(tz(), sessionDay(bars[i].timeStart)), x + 3, 3);
         ctx.setLineDash(DASH[cfg('markers.dashStyle')] ?? [2, 4]);
       }
     }

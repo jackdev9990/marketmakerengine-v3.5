@@ -119,7 +119,17 @@ const letterFor = (n) =>
   n < 26 ? String.fromCharCode(65 + n) : String.fromCharCode(97 + ((n - 26) % 26));
 
 /** Session boundary key. Split mode names match the settings dropdown. */
-function sessionKeyOf(ts, mode, sessionOffsetHours = 0) {
+/**
+ * Which session a moment belongs to, as the millisecond that session opened.
+ *
+ * EXPORTED because it is the definition of "the day" for this whole application - the TPO split,
+ * session CVD, the VWAP anchor and the vertical session marks on the chart all have to agree
+ * about it, and they only agree if they call the same function. The marks used to compute their
+ * own `floor(t / 86400000)`, which is this function with the offset thrown away: pick NASDAQ and
+ * the chart drew a line labelled as a session boundary thirteen and a half hours from where its
+ * own profiles began.
+ */
+export function sessionKeyOf(ts, mode, sessionOffsetHours = 0) {
   const d = new Date(ts - sessionOffsetHours * 3_600_000);
   if (mode === 'Week') {
     const day = (d.getUTCDay() + 6) % 7;
