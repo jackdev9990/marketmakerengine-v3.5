@@ -474,13 +474,14 @@ body.panel .statusbar { display: none; }
    block sits later in the file its flex rule beat the watchlist table's layout - which is why
    that list's columns never lined up with its header. Two features cannot share a prefix. */
 .wd-group { display: flex; flex-direction: column; }
+/* A group head in a directory is a group head: the micro-label, from style.css. The rule under it
+   stays - in a page that is three lists side by side the line is what separates them - but the
+   type was its own, twelve pixels of full-ink title case, which is a fourth caption family on a
+   page that already has none of its own. */
 .wd-head {
   margin: 18px 0 6px;
   padding-bottom: 5px;
   border-bottom: 1px solid var(--line);
-  color: var(--ink);
-  font-size: var(--t-md);
-  font-weight: var(--w-semi);
 }
 .wd-group .wd-head { margin-top: 0; }
 .wd-row {

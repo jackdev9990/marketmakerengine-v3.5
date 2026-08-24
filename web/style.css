@@ -387,6 +387,8 @@ input {
 .im-cathead,
 .set-ac-cap,
 .dd-head,
+/* The head over each group in the web directory. */
+.wd-head,
 /* The word that labels a cascade summary in the liquidation feed. */
 .fl-cascade-word {
   /* type-exempt: this IS the micro-label rule, so of course it says what a micro-label is set in. */
