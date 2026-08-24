@@ -57,7 +57,9 @@
   align-items: center;
   justify-content: center;
   width: var(--c-sm);
-  height: 22px;
+  /* Square, and on the rung its width already stood on - 24 wide by 22 tall is a square button
+     that is not one, which nothing reads as deliberate. */
+  height: var(--c-sm);
   padding: 0;
   border: 0;
   border-radius: var(--r);
