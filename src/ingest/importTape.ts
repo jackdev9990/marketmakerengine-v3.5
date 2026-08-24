@@ -15,7 +15,7 @@
  *
  * CSV shape (also the journal's): epoch_ms,side,quantity,price - side 'b…' = buy aggressor.
  */
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { loadManifest, writeDayBars, datasetDir, type DatasetKey } from '../store/warehouse.js';
@@ -52,14 +52,8 @@ export function datasetKeysFor(venue: string, symbol: string): DatasetKey[] {
  */
 export function parseTapeCsv(path: string, venue: string, symbol: string): Map<string, Trade[]> {
   const byDay = new Map<string, Trade[]>();
-  let text: string;
-  try {
-    text = readFileSync(path, 'utf8');
-  } catch {
-    return byDay; // a file that vanished between listing and reading is simply not there
-  }
   const seenIds = new Set<string>();
-  for (const line of text.split('\n')) {
+  for (const line of csvLines(path)) {
     if (!line) continue;
     const [tsS, side, qtyS, priceS, idS] = line.split(',');
     const ts = Number(tsS);
@@ -82,12 +76,76 @@ export function parseTapeCsv(path: string, venue: string, symbol: string): Map<s
       venue, symbol,
       ...(id ? { id } : {}),
     };
-    const day = new Date(ts).toISOString().slice(0, 10);
+    const day = utcDayOf(ts);
     const list = byDay.get(day);
     if (list) list.push(t);
     else byDay.set(day, [t]);
   }
   return byDay;
+}
+
+/* WHICH UTC DAY, without building a Date and an ISO string per trade.
+ *
+ * These files hold one day each and a million and a half lines, so that was a million and a half
+ * Date objects and a million and a half nineteen-character strings, thrown away immediately. The
+ * day only changes at a midnight boundary, so it is computed once and then compared against.
+ * Same answer, and the answer is the same STRING, so the Map keys are shared rather than copied. */
+let dayFrom = 0;
+let dayTo = -1;
+let dayStr = '';
+function utcDayOf(ts: number): string {
+  if (ts < dayFrom || ts >= dayTo) {
+    dayFrom = Math.floor(ts / 86_400_000) * 86_400_000;
+    dayTo = dayFrom + 86_400_000;
+    dayStr = new Date(dayFrom).toISOString().slice(0, 10);
+  }
+  return dayStr;
+}
+
+/* THE FILE IS READ IN PIECES, and this is the reason the process stopped dying.
+ *
+ * Measured on the box against one 56MB journal - binance-um ETHUSDT, 1,445,777 lines: readFileSync
+ * cost 654ms and 56MB of string, split('\n') cost 538ms and another 55MB of substrings, and only
+ * then did the objects start. Peak for that ONE file was 401MB of heap over eight seconds of
+ * blocked event loop, and fifteen datasets are folded in a row - at boot AND every fifteen minutes.
+ * The heap ceiling is 520MB. It reached it and the service died with a V8 OOM three times in a row
+ * at 05:47, with the site answering 502.
+ *
+ * Reading through a fixed buffer holds one chunk and one partial line instead of the whole file
+ * twice. It does not fix the objects, which are the larger half - see the note in runJournalImport
+ * about folding only the tail, which is the real answer and a bigger change than a night allows.
+ *
+ * Sync on purpose: every caller is synchronous, and the point here is the peak, not the blocking.
+ */
+function* csvLines(path: string): Generator<string> {
+  let fd: number;
+  try {
+    fd = openSync(path, 'r');
+  } catch {
+    return; // a file that vanished between listing and reading is simply not there
+  }
+  try {
+    const buf = Buffer.allocUnsafe(1 << 20);
+    const decoder = new TextDecoder('utf8');
+    let carry = '';
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      /* stream: true so a multi-byte character split across two reads is not mangled. */
+      const text = carry + decoder.decode(buf.subarray(0, n), { stream: true });
+      let from = 0;
+      for (;;) {
+        const at = text.indexOf('\n', from);
+        if (at < 0) break;
+        yield text.slice(from, at);
+        from = at + 1;
+      }
+      carry = text.slice(from);
+    }
+    if (carry) yield carry;
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** What a grid already holds for a day, keyed by bar start. Exported for the gap fill, which
