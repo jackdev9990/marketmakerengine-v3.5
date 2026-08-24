@@ -1623,7 +1623,7 @@ export function markerPages() {
       { button: 'Clear every level', action: 'mrkPreset:none' },
 
       { head: 'Where the lines start' },
-      { note: 'One column keeps every tag on the same vertical without a line crossing the whole window. The whole chart is the widest; where each period began is the truest, and steps the tags down the screen because today started this morning and last month did not.' },
+      { note: 'One column keeps every tag on the same vertical. Whole chart gives the widest reading; period start places each tag where its period began, which steps them down the screen.' },
       { button: 'One column, part way across', action: 'mrkSpan:column' },
       { button: 'Every line spans the whole chart', action: 'mrkSpan:full' },
       { button: 'Each line starts where its period began', action: 'mrkSpan:period' },
@@ -1640,11 +1640,11 @@ export function markerPages() {
         + '"set here". Clicking a level’s lit cell hands it back.' },
       'mrk.labelSide',
       'mrk.labelAlign',
-      { note: 'A level given its own position keeps it, which is easy to do by accident on a row of small controls and impossible to spot afterwards. This puts every one of them back to following the two above.' },
+      { note: 'Puts every level back to following the two settings above, clearing any position set on an individual level.' },
       { button: 'Put every tag back where it started', action: 'mrkTagsReset' },
 
       { head: 'Price tags' },
-      { note: 'A level’s price is drawn ON THE CHART only while that period’s Show Prices is on, and it ships off on all six: the number is already on the scale, in the level’s own colour, beside the line it belongs to. These two decide where it goes for anyone who wants it on the chart as well.' },
+      { note: 'A level’s price is drawn on the chart only while that period’s Show Prices is on, which is off by default - the number already sits on the scale beside its line. These two settings place it when you do want it on the chart.' },
       'mrk.priceSide',
       'mrk.priceAlign',
     ] },
@@ -1698,7 +1698,7 @@ export const EXO_PAGES = {
   cpl: [
     { id: 'cplData', label: 'CPL Data Source', star: true, rows: [
       { infoSource: true },
-      { note: 'The CPL reads the same bars as the chart. Its PERIOD is independent - that is the point of it.' },
+      { note: 'The CPL reads the same bars as the chart, but its period is independent.' },
       'cpl.show',
       'cpl.period',
       'cpl.periodsBack',

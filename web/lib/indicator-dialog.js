@@ -76,11 +76,6 @@ export const INDICATORS = {
         'vwap.stDev2Mult',
         'vwap.stDev3Mult',
       ] },
-      { id: 'tsize', label: 'TSize VWAP', rows: [
-        { head: 'VWAP split by trade size' },
-        'vwap.tsizeSplit',
-        { note: 'The reference draws seven VWAPs, one per trade-size band. That needs the notional of every individual trade at bar resolution; the stored grid is aggregated, so a cell holds bid and ask volume at a price rather than the trades behind it.' },
-      ] },
       { id: 'vwap2', label: 'VWAP 2', rows: [
         { row: ['vwap.vwap2Show', 'vwap.vwap2Color'], label: 'Show VWAP 2' },
         'vwap.vwap2Mode',
@@ -210,9 +205,6 @@ export const INDICATORS = {
         'vwap.stDev2Mult',
         'vwap.stDev3Mult',
       ] },
-      { id: 'tsize', label: 'TSize VWAP', rows: [
-        { note: 'A separate VWAP per trade-size bucket answers "where is the average price for the size that actually moves this market". It needs per-size volume kept alongside each price level, and the warehouse stores bid and ask volume only - so this is not built rather than shown as a control that does nothing. Re-aggregating the archive with size buckets is what would unlock it.' },
-      ] },
     ],
   },
 
@@ -233,7 +225,7 @@ export const INDICATORS = {
     title: 'Trade Count',
     tabs: [
       { id: 'tc', label: 'Trade Count', rows: [
-        { note: 'Number of trades per candle, in its own pane. The bar takes the candle colour: the warehouse keeps one count per bar, so a buy/sell split of the count is not available.' },
+        { note: 'Number of trades per candle, in its own pane. The bar takes the candle colour; the count is not split by side.' },
         'tc.show',
         'tc.showLastValue',
         'tc.shortNumbers',
@@ -246,7 +238,7 @@ export const INDICATORS = {
     title: 'DOM & Tape',
     tabs: [
       { id: 'domWin', label: 'DOM & Tape', rows: [
-        { note: 'The resting order book and the tape - docked to the right of the chart, floating, or filling a cell of its own. Live only. Bybit and Hyperliquid publish aggregated depth (size per price), never order-by-order, so there is no level-3 view to build. How far it reaches is set by the venue, not by us: Bybit stops at 1000 levels a side - about three percent either way on inverse BTCUSD, only a third of one on a linear USDT perp - while Hyperliquid aggregates and reaches twenty-five percent. Fit shows whichever of those you actually have.' },
+        { note: 'The resting order book and the tape - docked to the right of the chart, floating, or filling a cell of its own. Live only. Depth is aggregated by price, and how far it reaches is set by the venue: Bybit stops at 1,000 levels a side, Hyperliquid reaches about 25% either way.' },
         'domWin.show',
         'domWin.dock',
         'domWin.range',
@@ -270,7 +262,7 @@ export const INDICATORS = {
     title: 'Order book heatmap',
     tabs: [
       { id: 'liq', label: 'Order book heatmap', rows: [
-        { note: 'Resting limit orders drawn against TIME. The whole Bybit ladder is summed into price bins every few seconds; each bin is a cell, coloured by how much size is parked there. An order that sits at one price for hours comes out as a horizontal line, and the line STOPS where it was filled or pulled - which is the difference between a level somebody defended and a level somebody advertised. Different question to the order book ON the chart (that one is the book RIGHT NOW, drawn as bars along the price axis) and to the DOM and Tape panel (the ladder in its own column). It reaches back as far as depth has been recorded here: no venue publishes an archive of resting orders, so a window from before the recording started is honestly blank rather than filled in.' },
+        { note: 'Resting limit orders drawn against time. The Bybit ladder is summed into price bins every few seconds and each bin is coloured by the size parked there, so an order that sits at one price comes out as a horizontal line ending where it was filled or pulled. Depth has no archive, so the map reaches back only as far as it has been recorded here.' },
         'liq.show',
         { row: ['liq.showTopPct', 'liq.hotTopPct'], label: 'Show the biggest, full colour at' },
         'liq.scheme',
@@ -283,7 +275,7 @@ export const INDICATORS = {
     title: 'Order book on chart',
     tabs: [
       { id: 'dbook', label: 'Order book on chart', rows: [
-        { note: 'The live order book drawn against the price axis of the chart itself: a solid bar at each resting level, and the LENGTH of the bar is the size - asks above price, bids below. Zoom out and the far walls stay visible, lined up with the candles that will hit them. Different question to the DOM & Tape panel (the ladder in its own column) and to the heatmap (where size has rested over time). Live only, Bybit only, and it does not draw during a replay or on a chart wound back to an earlier day - the book has no archive, so painting the current book over last Tuesday would be showing the future.' },
+        { note: 'The live order book drawn against the price axis of the chart: a bar at each resting level whose length is the size, asks above price and bids below. Zoom out and the far walls stay visible, lined up with the candles that will hit them. Live Bybit only - it does not draw in replay or on an earlier day.' },
         'dbook.show',
         'dbook.source',
         'dbook.bin',
@@ -362,12 +354,6 @@ export const INDICATORS = {
         'dbars.divOnMain',
         'dbars.divLine',
         'dbars.divNoRepaint',
-      ] },
-      { id: 'tsize', label: 'TSize Divergence', rows: [
-        { note: 'Divergence per trade-size bucket needs volume kept apart by order size, and the warehouse stores bid and ask volume only - so this is not built rather than shown as a control that does nothing. Re-aggregating the archive with size buckets is what would unlock it.' },
-      ] },
-      { id: 'legacy', label: 'Legacy Divergence', rows: [
-        { note: 'The reference keeps its pre-rewrite divergence engine under this tab for old templates. There is no old engine here to keep - Delta Divergence is the one implementation.' },
       ] },
     ],
   },

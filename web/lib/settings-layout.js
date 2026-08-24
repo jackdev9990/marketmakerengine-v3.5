@@ -110,7 +110,7 @@ export const PAGES = {
       { head: 'How long a bar is' },
       'chart.barWidthMode',
       'chart.barWidthSensitivity',
-      { note: 'Bar width is the LENGTH of a profile bar; shade calculation below is the HEAT of a cluster cell. They are two questions and the reference ships two controls for them.' },
+      { note: 'Bar width sets the length of a profile bar. Shade calculation below sets the heat of a cluster cell. They are separate settings.' },
 
       { head: 'How a cell is shaded' },
       'cluster.shadeCalc',
@@ -141,7 +141,7 @@ export const PAGES = {
       'cluster.boxBorderColor',
       'cluster.boxBorderOpacity',
       'chart.scaleClusterByLowerBound',
-      { note: 'Scale by lower bound OFF places the cluster base at the middle of the tick; ON places it at the increment base, which is more accurate for wide ticks.' },
+      { note: 'Scale by lower bound off places the cluster base at the middle of the tick, on places it at the increment base - more accurate for wide ticks.' },
     ] },
 
     { id: 'candle', label: 'Candle', rows: [
@@ -222,7 +222,7 @@ export const PAGES = {
       { head: 'What counts as an imbalance' },
       'va.imbalancePerc',
       { row: ['colors.imbSell', 'colors.imbBuy'], label: 'Imbalance text, bid / ask' },
-      { note: 'The BOXES belong to the Imbalance text mode - the manual’s black plate behind an imbalanced side - so they draw while Cluster text is set to Imbalance and not otherwise. The percentage above, and the stack rules below, are read in every mode.' },
+      { note: 'The boxes are the plate behind an imbalanced side, so they draw only while Cluster text is set to Imbalance. The percentage above and the stack rules below are read in every mode.' },
       'va.showImbalanceBoxes',
       'va.imbalanceIgnoreZeros',
       { head: 'Stacked imbalances' },
@@ -284,8 +284,8 @@ export const PAGES = {
       'rekt.hideOrdersLessThan',
       'rekt.showOrderVolumeAndPrice',
       'rekt.boxBehindText',
-      { note: 'Bybit publishes no liquidation archive. The live feed can be recorded forward from the day it is switched on, which is why these are inert until that recorder exists.' },
-      { note: 'Long liquidations are market SELL orders. Short liquidations are market BUY orders.' },
+      { note: 'Bybit publishes no liquidation archive, so these read only from the day the live feed starts being recorded.' },
+      { note: 'Long liquidations are market sells. Short liquidations are market buys.' },
     ] },
 
     { id: 'timer', label: 'Timer', rows: [
@@ -295,7 +295,7 @@ export const PAGES = {
 
     { id: 'liquidity', label: 'Order book heatmap', rows: [
       'liq.show',
-      { note: 'The whole Bybit ladder, summed into price bins every few seconds and drawn against time. A resting order becomes a horizontal line, and the line ends where it was filled or pulled. Bin size and how deep the book is recorded are set on the server - they follow the pane and the journal. What you set here is what gets COLOUR.' },
+      { note: 'The Bybit ladder, summed into price bins every few seconds and drawn against time: a resting order becomes a horizontal line ending where it was filled or pulled. Bin size and recorded depth are set on the server; these settings control the colour.' },
       { row: ['liq.showTopPct', 'liq.hotTopPct'], label: 'Show the biggest, full colour at' },
       'liq.scheme',
       'liq.opacity',

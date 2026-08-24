@@ -139,21 +139,21 @@ const ROOT_MENU = [
 
 /* Chart furniture: every entry is a boolean about what is drawn AROUND the data. */
 const SHOW_MENU = [
-  { label: 'Show Main Chart', path: 'chart.showMainChart' },
+  { label: 'Show main chart', path: 'chart.showMainChart' },
   { label: 'Short numbers', path: 'chart.shortNumbers' },
   { sep: true },
-  { label: 'Session markers', path: 'grid.showSessionMarks' },
+  { label: 'Show session marks', path: 'grid.showSessionMarks' },
   { label: 'UTC+00 markers', path: 'markers.utcDayLabel' },
   { sep: true },
-  { label: 'Show X Grid', path: 'grid.showXGrid' },
-  { label: 'Show Y Grid', path: 'grid.showYGrid' },
+  { label: 'Show X grid', path: 'grid.showXGrid' },
+  { label: 'Show Y grid', path: 'grid.showYGrid' },
   { label: 'Show CrossHair', path: 'grid.showCrosshair' },
   { label: 'Snap CrossHair', path: 'grid.snapCrosshair' },
-  { label: 'Show Mouse Coordinate', path: 'grid.showMouseCoordinate' },
+  { label: 'Show mouse coordinate', path: 'grid.showMouseCoordinate' },
   { sep: true },
   { label: 'Show Timer', path: 'chart.showTimer' },
-  { label: 'Show Tools Toolbar', path: 'chart.showToolsToolbar' },
-  { label: 'Show Memory usage', path: 'grid.showMemoryUsage' },
+  { label: 'Show tools toolbar', path: 'chart.showToolsToolbar' },
+  { label: 'Show memory usage', path: 'grid.showMemoryUsage' },
 ];
 
 /* What is plotted, grouped the way the reference groups it: panes, then overlays, then the
@@ -170,22 +170,22 @@ const INDICATOR_MENU = [
   { label: 'NL - Net Longs', path: 'nl.show' },
   { label: 'NS - Net Shorts', path: 'ns.show' },
   { sep: true },
-  { label: 'VWap - Volume-Weighted Average Price', path: 'vwap.show' },
+  { label: 'VWAP - Volume-Weighted Average Price', path: 'vwap.show' },
   { label: 'IM - Stacked Imbalances', path: 'va.showStackedImbalances' },
   { label: 'CS - Candle Statistics', path: 'cs.show' },
   { sep: true },
-  { label: 'CPR - Composite profile Right', path: 'profile.show' },
+  { label: 'CPR - Composite Profile Right', path: 'profile.show' },
   { label: 'Mrk - Auto-Markers', path: 'markers.show' },
-  { label: 'Heat - Order book heatmap', path: 'liq.show' },
+  { label: 'Heat - Order Book Heatmap', path: 'liq.show' },
   /* Two different questions, one letter apart in the name, so both say which. The heatmap above is
      resting ORDER BOOK depth - what people are currently willing to do and can cancel. This is
      where open positions get FORCED out. */
-  { label: 'Liq Map - Hyperliquid liquidation levels', path: 'liqmap.show' },
+  { label: 'Liq Map - Hyperliquid Liquidation Levels', path: 'liqmap.show' },
   { sep: true },
   { label: 'VA - Value Area', path: 'va.showVa' },
   { label: 'POC - Point Of Control', path: 'va.showPoc' },
   { label: 'NPOC - Naked POC', path: 'va.showNakedPoc' },
-  { label: 'REKT - Liquidations', path: 'rekt.show' },
+  { label: 'Rekt - Liquidations', path: 'rekt.show' },
 ];
 
 /* Dated on the label, so it is obvious WHICH day is about to be re-fetched before clicking. */

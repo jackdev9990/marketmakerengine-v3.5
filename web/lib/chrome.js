@@ -56,7 +56,7 @@ export const INDICATOR_META = {
   sib: { name: 'Stacked Imbalances', cat: 'Order flow',
     note: 'Consecutive imbalanced levels, which is what makes them a wall' },
   tpo: { name: 'TPO - Time Price Opportunity', cat: 'Profiles',
-    note: 'Profile by TIME at price rather than volume at price' },
+    note: 'Profile by time spent at price rather than volume at price' },
   liq: { name: 'Heat - Order Book Heatmap', cat: 'Order flow',
     note: 'Resting limit orders drawn against time - a line while the size sits there, ending where it was filled or pulled. Bybit' },
   liqmap: { name: 'Liquidation Levels (Hyperliquid)', cat: 'Order flow',

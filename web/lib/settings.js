@@ -1028,8 +1028,8 @@ export function defaults() {
         style: pick('Grid style', 'Dotted', ['Dotted', 'Solid'],
           'Dotted is the reference look: reads as a line at distance, as quiet texture up close.'),
         showYGrid: bool('Show Y grid', true),
-        showCrosshair: bool('Show crosshair', true),
-        snapCrosshair: bool('Snap crosshair', true),
+        showCrosshair: bool('Show CrossHair', true),
+        snapCrosshair: bool('Snap CrossHair', true),
         zoomToCursor: bool('Zoom to cursor', true),
         /* The reference's [C] cycle, stated as a setting: what one wheel notch means. Time-axis
            zoom is the default because the price axis is auto-fitted here by default, and a
