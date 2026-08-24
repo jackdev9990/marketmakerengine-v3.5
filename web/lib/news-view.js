@@ -54,6 +54,9 @@ const K = {
   cats: 'orderflow.news.cats.v1',
   muted: 'orderflow.news.muted.v1',
   tradeable: 'orderflow.news.tradeable.v1',
+  /* Where the detached window was and how big, so reopening it puts it back rather than dropping a
+     default-sized box in the middle of the screen every time. */
+  win: 'orderflow.news.window.v1',
   pillMode: 'orderflow.news.pills.v1',
   timeMode: 'orderflow.news.time.v1',
   density: 'orderflow.news.density.v1',
@@ -131,6 +134,9 @@ export function closeNews() {
 export function renderNews(host, handlers = {}) {
   let inst = null;
   const root = el('div', 'nw-root');
+  /* Set by app.js from `?detached=1`. The view reads it rather than being told, because the same
+     view is mounted by three different doors and only the URL knows which window this is. */
+  const detached = document.body.classList.contains('detached-view');
 
   /* ------------------------------------------------------------------ state */
   const state = {
@@ -191,7 +197,8 @@ export function renderNews(host, handlers = {}) {
      grid it boots bare, with no tab strip, so its header is the handle someone drags to move
      it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
   const head = el('div', 'nw-head panel-head');
-  if (handlers.onBack) {
+  /* Back goes where it came from - which in a detached window is nowhere, so it is not drawn. */
+  if (handlers.onBack && !detached) {
     const back = el('button', 'newtab-back');
     back.type = 'button';
     back.appendChild(lucide('chevronLeft', 14));
@@ -254,6 +261,48 @@ export function renderNews(host, handlers = {}) {
   const filterCount = el('span', 'nw-toolcount');
   filterBtn.appendChild(filterCount);
   tools.appendChild(filterBtn);
+
+  /* DETACH: the feed in a window of its own.
+   *
+   * He asked to size the feed like a window rather than through the split grid, and a real window
+   * is the honest way to give him that - the operating system already draws resize edges on all
+   * four sides, remembers which monitor it was on, and puts a close button in the corner, none of
+   * which needs building here. An in-page resizable box would be an imitation of a window with a
+   * worse grip and a close button that has to be explained.
+   *
+   * Named, so a second click focuses the window that is already open rather than stacking another
+   * one on top of it. Not drawn inside the detached window itself, where it would offer to detach
+   * a thing that is already detached. */
+  if (!detached) {
+    const popBtn = el('button', 'ctl nw-tool');
+    popBtn.type = 'button';
+    popBtn.title = 'Open the feed in its own window';
+    popBtn.setAttribute('aria-label', 'Open the feed in its own window');
+    popBtn.appendChild(lucide('maximize', 13));
+    popBtn.addEventListener('click', () => {
+      const saved = read(K.win, null) || {};
+      const w = Math.max(360, Math.min(Number(saved.w) || 520, screen.availWidth));
+      const h = Math.max(320, Math.min(Number(saved.h) || 820, screen.availHeight));
+      /* Where it was, when that is still on a screen this machine has - a window remembered from a
+         monitor that has since been unplugged opens off the edge of the world. */
+      const x = Number.isFinite(saved.x) && saved.x > -w && saved.x < screen.availWidth ? saved.x : undefined;
+      const y = Number.isFinite(saved.y) && saved.y > -h && saved.y < screen.availHeight ? saved.y : undefined;
+      const feat = ['popup=yes', `width=${Math.round(w)}`, `height=${Math.round(h)}`];
+      if (x !== undefined) feat.push(`left=${Math.round(x)}`);
+      if (y !== undefined) feat.push(`top=${Math.round(y)}`);
+      const cat = state.cats.size === 1 ? `:${[...state.cats][0]}` : '';
+      const win = window.open(
+        `chart.html?panel=news-window&view=news${cat}&detached=1`,
+        'lc-news-window',
+        feat.join(','),
+      );
+      /* A blocked popup is silent otherwise, and the reader is left pressing a button that does
+         nothing. */
+      if (!win) popBtn.title = 'Your browser blocked the window. Allow pop-ups for this site.';
+      else win.focus();
+    });
+    tools.appendChild(popBtn);
+  }
 
   const gearBtn = el('button', 'ctl nw-tool');
   gearBtn.type = 'button';
@@ -1323,6 +1372,37 @@ export function renderNews(host, handlers = {}) {
 
      The rows that are NOT counting seconds are unchanged by the extra passes: writing "3h ago" over
      "3h ago" is a no-op the browser does not repaint. */
+  /* THE WINDOW REMEMBERS ITSELF. Sizing it is the whole reason it exists, so a window dragged to
+     the right shape and reopened at a default one would be the feature failing at its only job.
+     Written on a settle rather than on every frame of a drag: a resize fires continuously, and
+     localStorage is synchronous. */
+  if (detached) {
+    let settle = null;
+    const remember = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        try {
+          write(K.win, {
+            w: window.outerWidth, h: window.outerHeight,
+            x: window.screenX, y: window.screenY,
+          });
+        } catch { /* a window that cannot write its size still shows the news */ }
+      }, 400);
+    };
+    window.addEventListener('resize', remember);
+    /* Moving a window fires no event anywhere, so the position is also taken on the way out - which
+       is the moment it is worth keeping. */
+    window.addEventListener('pagehide', () => {
+      clearTimeout(settle);
+      try {
+        write(K.win, {
+          w: window.outerWidth, h: window.outerHeight, x: window.screenX, y: window.screenY,
+        });
+      } catch { /* nothing to be done about it here */ }
+    });
+    state.onWinResize = remember;
+  }
+
   state.ticker = setInterval(tickAges, 1000);
   state.quoteTimer = setInterval(() => { void refreshQuotes(); }, QUOTE_MS);
   const healthTimer = setInterval(() => { if (!filterPanel.hidden) void loadHealth(); }, 30_000);

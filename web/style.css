@@ -2158,6 +2158,22 @@ body.panel { position: relative; }
 /* The phone action bar belongs to a chart that owns its tab, exactly like the rail and the tab
    strip do - it carries the symbol, the timeframe, the drawing tools and undo. A view cell in a
    narrow column was showing it under a watchlist, offering to draw on a table. */
+/* A DETACHED VIEW OWNS ITS WINDOW, so everything the shell drew around it goes.
+ *
+ * Not `bare-chart`: that one also strips the toolbar to the timeframe controls, which is right for
+ * a chart embedded in the liquidation map and wrong for a feed that still needs its own header and
+ * its own search. What comes off here is only what belongs to the shell - a tab strip with one tab
+ * nothing can switch to, the rail, the status bar, and the close button, because closing the last
+ * view inside a window that exists to hold it leaves an empty window. The window frame closes it.
+ */
+body.detached-view .rail,
+body.detached-view .tabstrip,
+body.detached-view .mobilebar,
+body.detached-view .statusbar,
+body.detached-view .newtab-close { display: none !important; }
+body.detached-view .stage { inset: 0; }
+body.detached-view .panel-head { padding-right: 8px; }
+
 body.bare-chart .rail,
 body.bare-chart .tabstrip,
 body.bare-chart .mobilebar,
