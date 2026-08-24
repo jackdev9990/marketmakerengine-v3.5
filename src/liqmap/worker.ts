@@ -54,7 +54,7 @@ const CFG = {
    * instead of twelve. That is inside the ninety-minute position TTL, and it is why the pass below
    * exists - the accounts standing near their liquidation price are re-read on their own clock, so
    * the levels price can actually reach stay fresh while the tail comes round slowly. */
-  whales: Number(process.env.LIQMAP_WHALES ?? 6000),
+  whales: Number(process.env.LIQMAP_WHALES ?? 4000),
   /**
    * Accounts read per tick. whales/chunk ticks makes one full sweep.
    *
@@ -283,7 +283,13 @@ function saveCache(now: number, force = false): void {
     /* A FOURTH element, appended. The reader destructures the first three positionally, so a
        snapshot written before stops existed still loads - it simply carries none, and the next
        sweep of that account fills them in. */
-    const entries = [...posByAddr.entries()].map(([addr, e]) => [addr, e.at, e.positions, e.stops ?? []]);
+    /* ONLY THE ACCOUNTS THAT CARRY SOMETHING. Most of the leaderboard holds no position at the
+       moment it is read, and an empty entry is pure weight - in the cache, in the JSON string this
+       builds every minute, and in the heap that string is allocated from. The sweep re-reads an
+       account it has no record of exactly as it would one it had recorded as empty. */
+    const entries = [...posByAddr.entries()]
+      .filter(([, e]) => (e.positions?.length ?? 0) > 0 || (e.stops?.length ?? 0) > 0)
+      .map(([addr, e]) => [addr, e.at, e.positions, e.stops ?? []]);
     /* THE CURSOR TRAVELS WITH THE CACHE, and without it a restart is not a pause - it is a rewind.
      *
      * The sweep walks the leaderboard in slices and the cursor is where it has got to. Restarting
