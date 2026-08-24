@@ -1,20 +1,46 @@
-/* HOW FAR THE BOOK COLUMN REACHES - the values, and nothing else.
+/* HOW BIG ONE LADDER ROW IS - the values, and nothing else.
  *
  * These live apart from the ladder that uses them because the SETTINGS TREE needs them, and the
  * settings tree is imported by the Node-side audits. The moment the ladder grew a right-click
  * menu it also grew a path to window.js, which calls addEventListener at module scope - so
- * importing the ladder to read two arrays took the whole audit down with a ReferenceError in a
+ * importing the ladder to read one array took the whole audit down with a ReferenceError in a
  * file nothing had touched.
  *
  * A module that exists to be read by both a browser and a build tool must not drag a document
  * behind it. Constants have no dependencies; that is most of what makes them constants.
+ *
+ * THE UNIT IS THE PRICE STEP, and that was the whole complaint about this panel.
+ *
+ * It used to be a REACH, in per cent: you asked for "±1%" and the row size fell out of it. No
+ * order book anywhere is operated that way. Bybit's control is a dropdown reading 0.1 / 1 / 10 /
+ * 50 / 100; Binance's is 0.01 upward; OKX's is a minus/plus stepper with 0.1 between the arrows;
+ * Exocharts' DOM groups by a tick multiple. Every one of them names the size of a row, in the
+ * currency prices are quoted in, and lets the reach be whatever the column happens to be tall
+ * enough to hold - which is the answer to "how far does it reach" that cannot be wrong.
+ *
+ * So the stored value is a TICK MULTIPLE and the surface shows the price it works out to: on a
+ * 0.5-tick contract x2 is "1", x250 is "125". Zero means fit the whole published book into the
+ * column, which is the one thing an exchange book cannot do and the reason this panel keeps it.
  */
 
-/* The reach is expressed in per cent because that is the unit the question is asked in - see the
- * note in dom-ladder.js on why a tick multiple was the wrong control. */
-export const RANGES = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 25];
+/* Tick multiples on a 1-2-5 decade ladder, which is what makes the RESULTING prices round: on a
+   0.5 tick they come out 0.5, 1, 2.5, 5, 10, 25, 50 ... and on a 0.1 tick 0.1, 0.2, 0.5, 1, 2 -
+   the same rungs the exchanges themselves offer. */
+export const STEP_MULTS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
 
-/* `Chart tick` sits at the fine end so one ladder row is one footprint row and the book can be
- * read against the chart beside it; `Fit` sits past the widest rung because "everything the venue
- * publishes" is where that direction ends. */
-export const RANGE_OPTIONS = ['Chart tick', 'Fit', ...RANGES.map((r) => `${r}%`)];
+/** The ticks-per-row rung nearest `mult`, so the stepper can start from an auto-chosen size. */
+export function nearestStepIndex(mult) {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < STEP_MULTS.length; i++) {
+    const d = Math.abs(Math.log(STEP_MULTS[i] / Math.max(mult, 1e-9)));
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return best;
+}
+
+/* What the settings dialog offers, as static strings - the price a multiple works out to depends
+   on the instrument, so the tree can only carry the multiple and the toolbar resolves it. `Fit`
+   sizes the row so the whole published book lands in the column; `Chart` takes the chart's own
+   tick, so one ladder row is one footprint row and the two can be read against each other. */
+export const GROUP_OPTIONS = ['Fit', 'Chart', ...STEP_MULTS.map((m) => `x${m}`)];

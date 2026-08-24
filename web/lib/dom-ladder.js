@@ -32,11 +32,11 @@
  * levels inside a hundred dollars. The header prints the range it actually has, so the column can
  * never imply depth it was not given.
  */
-import { PALETTE, short, full } from './draw.js';
+import { PALETTE, short, full, snapTextOn } from './draw.js';
 import { acquireStream } from './live-streams.js';
 import { withAlpha } from './tpo-render.js';
 import { showMenuAt } from './menu.js';
-import { RANGES, RANGE_OPTIONS } from './dom-ranges.js';
+import { STEP_MULTS, nearestStepIndex } from './dom-ranges.js';
 
 /* AUTO is not restricted to the stepper's rungs, and it matters more than it sounds. Snapping to
    the manual list meant a book that wanted x1128 got x2000, so the column drew twice the price
@@ -56,18 +56,22 @@ const TAPE_KEEP = 200;
    contract cannot grow the array without bound. */
 const PRINT_KEEP_MS = 330_000;
 const FLASH_MS = 420;
-const HEAD_H = 46;
+/* ONE LINE OF HEADER, and it took three to work that out.
+ *
+ * It carried the last price, the spread, where the venue's book stopped, that distance in per
+ * cent, and a two-colour imbalance strip - five facts stacked over a ladder, none of which is
+ * the ladder. No book on any exchange puts more than the instrument and its controls above the
+ * column: the last price lives IN the ladder at the touch, where it means something, and the
+ * imbalance lives at the foot as a single strip. Both moved. What is left is the one line a DOM
+ * has always had - the price, and the spread it is trading inside. */
+const HEAD_H = 22;
 const COLHEAD_H = 15;
-const FOOT_H = 16;
+const FOOT_H = 20;
 const TAPE_ROW_H = 15;
 /* Below this the column shows the book OR the tape, never both - see the segmented switch in the
    bar. 520 is where the tape's own 152pt floor stops leaving the ladder enough width for three
    readable columns; a phone is 360 to 430 and a docked desktop panel is comfortably past it. */
 const SOLO_W = 520;
-/* No wheel and no control key. Read once: the pointer kind does not change under a running
-   panel, and matchMedia in a draw loop is a query per frame. */
-const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lsGet = (k, d) => {
   try {
@@ -171,7 +175,10 @@ export function createLadder(host, api) {
   const cv = document.createElement('canvas');
   cv.className = 'ladder-cv';
   host.append(bar, cv);
-  const ctx = cv.getContext('2d');
+  /* Text on the device grid for the life of this context - the ladder repaints on every print,
+     and a price column re-rasterised at a fractional offset every time is the flicker you read as
+     cheap. See snapTextOn. */
+  const ctx = snapTextOn(cv.getContext('2d'));
 
   const mkBtn = (label, title, onClick) => {
     const b = document.createElement('button');
@@ -188,22 +195,40 @@ export function createLadder(host, api) {
     return s;
   };
 
-  const groupLabel = document.createElement('span');
-  groupLabel.className = 'ladder-group';
+  /* THE CONTROL EVERY ORDER BOOK HAS, in the unit every order book uses.
+   *
+   * This used to read "Fit +/-3.7%" with a minus and a plus either side of it, and it was the
+   * first thing the owner named as not belonging on a professional panel. He was right, and the
+   * reference tools say so unanimously: Bybit groups by 0.1 / 1 / 10 / 50 / 100, Binance from
+   * 0.01, OKX puts a minus and a plus around "0.1", and the Exocharts DOM groups by a tick
+   * multiple. All four name THE SIZE OF A ROW in the currency the price is quoted in. None of
+   * them asks for a reach, because the reach is simply however many rows the column is tall
+   * enough to hold - which is a fact, not a setting.
+   *
+   * So the value between the arrows is the price step. Pressing it opens the same list as a
+   * dropdown, because that is the gesture someone arriving from an exchange already has. */
+  const groupLabel = document.createElement('button');
+  groupLabel.type = 'button';
+  groupLabel.className = 'ctl ladder-group';
+  groupLabel.title = 'Price per row';
+  groupLabel.addEventListener('click', (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openStepMenu(r.left, r.bottom + 4);
+  });
 
-  /* Minus reaches LESS far, plus reaches further, and Fit sits past the widest rung - so the
-     stepper runs in one direction from "close in" to "everything", which is the order the reach
-     itself runs in. */
-  const stepRange = (delta) => {
-    const i = RANGE_OPTIONS.indexOf(String(api.get('domWin.range') || 'Fit'));
-    const next = clamp((i < 0 ? 1 : i) + delta, 0, RANGE_OPTIONS.length - 1);
-    api.set('domWin.range', RANGE_OPTIONS[next]);
+  /* Minus is a finer row, plus is a coarser one - the direction the numbers themselves run in.
+     Stepping from Fit or from Chart starts at whatever rung the auto size landed nearest, so the
+     first press moves by one step rather than jumping to the end of the ladder. */
+  const stepGroup = (delta) => {
+    const i = nearestStepIndex(groupMult());
+    const next = clamp(i + delta, 0, STEP_MULTS.length - 1);
+    api.set('domWin.group', `x${STEP_MULTS[next]}`);
     st.follow = true;
     sync();
   };
 
-  const btnMinus = mkBtn('\u2212', 'Zoom in - a narrower slice of price, in finer rows', () => stepRange(-1));
-  const btnPlus = mkBtn('+', 'Zoom out - a wider slice of price, in coarser rows', () => stepRange(+1));
+  const btnMinus = mkBtn('−', 'Finer rows', () => stepGroup(-1));
+  const btnPlus = mkBtn('+', 'Coarser rows', () => stepGroup(+1));
   /* The one door to everything else. An icon rather than a word, because it is chrome and the
      words belong to the things behind it. */
   const btnMenu = mkBtn('⋯', 'Book settings', (e) => {
@@ -215,7 +240,7 @@ export function createLadder(host, api) {
      that is meaningless until you are lost should not be on screen while you are not - which is
      precisely what "Centre" was, sitting there permanently next to a book that was already
      centred. */
-  const btnBack = mkBtn('Back to price', 'Recentre on the last traded price and follow it again', () => {
+  const btnBack = mkBtn('Back to price', 'Recentre on the last traded price and follow it', () => {
     st.follow = true;
     st.center = null;
     schedulePaint();
@@ -232,34 +257,21 @@ export function createLadder(host, api) {
    * Users reported this as hard to use and named the reason: "they don't understand the top thing,
    * like the Fit and the Centre button." They were right, and so was the reading behind it - the
    * strip carried eight equally-weighted words, which is a row of verbs to decode before you can
-   * look at a book. Bookmap's own guidance for a professional ladder is a clean layout without
-   * cluttered grids, minimal visual clutter, and configuration reached by right-clicking the thing
-   * you want to configure; every serious ladder is built that way, and this one now is too.
+   * look at a book. Every serious ladder is built the other way: one grouping control, and
+   * configuration reached by right-clicking the thing you want to configure.
    *
-   * So the bar keeps the ONE control that is touched constantly - how far the column reaches -
-   * and everything else moves to the right-click menu, where it is a labelled sentence with a
-   * tick beside it rather than an abbreviation.
-   *
-   * "Fit" as a separate button is gone outright. The stepper already reads "Fit +/-3.9%", so a
-   * button of the same name beside it was two controls with one name - which is most of why that
-   * pair was the thing people asked about.
-   *
-   * "Centre" is gone from the bar too, but not from the panel: it appears only once you have
-   * actually scrolled away from price, and then it says what it does. A verb that is meaningless
-   * until you are lost should not be on screen while you are not. */
-  /* BOOK OR TAPE, one at a time, on a column too narrow to hold both.
+   * So the bar keeps the ONE control that is touched constantly - the size of a row - and
+   * everything else moves to the menu, where it is a labelled row with a tick beside it rather
+   * than an abbreviation. */
+  /* BOOK OR TAPE, one at a time, on a column too narrow to hold both - see SOLO_W.
    *
    * Side by side the tape takes its 152-point floor - it drops the clock below that, and a tape
    * with no clock is most of a tape gone - which on a 390-point phone leaves the ladder 238 for
-   * a bid column, a price column and an ask column. Both halves end up too small to read and
-   * neither is the one that was opened for, which is what the phone build actually shipped.
+   * a bid column, a price column and an ask column.
    *
-   * Under 520 the two share the width by TIME instead of by space, and this is the switch. It is
    * It owns its own choice rather than driving `domWin.showTape`: that setting answers "should
    * the tape sit beside the ladder", and the answer to it must not change because a window was
-   * made narrow and then wide again. The menu row asks the narrow question while the column is
-   * narrow, so there is still exactly one answer visible per question and no dead control.
-   * Present only where it is needed - a docked panel with room for both never sees it. */
+   * made narrow and then wide again. */
   const seg = document.createElement('div');
   seg.className = 'ladder-seg';
   const setSolo = (on) => { st.soloTape = on; lsSet('orderflow.domSolo.v1', on ? 1 : 0); schedulePaint(); };
@@ -271,6 +283,31 @@ export function createLadder(host, api) {
   seg.hidden = true;
 
   bar.append(stepper, seg, btnBack, spacer(), btnMenu);
+
+  /* THE ROW SIZE, as a list of prices. Fit and Chart sit above the rungs because they are the
+     two answers that are not a number - and they are named for what they do rather than for the
+     mechanism, so nothing on the surface says "tick multiple" at anybody. */
+  function openStepMenu(x, y) {
+    const raw = String(api.get('domWin.group') || 'x1');
+    const t = st.tick || 0.5;
+    const entries = [
+      { label: 'Fit the whole book', action: 'g:Fit', checked: raw === 'Fit' },
+      { label: 'Match the chart', action: 'g:Chart', checked: raw === 'Chart' },
+      { sep: true },
+      { head: 'Price per row' },
+      ...STEP_MULTS.map((m) => ({
+        label: full(t * m, decimals(t * m)),
+        action: `g:x${m}`,
+        checked: raw === `x${m}`,
+      })),
+    ];
+    showMenuAt({ x, y }, entries, (action) => {
+      if (!action) return;
+      api.set('domWin.group', action.slice(2));
+      st.follow = true;
+      sync();
+    });
+  }
 
   /* EVERY SETTING AS A SENTENCE WITH A TICK BESIDE IT.
    *
@@ -297,56 +334,53 @@ export function createLadder(host, api) {
    * along. What it did not have was a route to it from the book, or a single sensible answer for
    * someone who does not want to choose two hex values. */
   const COLOR_SETS = [
-    { name: 'Teal and red', why: 'the default', buy: '#26a69a', sell: '#ef5350' },
-    { name: 'Green and blue', why: 'no red at all', buy: '#26a65b', sell: '#3b82d6' },
-    { name: 'Blue and orange', why: 'safest for colour blindness', buy: '#3b82d6', sell: '#e8833a' },
+    { name: 'Teal / red', buy: '#26a69a', sell: '#ef5350' },
+    { name: 'Green / blue', buy: '#26a65b', sell: '#3b82d6' },
+    { name: 'Blue / orange', buy: '#3b82d6', sell: '#e8833a' },
     /* BOTH SIDES SIT ABOVE THE GROUND. The first version paired near-white with a dark grey,
        which is correct on paper and wrong on a dark panel: bars are drawn at a third alpha, so
        the darker half sank into the background and the ask column simply was not there. On a dark
        ground a brightness scheme has to run from bright to less-bright, never from bright to
        dark. */
-    { name: 'Light and dark', why: 'brightness only, no hue', buy: '#e6e9ef', sell: '#8d93a1' },
+    { name: 'Light / dark', buy: '#e6e9ef', sell: '#8d93a1' },
   ];
 
   const TRADED = ['Off', 'Session', '5m', '1m'];
   const FILTERS = [0, 2, 5, 10];
   const UNITS = ['Venue', 'Coin', 'USD'];
-  const ROW_HEIGHTS = [
-    ['Compact - more of the book on screen', 12],
-    ['Normal', 18],
-    ['Tall - easier to read', 24],
-  ];
+  const ROW_HEIGHTS = [['Compact', 12], ['Normal', 18], ['Tall', 24]];
 
   function openLadderMenu(x, y) {
     const tmode = String(api.get('domWin.traded') || 'Off');
     const hide = Number(api.get('domWin.hideBelow')) || 0;
     const unit = String(api.get('domWin.sizeUnit') || 'Venue');
     const entries = [
-      { head: 'Traded volume at price' },
+      { head: 'Traded volume' },
       ...TRADED.map((m) => ({
-        label: m === 'Off' ? "Don't show" : m === 'Session' ? 'This session' : `Last ${m}`,
+        label: m === 'Off' ? 'Off' : m === 'Session' ? 'Session' : `Last ${m}`,
         action: 'traded:' + m,
         checked: tmode === m,
         disabled: m === 'Session' && api.venue() !== 'bybit'
-          ? 'This venue publishes no buy/sell split to read'
+          ? 'No buy/sell split on this venue'
           : false,
       })),
       { sep: true },
       { head: 'Show' },
-      { label: "Session high, low, POC and VWAP", action: 'levels', checked: !!api.get('domWin.levels') },
-      { label: 'Depth to each level (cumulative)', action: 'cum', checked: !!api.get('domWin.cumulative') },
-      { label: 'Mark size that has been resting', action: 'held', checked: api.get('domWin.held') !== false },
-      { label: 'Highlight levels as they change', action: 'flash', checked: api.get('domWin.flash') !== false },
+      { label: 'Session levels', action: 'levels', checked: !!api.get('domWin.levels') },
+      { label: 'Cumulative depth', action: 'cum', checked: !!api.get('domWin.cumulative') },
+      { label: 'Resting size', action: 'held', checked: api.get('domWin.held') !== false },
+      { label: 'Flash on change', action: 'flash', checked: api.get('domWin.flash') !== false },
       /* The narrow column shows one or the other, so while it is narrow the row asks THAT
          question - a row offering to put the tape "beside the ladder" where nothing can sit
          beside anything is a control that cannot do what it says. */
       (st.layout && st.layout.W < SOLO_W)
-        ? { label: 'Show the tape instead of the ladder', action: 'solotape', checked: st.soloTape }
-        : { label: 'Time and sales beside the ladder', action: 'tape', checked: !!api.get('domWin.showTape') },
+        ? { label: 'Tape instead of book', action: 'solotape', checked: st.soloTape }
+        : { label: 'Time and sales', action: 'tape', checked: !!api.get('domWin.showTape') },
+      { label: 'All exchanges combined', action: 'combine', checked: !!api.get('domWin.combine') },
       { sep: true },
-      { head: 'Hide small levels' },
+      { head: 'Hide levels under' },
       ...FILTERS.map((f) => ({
-        label: f === 0 ? 'Show everything' : `Under ${f}% of the biggest`,
+        label: f === 0 ? 'Off' : `${f}% of the largest`,
         action: 'hide:' + f,
         checked: hide === f,
       })),
@@ -361,27 +395,23 @@ export function createLadder(host, api) {
         checked: rowHeight() === h,
       })),
       { sep: true },
-      { head: 'Sizes counted in' },
+      { head: 'Size in' },
       ...UNITS.map((u) => ({
-        label: u === 'Venue' ? `As the venue quotes them (${unitLabel()})`
+        label: u === 'Venue' ? `Venue (${unitLabel()})`
           : u === 'Coin' ? baseName() : (api.quote ? api.quote() : 'USD'),
         action: 'unit:' + u,
         checked: unit === u,
       })),
       { sep: true },
-      { head: 'Exchanges' },
-      { label: 'Combine every exchange into one book', action: 'combine',
-        checked: !!api.get('domWin.combine') },
-      { sep: true },
       { head: 'Colours' },
       ...(api.colors ? COLOR_SETS.map((c) => ({
-        label: `${c.name} · ${c.why}`,
+        label: c.name === 'Blue / orange' ? `${c.name} · colour-blind safe` : c.name,
         action: 'colors:' + c.name,
         checked: (api.colors().buy || '').toLowerCase() === c.buy
           && (api.colors().sell || '').toLowerCase() === c.sell,
       })) : []),
       { sep: true },
-      { label: 'All book settings…', action: 'settings', tone: 'act' },
+      { label: 'Settings…', action: 'settings', tone: 'act' },
     ];
     showMenuAt({ x, y }, entries, (action) => {
       if (!action) return;
@@ -419,15 +449,14 @@ export function createLadder(host, api) {
 
   /* ------------------------------------------------------------ book maths */
 
-  /** The chosen reach as a percent, or null when the row size comes from somewhere else. */
-  function rangePct() {
-    const raw = String(api.get('domWin.range') || 'Fit');
-    if (raw === 'Fit' || raw === 'Chart tick') return null;
-    const n = parseFloat(raw);
-    return RANGES.includes(n) ? n : null;
+  /** The stored row size: 'Fit', 'Chart', or a tick multiple written 'x250'. */
+  const groupSetting = () => String(api.get('domWin.group') || 'x1');
+  /** The ticks per row asked for, or null when the size is worked out rather than chosen. */
+  function groupChoice() {
+    const m = /^x(\d+)$/.exec(groupSetting());
+    return m ? Number(m[1]) : null;
   }
-  const isChartTick = () => String(api.get('domWin.range') || 'Fit') === 'Chart tick';
-  const isFit = () => !isChartTick() && rangePct() == null;
+  const isChartTick = () => groupSetting() === 'Chart';
   /** The chart's own row height, in ladder rows. One book row per footprint row. */
   const chartMult = () => {
     const t = Number(api.get('chart.tickSize'));
@@ -880,24 +909,23 @@ export function createLadder(host, api) {
     const bodyH = H - top - FOOT_H;
     const rows = Math.max(3, Math.floor(bodyH / rowH));
 
-    /* THE ROW SIZE FALLS OUT OF THE REACH AND THE HEIGHT, every frame.
+    /* THE ROW SIZE IS CHOSEN, and the reach is whatever the column is tall enough to hold.
      *
-     * Fit takes the span from what the venue actually published, which is the answer to "show me
-     * the orders at 80k" - one screen holding the whole book rather than the touch. Any other
-     * setting takes it from the percentage asked for. Either way it is snapped to a nice number
-     * of ticks, because a row size of 1,137 ticks prints prices nobody can read down a column. */
-    if (isChartTick()) {
-      /* Taken EXACTLY, not snapped to a nice number: the whole point is that this row and the
-         chart's row are the same bucket, and a row size rounded to something readable would be a
-         different bucket that merely looks similar. */
-      st.autoGroup = chartMult();
-    } else {
-      const wantPct = rangePct();
-      const span = wantPct == null
-        ? Math.max(bookHi - mid, mid - bookLo) * 2
-        : mid * (wantPct / 100) * 2;
-      st.autoGroup = niceStep(span / rows / (st.tick || 0.5));
-    }
+     * That is the way round every order book works, and it is the way round this one now asks
+     * the question - see the note on the stepper. A chosen multiple is taken as it stands: it is
+     * a price the reader picked off a list and it has to keep meaning that price when the panel
+     * is dragged taller.
+     *
+     * The two exceptions are the two answers that are not a number. Fit sizes the row so the
+     * whole book the venue published lands in the column at once, snapped to a nice multiple
+     * because a row of 1,137 ticks prints prices nobody can read down a column. Chart takes the
+     * chart's own tick EXACTLY, unsnapped: the whole point is that this row and the footprint
+     * row are the same bucket, and a size rounded to something readable would be a different
+     * bucket that merely looks similar. */
+    const chosen = groupChoice();
+    if (chosen != null) st.autoGroup = chosen;
+    else if (isChartTick()) st.autoGroup = chartMult();
+    else st.autoGroup = niceStep((Math.max(bookHi - mid, mid - bookLo) * 2) / rows / (st.tick || 0.5));
     const s = step();
     const dp = decimals(s);
     const tickDp = decimals(st.tick || 0.5);
@@ -1020,18 +1048,20 @@ export function createLadder(host, api) {
     const stale = staleFor > STALE_MS;
     if (stale) ctx.globalAlpha = 0.4;
 
-    /* -------- header: what this column is looking at, and how far it reaches --------
+    /* -------- header: the price, and the spread it is trading inside --------
      *
-     * THREE LINES, NOT TWO. The reach line and the imbalance bar shared a row and collided the
-     * moment the column was narrower than about three hundred pixels - the exact width someone
-     * docks a book at. A header that only fits at one width is a header that is wrong at every
-     * other one, so each fact gets its own line and the line either fits or is dropped whole. */
-    ctx.font = `600 13px ${PALETTE.uiNum}`;
+     * One line. Everything else that used to be up here either belongs in the ladder (the last
+     * price, which is a ROW - see the band below) or at the foot (the imbalance strip), and the
+     * two lines that survived neither test - where the venue's book ends, and that distance in
+     * per cent - were answering a question the panel no longer asks: the reach was a control
+     * then, and it is a consequence now. The shadowed rows past the last published level still
+     * say where the book stops, in the place where it matters. */
+    ctx.font = `600 12px ${PALETTE.uiNum}`;
     ctx.textAlign = 'left';
     const up = st.prevPrice == null || st.lastPrice == null || st.lastPrice >= st.prevPrice;
     const shown = st.lastPrice ?? mid;
     ctx.fillStyle = st.lastPrice != null ? (up ? PALETTE.buy : PALETTE.sell) : PALETTE.ink;
-    ctx.fillText(full(shown, tickDp), snap(8), snap(12));
+    ctx.fillText(full(shown, tickDp), snap(8), snap(HEAD_H / 2));
     ctx.font = `10px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'right';
@@ -1040,57 +1070,23 @@ export function createLadder(host, api) {
      * That number was not a bug in the merge - it is the basis. Different exchanges quote the same
      * coin at different prices, so one venue's bids genuinely sit above another's asks, and the
      * combined touch is legitimately crossed. What is wrong is the WORD: "spread" claims a single
-     * market with a single inside quote, and this is several markets added together. The crossing
-     * is itself the interesting reading - it is the dislocation between venues - so it is named
-     * for what it is rather than reported as a negative spread. */
+     * market with a single inside quote, and this is several markets added together. */
     if (bb != null && ba != null) {
       const gap = ba - bb;
       if (st.agg && gap < 0) {
         ctx.fillStyle = PALETTE.sell;
-        ctx.fillText(`venues cross ${full(-gap, tickDp)}`, snap(ladderW - 8), snap(12));
+        ctx.fillText(`venues cross ${full(-gap, tickDp)}`, snap(ladderW - 8), snap(HEAD_H / 2));
         ctx.fillStyle = PALETTE.inkDim;
       } else {
-        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, snap(ladderW - 8), snap(12));
+        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, snap(ladderW - 8), snap(HEAD_H / 2));
       }
     }
-
-    /* The reach, in the two units that matter: where the book stops, and how far that is from
-       price. Anyone asking "why can I not see 80k" reads the answer off this line. */
-    const pct = (p) => `${p >= mid ? '+' : ''}${(((p - mid) / (mid || 1)) * 100).toFixed(2)}%`;
-    ctx.font = `9px ${PALETTE.uiNum}`;
-    ctx.fillStyle = PALETTE.inkFaint;
-    ctx.textAlign = 'left';
-    ctx.fillText(st.agg
-      ? `${st.agg.venues.join(' + ')}  ·  ${full(bookLo, 0)} - ${full(bookHi, 0)}`
-      : `book ${full(bookLo, 0)} - ${full(bookHi, 0)}`, snap(8), snap(26));
-    ctx.textAlign = 'right';
-    ctx.fillText(`${pct(bookLo)} / ${pct(bookHi)}`, snap(ladderW - 8), snap(26));
-
-    /* Depth imbalance over the loaded book, as one bar on its own line. Not decoration: it is
-       the only figure here that says which side is actually carrying size. */
-    let sumB = 0;
-    let sumA = 0;
-    for (const v of bidMap.values()) sumB += v;
-    for (const v of askMap.values()) sumA += v;
-    const tot = sumB + sumA || 1;
-    const ratio = `${Math.round((sumB / tot) * 100)}/${Math.round((sumA / tot) * 100)}`;
-    const ratioW = ctx.measureText(ratio).width;
-    const barX = 8;
-    const barW = ladderW - 8 - barX - ratioW - 6;
-    if (barW > 40) {
-      ctx.fillStyle = withAlpha(PALETTE.buy, 0.55);
-      /* Split on a whole pixel: a two-colour bar with a fractional seam draws a third colour down
-         the middle of itself, which at five pixels tall is most of what you see of it. Eased like
-         the bars below it - a ratio strip that snaps between frames is the jumpiest thing on the
-         panel, because it is the widest. */
-      const split = snap(smooth('IMB', barW * (sumB / tot)));
-      ctx.fillRect(barX, 34, split, 5);
-      ctx.fillStyle = withAlpha(PALETTE.sell, 0.55);
-      ctx.fillRect(barX + split, 34, barW - split, 5);
-      ctx.fillStyle = PALETTE.inkFaint;
-      ctx.textAlign = 'right';
-      ctx.fillText(ratio, snap(ladderW - 8), snap(37));
-    }
+    ctx.strokeStyle = PALETTE.line;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, HEAD_H - hairline());
+    ctx.lineTo(ladderW, HEAD_H - hairline());
+    ctx.stroke();
 
     /* -------- column heads -------- */
     ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
@@ -1103,11 +1099,11 @@ export function createLadder(host, api) {
     const uLab = unitLabel();
     const wide = sideW > 74;
     ctx.textAlign = 'right';
-    ctx.fillText(wide ? `BID ${uLab}` : 'BID', snap(px - 6), snap(HEAD_H + COLHEAD_H / 2));
+    ctx.fillText(wide ? `BID (${uLab})` : 'BID', snap(px - 6), snap(HEAD_H + COLHEAD_H / 2));
     ctx.textAlign = 'center';
     ctx.fillText('PRICE', snap(px + priceW / 2), snap(HEAD_H + COLHEAD_H / 2));
     ctx.textAlign = 'left';
-    ctx.fillText(wide ? `ASK ${uLab}` : 'ASK', snap(px + priceW + 6), snap(HEAD_H + COLHEAD_H / 2));
+    ctx.fillText(wide ? `ASK (${uLab})` : 'ASK', snap(px + priceW + 6), snap(HEAD_H + COLHEAD_H / 2));
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1154,10 +1150,11 @@ export function createLadder(host, api) {
          pixel boundary - the difference between a ruled table and a photocopy of one. */
       const ys = snap(y);
       const yh = snap(y + rowH) - ys;
-      if (r.i % 2 === 1) {
-        ctx.fillStyle = withAlpha(PALETTE.ink, 0.015);
-        ctx.fillRect(0, ys, ladderW, yh);
-      }
+      /* NO ZEBRA. Alternating grounds are what a table gets when its columns are not ruled;
+         this one is ruled, and not one of the reference books stripes its rows - Bybit, Binance
+         and OKX all sit their ladders on one flat ground and let the depth bars be the only
+         thing with a fill. A stripe under every second row competes with them for exactly the
+         same reading. */
       /* PAST THE EDGE OF WHAT WAS PUBLISHED. An empty row inside the book means nobody is
          bidding there; an empty row outside it means nobody told us. Those are opposite facts
          and a ladder that draws them identically is lying by omission, so everything beyond the
@@ -1167,9 +1164,19 @@ export function createLadder(host, api) {
         ctx.fillStyle = withAlpha(PALETTE.bg, 0.8);
         ctx.fillRect(0, ys, ladderW, yh);
       }
+      /* THE LAST PRICE IS A ROW, and it is the row every one of the reference books builds its
+         ladder around: Bybit, Binance and OKX all put the traded price between the two sides in
+         their heaviest type. Here it cannot be a divider - both sides are drawn at once, in
+         their own columns - so it is a BAND: a ground the eye lands on without hunting, with a
+         rule top and bottom so it reads as one object rather than as a row that happens to be
+         brighter. */
       if (r.i === lastRowIdx) {
-        ctx.fillStyle = withAlpha(up ? PALETTE.buy : PALETTE.sell, 0.14);
+        const col = up ? PALETTE.buy : PALETTE.sell;
+        ctx.fillStyle = withAlpha(col, 0.16);
         ctx.fillRect(0, ys, ladderW, yh);
+        ctx.fillStyle = withAlpha(col, 0.5);
+        ctx.fillRect(0, ys, ladderW, g);
+        ctx.fillRect(0, ys + yh - g, ladderW, g);
       }
       /* The touch gets a seam, so the eye lands on the spread without hunting for it. */
       if (bb != null && r.p <= bb && r.p + s > bb) {
@@ -1256,10 +1263,13 @@ export function createLadder(host, api) {
         }
       }
 
+      const onLast = r.i === lastRowIdx;
+      if (onLast) ctx.font = `600 ${fpx}px ${PALETTE.uiNum}`;
       ctx.fillStyle = beyond ? withAlpha(PALETTE.inkFaint, 0.5)
-        : r.i === lastRowIdx ? PALETTE.ink : PALETTE.inkDim;
+        : onLast ? PALETTE.ink : PALETTE.inkDim;
       ctx.textAlign = 'center';
       ctx.fillText(full(r.p, dp), snap(px + priceW / 2), snap(ys + yh / 2));
+      if (onLast) ctx.font = `${fpx}px ${PALETTE.uiNum}`;
     }
 
     /* -------- the session's own marks --------
@@ -1406,38 +1416,49 @@ export function createLadder(host, api) {
       ctx.lineWidth = 1;
       ctx.strokeRect(0.5, hy + 0.5, ladderW - 1, rowH - 1);
     } else {
-      /* THE FOOTER IS THE MANUAL. Nobody reads a help page for a ladder, and the two gestures
-         that make this thing usable - the wheel moves through price, a modifier stretches the
-         rows - are invisible until someone tries them. Stating them where the eye already goes
-         for the row size costs a line and removes the whole "I do not know how to operate that"
-         problem. It gives way to the hovered row's numbers, which are worth more once the
-         pointer is actually in the ladder. */
-      ctx.fillStyle = PALETTE.inkFaint;
-      const covered = ((rows * s) / 2 / (mid || 1)) * 100;
-      const bits = [
-        /* "covers", because this number is what the column ACTUALLY shows while the control above
-           says what was asked for. Row sizes snap to a readable step, so the two differ by a
-           fraction - and two bare percentages that disagree read as a bug rather than as the
-           difference between a request and a result. */
-        `covers ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`,
-        `${full(s, dp)} ${api.quote ? api.quote() : ''}`.trim() + ' per row',
-      ];
-      if (!st.follow) bits.push('held - press Back to price');
-      /* THE GESTURE THE DEVICE ACTUALLY HAS. A phone has no wheel and no control key, so
-         "scroll to move, ctrl+scroll to stretch" was a line teaching two controls that are not
-         there - which is worse than teaching nothing, because it reads as a panel built for
-         something else. */
-      else bits.push(COARSE ? 'drag to move, pinch to stretch' : 'scroll to move, ctrl+scroll to stretch');
-      /* THE HINT IS THE PART THAT GIVES WAY. On a narrow column the whole line did not fit and
-         ran off the edge mid-word, which turns a line meant to teach the controls into evidence
-         that the panel is broken. The reach and the row size are the facts; the gesture note is
-         the luxury, so it is dropped first and the row size only after it. */
-      let line = bits.join('  \u00b7  ');
-      while (bits.length > 1 && ctx.measureText(line).width > ladderW - 14) {
-        bits.pop();
-        line = bits.join('  \u00b7  ');
+      /* THE DEPTH IMBALANCE, as one strip across the foot of the column.
+       *
+       * It used to sit in the header, where it was the fifth fact in a stack of five and read as
+       * decoration. It is the only figure on this panel that says which side is actually carrying
+       * size, and every exchange book puts it in exactly this place: a two-colour strip with the
+       * two shares written at its ends. Here it also takes the job the old footer was doing badly
+       * - a line of prose teaching the wheel and the modifier, which no professional tool prints
+       * and which ran off the edge of a narrow column mid-word.
+       *
+       * Summed over the whole loaded book rather than over what is on screen: "which side is
+       * bigger" is a question about the market, not about the scroll position.
+       */
+      let sumB = 0;
+      let sumA = 0;
+      for (const v of bidMap.values()) sumB += v;
+      for (const v of askMap.values()) sumA += v;
+      const tot = sumB + sumA || 1;
+      const pb = Math.round((sumB / tot) * 100);
+      ctx.font = `600 9px ${PALETTE.uiNum}`;
+      const lab = `${pb}%`;
+      const rab = `${100 - pb}%`;
+      const lw = Math.round(ctx.measureText(lab).width);
+      const rw = Math.round(ctx.measureText(rab).width);
+      ctx.fillStyle = withAlpha(PALETTE.buy, 0.9);
+      ctx.textAlign = 'left';
+      ctx.fillText(lab, snap(8), snap(H - FOOT_H / 2));
+      ctx.fillStyle = withAlpha(PALETTE.sell, 0.9);
+      ctx.textAlign = 'right';
+      ctx.fillText(rab, snap(ladderW - 8), snap(H - FOOT_H / 2));
+      const barX = 8 + lw + 6;
+      const barW = ladderW - 8 - rw - 6 - barX;
+      if (barW > 24) {
+        const by = snap(H - FOOT_H / 2 - 2);
+        /* Split on a whole pixel: a two-colour bar with a fractional seam draws a third colour
+           down the middle of itself, which at four pixels tall is most of what you see of it.
+           Eased like the bars above it - a strip that snaps between frames is the jumpiest thing
+           on the panel, because it is the widest. */
+        const splitW = snap(smooth('IMB', barW * (sumB / tot)));
+        ctx.fillStyle = withAlpha(PALETTE.buy, 0.5);
+        ctx.fillRect(barX, by, splitW, 4);
+        ctx.fillStyle = withAlpha(PALETTE.sell, 0.5);
+        ctx.fillRect(barX + splitW, by, barW - splitW, 4);
       }
-      ctx.fillText(line, snap(8), snap(H - FOOT_H / 2));
     }
     ctx.globalAlpha = 1;
     if (stale) {
@@ -1456,14 +1477,11 @@ export function createLadder(host, api) {
     }
     ctx.restore();
 
-    /* The control says how far the column reaches, because that is the question. On Fit the
-       reach is whatever the venue published, so it reports the number rather than promising
-       one. */
-    const covered = ((rows * s) / 2 / (mid || 1)) * 100;
-    groupLabel.textContent = isChartTick() ? `Chart ${full(s, dp)}`
-      : isFit() ? `Fit ${'\u00b1'}${covered.toFixed(covered < 1 ? 2 : 1)}%`
-        : `${'\u00b1'}${rangePct()}%`;
-    /* The only state the bar still carries: the reach, and the way back if you have left it. */
+    /* The stepper says the size of a row, in the currency the price is quoted in - the same
+       number the reference books print between their own arrows. Fit and Chart are sizes too,
+       so they print the price they worked out to rather than a mode word: the reader is told
+       what the ladder IS doing, and the list behind the value is where the mode is chosen. */
+    groupLabel.textContent = full(s, dp);
     btnBack.hidden = st.follow;
   }
 
