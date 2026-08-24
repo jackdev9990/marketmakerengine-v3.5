@@ -992,11 +992,11 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+/* The type is the micro-label's, in style.css - this rule restated it at eleven pixels in title
+   case, and because this sheet loads after that one it quietly won. The card's group heads read as
+   a different family from every other caption in the product for exactly that reason. */
 .keys-group h3 {
   margin: 0 0 11px;
-  color: var(--ink-dim);
-  font-size: var(--t-sm);
-  font-weight: var(--w-semi);
 }
 
 .keys-row {
@@ -1467,7 +1467,10 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
         heatmap 1:1; the chrome around it follows the Flows view's grammar, because both took the
         new-tab stage for the same reason: the map IS the panel. ---- */
 .lv-root { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
-.lv-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px; flex: 0 0 auto; }
+/* THE HEADER AND THE TOOLBAR SHARE A LEFT EDGE. The header was inset fourteen pixels and the band
+   under it ten, so "Back" and the first timeframe chip - the two things a reader's eye lands on
+   first - started four pixels apart. Nothing reads as sloppier than two rows that nearly line up. */
+.lv-head { display: flex; align-items: center; gap: 10px; padding: 9px 10px; flex: 0 0 auto; }
 /* min-width on the title alone was not enough: both children declare nowrap, so the title grew
    past the header instead of shrinking - at split-screen width it ran 217px off the edge. The
    name holds its full length and the status gives way, which is the right order to lose them. */

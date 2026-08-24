@@ -16,6 +16,6 @@ const f=p.frameLocator('iframe[src*="chart.html"]');
 await p.waitForTimeout(3500);
 await f.getByText(/^Liquidation map$/).first().click({timeout:20000});
 await p.waitForTimeout(9000);
-const shots=[['head',{x:0,y:0,width:760,height:150}],['axis',{x:1040,y:60,width:460,height:520}],['side',{x:1200,y:60,width:300,height:520}]];
+const shots=[['head',{x:0,y:0,width:760,height:150}],['axis',{x:1040,y:60,width:460,height:520}],['side',{x:1200,y:60,width:300,height:520}],['sidelow',{x:1200,y:440,width:300,height:500}]];
 for(const [name,clip] of shots){ await p.screenshot({path:`${out}-${name}.png`,clip}); console.log(name,'shot'); }
 await b.close();

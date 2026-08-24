@@ -91,8 +91,17 @@ const el = (tag, cls, text) => {
 
 const clampN = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-const fmtUsd = (v) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B`
-  : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : `$${Math.round(v / 1e3)}k`);
+/* ONE MONEY GRAMMAR ACROSS THE PRODUCT. This printed "$778k" beside "$95.39M" in the same column -
+   a lowercase unit and a rounded thousand next to two decimals and a capital - which is two
+   formatters wearing one column. The feed's rule (web/lib/flows-format.js) is the product's rule:
+   always two decimals, always the capital, so a column of sizes reads down. */
+const fmtUsd = (v) => {
+  if (!Number.isFinite(v)) return '--';
+  if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
+  if (v >= 1e3) return `$${(v / 1e3).toFixed(2)}K`;
+  return `$${v.toFixed(0)}`;
+};
 
 const fmtPx = (n) => {
   if (!Number.isFinite(n)) return '--';
@@ -654,6 +663,46 @@ const LIQ_PREVIEW = 3;
     return wrap;
   };
 
+  /* WHAT IT TAKES TO REACH THEM - the question the whole instrument is opened to answer.
+   *
+   * The panel says how much is resting and where the biggest of it sits; a reader still has to do
+   * the arithmetic that matters, which is "how much gets hit if this moves two per cent". The
+   * levels and the mark are both already here, so the answer is a sum, and it is the one thing on
+   * this surface the reference does not print.
+   *
+   * Cumulative, not per-band: price passing through 2% has already passed 1%, so the rows nest by
+   * construction and reading down the column is reading the same move getting worse. */
+  const LADDER = [0.01, 0.02, 0.05];
+  const ladderBlock = (title, buckets, mark, upKey, downKey, upLabel, downLabel) => {
+    if (!Number.isFinite(mark) || mark <= 0 || !buckets.length) return null;
+    const rows = LADDER.map((pct) => {
+      let up = 0;
+      let down = 0;
+      for (const b of buckets) {
+        if (!Number.isFinite(b.price)) continue;
+        if (b.price > mark && b.price <= mark * (1 + pct)) up += Number(b[upKey]) || 0;
+        else if (b.price < mark && b.price >= mark * (1 - pct)) down += Number(b[downKey]) || 0;
+      }
+      return { pct, up, down };
+    });
+    if (!rows.some((r) => r.up > 0 || r.down > 0)) return null;
+    const wrap = el('div', 'lvl');
+    wrap.appendChild(el('div', 'lvs-section', title));
+    const head = el('div', 'lvl-row lvl-head');
+    head.appendChild(el('span', 'lvl-pct', 'Move'));
+    head.appendChild(el('span', 'lvl-up', upLabel));
+    head.appendChild(el('span', 'lvl-down', downLabel));
+    wrap.appendChild(head);
+    for (const r of rows) {
+      const row = el('div', 'lvl-row');
+      row.appendChild(el('span', 'lvl-pct', `${(r.pct * 100).toFixed(0)}%`));
+      row.appendChild(el('span', 'lvl-up', r.up > 0 ? fmtUsd(r.up) : '--'));
+      row.appendChild(el('span', 'lvl-down', r.down > 0 ? fmtUsd(r.down) : '--'));
+      wrap.appendChild(row);
+    }
+    return wrap;
+  };
+
   const liqList = (rows, mark, coin) => {
     const wrap = el('div', 'lvs-list');
     if (!rows.length) {
@@ -791,6 +840,10 @@ const LIQ_PREVIEW = 3;
     side.appendChild(stopList([...(m.topBuy || [])].sort(bySize), mk, st.coin));
     side.appendChild(el('div', 'lvs-section', 'Top sell stops'));
     side.appendChild(stopList([...(m.topSell || [])].sort(bySize), mk, st.coin));
+    /* Buy stops arm above the mark and fire as forced buying; sell stops arm below. */
+    const ladder = ladderBlock('If price moves', m.buckets, mk,
+      'buyNotional', 'sellNotional', 'Buys fire', 'Sells fire');
+    if (ladder) side.appendChild(ladder);
   };
 
   /* WHICH MAP THE CANVAS IS SHOWING - asked in one place, because three separate readers of it
@@ -867,6 +920,11 @@ const LIQ_PREVIEW = 3;
     side.appendChild(liqList([...(m.topLong || [])].sort(bySize), m.mark, st.coin));
     side.appendChild(el('div', 'lvs-section', 'Top short liquidations'));
     side.appendChild(liqList([...(m.topShort || [])].sort(bySize), m.mark, st.coin));
+    /* A short liquidates on the way UP and a long on the way DOWN, so each column sums the side
+       that the move in its own direction would actually take out. */
+    const ladder = ladderBlock('If price moves', m.buckets, m.mark,
+      'shortNotional', 'longNotional', 'Shorts out', 'Longs out');
+    if (ladder) side.appendChild(ladder);
   };
 
   /* The stop map for this coin.
