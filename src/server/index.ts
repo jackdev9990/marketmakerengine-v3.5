@@ -65,7 +65,7 @@ import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor, fetchHlPo
    that dedupes and archives. See src/news/poller.ts for why X is read through one queue. */
 import { startNews, subscribeNews, newsHealth, newsStatus, newsSourceList as newsSources } from '../news/poller.js';
 import { step, watchBootLag } from './bootLag.js';
-import { recent as newsRecent, history as newsHistory } from '../news/store.js';
+import { recent as newsRecent, history as newsHistory, archiveDays } from '../news/store.js';
 import { quotes as newsQuotes } from '../news/quotes.js';
 import { mark as newsMark } from '../news/marks.js';
 import { logo as newsLogo, logoSyms } from '../news/logos.js';
@@ -1463,7 +1463,7 @@ const server = createServer((req, res) => {
     /* The registry and its health, which is what the settings panel prints. A source that is
        failing says so there rather than being quietly absent from the feed. */
     if (url.pathname === '/api/news/sources') {
-      return json(200, { sources: newsSources(), health: newsHealth(), status: newsStatus(), logos: logoSyms() });
+      return json(200, { sources: newsSources(), health: newsHealth(), status: newsStatus(), logos: logoSyms(), days: archiveDays() });
     }
 
     /* Prices for the pills under the headlines on screen. The client asks for the symbols it can

@@ -815,3 +815,102 @@
 @media (prefers-reduced-motion: reduce) {
   .od-s { transition: none !important; transform: none !important; }
 }
+
+/* THE CALENDAR. See lib/day-picker.js for why this is drawn rather than asked of the platform.
+ *
+ * The box, the hairline and the shadow are the menu's - showPanelAt puts this inside .ctxmenu, so
+ * the calendar cannot drift from every other dropdown in the product. What is here is only what is
+ * local to a month grid. */
+.ctxpanel { padding: 8px; }
+
+.dp { width: 232px; user-select: none; }
+
+.dp-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+/* The month is the panel's one title, so it takes the weight a title takes and the arrows stay
+   quiet either side of it. */
+.dp-month {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: var(--t-sm);
+  font-weight: var(--w-medium);
+  color: var(--ink);
+}
+.dp-nav { width: 22px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.dp-nav:disabled { opacity: .35; pointer-events: none; }
+
+/* SEVEN COLUMNS, ONE LATTICE. The weekday heads and the days share the same grid so a column of
+   Tuesdays is a straight line - two grids with their own gaps drift by a pixel and the whole month
+   reads hand-placed. */
+.dp-dows, .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; }
+/* Where it sits and how much room it takes - what it is SET in belongs to the micro-label rule in
+   style.css, which this joins. */
+.dp-dow { text-align: center; padding-bottom: 3px; }
+
+.dp-day {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  height: 28px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dp-day:hover { background: var(--panel-2); }
+.dp-day:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+
+/* The days either side of this month. Present so every week is a whole row, and unreadable on
+   purpose so they are never mistaken for days you can pick. */
+.dp-out { color: var(--ink-faint); opacity: .3; pointer-events: none; }
+
+/* Inside the archive but with nothing filed. Dimmed, not blocked: the day files are UTC and a
+   reader's own day straddles two of them, so this is a hint rather than a claim. */
+.dp-quiet { color: var(--ink-dim); }
+
+/* Outside the archive entirely - before the feed existed, or in the future. */
+.dp-none { color: var(--ink-faint); opacity: .28; cursor: default; }
+.dp-none:hover { background: transparent; }
+
+/* TODAY IS UNDERLINED, NOT FILLED. A filled today and a filled selection are two solid blocks in
+   one grid, and the reader has to work out which is which; the day being READ is the one that
+   needs to shout. */
+.dp-today { position: relative; font-weight: var(--w-medium); }
+.dp-today::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 10px;
+  height: 1px;
+  transform: translateX(-50%);
+  background: var(--ink-dim);
+}
+.dp-sel { background: var(--sel); color: var(--ink); font-weight: var(--w-medium); }
+.dp-sel::after { background: var(--ink); }
+.dp-kb { box-shadow: inset 0 0 0 1px var(--line-2); }
+
+.dp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+.dp-live { height: 22px; padding: 0 8px; font-size: var(--t-xs); }
+.dp-span {
+  margin-left: auto;
+  font-size: var(--t-2xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}

@@ -7,7 +7,8 @@
  * What was measured, verbatim:
  *
  *   answering and current   Bloomberg markets/economics/technology, CNBC top, Benzinga, FT,
- *                           MarketWatch top stories, Yahoo Finance, Investing.com, ForexLive,
+ *                           MarketWatch top stories (REMOVED 2026-08-25 at the owner's ask), Yahoo Finance,
+ *                           Investing.com, ForexLive,
  *                           Seeking Alpha market currents, ZeroHedge, BBC world/business,
  *                           Al Jazeera, SEC press, CoinDesk, Cointelegraph, The Block, Decrypt,
  *                           CryptoSlate, BeInCrypto, CryptoPotato.
@@ -61,8 +62,6 @@ export const SOURCES: Source[] = [
   { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
     home: 'https://www.benzinga.com', cats: ['stocks'], every: 60,
     note: 'Benzinga Lightning is a paid squawk with no public endpoint; this is their open newsroom feed.', off: true },
-  { id: 'marketwatch', name: 'MarketWatch', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories',
-    home: 'https://www.marketwatch.com', cats: ['stocks'], every: 60 },
   { id: 'yahoo-finance', name: 'Yahoo Finance', kind: 'rss', url: 'https://finance.yahoo.com/news/rssindex',
     home: 'https://finance.yahoo.com', cats: ['stocks'], every: 90, off: true,
     note: 'Off by default: Shopping copy and listicles down the same pipe as market news. Turn it on here if you want it.' },

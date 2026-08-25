@@ -32,6 +32,7 @@ import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, tone, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
 import { setNumber } from './odometer.js';
+import { openDayPicker } from './day-picker.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -184,6 +185,9 @@ export function renderNews(host, handlers = {}) {
     /* The day being READ, as YYYY-MM-DD, or null for the live wire. Set by the date control, and
        the one thing that makes a live arrival wait rather than push in at the top. */
     day: null,
+    /* Which days the archive holds, so the calendar shows what is there instead of offering every
+       day back to 1970 and answering most of them with nothing. Filled by the sources fetch. */
+    days: [],
     sel: -1,
     onDoc: null,
     onKey: null,
@@ -296,23 +300,24 @@ export function renderNews(host, handlers = {}) {
    * does - the input is hidden and `showPicker()` opens the platform's calendar. A hand-drawn
    * month grid here would be a second calendar to keep in step with the first, and the platform's
    * knows about locales, weeks and keyboards already. */
-  const dayInput = el('input', 'visually-hidden');
-  dayInput.type = 'date';
-  dayInput.tabIndex = -1;
-  dayInput.setAttribute('aria-hidden', 'true');
-  root.appendChild(dayInput);
-
   const dayBtn = el('button', 'ctl nw-tool');
   dayBtn.type = 'button';
   dayBtn.title = 'Go to a day';
   dayBtn.setAttribute('aria-label', 'Go to a day');
   dayBtn.appendChild(lucide('calendar', 13));
-  dayBtn.addEventListener('click', () => {
-    if (dayInput.showPicker) dayInput.showPicker();
-    else dayInput.focus();
+  dayBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const r = dayBtn.getBoundingClientRect();
+    openDayPicker({
+      at: { x: r.right - 232, y: r.bottom + 6 },
+      value: state.day,
+      days: state.days,
+      /* null is the Live button inside the calendar - the same act as the jump control, so it is
+         offered in both places rather than making the reader remember which one it was. */
+      onPick: (day) => (day ? goToDay(day) : backToLive()),
+    });
   });
   tools.appendChild(dayBtn);
-  dayInput.addEventListener('change', () => { if (dayInput.value) goToDay(dayInput.value); });
 
   const gearBtn = el('button', 'ctl nw-tool');
   gearBtn.type = 'button';
@@ -1061,7 +1066,6 @@ export function renderNews(host, handlers = {}) {
     state.oldest = end + 1;
     state.exhausted = false;
     state.sel = -1;
-    dayInput.value = value;
     jumpLabel.textContent = `Back to live - reading ${fmtDay(y, m, d)}`;
     jump.hidden = false;
     repaint();
@@ -1079,7 +1083,6 @@ export function renderNews(host, handlers = {}) {
     state.oldest = null;
     state.exhausted = false;
     state.sel = -1;
-    dayInput.value = '';
     jump.hidden = true;
     repaint();
     scroller.scrollTop = 0;
@@ -1493,6 +1496,8 @@ export function renderNews(host, handlers = {}) {
         state.logos = new Set(j.logos);
         paintPills();
       }
+      /* Which days the calendar may offer. Sorted at the server, and taken as given. */
+      if (Array.isArray(j.days)) state.days = j.days;
       if (!filterPanel.hidden) paintFilterPanel();
     } catch { /* the names still come down the stream */ }
   };

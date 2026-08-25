@@ -252,6 +252,19 @@ export function oldestInRing(): number | null {
   return last ? last.ts : null;
 }
 
+/**
+ * WHICH DAYS THE ARCHIVE ACTUALLY HOLDS, as YYYY-MM-DD.
+ *
+ * For the feed's calendar, so it can show what is there rather than offering every day back to
+ * 1970 and answering most of them with an empty list. These are UTC days, because that is how the
+ * files are named; the calendar treats them as a hint with a day of tolerance either side rather
+ * than a hard rule, since a reader's own day straddles two of them everywhere but Greenwich.
+ */
+export const archiveDays = (): string[] => dayNames()
+  .map((f) => f.slice(0, -'.ndjson'.length))
+  .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+  .sort();
+
 const dayNames = (): string[] => {
   try { return readdirSync(ROOT).filter((f) => f.endsWith('.ndjson')).sort().reverse(); }
   catch { return []; }

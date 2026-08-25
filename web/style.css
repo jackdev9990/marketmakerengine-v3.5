@@ -390,7 +390,9 @@ input {
 /* The head over each group in the web directory. */
 .wd-head,
 /* The word that labels a cascade summary in the liquidation feed. */
-.fl-cascade-word {
+.fl-cascade-word,
+/* The weekday heads over the feed's calendar - a column head, which is exactly this role. */
+.dp-dow {
   /* type-exempt: this IS the micro-label rule, so of course it says what a micro-label is set in. */
   font-size: var(--t-xs);
   font-weight: var(--w-semi);

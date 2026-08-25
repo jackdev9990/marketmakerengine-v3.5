@@ -207,6 +207,42 @@ const SUBMENUS = { show: () => SHOW_MENU, indicators: () => INDICATOR_MENU, data
 
 /* A generic menu at a point. Used for the drawing menu, which is built by the tools module rather
  * than declared here - the tools own which of their properties make sense to expose. */
+/**
+ * A PANEL WHERE A MENU WOULD GO, for the things that are not a list of rows.
+ *
+ * A calendar is a grid, not seven hundred menu entries, but everything AROUND it is identical to
+ * every dropdown in this application: the same ground and hairline, the same placement flush with
+ * its trigger and clamped to the window, the same dismissal on an outside click or Escape, the
+ * same bottom sheet on a phone where a rectangle at a point is the wrong grammar. That is the part
+ * worth having once. Written as its own opener rather than a flag on showMenuAt, because the two
+ * share their chrome and nothing else - the menu's keyboard travel is rows, and a calendar's is
+ * two dimensions its own content owns.
+ *
+ * @param {{x:number,y:number,minW?:number}} at  where the trigger is
+ * @param {HTMLElement} body  the panel's contents; this module owns the box around it
+ * @param {string} [cls]  an extra class for content-specific sizing
+ * @returns {HTMLElement} the panel, so a caller can focus something inside it
+ */
+export function showPanelAt(at, body, cls) {
+  closeMenus();
+  const m = el('div', `ctxmenu ctxpanel${cls ? ' ' + cls : ''}`);
+  m.appendChild(body);
+  if (PHONE) {
+    menuBack = el('div', 'ctx-back');
+    m.classList.add('sheet');
+    document.body.append(menuBack, m);
+  } else {
+    document.body.appendChild(m);
+    if (at.minW) m.style.minWidth = at.minW + 'px';
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(at.x, innerWidth - r.width - 8)) + 'px';
+    m.style.top = Math.max(8, Math.min(at.y, innerHeight - r.height - 8)) + 'px';
+  }
+  openEl = m;
+  arm();
+  return m;
+}
+
 export function showMenuAt(at, entries, onPick) {
   closeMenus();
   const m = el('div', 'ctxmenu compact');
