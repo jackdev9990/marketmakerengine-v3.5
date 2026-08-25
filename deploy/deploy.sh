@@ -222,19 +222,16 @@ if [ -n "${LIVEB:-}" ] && git cat-file -e "$LIVEB^{commit}" 2>/dev/null; then
     else
       # Anything that decides HOW the process starts, or what it starts with, is a restart too:
       # dependencies, the unit files and its drop-ins, the TypeScript config tsx compiles through.
-      HITS=$(printf '%s
-' "$CHANGED" | grep -E '^(package(-lock)?\.json|tsconfig\.json|deploy/)' || true)
-      GRAPHHITS=$(printf '%s
-' "$CHANGED" | grep -Fxf <(printf '%s
-' "$GRAPH") || true)
+      # deploy/ is not one thing: the unit file and its drop-ins ARE the running process, while
+      # deploy.sh itself runs from the dev machine and the box's copy is never read. Restarting for
+      # an edit to this script would be a restart for nothing, which is the whole bug.
+      HITS=$(echo "$CHANGED" | grep -E '^(package(-lock)?\.json|tsconfig\.json|deploy/[^/]*\.(conf|service|timer))$' || true)
+      GRAPHHITS=$(echo "$CHANGED" | grep -Fxf <(echo "$GRAPH") || true)
       if [ -z "$HITS" ] && [ -z "$GRAPHHITS" ]; then
         RESTART=0
-        WHY="$(printf '%s
-' "$CHANGED" | wc -l | tr -d ' ') changed file(s), none in the server graph"
+        WHY="$(echo "$CHANGED" | wc -l | tr -d ' ') changed file(s), none in the server graph"
       else
-        WHY="$(printf '%s
-' "$HITS" "$GRAPHHITS" | grep -v '^$' | head -3 | tr '
-' ' ')"
+        WHY="$(echo "$HITS" "$GRAPHHITS" | tr -s ' \n' ' ' | cut -c1-90)"
       fi
     fi
   fi
@@ -298,7 +295,7 @@ fi
 # archive catch-up is: a market listed next week records its tape from the moment it is declared
 # and has nothing behind it until this runs. Enabled here rather than by hand, so a rebuilt box
 # comes back with its history job rather than without it. The unit is a oneshot; enabling the
-# TIMER is what schedules it, and `systemctl enable --now` on a timer starts the clock without
+# TIMER is what schedules it, and 'systemctl enable --now' on a timer starts the clock without
 # running the job at deploy time.
 for u in liquiditycharts-hlcandles.service liquiditycharts-hlcandles.timer; do
   if ! cmp -s "deploy/\$u" "/etc/systemd/system/\$u"; then
@@ -350,7 +347,7 @@ fi
 if [ "$RESTART" != "1" ]; then
   said=000
   for i in 1 2 3 4 5 6; do
-    said=\$(curl -s -m 8 http://127.0.0.1:8081/api/version | tr -d ' "' | sed -n 's/.*build:\([^,}]*\).*//p')
+    said=\$(curl -s -m 8 http://127.0.0.1:8081/api/version | tr -d ' "' | sed -n 's/.*build:\([^,}]*\).*/\1/p')
     [ "\$said" = "$HASH" ] && break
     sleep 2
   done
