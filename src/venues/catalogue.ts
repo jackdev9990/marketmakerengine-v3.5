@@ -520,13 +520,25 @@ export async function discoverCoinbase(): Promise<{ listings: SymbolListing[]; d
  */
 const HL_INFO = 'https://api.hyperliquid.xyz/info';
 
+/* THROUGH THE RATE LIMITER, not straight at the venue.
+ *
+ * This used to be a bare fetch that threw on the first non-200, and on 2026-08-25 that quietly
+ * cost the picker its entire Hyperliquid section: the box had just started recording 73 tapes off
+ * the same host, discovery ran into the venue's per-IP budget, one request came back non-200, and
+ * the whole venue was dropped from the catalogue - 320 instruments, including every HIP-3 equity
+ * and metal - leaving a rebuilt catalogue that looked complete and was missing a venue.
+ *
+ * politeFetch is the per-host queue and backoff every other venue here already goes through. It
+ * learned POST for this one: Hyperliquid's entire read API is a single POST endpoint with the
+ * question in the body, so there is no GET to make. */
 async function hlInfo(body: unknown): Promise<any> {
-  const res = await fetch(HL_INFO, {
+  const res = await politeFetch(HL_INFO, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
+    absentOn: [],           // nothing here is a 404; every failure is worth retrying
   });
-  if (!res.ok) throw new Error(`hyperliquid info ${res.status}`);
+  if (!res) throw new Error('hyperliquid info: no response');
   return res.json();
 }
 
@@ -627,8 +639,14 @@ export async function refreshCatalogue(): Promise<FullCatalogue> {
     discoverBinance(),
     discoverCoinbase(),
     /* Hyperliquid is allowed to fail without taking the catalogue with it: it is the newest
-       source here and the only one whose shape is set by third-party builders. */
-    discoverHyperliquid().catch(() => ({ listings: [] as SymbolListing[], dropped: 0 })),
+       source here and the only one whose shape is set by third-party builders. LOUDLY, though -
+       a swallowed failure here writes a catalogue that is missing a whole venue and says nothing,
+       and the picker then shows an empty Stocks tab as though the venue had stopped listing them. */
+    discoverHyperliquid().catch((e: unknown) => {
+      console.error('[catalogue] hyperliquid discovery failed - its instruments, including every '
+        + `HIP-3 equity and metal, are NOT in this catalogue: ${(e as Error).message}`);
+      return { listings: [] as SymbolListing[], dropped: 0 };
+    }),
   ]);
   const symbols = [...bybit, ...binance.listings, ...coinbase.listings, ...hyperliquid.listings];
 
