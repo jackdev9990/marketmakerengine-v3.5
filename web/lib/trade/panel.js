@@ -32,7 +32,7 @@ import { openAccounts, closeAccounts, syncAccounts } from './accounts.js';
 import { createBroker } from './broker.js';
 import { assetInfo, approveAgent, listAgents } from './exchange.js';
 import { getOrCreateAgent, loadAgent, clearAgent, getAgentAddress } from './agent.js';
-import { hlCoinFor, resetSymbolMemo } from './symbol.js';
+import { hlCoinFor, paperCoinFor, guessSzDecimals, resetSymbolMemo } from './symbol.js';
 import { setLines } from './lines.js';
 import * as wallet from './wallet.js';
 import { geoVerdict, blockedText, resetGate } from './gate.js';
@@ -379,12 +379,27 @@ async function boot() {
 /** Resolve the chart's instrument to a Hyperliquid coin and load what we need to render it. */
 async function repoint() {
   const symbol = panel.api.symbol?.() || '';
-  const coin = await hlCoinFor(symbol).catch(() => null);
+  /* PAPER TAKES WHATEVER IS ON SCREEN; live needs a market the exchange actually lists. */
+  const coin = isPaper()
+    ? await paperCoinFor(symbol).catch(() => null)
+    : await hlCoinFor(symbol).catch(() => null);
   if (!panel) return;
   panel.coin = coin;
   panel.asset = null;
   if (coin) {
     try { panel.asset = await assetInfo(coin); } catch { panel.asset = null; }
+    if (!panel.asset && isPaper()) {
+      /* The exchange does not list it, and in practice that does not matter - but the size still
+         has to round to something sensible and the liquidation price still has to be computed
+         against a real maximum leverage, so both are derived rather than left undefined. */
+      panel.asset = {
+        szDecimals: guessSzDecimals(Number(panel.api.price?.())),
+        maxLeverage: 20,
+        onlyIsolated: false,
+        assetIndex: -1,
+        offExchange: true,
+      };
+    }
     /* The paper book needs the asset's own precision and maximum leverage: without them a size
        rounds to the wrong lot and the liquidation price is computed against a guess. */
     if (panel.asset) panel.broker.setMeta?.(coin, panel.asset);
@@ -659,8 +674,8 @@ function paintReady(host) {
     const box = el('div', 'tp-note');
     box.append(
       el('h3', null, 'Not on Hyperliquid'),
-      el('p', null, `${panel.api.symbol?.() || 'This instrument'} has no Hyperliquid perpetual, so there is nothing to trade from this chart.`),
-      el('p', 'tp-dim', 'Switch the chart to a market Hyperliquid lists and the ticket comes back.'),
+      el('p', null, `${panel.api.symbol?.() || 'This instrument'} has no Hyperliquid perpetual, so there is nothing to trade live from this chart.`),
+      el('p', 'tp-dim', 'Switch to Paper in the header and you can practise on it anyway - a practice account fills against the tape on screen, whatever venue it comes from.'),
     );
     host.appendChild(box);
     /* The ledger still belongs here: positions and orders in OTHER markets are the reason a

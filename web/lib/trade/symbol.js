@@ -27,9 +27,12 @@ const QUOTES = ['USDT', 'USDC', 'USDE', 'PERP', 'USD', 'EUR', 'BTC', 'ETH'];
  */
 export function baseOf(symbol) {
   if (!symbol) return '';
-  let s = String(symbol).toUpperCase().trim();
-  /* A HIP-3 asset is already Hyperliquid's own name, colon and all - hand it back untouched. */
-  if (s.includes(':')) return s;
+  const raw = String(symbol).trim();
+  /* A HIP-3 asset is already Hyperliquid's own name, colon and all - hand it back UNTOUCHED,
+     including its case. The dex prefix is lowercase and the ticker is upper ("xyz:SOXL"), and
+     upper-casing the pair invents a market nobody lists. */
+  if (raw.includes(':')) return raw;
+  let s = raw.toUpperCase();
   s = s.replace(/[-_/]/g, '');
   s = s.replace(/\.P$/, '').replace(/PERP$/, '');
   for (const q of QUOTES) {
@@ -77,6 +80,41 @@ export async function hlCoinFor(symbol) {
   const hit = candidates(base).find((c) => set.has(c)) || null;
   memo.set(base, hit);
   return hit;
+}
+
+/**
+ * THE MARKET FOR A PRACTICE ACCOUNT IS WHATEVER THE CHART IS SHOWING.
+ *
+ * Paper fills against the tape on screen, so it needs no exchange to have listed anything: a
+ * Bybit inverse, a Binance perp, a Coinbase spot pair, one of Hyperliquid's own equity or
+ * commodity markets, or something none of them carry - if this application can draw it, you can
+ * practise on it. Requiring a Hyperliquid perp here was a live-trading rule applied to a mode that
+ * never reaches an exchange, and it left most of what this site charts untradable on a balance
+ * that is not real.
+ *
+ * The Hyperliquid name is still PREFERRED when there is one, so a position opened in practice on
+ * BTC is the same row as a position opened live on BTC, and the size precision comes from the
+ * venue rather than from a guess.
+ */
+export async function paperCoinFor(symbol) {
+  return (await hlCoinFor(symbol)) || baseOf(symbol) || null;
+}
+
+/**
+ * How many decimals a size is quoted to, when no exchange is there to say. Derived from the price,
+ * because that is what the answer actually depends on: a five-figure asset is traded in
+ * ten-thousandths and a two-dollar one is not. The rungs match what Hyperliquid uses for assets in
+ * each band, so a market it DOES list rounds the same way in practice as it would live.
+ */
+export function guessSzDecimals(price) {
+  const p = Number(price);
+  if (!Number.isFinite(p) || p <= 0) return 2;
+  if (p >= 10_000) return 5;
+  if (p >= 1_000) return 4;
+  if (p >= 100) return 3;
+  if (p >= 1) return 2;
+  if (p >= 0.01) return 1;
+  return 0;
 }
 
 /** Drop the memo - the universe differs between testnet and mainnet, so a switch clears it. */

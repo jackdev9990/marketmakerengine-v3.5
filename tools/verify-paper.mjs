@@ -172,6 +172,37 @@ check('the account bar shows the practice balance',
   `the bar read "${((await page.textContent('.tp-acct')) || '').trim()}"`);
 check('no connect step is shown', await page.evaluate(() => !document.querySelector('.tp-walletbtn')));
 
+/* ------------------------------------------------- every market, not just the listed ones
+ * A practice account fills against the tape on screen, so it needs no exchange to have listed
+ * anything. This is the check that a market Hyperliquid does NOT carry - an equity, a commodity,
+ * a venue's own pair - is still tradable on a balance that is not real. */
+const anyMarket = await page.evaluate(async () => {
+  const { paperCoinFor, hlCoinFor, guessSzDecimals } = await import('/lib/trade/symbol.js');
+  return {
+    listed: await hlCoinFor('BTCUSD'),
+    listedPaper: await paperCoinFor('BTCUSD'),
+    unlistedLive: await hlCoinFor('SOXLUSD'),
+    unlistedPaper: await paperCoinFor('SOXLUSD'),
+    dashed: await paperCoinFor('WIF-USD'),
+    hip3: await paperCoinFor('xyz:SOXL'),
+    dp: [100_000, 2_500, 210, 3.4, 0.05, 0.0002].map(guessSzDecimals),
+  };
+});
+check('a listed market keeps the exchange own name in practice',
+  anyMarket.listed === 'BTC' && anyMarket.listedPaper === 'BTC',
+  JSON.stringify(anyMarket));
+check('a market the exchange does not carry is refused for LIVE trading',
+  anyMarket.unlistedLive === null);
+check('but it IS tradable on a practice account', anyMarket.unlistedPaper === 'SOXL',
+  `paper resolved "${anyMarket.unlistedPaper}"`);
+check('and a dashed venue pair resolves too', anyMarket.dashed === 'WIF',
+  `resolved "${anyMarket.dashed}"`);
+check("an equity market keeps its dex prefix and its case", anyMarket.hip3 === 'xyz:SOXL',
+  `resolved "${anyMarket.hip3}" - upper-casing the pair invents a market nobody lists`);
+check('size precision is derived from the price when no exchange says',
+  JSON.stringify(anyMarket.dp) === JSON.stringify([5, 4, 3, 2, 1, 0]),
+  `rungs were ${JSON.stringify(anyMarket.dp)}`);
+
 const noisy = errors.filter((e) => /trade|paper|hl\.js/i.test(e));
 check('no console errors from the trade tree', noisy.length === 0, noisy.slice(0, 3).join('\n        '));
 
