@@ -425,8 +425,14 @@
 }
 @media (max-width: 560px) {
   /* Fourteen points is a four-millimetre target. The circle grows a little and its REACH grows a
-     lot - eleven points of invisible margin on every side, which is the standard way to give a
-     small mark a thumb-sized target without letting it push the label around. */
+     lot - invisible margin around it, which is the standard way to give a small mark a
+     thumb-sized target without letting it push the label around.
+     THE REACH IS VERTICAL. It was eleven points on every side, and the sideways eleven hung past
+     the end of the row: an absolutely-positioned box outside its parent still counts toward that
+     parent's scrollable width, so every settings row on a phone carried eleven points of
+     invisible content past its own right edge and the sheet could be dragged sideways into
+     nothing. Rows are stacked, so the vertical reach is the one a thumb actually needs; the mark
+     is already 22 points wide and has the row's twelve-point gap beside it. */
   .set-page .fld-why {
     position: relative;
     width: 22px;
@@ -436,7 +442,7 @@
   .set-page .fld-why::after {
     content: '';
     position: absolute;
-    inset: -11px;
+    inset: -11px -2px;
   }
 }
 /* The two or three words that say what an abbreviated label means, on the label's own line. It is

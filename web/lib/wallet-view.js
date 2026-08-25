@@ -363,7 +363,12 @@ export function renderWalletView(host, opts = {}) {
     state.mode = 'board';
     /* The watchlist is many wallets and none of them is "the" account, so the curve has nothing to
        be a curve OF. Hidden rather than emptied - an empty plot above a list of wallets reads as a
-       chart that failed to load. */
+       chart that failed to load.
+       THE WHOLE ROW GOES, not just the plot. Hiding the chart alone left the row it sits in: its
+       own padding, its bottom rule, and a stats card that is a background and a one-pixel ring
+       around nothing - nineteen pixels of card-shaped nothing under the heading, which is the same
+       "failed to load" read this line was written to avoid, one element over. */
+    mid.hidden = true;
     chartHost.hidden = true;
     state.tracked = loadTracked();
     paintBoardHead();
@@ -1302,6 +1307,7 @@ export function renderWalletView(host, opts = {}) {
   function mountAccount(address) {
     state.mode = 'account';
     state.address = String(address || '').toLowerCase();
+    mid.hidden = false;
     chartHost.hidden = false;
     chart.setAddress(state.address);
     state.account = null;
