@@ -436,11 +436,19 @@ function tabToState() {
    * a missing tpoMode on it is an answer rather than a gap, and only a record predating the field
    * entirely is left alone. liqmap has always done exactly this, one line below; the profile
    * simply never got the same treatment. */
-  else if (t.view) setV(S.settings, 'tpo.chartMode', false);
-  /* Same contract as tpoMode above: absent means the record predates the field and must not
-     overwrite a mode somebody switched on by hand. */
+  /* `t.view` alone was too narrow a discriminator, and that is how a chart came up as a profile
+     nobody asked for. A view is carried by the non-chart tabs - news, watchlist, wallet - so an
+     INSTRUMENT tab written by this build has none, and the reset never fired for the tabs it was
+     written for: one dragged into a new pane, or handed an instrument from a row, kept whatever
+     mode the panel was last left in. A record naming a SYMBOL is an instrument tab, and every
+     path that writes one goes through commitView, which stamps tpoMode on it - so a symbol with
+     no tpoMode is a record built this second (false is what it means) or one predating the field
+     (false is what it should default to). Switching the mode on by hand is safe either way: that
+     goes through commitView too, and comes back with the flag set. */
+  else if (t.view || t.symbol) setV(S.settings, 'tpo.chartMode', false);
+  /* Same contract as tpoMode above. */
   if (t.liqMode != null) setV(S.settings, 'liqmap.chartMode', t.liqMode === true);
-  else if (t.view) setV(S.settings, 'liqmap.chartMode', false);
+  else if (t.view || t.symbol) setV(S.settings, 'liqmap.chartMode', false);
   commitView();   // whatever the tab was missing is now filled in from the settings, and written
 }
 
