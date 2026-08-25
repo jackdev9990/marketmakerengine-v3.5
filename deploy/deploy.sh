@@ -19,8 +19,14 @@
 # here should be run in a way that ignores them.
 set -euo pipefail
 
-HOST=${LC_HOST:-root@72.5.42.132}          # liquiditycharts.xyz A record; shared with atjliquidity
-KEY=${LC_KEY:-$HOME/.ssh/atjliquidity_ed25519}
+# CUT OVER 2026-08-25. liquiditycharts has its own box now - 4GB and 2 vCPU, instead of lodging on
+# atjliquidity's 956MB machine where it lived against a memory ceiling and was throttled by the
+# kernel. The key changed with the host: one key per box, so a compromised private key opens one
+# machine rather than both products. The old pair is kept here, commented, for one week - long
+# enough that a rollback is an edit rather than an excavation.
+#   HOST=root@72.5.42.132   KEY=$HOME/.ssh/atjliquidity_ed25519
+HOST=${LC_HOST:-root@167.233.80.114}       # liquiditycharts.xyz A record; this box is ours alone
+KEY=${LC_KEY:-$HOME/.ssh/liquiditycharts_ed25519}
 DIR=/opt/liquiditycharts
 
 if [ -n "$(git status --porcelain -- src web package.json)" ]; then
