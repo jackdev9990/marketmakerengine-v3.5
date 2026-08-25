@@ -325,6 +325,20 @@ it, shrinking every cell by one factor so nothing is truncated. Rows meet rather
 one-pixel gap once they are under seven pixels tall, because at three pixels a third of the profile
 was gaps and the silhouette read as static.
 
+**And a market profile is GREY, which is a measurement rather than a taste.** `tools/_palcmp.mjs`
+decodes a screenshot and prints the colours that actually cover a region, background dropped. Over
+the reference tool's own TPO chart every colour covering a profile is a pure grey - #303030 to
+#f0f0f0, zero saturation - and exactly one saturated colour appears anywhere in the region: the
+dark red of the POC line, on 0.3% of the pixels. Over ours, every entry came back between 17% and
+55%, because the value area was painted in the VWAP blue. That is what "it feels like it's made by
+AI" was. The blocks, the letters, the value-area lines and the profile candle are neutral now and
+the POC keeps its red; `verify:tpo` holds it, in counts of chroma rather than saturation as a
+percentage, because a near-black letter ink is not a colour however you divide it.
+
+Both statistics strips are off, as the reference install has them: a three-line caption over each
+of twenty profiles is sixty lines of small grey text over a chart whose subject is a shape.
+
+
 Four defaults were also wrong against the owner's own install, and each is one line in the dump:
 profile opacity 50 against its 100 (`TPO_opacity`), the POC drawn as a ray across the chart rather
 than on its own profile (`TPO_ShowPOCRay` is off there), poor highs capping every session
