@@ -646,6 +646,10 @@ function ticketCtx() {
     canTrade,
     mark: () => (panel?.coin ? panel.broker.state.marks?.[panel.coin] : NaN),
     chartPrice: () => Number(panel?.api.price?.()) || NaN,
+    mode: () => getMode(),
+    /* What is being TYPED, handed to the chart so the levels appear as they are entered rather
+       than only once the order exists. */
+    onDraft: (d) => { panel.draft = d; pushLines(); },
     status,
   };
 }

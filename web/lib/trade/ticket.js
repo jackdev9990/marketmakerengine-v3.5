@@ -1,27 +1,43 @@
-/* THE ORDER TICKET.
+/* THE ORDER TICKET - HyperDiscipline's, ported.
  *
- * Buy or sell, market or limit, a size, and one button that commits. Everything else on this
- * surface is in service of the three questions a person actually asks before pressing it: what
- * will this cost me in margin, what am I risking, and what do I already have on.
+ * His ask: "just make the right side panel more like hyperdiscipline... we had a clean, visuals
+ * pixel by pixel. The buttons, typography, the selector of the leverage. It had all of it. Like a
+ * front end exchange."
  *
- * Decisions worth stating, because each of them is a place a trading form usually goes wrong:
+ * So the layout, the controls and the copy below are read out of HyperDiscipline's own
+ * OrderTicket.jsx rather than remembered from a screenshot - which is the better reference,
+ * because it carries the reasons as well as the numbers. The reasons are worth keeping, and each
+ * of these was his call at the time:
  *
- *   THE BUTTON SAYS WHAT IT WILL DO. "Buy 0.05 BTC" and never "Submit". A committing button
- *   whose label does not contain the action is how people fire the wrong side.
+ *   LONG / SHORT AT THE TOP, segmented, the active side coloured and the other muted, with one
+ *   hairline under both. Direction is the first decision and the loudest thing on the surface.
  *
- *   SIZE IS IN WHICHEVER UNIT YOU THINK IN, and the other one is shown underneath rather than
- *   hidden behind the toggle. Nobody should have to press a control to find out what they are
- *   about to spend.
+ *   MARKET / LIMIT AS UNDERLINE TABS with a single sliding bar - "underline selector, not the
+ *   filled segmented look".
  *
- *   ONE INTENT, ONE ID. The client order id is minted when the button is pressed and the button
- *   is disabled until the exchange answers. A double-click cannot become two positions, and a
- *   send whose reply never arrives is reported as unknown - with the id to look it up by - rather
- *   than quietly retried into a doubled position.
+ *   THE LEVERAGE AND MARGIN CONTROLS ARE NEUTRAL - a flat fill and a hairline, label left and the
+ *   affordance icon right. A tinted version of these "read as AI and clashed with the CTA": green
+ *   and red are the only accents the ticket is allowed.
  *
- *   THE FORM IS NEVER CLEARED BY A FAILURE. A rejected order leaves everything typed exactly
- *   where it was, because the next thing that happens is a correction, not a re-entry.
+ *   THE AMOUNT IS ONE WELL - the word Amount only while it is empty, MAX inside on the left, the
+ *   number right-aligned with its unit, and a swap after a hairline. The number gets the whole
+ *   field, because a six-figure size was being clipped by chips on both sides.
+ *
+ *   THE % SLIDER's cyan fill is translucent so the snap dots read through it even at 100%, and the
+ *   knob is a small solid white dot with a dark ring so it sits ON the cyan rather than blending
+ *   into it.
+ *
+ * WHAT IS DELIBERATELY NOT PORTED: HD's Pro order types (Scale, TWAP, Stop Limit, Stop Market).
+ * The routing tier under this ticket sends market, limit and bracket triggers; a Pro menu whose
+ * entries cannot be sent is a menu that lies. It goes in when the routing does.
+ *
+ * The rules that guard the money are unchanged from the previous ticket, and are neither HD's nor
+ * ours to soften: one intent one client id, the button disabled until the exchange answers, a
+ * failure never clears the form, and a stop on the wrong side of the entry is refused before it is
+ * sent rather than after.
  */
 import { fmtUsd, fmtSize, fmtPx, makeCloid } from './format.js';
+import { lucide } from '../icons.js';
 import { askConfirm } from '../ask.js';
 
 const el = (tag, cls, text) => {
@@ -31,133 +47,223 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* Hyperliquid refuses anything under ten dollars of notional. Saying so before the send is the
-   difference between a form that teaches and one that just goes red. */
+/* Hyperliquid refuses anything under ten dollars of notional. */
 const MIN_NOTIONAL = 10;
+/* HD's own leverage rungs. */
+const LEV_STEPS = [1, 2, 3, 5, 10, 20, 25, 40];
+const PCT_STOPS = [0, 25, 50, 75, 100];
+/* The fee tiers the summary quotes - Hyperliquid's ordinary account. */
+const TAKER_FEE = 0.00045;
+const MAKER_FEE = 0.00015;
+
+/** One decimal point, whatever gets typed: "10.5.5" -> "10.55". */
+const decimalSan = (v) => {
+  const s = String(v ?? '').replace(/[^0-9.]/g, '');
+  const i = s.indexOf('.');
+  return i < 0 ? s : s.slice(0, i + 1) + s.slice(i + 1).replace(/\./g, '');
+};
 
 /**
- * @param {HTMLElement} host      where to mount
- * @param {object} ctx
- *   coin()          the Hyperliquid coin the panel is pointed at
- *   asset()         { szDecimals, maxLeverage, onlyIsolated } or null until meta lands
- *   account()       the live account state object
- *   agent()         the decrypted agent handle, or null
- *   mark()          the current mark price for the coin
- *   chartPrice()    the last price the CHART is showing, as a fallback before marks arrive
- *   broker()        the thing that fills orders - Hyperliquid, or the paper account. One shape
- *                   either way, which is the point: there is exactly one order form in this
- *                   product and what changes is who fills it.
- *   status(text,kind) print a line in the panel's status strip
+ * @param {HTMLElement} host
+ * @param {object} ctx  coin(), asset(), account(), broker(), canTrade(), mark(), chartPrice(),
+ *                      status(text, kind), mode(), and optionally onDraft(draft) so the chart can
+ *                      draw the levels being typed.
  */
 export function createTicket(host, ctx) {
-  const root = el('div', 'tp-ticket');
+  const root = el('div', 'hdt');
 
   /* ---------------------------------------------------------------- state */
   let side = 'buy';
   let type = 'limit';
-  let unit = 'usd';          // 'usd' | 'coin'
+  let unit = 'usd';            // 'usd' | 'coin'
+  let marginMode = 'cross';
+  let leverage = 3;
+  let pct = 0;
   let sending = false;
   let lastSubmit = 0;
 
-  /* --------------------------------------------------------------- markup */
-  const sideRow = el('div', 'tp-sides');
-  const buyBtn = el('button', 'btn tp-side tp-buy on', 'Buy');
-  const sellBtn = el('button', 'btn tp-side tp-sell', 'Sell');
-  sideRow.append(buyBtn, sellBtn);
+  /* ------------------------------------------------------------- builders */
+  function makeRow(label, value, tip) {
+    const r = el('div', 'hdt-row');
+    const k = el('span', tip ? 'hdt-tip' : null, label);
+    if (tip) k.title = tip;
+    const v = el('span', null, value);
+    r.append(k, v);
+    return {
+      el: r,
+      set: (text, tone) => {
+        v.textContent = text;
+        r.classList.toggle('up', tone === 'up');
+        r.classList.toggle('down', tone === 'down');
+      },
+    };
+  }
 
-  /* Limit and Market are a two-up SWITCH, so they take the field role and the system's one
-     answer to "this is the selected one" - not the quiet verb role, which paints nothing at rest
-     and left the pair reading as two words floating in the panel. */
-  const typeRow = el('div', 'tp-types');
-  const limitBtn = el('button', 'btn tp-type on', 'Limit');
-  const marketBtn = el('button', 'btn tp-type', 'Market');
-  typeRow.append(limitBtn, marketBtn);
+  function makeCheck(label) {
+    const b = el('button', 'hdt-check');
+    b.type = 'button';
+    const box = el('span', 'hdt-box');
+    box.append(lucide('check', 11));
+    b.append(box, el('span', null, label));
+    let on = false;
+    const api = {
+      el: b,
+      get checked() { return on; },
+      set(v) { on = !!v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); },
+      onChange: null,
+    };
+    b.addEventListener('click', () => { api.set(!on); api.onChange?.(on); });
+    api.set(false);
+    return api;
+  }
 
-  /* Leverage. A stepper rather than a slider - leverage is a number people know, and a slider
-     invites a drag past the number they meant - and it is the SAME welded stepper the toolbar
-     uses for the tick, because a second dialect for "step a number" is how a product stops
-     looking like one product. */
-  const levRow = el('div', 'tp-row tp-lev');
-  levRow.append(el('span', 'tp-lab', 'Leverage'));
-  const levBox = el('span', 'stepper tp-levbox');
-  const levDown = el('button', 'ctl tiny', '−');
-  levDown.setAttribute('aria-label', 'lower leverage');
-  const levVal = el('input', 'val tp-levval');
-  levVal.type = 'number'; levVal.min = '1'; levVal.step = '1'; levVal.value = '3';
-  levVal.setAttribute('aria-label', 'leverage');
-  const levUp = el('button', 'ctl tiny', '+');
-  levUp.setAttribute('aria-label', 'raise leverage');
-  levBox.append(levDown, levVal, levUp);
-  const levMode = el('button', 'btn tp-levmode', 'Cross');
-  levRow.append(levBox, levMode);
+  function makeCell(label, suffix) {
+    const c = el('div', 'hdt-field hdt-cell');
+    c.append(el('span', 'hdt-tag', label));
+    const i = el('input');
+    i.type = 'text'; i.inputMode = 'decimal'; i.placeholder = '0';
+    i.setAttribute('aria-label', label);
+    c.append(i);
+    if (suffix) c.append(el('span', 'hdt-unit', suffix));
+    return { el: c, input: i };
+  }
 
-  const pxRow = el('label', 'tp-row tp-px');
-  pxRow.append(el('span', 'tp-lab', 'Price'));
-  const pxInput = el('input', 'txt tp-input');
-  pxInput.type = 'text'; pxInput.inputMode = 'decimal'; pxInput.placeholder = 'market';
-  const pxMid = el('button', 'btn tp-mini', 'Mid');
-  pxRow.append(pxInput, pxMid);
+  /* ---------------------------------------------------------- long / short */
+  const sides = el('div', 'hdt-sides');
+  const buyBtn = el('button', 'hdt-side buy on', 'Long');
+  const sellBtn = el('button', 'hdt-side sell', 'Short');
+  sides.append(buyBtn, sellBtn);
 
-  const szRow = el('label', 'tp-row tp-sz');
-  szRow.append(el('span', 'tp-lab', 'Size'));
-  const szInput = el('input', 'txt tp-input');
-  szInput.type = 'text'; szInput.inputMode = 'decimal'; szInput.placeholder = '0';
-  const unitBtn = el('button', 'btn tp-mini tp-unit', 'USD');
-  szRow.append(szInput, unitBtn);
+  /* ------------------------------------------------------------- cluster */
+  const cluster = el('div', 'hdt-cluster');
 
-  const pctRow = el('div', 'tp-pcts');
-  const pctBtns = [10, 25, 50, 75, 100].map((p) => {
-    const b = el('button', 'btn tp-pct', `${p}%`);
-    b.dataset.pct = String(p);
-    return b;
-  });
-  pctRow.append(...pctBtns);
+  const types = el('div', 'hdt-types');
+  const marketTab = el('button', 'hdt-type', 'Market');
+  const limitTab = el('button', 'hdt-type on', 'Limit');
+  const underline = el('span', 'hdt-underline');
+  underline.setAttribute('aria-hidden', 'true');
+  types.append(marketTab, limitTab, underline);
 
-  const flags = el('div', 'tp-flags');
-  const reduceWrap = el('label', 'tp-check');
-  const reduceBox = el('input', 'fld-input');
-  reduceBox.type = 'checkbox';
-  reduceWrap.append(reduceBox, el('span', null, 'Reduce only'));
-  const postWrap = el('label', 'tp-check');
-  const postBox = el('input', 'fld-input');
-  postBox.type = 'checkbox';
-  postWrap.append(postBox, el('span', null, 'Post only'));
-  flags.append(reduceWrap, postWrap);
+  const levRow = el('div', 'hdt-lev');
+  const levBtn = el('button', 'hdt-levbtn');
+  const levLabel = el('span', null, '3x');
+  levBtn.append(levLabel, lucide('sliders', 13));
+  levBtn.setAttribute('aria-label', 'Adjust leverage');
+  const modeBtn = el('button', 'hdt-levbtn');
+  const modeLabel = el('span', null, 'Cross');
+  modeBtn.append(modeLabel, lucide('chevronDown', 13));
+  modeBtn.setAttribute('aria-label', 'Margin mode');
+  levRow.append(levBtn, modeBtn);
 
-  /* Brackets are folded away by default. A stop is the most important control on this form and
-     also the one that most people set after the entry, so it is one click, not a second screen. */
-  const bracketToggle = el('button', 'ctl tp-bracket-toggle', 'Add take profit / stop loss');
-  const brackets = el('div', 'tp-brackets');
-  brackets.hidden = true;
-  const tpRow = el('label', 'tp-row');
-  tpRow.append(el('span', 'tp-lab', 'Take profit'));
-  const tpInput = el('input', 'txt tp-input');
-  tpInput.type = 'text'; tpInput.inputMode = 'decimal'; tpInput.placeholder = 'price';
-  tpRow.append(tpInput);
-  const slRow = el('label', 'tp-row');
-  slRow.append(el('span', 'tp-lab', 'Stop loss'));
-  const slInput = el('input', 'txt tp-input');
-  slInput.type = 'text'; slInput.inputMode = 'decimal'; slInput.placeholder = 'price';
-  slRow.append(slInput);
-  brackets.append(tpRow, slRow);
+  const availRows = el('div', 'hdt-rows');
+  const availRow = makeRow('Available to Trade', '-');
+  const posRow = makeRow('Current Position', '0');
+  availRows.append(availRow.el, posRow.el);
 
-  const readout = el('div', 'tp-readout');
-  /* NOT the system's `primary` class. This button is filled, but it is filled with the SIDE's
-     colour, and wearing the primary role as well meant fighting an appearance that re-states
-     .btn.primary at a higher specificity - which is how a Buy button came out blue. It is a
-     field-role button with its own fill, and it is still the only filled thing on the surface. */
-  const submit = el('button', 'btn tp-submit', 'Buy');
+  cluster.append(types, levRow, availRows);
 
-  root.append(sideRow, typeRow, levRow, pxRow, szRow, pctRow, flags, bracketToggle, brackets, readout, submit);
-  host.appendChild(root);
+  /* ------------------------------------------------------------- the price */
+  const pxField = el('label', 'hdt-field hdt-px');
+  pxField.append(el('span', 'hdt-tag', 'Price'));
+  const pxInput = el('input');
+  pxInput.type = 'text'; pxInput.inputMode = 'decimal'; pxInput.placeholder = '0';
+  pxInput.setAttribute('aria-label', 'Limit price');
+  const midBtn = el('button', 'hdt-fieldbtn', 'Mid');
+  midBtn.type = 'button';
+  midBtn.title = 'Fill with the current mid';
+  pxField.append(pxInput, midBtn);
+
+  /* ------------------------------------------------------------ the amount */
+  const szField = el('div', 'hdt-field hdt-amount');
+  const szTag = el('span', 'hdt-tag', 'Amount');
+  const maxBtn = el('button', 'hdt-max', 'MAX');
+  maxBtn.type = 'button';
+  maxBtn.setAttribute('aria-label', 'Max amount');
+  const szInput = el('input');
+  szInput.type = 'text'; szInput.inputMode = 'decimal'; szInput.placeholder = '0.00';
+  szInput.setAttribute('aria-label', 'Order size');
+  const unitLabel = el('span', 'hdt-unit', 'USDC');
+  const swapBtn = el('button', 'hdt-fieldbtn');
+  swapBtn.type = 'button';
+  swapBtn.title = 'Switch USDC / coin';
+  swapBtn.setAttribute('aria-label', 'Switch amount unit');
+  swapBtn.append(lucide('swap', 13));
+  szField.append(szTag, maxBtn, szInput, unitLabel, swapBtn);
+
+  /* ------------------------------------------------------------- the slider */
+  const pctWrap = el('div', 'hdt-pct');
+  const track = el('div', 'hdt-track');
+  track.setAttribute('role', 'slider');
+  track.setAttribute('aria-label', 'Size as percent of buying power');
+  track.tabIndex = 0;
+  const rail = el('div', 'hdt-rail');
+  const fill = el('div', 'hdt-fill');
+  const dots = el('div', 'hdt-dots');
+  const dotEls = PCT_STOPS.map(() => el('span', 'hdt-dot'));
+  dots.append(...dotEls);
+  const knob = el('div', 'hdt-knob');
+  track.append(rail, fill, dots, knob);
+  const pctBox = el('div', 'hdt-pctbox');
+  const pctInput = el('input');
+  pctInput.type = 'text'; pctInput.inputMode = 'numeric'; pctInput.value = '0';
+  pctInput.setAttribute('aria-label', 'Percent of buying power');
+  pctBox.append(pctInput, el('span', null, '%'));
+  pctWrap.append(track, pctBox);
+
+  /* --------------------------------------------------------------- flags */
+  const flags = el('div', 'hdt-flags');
+  const reduceChk = makeCheck('Reduce Only');
+  const tpslChk = makeCheck('Take profit / stop loss');
+  flags.append(reduceChk.el, tpslChk.el);
+
+  /* ---------------------------------------------------------------- TP/SL */
+  const tpsl = el('div', 'hdt-tpsl');
+  tpsl.hidden = true;
+  tpsl.append(el('div', 'hdt-tpsl-title', 'Take profit / stop loss'));
+  const tpGrid = el('div', 'hdt-tpsl-grid');
+  const tpCell = makeCell('TP price');
+  const tpGain = makeCell('Gain', '%');
+  const slCell = makeCell('SL price');
+  const slLoss = makeCell('Loss', '%');
+  tpGrid.append(tpCell.el, tpGain.el, slCell.el, slLoss.el);
+  tpsl.append(tpGrid);
+
+  /* --------------------------------------------------------------- commit */
+  const submit = el('button', 'hdt-submit', 'Enter a size');
+  const summary = el('div', 'hdt-summary');
+  const liqRow = makeRow('Liquidation Price', 'N/A', 'The price at which this position would be closed by the exchange.');
+  const valRow = makeRow('Order Value', 'N/A');
+  const marRow = makeRow('Margin Required', 'N/A');
+  const slipRow = makeRow('Slippage', 'Est: 0.00% / Max: 5.00%', 'How far a market order is allowed to cross the book.');
+  const feeRow = makeRow('Fees', '0.0450% / 0.0150%', 'Taker and maker, at Hyperliquid’s ordinary tier.');
+  summary.append(liqRow.el, valRow.el, marRow.el, slipRow.el, feeRow.el);
+
+  const legal = el('div', 'hdt-legal');
+
+  root.append(sides, cluster, pxField, szField, pctWrap, flags, tpsl, submit, summary, legal);
+
+  /* The account card under the ticket - HD keeps equity and its parts in their own panel. */
+  const card = el('div', 'hdt-card');
+  const equity = el('div', 'hdt-equity');
+  equity.append(el('span', null, 'Total equity'), el('span', null, '-'));
+  const note = el('div', 'hdt-note');
+  const cardRows = el('div', 'hdt-rows');
+  const pnlRow = makeRow('Unrealized PnL', '-');
+  const usedRow = makeRow('Margin used', '-');
+  const levAccRow = makeRow('Account leverage', '-');
+  const wdRow = makeRow('Withdrawable', '-');
+  cardRows.append(pnlRow.el, usedRow.el, levAccRow.el, wdRow.el);
+  card.append(equity, note, cardRows);
+
+  host.append(root, card);
 
   /* ------------------------------------------------------------- helpers */
   const num = (v) => {
-    const n = Number(String(v ?? '').replace(/[^0-9.\-]/g, ''));
+    const n = Number(decimalSan(v));
     return Number.isFinite(n) ? n : NaN;
   };
 
-  /** The price this order would go on at: the typed limit, or the live mark for a market. */
+  /** The price this order would go on at: the typed limit, or the live mark. */
   function workingPrice() {
     if (type === 'limit') {
       const p = num(pxInput.value);
@@ -169,7 +275,7 @@ export function createTicket(host, ctx) {
     return Number.isFinite(c) && c > 0 ? c : NaN;
   }
 
-  /** Notional in USD from whatever unit the person is typing in. */
+  /** Notional in dollars, from whichever unit is being typed in. */
   function notional() {
     const v = num(szInput.value);
     if (!Number.isFinite(v) || v <= 0) return 0;
@@ -178,60 +284,42 @@ export function createTicket(host, ctx) {
     return Number.isFinite(px) ? v * px : 0;
   }
 
-  const leverage = () => Math.max(1, Math.floor(num(levVal.value) || 1));
+  const freeCollateral = () => Number(ctx.account()?.withdrawable) || 0;
+  const buyingPower = () => freeCollateral() * leverage;
+  const positionIn = () => (ctx.account()?.positions || []).find((p) => p.coin === ctx.coin()) || null;
 
-  /** What the account could put on at this leverage, in USD. */
-  function buyingPower() {
-    const a = ctx.account();
-    const free = Number(a?.withdrawable) || 0;
-    return free * leverage();
+  /* HD's own estimate: the price at which the loss has eaten the margin down to the maintenance
+     floor, where maintenance is half the initial margin at the asset's maximum leverage. */
+  function estLiq(entry) {
+    const maxLev = ctx.asset()?.maxLeverage || 20;
+    const mmf = 1 / (2 * Math.max(1, maxLev));
+    if (!Number.isFinite(entry) || entry <= 0) return null;
+    const px = side === 'buy'
+      ? entry * (1 - 1 / leverage + mmf)
+      : entry * (1 + 1 / leverage - mmf);
+    return px > 0 ? px : null;
   }
 
-  function setSide(next) {
-    side = next;
-    buyBtn.classList.toggle('on', side === 'buy');
-    sellBtn.classList.toggle('on', side === 'sell');
-    root.classList.toggle('is-sell', side === 'sell');
-    render();
-  }
-
-  function setType(next) {
-    type = next;
-    limitBtn.classList.toggle('on', type === 'limit');
-    marketBtn.classList.toggle('on', type === 'market');
-    pxRow.hidden = type === 'market';
-    postWrap.hidden = type === 'market';
-    if (type === 'market') postBox.checked = false;
-    render();
-  }
-
-  /* ---------------------------------------------------------------- wiring */
+  /* --------------------------------------------------------------- wiring */
   buyBtn.addEventListener('click', () => setSide('buy'));
   sellBtn.addEventListener('click', () => setSide('sell'));
-  limitBtn.addEventListener('click', () => setType('limit'));
-  marketBtn.addEventListener('click', () => setType('market'));
+  marketTab.addEventListener('click', () => setType('market'));
+  limitTab.addEventListener('click', () => setType('limit'));
 
-  levDown.addEventListener('click', () => { levVal.value = String(Math.max(1, leverage() - 1)); commitLeverage(); });
-  levUp.addEventListener('click', () => {
-    const max = ctx.asset()?.maxLeverage || 50;
-    levVal.value = String(Math.min(max, leverage() + 1));
-    commitLeverage();
-  });
-  levVal.addEventListener('change', commitLeverage);
-  levMode.addEventListener('click', () => {
-    const isolatedOnly = !!ctx.asset()?.onlyIsolated;
-    if (isolatedOnly) { ctx.status('This market is isolated-margin only.', 'warn'); return; }
-    levMode.textContent = levMode.textContent === 'Cross' ? 'Isolated' : 'Cross';
-    commitLeverage();
-  });
+  levBtn.addEventListener('click', () => void openLeverage());
+  modeBtn.addEventListener('click', () => void openMarginMode());
 
-  pxMid.addEventListener('click', () => {
+  midBtn.addEventListener('click', () => {
     const m = ctx.mark() || ctx.chartPrice();
-    const dp = ctx.asset()?.szDecimals ?? 2;
-    if (Number.isFinite(m) && m > 0) { pxInput.value = fmtPx(m, dp).replace(/,/g, ''); render(); }
+    if (Number.isFinite(m) && m > 0) {
+      pxInput.value = String(fmtPx(m, ctx.asset()?.szDecimals ?? 2)).replace(/,/g, '');
+      render();
+    }
   });
 
-  unitBtn.addEventListener('click', () => {
+  maxBtn.addEventListener('click', () => setPct(100));
+
+  swapBtn.addEventListener('click', () => {
     /* Convert the value rather than reinterpreting it - a "50" that meant dollars must not
        silently become fifty bitcoin because a button was pressed. */
     const px = workingPrice();
@@ -242,57 +330,207 @@ export function createTicket(host, ctx) {
         : String(Math.round(v * px * 100) / 100);
     }
     unit = unit === 'usd' ? 'coin' : 'usd';
-    unitBtn.textContent = unit === 'usd' ? 'USD' : (ctx.coin() || 'COIN');
     render();
   });
 
-  for (const b of pctBtns) {
-    b.addEventListener('click', () => {
-      const pct = Number(b.dataset.pct) / 100;
-      /* Reduce-only means the ceiling is the POSITION, not the balance: 100% of a close is the
-         whole position and nothing to do with how much margin is free. */
-      if (reduceBox.checked) {
-        const pos = ctx.account()?.positions?.find((p) => p.coin === ctx.coin());
-        const sz = Math.abs(Number(pos?.szi) || 0) * pct;
-        const px = workingPrice();
-        szInput.value = unit === 'coin'
-          ? String(Number(sz.toFixed(8)))
-          : String(Math.round(sz * (px || 0) * 100) / 100);
-      } else {
-        const usd = buyingPower() * pct;
-        const px = workingPrice();
-        szInput.value = unit === 'usd'
-          ? String(Math.floor(usd * 100) / 100)
-          : String(Number((usd / (px || 1)).toFixed(8)));
-      }
+  for (const input of [pxInput, szInput, tpCell.input, slCell.input]) {
+    input.addEventListener('input', () => {
+      input.value = decimalSan(input.value);
+      if (input === szInput) { pct = 0; pctInput.value = '0'; }
       render();
     });
   }
 
-  bracketToggle.addEventListener('click', () => {
-    brackets.hidden = !brackets.hidden;
-    bracketToggle.textContent = brackets.hidden ? 'Add take profit / stop loss' : 'Hide take profit / stop loss';
-    if (brackets.hidden) { tpInput.value = ''; slInput.value = ''; }
-    render();
+  tpGain.input.addEventListener('input', () => { tpGain.input.value = decimalSan(tpGain.input.value); fromGain(); });
+  slLoss.input.addEventListener('input', () => { slLoss.input.value = decimalSan(slLoss.input.value); fromLoss(); });
+
+  reduceChk.onChange = (on) => { if (on) tpslChk.set(false); syncTpSl(); render(); };
+  tpslChk.onChange = (on) => { if (on) reduceChk.set(false); syncTpSl(); render(); };
+
+  pctInput.addEventListener('input', () => {
+    const v = Math.max(0, Math.min(100, Math.round(Number(pctInput.value.replace(/[^0-9]/g, '')) || 0)));
+    setPct(v, { keepBox: true });
   });
 
-  reduceBox.addEventListener('change', () => {
-    /* A close does not get its own brackets, so the section goes away rather than sitting there
-       looking available. */
-    bracketToggle.hidden = reduceBox.checked;
-    if (reduceBox.checked) { brackets.hidden = true; tpInput.value = ''; slInput.value = ''; }
-    render();
+  /* The slider. Pointer capture, so a drag survives the pointer leaving the track. */
+  track.addEventListener('pointerdown', (e) => {
+    if (!buyingPower()) return;
+    track.setPointerCapture(e.pointerId);
+    const move = (ev) => setPct(pctFromX(ev.clientX));
+    setPct(pctFromX(e.clientX));
+    const up = () => {
+      track.removeEventListener('pointermove', move);
+      track.removeEventListener('pointerup', up);
+      track.removeEventListener('pointercancel', up);
+    };
+    track.addEventListener('pointermove', move);
+    track.addEventListener('pointerup', up);
+    track.addEventListener('pointercancel', up);
+  });
+  track.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 10 : 1;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { setPct(pct - step); e.preventDefault(); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { setPct(pct + step); e.preventDefault(); }
+    if (e.key === 'Home') { setPct(0); e.preventDefault(); }
+    if (e.key === 'End') { setPct(100); e.preventDefault(); }
   });
 
-  for (const input of [pxInput, szInput, tpInput, slInput]) {
-    input.addEventListener('input', render);
+  submit.addEventListener('click', () => void send());
+
+  function pctFromX(clientX) {
+    const r = track.getBoundingClientRect();
+    return Math.round(((clientX - r.left) / Math.max(1, r.width)) * 100);
   }
-  postBox.addEventListener('change', render);
 
-  submit.addEventListener('click', send);
+  function setPct(next, { keepBox = false } = {}) {
+    pct = Math.max(0, Math.min(100, Math.round(next)));
+    const px = workingPrice();
+    /* Reduce-only means the ceiling is the POSITION, not the balance: 100% of a close is the
+       whole position and nothing to do with how much margin is free. */
+    if (reduceChk.checked) {
+      const pos = positionIn();
+      const sz = Math.abs(Number(pos?.szi) || 0) * (pct / 100);
+      szInput.value = unit === 'coin'
+        ? String(Number(sz.toFixed(8)))
+        : String(Math.round(sz * (px || 0) * 100) / 100);
+    } else {
+      const usd = buyingPower() * (pct / 100);
+      szInput.value = unit === 'usd'
+        ? String(Math.floor(usd * 100) / 100)
+        : String(Number((usd / (px || 1)).toFixed(8)));
+    }
+    if (!keepBox) pctInput.value = String(pct);
+    render();
+  }
 
-  /* Leverage is exchange state, not form state: it applies to the whole position in that coin,
-     so it is sent when it changes rather than riding along with the order. Debounced, because a
+  function setSide(next) {
+    side = next;
+    buyBtn.classList.toggle('on', side === 'buy');
+    sellBtn.classList.toggle('on', side === 'sell');
+    /* Flipping side CLEARS the brackets: a long's take profit sits above the entry and means
+       nothing on a short, and a stale level left on the chart is worse than none at all. */
+    tpCell.input.value = '';
+    slCell.input.value = '';
+    tpGain.input.value = '';
+    slLoss.input.value = '';
+    render();
+  }
+
+  function setType(next) {
+    type = next;
+    marketTab.classList.toggle('on', type === 'market');
+    limitTab.classList.toggle('on', type === 'limit');
+    pxField.hidden = type === 'market';
+    moveUnderline();
+    render();
+  }
+
+  function moveUnderline() {
+    const active = type === 'market' ? marketTab : limitTab;
+    underline.style.width = `${active.offsetWidth}px`;
+    underline.style.transform = `translateX(${active.offsetLeft}px)`;
+  }
+
+  function syncTpSl() {
+    tpsl.hidden = !tpslChk.checked;
+    if (tpsl.hidden) {
+      tpCell.input.value = ''; slCell.input.value = '';
+      tpGain.input.value = ''; slLoss.input.value = '';
+    }
+  }
+
+  /* Gain and loss are the same decision said the other way round, so each writes the other. */
+  function fromGain() {
+    const g = num(tpGain.input.value);
+    const entry = workingPrice();
+    if (!Number.isFinite(g) || !Number.isFinite(entry) || entry <= 0) { render(); return; }
+    const move = (g / 100) / leverage;
+    tpCell.input.value = String(Number((side === 'buy' ? entry * (1 + move) : entry * (1 - move)).toFixed(6)));
+    render();
+  }
+
+  function fromLoss() {
+    const l = num(slLoss.input.value);
+    const entry = workingPrice();
+    if (!Number.isFinite(l) || !Number.isFinite(entry) || entry <= 0) { render(); return; }
+    const move = (l / 100) / leverage;
+    slCell.input.value = String(Number((side === 'buy' ? entry * (1 - move) : entry * (1 + move)).toFixed(6)));
+    render();
+  }
+
+  /* ------------------------------------------------------------- the modals
+   * One small chooser, used by leverage and by margin mode. It is the shape HD's margin-mode
+   * modal is: the choice is consequential, so it is an explicit pick that spells out what it
+   * does - never a silent toggle - and it only applies on confirm. */
+
+  function pickOne(title, options, current) {
+    return new Promise((resolve) => {
+      const back = el('div', 'hdt-modal-back');
+      const box = el('div', 'hdt-modal');
+      box.append(el('h3', null, title));
+      let choice = current;
+      const btns = options.map((o) => {
+        const b = el('button', `hdt-opt${o.value === current ? ' on' : ''}`);
+        b.type = 'button';
+        const head = el('div', 'hdt-opthead');
+        const mark = el('span', 'hdt-optmark');
+        mark.append(lucide('check', 12));
+        head.append(mark, el('span', 'hdt-optlabel', o.label));
+        b.append(head);
+        if (o.note) b.append(el('p', 'hdt-optnote', o.note));
+        b.addEventListener('click', () => {
+          choice = o.value;
+          for (const other of btns) other.classList.toggle('on', other === b);
+        });
+        return b;
+      });
+      box.append(...btns);
+      const confirm = el('button', 'hdt-confirm', 'Confirm');
+      confirm.type = 'button';
+      const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+      const onKey = (e) => { if (e.key === 'Escape') { close(); resolve(null); } };
+      confirm.addEventListener('click', () => { close(); resolve(choice); });
+      box.append(confirm);
+      back.addEventListener('click', (e) => { if (e.target === back) { close(); resolve(null); } });
+      document.addEventListener('keydown', onKey);
+      back.append(box);
+      (host.closest('.tradepanel') || document.body).appendChild(back);
+    });
+  }
+
+  async function openLeverage() {
+    const maxLev = ctx.asset()?.maxLeverage || 20;
+    const steps = LEV_STEPS.filter((n) => n <= maxLev);
+    if (steps[steps.length - 1] !== maxLev) steps.push(maxLev);
+    const picked = await pickOne(
+      `${ctx.coin() || ''} leverage`,
+      steps.map((n) => ({ label: `${n}x`, value: n })),
+      leverage,
+    );
+    if (picked == null) return;
+    leverage = picked;
+    levLabel.textContent = `${leverage}x`;
+    commitLeverage();
+  }
+
+  async function openMarginMode() {
+    if (ctx.asset()?.onlyIsolated) { ctx.status('This market is isolated-margin only.', 'warn'); return; }
+    const picked = await pickOne(
+      `${ctx.coin() || ''} margin mode`,
+      [
+        { label: 'Cross', value: 'cross', note: 'Every cross position shares the same collateral. A loss in one can liquidate another.' },
+        { label: 'Isolated', value: 'isolated', note: 'Only the margin assigned to this position is at risk. It liquidates on its own.' },
+      ],
+      marginMode,
+    );
+    if (picked == null) return;
+    marginMode = picked;
+    modeLabel.textContent = marginMode === 'cross' ? 'Cross' : 'Isolated';
+    commitLeverage();
+  }
+
+  /* Leverage is exchange state, not form state: it applies to the whole position in that coin, so
+     it is sent when it changes rather than riding along with the order. Debounced, because a
      stepper held down would otherwise be one signed action per press. */
   let levTimer = null;
   function commitLeverage() {
@@ -301,12 +539,8 @@ export function createTicket(host, ctx) {
     clearTimeout(levTimer);
     levTimer = setTimeout(async () => {
       try {
-        await ctx.broker().setLeverage({
-          coin: ctx.coin(),
-          leverage: leverage(),
-          isCross: levMode.textContent === 'Cross',
-        });
-        ctx.status(`Leverage ${leverage()}x ${levMode.textContent.toLowerCase()}`, 'ok');
+        await ctx.broker().setLeverage({ coin: ctx.coin(), leverage, isCross: marginMode === 'cross' });
+        ctx.status(`Leverage ${leverage}x ${marginMode}`, 'ok');
       } catch (err) {
         ctx.status(err?.message || 'Could not set leverage', 'error');
       }
@@ -316,42 +550,68 @@ export function createTicket(host, ctx) {
   /* ---------------------------------------------------------------- render */
   function render() {
     const coin = ctx.coin() || '';
-    const asset = ctx.asset();
-    const dp = asset?.szDecimals ?? 2;
+    const dp = ctx.asset()?.szDecimals ?? 2;
+    const acct = ctx.account();
     const px = workingPrice();
     const usd = notional();
     const coinSize = Number.isFinite(px) && px > 0 ? usd / px : 0;
 
-    unitBtn.textContent = unit === 'usd' ? 'USD' : (coin || 'COIN');
+    unitLabel.textContent = unit === 'usd' ? 'USDC' : (coin || 'COIN');
+    szTag.hidden = !!szInput.value;
+    maxBtn.disabled = !buyingPower();
+    pctWrap.classList.toggle('is-off', !buyingPower());
 
-    /* The other unit, always visible. */
-    const other = unit === 'usd'
-      ? (coinSize > 0 ? `${fmtSize(coinSize, dp)} ${coin}` : '')
-      : (usd > 0 ? fmtUsd(usd) : '');
-    const margin = usd > 0 ? usd / leverage() : 0;
+    fill.style.width = `${pct}%`;
+    knob.style.left = `${pct}%`;
+    dotEls.forEach((d, i) => d.classList.toggle('lit', pct >= PCT_STOPS[i]));
 
-    readout.textContent = '';
-    if (other) readout.append(row('Order value', `${fmtUsd(usd)}${unit === 'usd' && other ? ` · ${other}` : ''}`));
-    if (margin > 0) readout.append(row('Margin', fmtUsd(margin)));
-    const free = Number(ctx.account()?.withdrawable) || 0;
-    readout.append(row('Available', fmtUsd(free)));
+    availRow.set(acct?.ready ? fmtUsd(acct.withdrawable) : '-');
+    const pos = positionIn();
+    posRow.set(
+      pos ? `${fmtSize(Math.abs(pos.szi), dp)} ${coin}` : `0 ${coin}`,
+      pos ? (pos.szi > 0 ? 'up' : 'down') : null,
+    );
 
+    const margin = usd > 0 ? usd / leverage : 0;
+    valRow.set(usd > 0 ? `${fmtUsd(usd)}${coinSize > 0 ? ` · ${fmtSize(coinSize, dp)} ${coin}` : ''}` : 'N/A');
+    marRow.set(margin > 0 ? fmtUsd(margin) : 'N/A');
+    const liq = usd > 0 ? estLiq(px) : null;
+    liqRow.set(liq ? fmtPx(liq, dp) : 'N/A');
+    slipRow.set(type === 'market' ? 'Est: 0.00% / Max: 5.00%' : 'Limit — no slippage');
+    const feeRate = type === 'market' ? TAKER_FEE : MAKER_FEE;
+    feeRow.set(usd > 0 ? `${fmtUsd(usd * feeRate)} · ${(feeRate * 100).toFixed(4)}%` : '0.0450% / 0.0150%');
+
+    /* The button says what it will do, always. "Submit" is how people fire the wrong side. */
     const verb = side === 'buy' ? 'Buy' : 'Sell';
     const sizeText = unit === 'coin' && num(szInput.value) > 0
       ? `${fmtSize(num(szInput.value), dp)} ${coin}`
       : usd > 0 ? fmtUsd(usd) : '';
-    submit.textContent = sending ? 'Sending...' : `${verb}${sizeText ? ` ${sizeText}` : ''}${coin && unit === 'usd' ? ` ${coin}` : ''}`;
-    submit.classList.toggle('tp-sell-btn', side === 'sell');
-
     const why = blockingReason(usd, px);
+    submit.classList.toggle('sell', side === 'sell');
     submit.disabled = sending || !!why;
     submit.title = why || '';
-  }
+    submit.textContent = sending ? 'Sending...'
+      : !usd ? 'Enter a size'
+        : `${verb} ${sizeText}${coin && unit === 'usd' ? ` ${coin}` : ''}`;
 
-  function row(label, value) {
-    const r = el('div', 'tp-readrow');
-    r.append(el('span', null, label), el('span', 'tp-readval', value));
-    return r;
+    const paper = ctx.mode?.() === 'paper';
+    legal.textContent = paper
+      ? 'Practice orders. Nothing is routed to an exchange and no funds are involved.'
+      : 'By submitting this trade you agree to the terms, and attest that you are not trading from a restricted territory.';
+
+    const eqVal = equity.lastElementChild;
+    eqVal.textContent = acct?.ready ? fmtUsd(acct.equity) : '-';
+    const unreal = (acct?.positions || []).reduce((a, p) => a + (Number(p.unrealizedPnl) || 0), 0);
+    pnlRow.set(acct?.ready ? fmtUsd(unreal, { sign: true }) : '-', unreal > 0 ? 'up' : unreal < 0 ? 'down' : null);
+    usedRow.set(acct?.ready ? fmtUsd(acct.marginUsed) : '-');
+    const accLev = acct?.equity > 0 ? acct.marginUsed / acct.equity : 0;
+    levAccRow.set(acct?.ready ? `${accLev.toFixed(2)}x` : '-');
+    wdRow.set(acct?.ready ? fmtUsd(acct.withdrawable) : '-');
+    note.hidden = !paper;
+    note.textContent = 'Practice account. The balance lives in this browser and resets when you say so.';
+
+    /* Anything typed that the chart can draw, it should be drawing. */
+    ctx.onDraft?.(api.draft());
   }
 
   /** Why the button is off, in words, or null when it is on. */
@@ -362,19 +622,19 @@ export function createTicket(host, ctx) {
     if (type === 'limit' && !(Number.isFinite(px) && px > 0)) return 'Enter a limit price';
     if (!(usd > 0)) return 'Enter a size';
     if (usd < MIN_NOTIONAL) return `Hyperliquid needs at least ${fmtUsd(MIN_NOTIONAL)} of notional`;
-    if (!reduceBox.checked && usd > buyingPower() * 1.001) return 'That is more than this account can margin';
-    if (reduceBox.checked) {
-      const pos = ctx.account()?.positions?.find((p) => p.coin === ctx.coin());
+    if (!reduceChk.checked && usd > buyingPower() * 1.001) return 'That is more than this account can margin';
+    if (reduceChk.checked) {
+      const pos = positionIn();
       if (!pos) return 'Reduce only, but there is no position in this market';
       const wrongWay = (side === 'buy' && pos.szi > 0) || (side === 'sell' && pos.szi < 0);
       if (wrongWay) return `Reduce only: a ${pos.szi > 0 ? 'long' : 'short'} is closed by ${pos.szi > 0 ? 'selling' : 'buying'}`;
     }
-    if (!brackets.hidden) {
-      const tp = num(tpInput.value);
-      const sl = num(slInput.value);
+    if (tpslChk.checked) {
+      const tp = num(tpCell.input.value);
+      const sl = num(slCell.input.value);
       const ref = Number.isFinite(px) ? px : NaN;
-      if (tpInput.value && !(tp > 0)) return 'That take profit is not a price';
-      if (slInput.value && !(sl > 0)) return 'That stop loss is not a price';
+      if (tpCell.input.value && !(tp > 0)) return 'That take profit is not a price';
+      if (slCell.input.value && !(sl > 0)) return 'That stop loss is not a price';
       if (Number.isFinite(ref)) {
         if (tp > 0 && ((side === 'buy' && tp <= ref) || (side === 'sell' && tp >= ref))) {
           return `A ${side === 'buy' ? 'long' : 'short'} takes profit ${side === 'buy' ? 'above' : 'below'} the entry`;
@@ -390,8 +650,7 @@ export function createTicket(host, ctx) {
   /* ------------------------------------------------------------------ send */
   async function send() {
     if (sending) return;
-    /* A second press inside a quarter second is a double-click, not a second order. */
-    if (Date.now() - lastSubmit < 250) return;
+    if (Date.now() - lastSubmit < 250) return;   // a second press inside a quarter second is a double-click
     lastSubmit = Date.now();
 
     const coin = ctx.coin();
@@ -401,11 +660,11 @@ export function createTicket(host, ctx) {
     const px = workingPrice();
     const dp = ctx.asset()?.szDecimals ?? 2;
     const isBuy = side === 'buy';
-    const reduceOnly = reduceBox.checked;
+    const reduceOnly = reduceChk.checked;
 
     /* A market order is the one shape with no price on it, so it is the one shape where a fat
-       finger has nothing to catch it. Confirm the big ones - big meaning most of what the
-       account could do, not a number we invented. */
+       finger has nothing to catch it. Big means most of what the account could do, not a number
+       we invented. */
     if (type === 'market' && !reduceOnly && usd > Math.max(1000, buyingPower() * 0.5)) {
       const ok = await askConfirm(
         'Market order',
@@ -421,18 +680,15 @@ export function createTicket(host, ctx) {
     render();
     ctx.status(`${isBuy ? 'Buying' : 'Selling'} ${fmtUsd(usd)} of ${coin}...`, 'pending');
 
-    const tp = !brackets.hidden && num(tpInput.value) > 0 ? num(tpInput.value) : null;
-    const sl = !brackets.hidden && num(slInput.value) > 0 ? num(slInput.value) : null;
+    const tp = tpslChk.checked && num(tpCell.input.value) > 0 ? num(tpCell.input.value) : null;
+    const sl = tpslChk.checked && num(slCell.input.value) > 0 ? num(slCell.input.value) : null;
     const sizeArg = unit === 'coin' ? { size: num(szInput.value) } : { sizeUsd: usd };
 
     try {
       const broker = ctx.broker();
       const res = type === 'market'
         ? await broker.placeMarket({ coin, isBuy, reduceOnly, tpPx: tp, slPx: sl, cloid, ...sizeArg })
-        : await broker.placeLimit({
-          coin, isBuy, limitPx: px, reduceOnly,
-          tif: postBox.checked ? 'Alo' : 'Gtc', tpPx: tp, slPx: sl, cloid, ...sizeArg,
-        });
+        : await broker.placeLimit({ coin, isBuy, limitPx: px, reduceOnly, tif: 'Gtc', tpPx: tp, slPx: sl, cloid, ...sizeArg });
       reportResult(res, { isBuy, coin, dp });
     } catch (err) {
       /* An OrderSubmitError carries the cloid precisely so this message can be honest about the
@@ -457,18 +713,22 @@ export function createTicket(host, ctx) {
     const filled = statuses.find((s) => s?.filled)?.filled;
     if (filled) {
       ctx.status(`${isBuy ? 'Bought' : 'Sold'} ${fmtSize(Number(filled.totalSz), dp)} ${coin} at ${fmtPx(Number(filled.avgPx), dp)}`, 'ok');
-      szInput.value = '';
-      render();
+      clearSize();
       return;
     }
-    const resting = statuses.find((s) => s?.resting)?.resting;
-    if (resting) {
+    if (statuses.find((s) => s?.resting)) {
       ctx.status(`Order resting at ${fmtPx(workingPrice(), dp)}`, 'ok');
-      szInput.value = '';
-      render();
+      clearSize();
       return;
     }
     ctx.status('Order sent', 'ok');
+  }
+
+  function clearSize() {
+    szInput.value = '';
+    pct = 0;
+    pctInput.value = '0';
+    render();
   }
 
   /* ------------------------------------------------------------------ api */
@@ -477,32 +737,61 @@ export function createTicket(host, ctx) {
   async function sync() {
     const coin = ctx.coin();
     if (coin) {
-      /* Leverage the account is ALREADY on for this coin, so the form opens telling the truth
-         rather than announcing a default the exchange has never heard of. */
-      const pos = ctx.account()?.positions?.find((p) => p.coin === coin);
+      const pos = positionIn();
       if (pos?.leverage) {
-        levVal.value = String(pos.leverage.value);
-        levMode.textContent = pos.leverage.type === 'isolated' ? 'Isolated' : 'Cross';
+        leverage = pos.leverage.value;
+        marginMode = pos.leverage.type === 'isolated' ? 'isolated' : 'cross';
       }
       try {
         const a = await ctx.broker().assetInfo(coin);
-        if (a.onlyIsolated) levMode.textContent = 'Isolated';
-        if (leverage() > a.maxLeverage) levVal.value = String(a.maxLeverage);
+        if (a.onlyIsolated) marginMode = 'isolated';
+        if (leverage > a.maxLeverage) leverage = a.maxLeverage;
       } catch { /* the panel already says the market is not tradable */ }
+      levLabel.textContent = `${leverage}x`;
+      modeLabel.textContent = marginMode === 'cross' ? 'Cross' : 'Isolated';
     }
+    moveUnderline();
     render();
   }
 
-  /** Put a price into the ticket - the chart's click-to-price path lands here. */
-  function setPrice(px) {
+  /**
+   * Put a price into the ticket. The chart's click-to-price and its draggable order lines land
+   * here, which is what makes the chart and the form one surface rather than two.
+   */
+  function setPrice(px, what = 'limit') {
     const dp = ctx.asset()?.szDecimals ?? 2;
     if (!Number.isFinite(px) || px <= 0) return;
-    setType('limit');
-    pxInput.value = fmtPx(px, dp).replace(/,/g, '');
+    const text = String(fmtPx(px, dp)).replace(/,/g, '');
+    if (what === 'tp') { tpslChk.set(true); syncTpSl(); tpCell.input.value = text; }
+    else if (what === 'sl') { tpslChk.set(true); syncTpSl(); slCell.input.value = text; }
+    else { setType('limit'); pxInput.value = text; }
     render();
-    pxInput.focus();
   }
 
+  const api = {
+    root,
+    sync,
+    render,
+    setPrice,
+    /** What the chart should be drawing for the order being typed. */
+    draft: () => ({
+      side,
+      type,
+      limitPx: type === 'limit' ? num(pxInput.value) : NaN,
+      tpPx: tpslChk.checked ? num(tpCell.input.value) : NaN,
+      slPx: tpslChk.checked ? num(slCell.input.value) : NaN,
+      reduceOnly: reduceChk.checked,
+    }),
+    destroy() {
+      clearTimeout(levTimer);
+      root.remove();
+      card.remove();
+    },
+  };
+
+  setType('limit');
+  requestAnimationFrame(moveUnderline);
   render();
-  return { root, sync, render, setPrice, destroy() { clearTimeout(levTimer); root.remove(); } };
+
+  return api;
 }

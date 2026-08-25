@@ -130,13 +130,16 @@ async function shoot(name, width, height) {
       canTrade: () => true,
       mark: () => account.marks.BTC,
       chartPrice: () => account.marks.BTC,
+      mode: () => 'paper',
       status: () => {},
       onPickPrice: () => {},
+      onDraft: () => {},
     };
     const t = createTicket(main, ctx);
-    t.setPrice(110_400);
-    main.querySelector('.tp-sz .tp-input').value = '5000';
-    main.querySelector('.tp-sz .tp-input').dispatchEvent(new Event('input', { bubbles: true }));
+    t.setPrice(account.marks.BTC * 1.002);
+    const amount = main.querySelector('.hdt-amount input');
+    amount.value = '5000';
+    amount.dispatchEvent(new Event('input', { bubbles: true }));
     createLedger(main, ctx, { tables: false });
 
     /* And the accounts panel along the bottom, with the same fixture behind it. */

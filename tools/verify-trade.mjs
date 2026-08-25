@@ -138,7 +138,7 @@ check('the network badge opens on TESTNET',
   `badge read "${(await page.textContent('.tp-net'))?.trim()}"`);
 
 check('nothing is tradable before a wallet is connected',
-  await page.evaluate(() => !document.querySelector('.tp-submit')));
+  await page.evaluate(() => !document.querySelector('.hdt-submit')));
 
 check('the connect step names the wallets this browser has',
   await page.evaluate(() => [...document.querySelectorAll('.tp-walletbtn')].some((b) => /Test Wallet/.test(b.textContent))));
@@ -189,14 +189,14 @@ if (enable) {
     enabled || /must deposit|does not exist|insufficient/i.test(status),
     `status was "${status}" - if that is a paraphrase of an exchange error, the panel is hiding the real one`);
   check('a refused approval does not leave the panel pretending to be tradable',
-    enabled || await page.evaluate(() => !document.querySelector('.tp-submit')));
+    enabled || await page.evaluate(() => !document.querySelector('.hdt-submit')));
 
   if (enabled) {
-    const ticket = await page.waitForSelector('.tp-submit', { timeout: 20_000 }).catch(() => null);
+    const ticket = await page.waitForSelector('.hdt-submit', { timeout: 20_000 }).catch(() => null);
     check('the ticket appears once trading is enabled', !!ticket);
     await page.waitForTimeout(12_000);
     check('and it is still there after the account feed has caught up',
-      await page.evaluate(() => !!document.querySelector('.tp-submit')),
+      await page.evaluate(() => !!document.querySelector('.hdt-submit')),
       'the panel fell back to the enable step after enabling');
   }
   if (SHOTS) await page.screenshot({ path: join(OUTDIR, 'approved.png') });
@@ -231,50 +231,50 @@ const ticketChecks = await page.evaluate(async () => {
     status: () => {},
   });
   const q = (sel) => host.querySelector(sel);
-  const submit = () => q('.tp-submit');
+  const submit = () => q('.hdt-submit');
   const type = (sel, v) => { const n = q(sel); n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })); };
   const out = {};
 
   /* A price is required for a limit order and the form opens on limit. */
   out.disabledEmpty = submit().disabled;
 
-  q('.tp-input').value = '100000';
-  q('.tp-input').dispatchEvent(new Event('input', { bubbles: true }));
-  type('.tp-sz .tp-input', '5');
+  q('.hdt-px input').value = '100000';
+  q('.hdt-px input').dispatchEvent(new Event('input', { bubbles: true }));
+  type('.hdt-amount input', '5');
   out.tooSmall = submit().disabled && /10/.test(submit().title);
 
-  type('.tp-sz .tp-input', '5000');
+  type('.hdt-amount input', '5000');
   out.armed = !submit().disabled;
   out.labelBuy = submit().textContent.trim();
 
-  /* The other unit is stated without pressing anything. */
-  out.readout = [...host.querySelectorAll('.tp-readrow')].map((r) => r.textContent).join(' | ');
+  /* The order value states BOTH units without anything being pressed. */
+  out.readout = [...host.querySelectorAll('.hdt-summary .hdt-row')].map((r) => r.textContent).join(' | ');
 
-  /* Sell flips the label and the button's face. */
-  q('.tp-sell').click();
+  /* Short flips the label and the button's face. */
+  q('.hdt-side.sell').click();
   out.labelSell = submit().textContent.trim();
-  out.sellFace = submit().classList.contains('tp-sell-btn');
+  out.sellFace = submit().classList.contains('sell');
 
   /* More than the account can margin is refused with a reason rather than sent. */
-  type('.tp-sz .tp-input', '99999999');
+  type('.hdt-amount input', '99999999');
   out.overSize = submit().disabled && /margin/i.test(submit().title);
 
   /* A stop on the wrong side of the entry is refused - the single most expensive typo on a
      trading form, because it fires the instant it is placed. */
-  type('.tp-sz .tp-input', '5000');
-  q('.tp-buy').click();
-  q('.tp-bracket-toggle').click();
-  const sl = [...host.querySelectorAll('.tp-brackets .tp-input')][1];
+  q('.hdt-side.buy').click();
+  q('.hdt-px input').value = '100000';
+  q('.hdt-px input').dispatchEvent(new Event('input', { bubbles: true }));
+  type('.hdt-amount input', '5000');
+  const [reduceChk, tpslChk] = host.querySelectorAll('.hdt-check');
+  tpslChk.click();
+  const sl = [...host.querySelectorAll('.hdt-tpsl input')][2];   // TP price, Gain, SL price, Loss
   sl.value = '110000';
   sl.dispatchEvent(new Event('input', { bubbles: true }));
   out.badStop = submit().disabled && /stops out/i.test(submit().title);
 
-  /* Reduce-only with no position is refused too. */
-  sl.value = '';
-  sl.dispatchEvent(new Event('input', { bubbles: true }));
-  const reduce = host.querySelector('.tp-check input');
-  reduce.checked = true;
-  reduce.dispatchEvent(new Event('change', { bubbles: true }));
+  /* Reduce-only with no position is refused too. Ticking it clears TP/SL, which is HD's rule. */
+  reduceChk.click();
+  out.tpslCleared = host.querySelector('.hdt-tpsl').hidden;
   out.reduceNoPos = submit().disabled && /no position/i.test(submit().title);
 
   t.destroy();
@@ -287,13 +287,15 @@ check('a size under the exchange minimum is refused with the number in it', tick
 check('a valid order arms the button', ticketChecks.armed);
 check('the button names the side and the market', /^Buy .*BTC/.test(ticketChecks.labelBuy),
   `button read "${ticketChecks.labelBuy}"`);
-check('the coin size is shown without pressing the unit toggle', /BTC/.test(ticketChecks.readout),
-  `readout was "${ticketChecks.readout}"`);
-check('switching to sell changes the label and the face',
-  /^Sell/.test(ticketChecks.labelSell) && ticketChecks.sellFace);
+check('the order value states both units without pressing anything', /BTC/.test(ticketChecks.readout),
+  `the summary read "${ticketChecks.readout}"`);
+check('switching to short changes the label and the face',
+  /^Sell/.test(ticketChecks.labelSell) && ticketChecks.sellFace,
+  `button read "${ticketChecks.labelSell}"`);
 check('more than the account can margin is refused', ticketChecks.overSize);
 check('a stop on the wrong side of the entry is refused', ticketChecks.badStop);
 check('reduce-only with no position is refused', ticketChecks.reduceNoPos);
+check('and ticking reduce-only puts the brackets away', ticketChecks.tpslCleared);
 
 /* --------------------------------------------------------- the chart layer
  * The position lines are canvas, so they are checked the way every other renderer in this repo

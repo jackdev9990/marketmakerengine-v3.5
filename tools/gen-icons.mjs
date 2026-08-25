@@ -87,6 +87,8 @@ const CHROME = {
      strip carries a folder, a plus and a vertical overflow. */
   folder: 'folder',
   ellipsisV: 'dots-three-vertical',
+  /* The order ticket's amount well: swap the unit between dollars and the coin. */
+  swap: 'arrows-left-right',
   sliders: 'faders-horizontal', globe: 'globe-simple',
   /* The news feed's own door. A folded broadsheet - a silhouette no other icon in this set
      shares, which is the rule a menu glyph has to pass. */

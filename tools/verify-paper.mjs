@@ -165,7 +165,7 @@ check('the panel opens in paper by default',
   ((await page.textContent('.tp-net')) || '').trim().toLowerCase() === 'paper',
   `the badge said "${((await page.textContent('.tp-net')) || '').trim()}"`);
 
-const ticket = await page.waitForSelector('.tp-submit', { timeout: 20_000 }).catch(() => null);
+const ticket = await page.waitForSelector('.hdt-submit', { timeout: 20_000 }).catch(() => null);
 check('and it is tradable immediately, with no wallet and no signature', !!ticket);
 check('the account bar shows the practice balance',
   /10,000/.test((await page.textContent('.tp-acct')) || ''),
