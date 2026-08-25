@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# Stand a NEW box up as a working copy of the old one, without pointing anything at it.
+# Move liquiditycharts OFF the ATJ box and onto a box of its own, without pointing anything at it.
 #
-#   bash deploy/provision.sh 167.233.80.114          full run: packages, config, data, services
+#   bash deploy/provision.sh 167.233.80.114          full run: packages, config, data, service
 #   bash deploy/provision.sh 167.233.80.114 sync     just re-sync the data and restart
 #
-# WHAT THIS DELIBERATELY DOES NOT DO: touch DNS, stop anything on the old box, or delete anything
-# anywhere. When it finishes, the new box is serving both sites on its own IP and the old box is
-# still the one the world is talking to. The cutover is a DNS change made by a human who has first
-# read the verification this prints - see the end of this file.
+# WHY THIS EXISTS. liquiditycharts has been a lodger on the box that serves atjliquidity.org - one
+# 956MB machine running two products, which is why it spent its life against a memory ceiling, got
+# throttled by the kernel, and OOMed twice in one night. It gets its own 4GB box. atjliquidity
+# stays exactly where it is and is not touched by any of this; the ATJ box is then scrubbed of
+# every trace of liquiditycharts by decommission.sh, which runs LAST and refuses to run early.
 #
-# WHY A SCRIPT rather than a session of typed commands: this has to be run at least twice. Once to
-# build the box, and once more at the moment of cutover to carry across the few hours of journal
-# and bars that were recorded while the first copy was running. A migration whose second run is
-# "do what I did before, from memory" is how the second run differs from the first.
+# WHAT THIS DELIBERATELY DOES NOT DO: touch DNS, stop anything on the ATJ box, or delete anything
+# anywhere. When it finishes, the new box is serving liquiditycharts.xyz on its own IP while the
+# world is still being served by the old one, so the cutover is one A record with everything else
+# already proven.
 #
-# THE DATA MOVES BOX TO BOX, not through here. It is ~5GB, and both machines sit in datacentres
-# with far more bandwidth between them than a home connection has to either. The new box is given
-# its own key and that key is added to the old box, read-only in practice because nothing on this
-# path writes back.
+# WHY A SCRIPT rather than a session of typed commands: this has to run at least twice. Once to
+# build the box, and once at the moment of cutover to carry across the hours of journal and bars
+# recorded while the first copy ran. A migration whose second run is done from memory is a
+# migration whose second run differs from the first.
+#
+# THE DATA MOVES BOX TO BOX, not through here. It is ~5GB and both machines sit in datacentres
+# with far more bandwidth between them than a home connection has to either, so the new box is
+# given its own key and that key is added to the old one.
 set -euo pipefail
 
 NEW=${1:?usage: provision.sh <new-ip> [sync]}
@@ -25,11 +30,12 @@ MODE=${2:-full}
 OLD=${LC_OLD:-72.5.42.132}
 KEY=${LC_KEY:-$HOME/.ssh/atjliquidity_ed25519}
 S="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=15"
+NOHOST="-o StrictHostKeyChecking=no"
 
 say() { printf '==> %s\n' "$*"; }
 
 say "checking both boxes answer"
-$S "root@$OLD" true || { echo "cannot reach the OLD box at $OLD"; exit 1; }
+$S "root@$OLD" true || { echo "cannot reach the ATJ box at $OLD"; exit 1; }
 $S "root@$NEW" true || {
   cat <<TXT
 cannot reach the NEW box at $NEW.
@@ -38,8 +44,8 @@ Add this key to it as root, then run this again:
 
   $(cat "$KEY.pub")
 
-In the Hetzner console: the server > Rescue > or open the web console and append
-that line to /root/.ssh/authorized_keys.
+In the Hetzner console: open the server's web console and append that line to
+/root/.ssh/authorized_keys - or rebuild the server selecting this key.
 TXT
   exit 1
 }
@@ -55,92 +61,96 @@ if ! command -v node >/dev/null || [ "$(node -v | cut -d. -f1)" != "v24" ]; then
   apt-get install -y nodejs
 fi
 apt-get install -y nginx certbot python3-certbot-nginx rsync
-mkdir -p /opt/liquiditycharts /srv/atjliquidity
+mkdir -p /opt/liquiditycharts
 REMOTE
 
-  # ------------------------------------------------------------------------- the path between them
   say "giving the new box a key to read the old one"
   PUB=$($S "root@$NEW" "test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub")
-  # Appended only if it is not already there, so running this twice does not grow the file.
+  # Appended only if absent, so running this twice does not grow the file.
   $S "root@$OLD" "grep -qxF '$PUB' /root/.ssh/authorized_keys || echo '$PUB' >> /root/.ssh/authorized_keys"
   $S "root@$NEW" "ssh-keyscan -H $OLD >> /root/.ssh/known_hosts 2>/dev/null; true"
-fi
 
-# --------------------------------------------------------------------------- config
-if [ "$MODE" = full ]; then
-  say "copying units, nginx sites and certificates"
+  # ------------------------------------------------------------------------- config
+  #
+  # ONLY WHAT BELONGS TO LIQUIDITYCHARTS. atjliquidity's unit, its nginx site and its certificate
+  # stay on the ATJ box; copying them here would leave the same mess in the other direction, and
+  # the whole point of this move is that each product stops carrying the other's weight.
+  say "copying the unit, the nginx site and the certificate"
   $S "root@$NEW" bash -s <<REMOTE
 set -e
-R="rsync -a --info=none -e 'ssh -o StrictHostKeyChecking=no'"
-rsync -a -e 'ssh -o StrictHostKeyChecking=no' \
+rsync -a -e 'ssh $NOHOST' \
   root@$OLD:/etc/systemd/system/liquiditycharts.service \
   root@$OLD:/etc/systemd/system/liquiditycharts-catchup.service \
   root@$OLD:/etc/systemd/system/liquiditycharts-catchup.timer \
-  root@$OLD:/etc/systemd/system/atjliquidity.service \
   /etc/systemd/system/
-rsync -a -e 'ssh -o StrictHostKeyChecking=no' root@$OLD:/etc/systemd/system/liquiditycharts.service.d/ /etc/systemd/system/liquiditycharts.service.d/
-rsync -a -e 'ssh -o StrictHostKeyChecking=no' root@$OLD:/etc/nginx/sites-available/ /etc/nginx/sites-available/
-rsync -a -e 'ssh -o StrictHostKeyChecking=no' root@$OLD:/etc/letsencrypt/ /etc/letsencrypt/
+rsync -a -e 'ssh $NOHOST' root@$OLD:/etc/systemd/system/liquiditycharts.service.d/ /etc/systemd/system/liquiditycharts.service.d/
+rsync -a -e 'ssh $NOHOST' root@$OLD:/etc/nginx/sites-available/liquiditycharts /etc/nginx/sites-available/
+# The certificate, and only this domain's. -L follows live/'s symlinks into archive/, so the new
+# box gets real files and certbot re-establishes its own layout on the first renewal.
+mkdir -p /etc/letsencrypt/live/liquiditycharts.xyz /etc/letsencrypt/renewal
+rsync -aL -e 'ssh $NOHOST' root@$OLD:/etc/letsencrypt/live/liquiditycharts.xyz/ /etc/letsencrypt/live/liquiditycharts.xyz/
+rsync -a -e 'ssh $NOHOST' root@$OLD:/etc/letsencrypt/renewal/liquiditycharts.xyz.conf /etc/letsencrypt/renewal/ 2>/dev/null || true
+rsync -a -e 'ssh $NOHOST' root@$OLD:/etc/letsencrypt/options-ssl-nginx.conf root@$OLD:/etc/letsencrypt/ssl-dhparams.pem /etc/letsencrypt/ 2>/dev/null || true
 ln -sf /etc/nginx/sites-available/liquiditycharts /etc/nginx/sites-enabled/liquiditycharts
-ln -sf /etc/nginx/sites-available/atjliquidity   /etc/nginx/sites-enabled/atjliquidity
 rm -f /etc/nginx/sites-enabled/default
+nginx -t
 systemctl daemon-reload
 REMOTE
 fi
 
-# --------------------------------------------------------------------------- the applications
-say "syncing the applications and their data (this is the slow part)"
+# --------------------------------------------------------------------------- the application
+say "syncing the application and its data (this is the slow part)"
 # node_modules is excluded on purpose: it is rebuilt on the box for the box, and copying a tree of
 # a hundred thousand small files is the slowest possible way to move something npm will replace.
 $S "root@$NEW" bash -s <<REMOTE
 set -e
-rsync -a --delete --exclude node_modules --exclude .git -e 'ssh -o StrictHostKeyChecking=no' \
+rsync -a --delete --exclude node_modules --exclude .git -e 'ssh $NOHOST' \
   root@$OLD:/opt/liquiditycharts/ /opt/liquiditycharts/
-rsync -a --delete --exclude node_modules -e 'ssh -o StrictHostKeyChecking=no' \
-  root@$OLD:/srv/atjliquidity/ /srv/atjliquidity/
 cd /opt/liquiditycharts && npm install --no-audit --no-fund 2>&1 | tail -2
-cd /srv/atjliquidity && [ -f package.json ] && npm install --no-audit --no-fund 2>&1 | tail -2 || true
 REMOTE
 
 # --------------------------------------------------------------------------- run it
-say "starting both services on the new box"
+say "starting liquiditycharts on the new box"
 $S "root@$NEW" bash -s <<'REMOTE'
 set -e
 systemctl enable --now nginx
-systemctl enable --now liquiditycharts.service
-systemctl enable --now atjliquidity.service
+systemctl restart liquiditycharts.service
 systemctl enable --now liquiditycharts-catchup.timer 2>/dev/null || true
-sleep 6
-systemctl is-active liquiditycharts.service atjliquidity.service nginx || true
+sleep 8
+systemctl is-active nginx liquiditycharts.service || true
 REMOTE
 
 # --------------------------------------------------------------------------- prove it serves
 #
-# WITH THE HOST HEADER, against the new IP directly. This is the whole point of provisioning
-# before cutting over: both sites can be proven to work on the new box while the world is still
-# being served by the old one, so the DNS change is the only thing left that can go wrong.
-say "asking the new box for both sites, by name, on its own IP"
-for host in liquiditycharts.xyz atjliquidity.org; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
-    --resolve "$host:443:$NEW" "https://$host/" || echo 000)
-  printf '    %-22s %s\n' "$host" "$code"
-done
-say "the news API on the new box"
-curl -s --max-time 20 --resolve "liquiditycharts.xyz:443:$NEW" \
+# WITH THE HOST HEADER, against the new IP directly. This is the whole point of provisioning ahead
+# of the switch: the site can be shown to work on the new box while the world is still being
+# served by the old one, so the DNS change is the only thing left that can go wrong.
+say "asking the new box for the site, by name, on its own IP"
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 \
+  --resolve "liquiditycharts.xyz:443:$NEW" "https://liquiditycharts.xyz/" || echo 000)
+printf '    %-22s %s\n' liquiditycharts.xyz "$code"
+say "and its API"
+curl -s --max-time 25 --resolve "liquiditycharts.xyz:443:$NEW" \
   "https://liquiditycharts.xyz/api/version" | head -c 300; echo
+
+# And that nothing of ATJ's came along for the ride.
+say "confirming atjliquidity was NOT copied here"
+$S "root@$NEW" "ls /srv/atjliquidity 2>/dev/null && echo 'ATJ FILES PRESENT - unexpected' || echo '    clean: no atjliquidity on the new box'"
 
 cat <<TXT
 
-==> the new box is up and serving. NOTHING points at it yet.
+==> the new box is serving liquiditycharts. NOTHING points at it yet.
 
-Before cutting over, run this again with 'sync' to carry across the journal and
-bars recorded since the copy started - it is a delta, so it takes seconds:
+At the moment you are ready to cut over, run this again to carry across the
+journal and bars recorded since - it is a delta, so it takes seconds:
 
   bash deploy/provision.sh $NEW sync
 
-Then, and only then:
-  1. change the A records for liquiditycharts.xyz and atjliquidity.org to $NEW
+Then:
+  1. change the A record for liquiditycharts.xyz to $NEW
   2. change HOST in deploy/deploy.sh to root@$NEW and commit it, or every other
-     session on this machine will keep deploying to the old box
-  3. leave the old box running for a day - DNS has a tail, and it is the rollback
+     session on this machine keeps deploying to the ATJ box
+  3. wait for DNS to settle, then scrub the ATJ box:
+       bash deploy/decommission.sh $NEW
+     It refuses to delete anything until the name actually resolves here.
 TXT
