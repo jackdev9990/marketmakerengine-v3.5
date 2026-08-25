@@ -1617,8 +1617,20 @@
      four, which is what the rest of this application's list rows stand at. */
   .nw-srcrow { padding: 9px 2px; min-height: 44px; }
   .nw-seg { height: calc(var(--m-ctl) + 2px); }
-  .nw-segbtn { font-size: var(--t-md); padding: 0 12px; }
-  .nw-plink, .nw-srcmore { min-height: var(--m-ctl); display: inline-flex; align-items: center; }
+  /* The SEGMENT ITSELF, not its track: the track has no height of its own and the members were
+     carrying 24 from the desktop's chip metrics, so raising the frame moved nothing. */
+  .nw-segbtn { min-height: var(--m-ctl); padding: 0 14px; }
+  /* "Show more" ends a list of headlines and was nineteen points tall. */
+  .nw-more { min-height: var(--m-ctl); padding: 0 12px; }
+  /* A link that clears a filter or opens the rest of a list is a control: forty, like the rest. */
+  .nw-plink, .nw-srcmore {
+    min-height: var(--m-ctl);
+    /* And wide enough to be aimed at: "All" is three characters and was a 28-point target. */
+    min-width: var(--m-ctl);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 /* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the

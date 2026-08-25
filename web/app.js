@@ -5730,7 +5730,7 @@ function draw() {
    * two times fused into one string. A label that cannot be placed without landing on the one
    * before it is dropped; the gridline it belongs to is still drawn, which is what a gridline
    * is for. */
-  let lastRight = -Infinity;
+  const drawnSpans = [];
   for (const t of tt) {
     const x = anchorX(t.index);
     const label = formatTick(t.ts, t.step, tz());
@@ -5748,8 +5748,10 @@ function draw() {
     if (lx - half < cplW + 2) lx = cplW + 2 + half;
     if (lx + half > cplW + barsW - 2) lx = cplW + barsW - 2 - half;
     if (gapXs.some((gx) => Math.abs(gx - lx) < half + 9)) continue;
-    if (lx - half < lastRight + 6) continue;
-    lastRight = lx + half;
+    /* Against EVERY label already placed, not just the previous one: the ticks arrive in order
+       and a nudge can still walk one back into a neighbour it did not start beside. */
+    if (drawnSpans.some((sp) => lx - half < sp[1] + 6 && lx + half > sp[0] - 6)) continue;
+    drawnSpans.push([lx - half, lx + half]);
     /* The row of times under the chart, on the grid like the prices up the side of it. */
     ctx.fillText(label, tGrid.snap(lx), tGrid.snap(L.timeY + 14));
   }
