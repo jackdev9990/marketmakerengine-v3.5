@@ -1938,6 +1938,14 @@ export function drawNakedPocs(ctx, list, bars, geom, cfg) {
 
 export function drawPoc(ctx, bar, geom, cfg) {
   if (!cfg.showPoc) return;
+  /* A POINT OF CONTROL IS MEASURED, so a bar with nothing to measure has none.
+   *
+   * Hyperliquid's history arrives as candles - the venue publishes no trades behind the recording
+   * start - and a candle bar carries no cells. Its `poc` is the close, because a bar has to say
+   * something, and this drew the full-span box across the close of every one of them: a row of
+   * long hollow rectangles floating beside the real footprint, which reads as a rendering fault
+   * rather than as an absence of data. Nothing to draw is the honest mark. */
+  if (!bar.cells || !bar.cells.length) return;
   const { x, w, yOf, tick } = geom;
   const yTop = yOf(bar.poc + tick);
   const h = Math.max(1, yOf(bar.poc) - yTop);
