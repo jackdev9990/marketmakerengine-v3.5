@@ -375,7 +375,11 @@ const BOOT_QS = new URLSearchParams(location.search);
  * bars - which is also why it cannot simply be written into the literal.
  *
  * Eight, because that is what the owner runs: "by default it should be tick eight, not on
- * override exchange" - the multiplier, against the instrument's real step, not a hand-set row. */
+ * override exchange" - the multiplier, against the instrument's real step, not a hand-set row.
+ *
+ * Declared HERE, above the tab record it seeds, and not beside the other tab constants further
+ * down: `let TABS` is a module-level initialiser, so a const it reads that is written after it is
+ * in its temporal dead zone and the whole module throws before a single pixel is drawn. */
 const NEW_TAB_TICK_MULT = 8;
 
 let TABS = BOOT_QS.get('fresh') === '1'
@@ -740,6 +744,32 @@ function tabDragEnd(i, e) {
   dragOutAt = null;
 }
 
+/* KEEP THE VIEW BELOW THE STRIP.
+ *
+ * A view is hosted in `.newtab` - fixed, z-index 30, covering the whole panel - so un-hiding the
+ * tab strip for a lone view drew a tab that the view then painted straight over. Measured: strip
+ * at y=0 height 33, and the feed's own header also at y=0, on top of it. He was looking at a tab
+ * that was there and invisible.
+ *
+ * Called from BOTH the layout message and paintTabs, because the first arrives before the panel
+ * has painted a strip to measure - setting this once on the message alone found nothing there and
+ * did nothing, which is exactly how it failed the first time.
+ *
+ * Measured rather than derived from --h-tabs: the strip is that token plus its own padding and
+ * border, and a guess leaves a two-pixel sliver of tab showing, which reads as a rendering fault
+ * rather than as a tab. */
+function syncViewTop() {
+  const strip = document.querySelector('.tabstrip');
+  const lone = document.body.classList.contains('lone-panel')
+    && document.body.classList.contains('bare-chart')
+    && strip && strip.getBoundingClientRect().height > 0;
+  /* Set on the HOST, not through --newtab-top. That variable is what `.newtab` is written against
+     and it has no effect here: the declaration using it never applies in this document, which cost
+     two attempts to discover. An inline top on the element cannot be argued with. */
+  const top = lone ? `${Math.round(strip.getBoundingClientRect().height)}px` : '';
+  for (const host of document.querySelectorAll('.newtab')) host.style.top = top;
+}
+
 function paintTabs() {
   /* `one-tab` is gone. It hid the desktop strip on a phone whenever there was only one tab, so
      the one piece of navigation this device had appeared exactly when you no longer needed to be
@@ -879,6 +909,8 @@ function paintTabs() {
        view, which left the theme, the shortcuts and feedback unreachable while a feed was open. */
     onMenu: () => openPhoneHub(),
   });
+  /* The strip has just been drawn, so its height is knowable now. */
+  syncViewTop();
 }
 
 /* Panel identity.
@@ -6933,7 +6965,26 @@ function statusFields() {
   };
 }
 
+/* How many seconds one bar covers - what makes replay's speed a multiple of REAL time rather than
+ * a bars-per-second number that means something different on every timeframe. Time bars read it
+ * off the timeframe; range, tick and volume bars have no declared span, so it is MEASURED as the
+ * median gap of the loaded window (median, not mean: one weekend gap would double a mean). */
+function barSeconds() {
+  if (cfg('chart.barType') === 'Time') return Math.max(1, tfMinutes() * 60);
+  const bars = S.bars;
+  if (!bars || bars.length < 3) return Math.max(1, tfMinutes() * 60);
+  const gaps = [];
+  for (let i = 1; i < bars.length; i++) {
+    const d = bars[i].timeStart - bars[i - 1].timeStart;
+    if (d > 0) gaps.push(d);
+  }
+  if (!gaps.length) return Math.max(1, tfMinutes() * 60);
+  gaps.sort((a, b) => a - b);
+  return Math.max(1, gaps[gaps.length >> 1] / 1000);
+}
+
 function chrome() {
+  Replay.setBarSeconds(barSeconds());
   replayBar.sync();
   /* The thumb bar no longer carries the symbol or the period - the header above it does, and two
      copies of the same two facts was half of that strip. Guarded rather than deleted: a panel
@@ -8558,6 +8609,18 @@ addEventListener('message', (e) => {
      * So the strip comes back for exactly that case, and with it the ordinary gesture - drag the
      * tab to an edge and the screen splits, which is what splitLonePane has been waiting for. */
     document.body.classList.toggle('lone-panel', m.panels <= 1);
+    /* AND THE VIEW IS MOVED DOWN OFF THE STRIP.
+     *
+     * A view is hosted in `.newtab`, which is `position: fixed; z-index: 30` and covers the whole
+     * panel. Un-hiding the strip therefore drew a tab strip that a view then painted straight over
+     * - measured: the strip present at y=0 with a height of 33, and the feed's own header also at
+     * y=0, on top of it. He was looking at a tab that was there and invisible: "it just says green
+     * dot news 43 sources, it should be a square at the top".
+     *
+     * Set from the strip's MEASURED height rather than from --h-tabs, because the strip is the
+     * token plus its own padding and border, and a rule that guessed would leave a two or three
+     * pixel sliver of tab showing - which looks like a rendering fault rather than a tab. */
+    syncViewTop();
     return;
   }
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves

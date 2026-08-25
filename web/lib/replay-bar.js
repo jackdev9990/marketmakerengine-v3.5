@@ -23,9 +23,24 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* Every speed on the ladder, labelled the way it would be said. Fractional speeds keep their
-   decimal; whole ones do not carry a pointless '.0'. */
+/* Every speed on the ladder, labelled the way it would be said. */
 const label = (s) => (s < 1 ? `${s}x` : `${Math.round(s)}x`);
+
+/* What the multiple costs in wall-clock seconds, which is the half of it a number alone cannot
+   say: 1x on an hourly chart is an hour a bar and looks stopped, and the reader deserves to be
+   told that rather than left to decide the transport is broken. Under a second a bar, it reads
+   the other way round - bars a second - because that is how fast tape is counted. */
+const rate = (spb) => {
+  if (!Number.isFinite(spb) || spb <= 0) return '';
+  if (spb < 1) {
+    const bps = 1 / spb;
+    return `${bps >= 10 ? Math.round(bps) : bps.toFixed(1)} bars/s`;
+  }
+  if (spb < 60) return `${spb >= 10 ? Math.round(spb) : spb.toFixed(1)}s / bar`;
+  if (spb < 3600) return `${Math.round(spb / 60)}m / bar`;
+  if (spb < 86_400) return `${(spb / 3600).toFixed(spb % 3600 ? 1 : 0)}h / bar`;
+  return `${(spb / 86_400).toFixed(1)}d / bar`;
+};
 
 // the chart's display zone, so the transport does not contradict the axis under it
 const stampAt = (ms) => (Number.isFinite(ms) ? stamp(displayZone(), ms) : '');
@@ -62,6 +77,9 @@ export function createReplayBar(Replay, read) {
     (v) => Replay.setSpeed(Number(v), total()),
     'rb-speed',
   );
+  /* The rate the speed works out to on THIS timeframe, beside the multiple that caused it. */
+  const rateOut = el('span', 'rb-rate');
+  attachTip(rateOut, 'How long one bar takes at this speed', '', null, false);
 
   /* The scrubber is DRAWN - a track, a fill and a thumb - not a native range: the operating
      system's slider is the one control on this bar that could never match the rest. Pointer
@@ -87,7 +105,7 @@ export function createReplayBar(Replay, read) {
   const pos = el('span', 'rb-pos');
 
   bar.append(toStart, back, play, fwd, toEnd,
-    el('span', 'rb-sep'), speed,
+    el('span', 'rb-sep'), speed, rateOut,
     scrub, pos,
     el('span', 'rb-sep'), stopBtn);
 
@@ -145,6 +163,7 @@ export function createReplayBar(Replay, read) {
     play.classList.toggle('on', Replay.isPlaying());
     // the pick shows the live speed even when it was changed by keyboard shortcut
     { const v = speed.querySelector('.fld-pick-val'); if (v) v.textContent = label(Replay.speed()); }
+    rateOut.textContent = rate(Replay.secondsPerBar());
     if (!scrubbing) paintScrub(Replay.progress());
     const b = bars[i - 1];
     pos.textContent = b ? `${i} / ${bars.length}   ${stampAt(b.timeStart)}` : `${i} / ${bars.length}`;

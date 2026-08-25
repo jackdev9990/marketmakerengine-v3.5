@@ -12,28 +12,49 @@
  * no chance of one of them forgetting.
  */
 
-/* Speeds are bars per second, and they are a ladder rather than a slider because the useful ones
- * are orders of magnitude apart: 1x to read a sequence tick by tick, 100x to get through a
- * session, 10000x to cross a week and stop where something happened. */
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 500, 1000, 2500, 5000, 10000];
+/* Speed is a MULTIPLE OF REAL TIME, the way it is on any other tape: 1x means an hour of chart
+ * takes an hour, 60x means it takes a minute, 3600x means it takes a second. It used to mean bars
+ * per second, so 1x on an hourly chart flicked through an hour of market every second and called
+ * that real time - the same number meant sixty different rates on the six timeframes, and none of
+ * them was the one it claimed.
+ *
+ * Rates are a ladder rather than a slider because the useful ones are the round units of time:
+ * a minute of market per second, an hour per second, a day per twenty seconds. The top rung is
+ * 5000x - past that a bar is gone before it is drawn, and the two rungs above it only existed to
+ * make the old bars-per-second numbers look big. */
+const SPEEDS = [1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 5000];
+const MAX_SPEED = 5000;
 
 /* The clock ticks at a fixed rate and the STEP grows with speed, instead of the interval shrinking
  * with it.
  *
  * The old engine did the opposite - setInterval(1000 / speed) with a 30ms floor - so every speed
- * above about 33x produced exactly the same motion, and asking for 10000x got you 33x with a
- * different label on the button. Above one bar per frame there is nothing to see between frames
- * anyway; what changes is how much history goes past in a second, which is what the number should
- * have meant all along. */
+ * above about 33x produced exactly the same motion. Above one bar per frame there is nothing to
+ * see between frames anyway; what changes is how much market time goes past in a second. */
 const TICK_MS = 40;
+
+/* The most market time one tick may be credited with. A backgrounded tab is handed a whole
+   second or more at once, and at 5000x that would be five thousand bars in one step. */
+const MAX_TICK_MS = 250;
+
+/* One clock, so a test can hold it still and the engine cannot drift on a timer's promises. */
+const now = () => Date.now();
+
+/* How long one bar covers, in seconds - the other half of the rate. Time bars know it from the
+ * timeframe; range, tick and volume bars have no fixed span, so the chart measures one off the
+ * loaded window and sends that. The default is a minute so a speed still means something if the
+ * chart never says. */
+const DEFAULT_BAR_SEC = 60;
 
 const state = {
   on: false,
   index: 0,        // how many bars are revealed
   playing: false,
-  speed: 1,
+  speed: 600,      // ten minutes of market a second - about a bar a second on the default 15m
+  barSec: DEFAULT_BAR_SEC,
   timer: 0,
   carry: 0,        // fractional bars left over from the last tick, so slow speeds stay honest
+  last: 0,         // when the last tick was credited, so the rate follows the clock not the timer
   total: 0,
   onTick: () => {},
 };
@@ -41,6 +62,15 @@ const state = {
 export const isOn = () => state.on;
 export const isPlaying = () => state.playing;
 export const speed = () => state.speed;
+export const barSeconds = () => state.barSec;
+/** Wall-clock seconds one bar takes at the current speed - what the transport prints. */
+export const secondsPerBar = () => state.barSec / state.speed;
+
+/** The chart tells the engine how much time a bar covers; the rate is meaningless without it. */
+export function setBarSeconds(sec) {
+  const n = Number(sec);
+  state.barSec = Number.isFinite(n) && n > 0 ? n : DEFAULT_BAR_SEC;
+}
 export const cursor = () => state.index;
 export const total = () => state.total;
 /** How far through the run, 0..1 - for a scrubber that knows where it is. */
@@ -85,7 +115,7 @@ export function stop() {
   }
 }
 
-/** Play at `speed` bars per second. */
+/** Play at `speed` times real time: one bar every barSec/speed seconds. */
 export function play(totalBars) {
   if (!state.on) return;
   if (totalBars) state.total = totalBars;
@@ -93,8 +123,21 @@ export function play(totalBars) {
   if (state.index >= state.total) return; // nothing left to reveal; do not start a dead timer
   state.playing = true;
   state.carry = 0;
+  state.last = now();
   state.timer = setInterval(() => {
-    const want = state.speed * (TICK_MS / 1000) + state.carry;
+    /* The REAL elapsed time since the last tick, not the interval we asked for. A timer that
+       claims 40ms delivers 45 or 60 under load and every one of those milliseconds would be a
+       tape running slow - which is the whole complaint about a speed that says 1x. Measuring the
+       clock also survives a backgrounded tab, where the browser throttles the interval to a
+       second or more; the elapsed time is capped so coming back from a long sleep resumes rather
+       than lurching a thousand bars forward. */
+    const t = now();
+    const dt = Math.min(Math.max(t - state.last, 0), MAX_TICK_MS);
+    state.last = t;
+    /* bars this tick = (market seconds elapsed) / (seconds a bar covers). At 1x on an hourly
+       chart that is about 1/90000 of a bar per tick, so the cursor sits still for an hour and the
+       carry does the counting - which is exactly what 1x has to look like. */
+    const want = (state.speed * (dt / 1000)) / state.barSec + state.carry;
     const step = Math.floor(want);
     state.carry = want - step;          // a quarter-bar per tick still arrives, four ticks later
     if (step > 0) state.index += step;
@@ -118,7 +161,7 @@ export function toggle(totalBars) {
 export function setSpeed(v, totalBars) {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) return;
-  state.speed = Math.min(10_000, Math.max(0.25, n));
+  state.speed = Math.min(MAX_SPEED, Math.max(SPEEDS[0], n));
   if (totalBars) state.total = totalBars;
   state.carry = 0;
   state.onTick();      // the running timer keeps its rhythm; only the step per tick changes
@@ -183,4 +226,4 @@ export function visible(bars) {
   return bars.slice(0, Math.max(1, Math.min(state.index, bars.length)));
 }
 
-export { SPEEDS };
+export { SPEEDS, MAX_SPEED };

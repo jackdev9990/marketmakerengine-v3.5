@@ -58,6 +58,18 @@
   background: var(--panel-2);
 }
 
+/* What the multiple works out to on this timeframe, one step back in ink from the control it
+   explains - a caption, not a second control. Monospaced and fixed-width so it does not shove the
+   scrubber sideways as the wording changes. */
+.rb-rate {
+  flex: 0 0 auto;
+  min-width: 64px;
+  margin-left: 6px;
+  color: var(--ink-faint);
+  font: var(--t-xs) var(--mono);
+  white-space: nowrap;
+}
+
 /* The scrubber takes the slack, because it is the control that wants room: a wider track is
    literally more precision. */
 .rb-scrub {

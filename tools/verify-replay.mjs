@@ -76,15 +76,46 @@ check('starting at the end backs up to somewhere playable', Replay.cursor() < ba
 check('starting at the end still leaves bars revealed', Replay.visible(bars).length >= 1);
 Replay.exit();
 
-/* Speed is bars per second and the step grows with it, so the ladder has to reach what it
-   claims. The old engine floored the interval at 30ms, which capped every speed above ~33x. */
+/* Speed is a MULTIPLE OF REAL TIME, not bars per second: 1x has to mean an hourly bar takes an
+   hour, whatever the timeframe is. The old engine meant one bar a second at every speed label, so
+   1x on an hourly chart ran at 3600x and 1x on a minute chart at 60x - the same word for sixty
+   different rates. These check the arithmetic on both sides of a second per bar. */
 Replay.start(10, () => {}, bars.length);
-Replay.setSpeed(10000, bars.length);
-check('the ladder reaches 10000x', Replay.speed() === 10000);
+const HOUR = 3600, MIN = 60, DAY = 86_400;
+
+Replay.setBarSeconds(HOUR);
+Replay.setSpeed(1, bars.length);
+check('1x on an hourly chart is an hour a bar', Replay.secondsPerBar() === HOUR);
+Replay.setSpeed(60, bars.length);
+check('60x on an hourly chart is a minute a bar', Replay.secondsPerBar() === MIN);
+Replay.setSpeed(3600, bars.length);
+check('3600x on an hourly chart is a second a bar', Replay.secondsPerBar() === 1);
+
+Replay.setBarSeconds(MIN);
+Replay.setSpeed(1, bars.length);
+check('1x on a minute chart is a minute a bar', Replay.secondsPerBar() === MIN);
+Replay.setSpeed(60, bars.length);
+check('60x on a minute chart is a second a bar', Replay.secondsPerBar() === 1);
+check('the same speed means a different rate on a different timeframe', MIN !== HOUR);
+
+Replay.setBarSeconds(DAY);
+Replay.setSpeed(5000, bars.length);
+check('the top rung still moves on a daily chart', Replay.secondsPerBar() < 20);
+
+/* A bar span the chart never sent, or sent as nonsense, must not divide by zero or infinity. */
+Replay.setBarSeconds(0);
+check('a zero bar span falls back rather than dividing by it', Number.isFinite(Replay.secondsPerBar()) && Replay.secondsPerBar() > 0);
+Replay.setBarSeconds(undefined);
+check('an absent bar span falls back too', Number.isFinite(Replay.secondsPerBar()));
+Replay.setBarSeconds(HOUR);
+
+Replay.setSpeed(5000, bars.length);
+check('the ladder reaches 5000x', Replay.speed() === 5000);
 Replay.setSpeed(1e9, bars.length);
-check('an absurd speed is capped rather than accepted', Replay.speed() === 10000);
+check('an absurd speed is capped rather than accepted', Replay.speed() === 5000);
+check('the cap is the top of the offered ladder', Replay.speed() === Replay.SPEEDS[Replay.SPEEDS.length - 1]);
 Replay.setSpeed(0, bars.length);
-check('a zero speed is refused', Replay.speed() === 10000);
+check('a zero speed is refused', Replay.speed() === 5000);
 Replay.setSpeed(1, bars.length);
 
 /* The scrubber. */
@@ -104,14 +135,14 @@ check('an absolute seek truncates to it', Replay.visible(bars).length === 7);
 
 /* Nudging moves one rung, and stops at the ends rather than wrapping - a transport that jumps
    from 10000x back to a quarter because you pressed FF once too often is not a transport. */
-Replay.setSpeed(0.25, bars.length);
+Replay.setSpeed(Replay.SPEEDS[0], bars.length);
 Replay.nudgeSpeed(-1, bars.length);
-check('nudging below the slowest speed stays there', Replay.speed() === 0.25);
+check('nudging below the slowest speed stays there', Replay.speed() === Replay.SPEEDS[0]);
 Replay.nudgeSpeed(1, bars.length);
-check('nudging up moves one rung', Replay.speed() === 0.5);
-Replay.setSpeed(10000, bars.length);
+check('nudging up moves one rung', Replay.speed() === Replay.SPEEDS[1]);
+Replay.setSpeed(5000, bars.length);
 Replay.nudgeSpeed(1, bars.length);
-check('nudging above the fastest speed stays there', Replay.speed() === 10000);
+check('nudging above the fastest speed stays there', Replay.speed() === 5000);
 Replay.exit();
 
 console.log(`\n${failed ? failed + ' FAILING' : 'all replay checks pass'}`);

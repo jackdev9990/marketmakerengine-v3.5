@@ -754,6 +754,9 @@
   }
   .rb-btn { min-width: var(--m-ctl); height: 36px; }
   .fld-pick.rb-speed { height: 36px; }
+  /* The rate caption keeps its words but gives up its reserved width - on a 390pt row it is the
+     one element that can shrink without a control losing its target. */
+  .rb-rate { min-width: 0; margin-left: 4px; }
   /* The separator either side of the scrubber has nothing to separate once they are on their own
      line, and a hairline hanging at the end of a row reads as a control that failed to draw. */
   #replayBar .rb-sep { display: none; }
