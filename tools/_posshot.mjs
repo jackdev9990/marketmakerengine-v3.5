@@ -35,6 +35,8 @@ const draw = async (key, pts) => {
 };
 /* long: entry, target above, stop below - three clicks */
 await draw('o', [[520, 520], [820, 330], [820, 620]]);
+/* ...and a short beside it, so the outward labels can be read both ways round. */
+await draw('o', [[1000, 430], [1280, 620], [1280, 330]]);
 await page.keyboard.press('Escape');
 await page.mouse.move(1550, 980);
 await page.waitForTimeout(800);

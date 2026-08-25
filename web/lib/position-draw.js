@@ -126,7 +126,10 @@ export function drawPosition(ctx, d, g, o) {
   };
   rule(yS, risk);
   rule(yT, reward);
-  rule(yE, PALETTE.inkDim);
+  /* The Style tab's one channel is the ENTRY line, which is what their `linecolor` is too. The
+     two zones keep the market inks: a profit zone that is not the buy colour is a chart telling
+     the reader a different thing from every other surface in the product. */
+  rule(yE, d.color || PALETTE.inkDim);
 
   const dp = Number.isFinite(g.priceDecimals) ? g.priceDecimals : 1;
   const f = {

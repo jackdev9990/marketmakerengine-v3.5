@@ -959,7 +959,11 @@ function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, 
    * than built. The chart's own panels are opaque; so is this. */
   ctx.globalAlpha = dim;
   if (o.infoBackground && isVisible(o.infoColor)) {
-    ctx.globalAlpha = 1;
+    /* Opaque means its COLOUR is opaque, not that it ignores the drawing's opacity slider. It
+       used to force globalAlpha to 1 here, which at the default changes nothing and at any other
+       setting is a control that does nothing - the whole point of verify:opacity. The panel is
+       still solid against the chart at full strength, and it fades with the object like every
+       other part of it. */
     /* The edge inset by half its own width on the DEVICE grid, not by a hardcoded half CSS
        pixel - that constant is only correct at a ratio of exactly one. */
     const eg = crispStroke(x, dpr || 1, 1);
@@ -973,7 +977,6 @@ function drawInfo(ctx, cols, anchorX, alignRight, yTop, yBot, plotW, priceH, o, 
     ctx.strokeStyle = rgba(PALETTE.line);
     ctx.lineWidth = eg.width;
     ctx.stroke();
-    ctx.globalAlpha = dim;
   }
 
   let cx = x + PAD_X;
