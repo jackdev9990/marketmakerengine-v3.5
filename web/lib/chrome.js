@@ -503,10 +503,14 @@ function showTip(anchor, title, key, note, below) {
  * cannot show a shortcut on its own line, and it is styled by the operating system rather than by
  * the application. Every tool people already know draws its own - instantly, with the key beside
  * the name - and that immediacy is most of why their chrome feels responsive. */
+/* `title` may be a FUNCTION, resolved at the moment the tip is shown rather than at the moment it
+   is attached. A toolbar button whose label changes with the chart - the venue, which sheds its
+   market type when the window narrows - has to be able to say the part it dropped, and a string
+   captured once at startup can only ever say what was true then. */
 export function attachTip(node, title, key, note, below = true) {
   if (!node) return node;
   node.removeAttribute('title');
-  node.addEventListener('mouseenter', () => showTip(node, title, key, note, below));
+  node.addEventListener('mouseenter', () => showTip(node, typeof title === 'function' ? title() : title, key, note, below));
   node.addEventListener('mouseleave', hideTip);
   node.addEventListener('mousedown', hideTip);
   return node;

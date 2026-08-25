@@ -791,6 +791,10 @@ input[type="number"] {
 
 .bar.fit-2 #frvpBtn,
 .bar.fit-2 #nowBtn { display: none; }
+/* The venue's market type folds into the button's tooltip here - see the note in app.js. It is
+   the widest droppable string in the row and the reason the toolbar still scrolled at 900px with
+   every other step already spent. */
+.bar.fit-2 #venueBtn .mkt { display: none; }
 .bar.fit-2 .tf-quick .tfq:nth-child(n+5):not(.on) { display: none; }
 
 .bar.fit-3 #indicatorsBtn .lbl { display: none; }

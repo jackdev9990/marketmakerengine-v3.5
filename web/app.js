@@ -7037,7 +7037,21 @@ function chrome() {
      on every repaint to learn a fact the string already carries is work for nothing. ticker.js
      falls back to its own tail list, which is right for every name this venue set contains. */
   setTicker($('symBtn'), S.symbol);
-  $('venueBtn').textContent = `${venueLabel(S.venue)}${S.market ? ' · ' + S.market : ''}`;
+  /* THE MARKET RIDES IN ITS OWN SPAN so the toolbar can shed it when the window is narrow.
+     "Bybit - inverse perp" is 145px of chrome for a fact that does not change while you look at
+     it, and it was the single widest thing in the row that a narrow window could not drop: the
+     compaction steps could hide a whole button but not half a string. Linear versus inverse is
+     load-bearing - it decides what one tick is worth - so it is never removed, only folded into
+     the tooltip at the widths where the row would otherwise scroll. */
+  const vb = $('venueBtn');
+  vb.textContent = venueLabel(S.venue);
+  if (S.market) {
+    const mkt = document.createElement('span');
+    mkt.className = 'mkt';
+    mkt.textContent = ` · ${S.market}`;
+    vb.append(mkt);
+  }
+
   /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
    * there would be a lie. Show the type and its threshold instead. */
   paintTfQuick();
@@ -10605,7 +10619,9 @@ if ($('snapBtn')) {
  * shortcut on its own line, which is exactly what a toolbar is asked for most. */
 for (const [id, title, key] of [
   ['symBtn', 'Change symbol', 'Ctrl F'],
-  ['venueBtn', 'Change venue'],
+  /* A thunk, so the tip can name the market type at the widths where the button has folded it
+     away. See the note on .mkt above and attachTip in chrome.js. */
+  ['venueBtn', () => (S.market ? `Change venue - currently ${venueLabel(S.venue)}, ${S.market}` : 'Change venue')],
   ['tfBtn', 'All periods and bar types'],
   ['tickDown', 'Coarser rows'],
   ['tickUp', 'Finer rows'],
