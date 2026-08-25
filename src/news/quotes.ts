@@ -54,6 +54,9 @@ const TTL_MS = 12_000;
    changed. Past ten minutes it does go blank, because a stale price under a breaking headline is
    worse than no price. */
 const CARRY_MS = 600_000;
+/* How long a REQUEST may wait on the upstreams before answering from what it already has. Short,
+   because the caller is a row of pills on a screen somebody is reading - see the note in quotes(). */
+const BUDGET_MS = 2_500;
 
 const cache = new Map<string, Quote>();
 
@@ -159,7 +162,25 @@ export async function quotes(syms: string[]): Promise<Record<string, Quote>> {
   if (needXyz) jobs.push(xyz());
   let all: Awaited<ReturnType<typeof tickers>> | null = null;
   if (needCoins) jobs.push(tickers().then((t) => { all = t; }).catch(() => { /* carried below */ }));
-  await Promise.all(jobs);
+
+  /* A PRICE PILL WAITS FOR NOBODY.
+   *
+   * This awaited both upstreams with no deadline, which is fine on a warm box and not fine on a
+   * cold one. Measured minutes after a restart, while the recorder was still seeding several
+   * hundred hyperliquid markets and the event loop had no idle: the first call to this endpoint
+   * timed out at twenty-five seconds, the second answered in fourteen, the third in one. Deploys
+   * are frequent, so that was the price of every deploy - "the prices aren't loading, super slow".
+   *
+   * The fetches are NOT cancelled, only stopped being waited on. They share their in-flight
+   * promise, so they go on filling the cache and the very next poll is instant. What this call
+   * returns in the meantime is the carry below - the last good reading, up to ten minutes old -
+   * which is the tradeoff this file already made when it decided a stale price beats no price. A
+   * pill that is a second out of date is a pill; a pill that arrives in twenty-five seconds is a
+   * blank space. */
+  await Promise.race([
+    Promise.all(jobs),
+    new Promise((resolve) => { const t2 = setTimeout(resolve, BUDGET_MS); t2.unref?.(); }),
+  ]);
 
   for (const s of stale) {
     const def = BY_SYM.get(s)!;
