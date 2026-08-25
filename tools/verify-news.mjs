@@ -195,7 +195,10 @@ for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'B
   'German billionaire Klaus-Michael Kuehne dies at age 89',
   'Founder of the group dies aged 74',
   /* A reaction, verbatim from @zephyr_z9. An account is a person as well as a publisher. */
-  '\u{1F923}\u{1F923}\u{1F923}\u{1F923}\u{1F923}', '!!!', '...', '\u{1F44F}']) {
+  '\u{1F923}\u{1F923}\u{1F923}\u{1F923}\u{1F923}', '!!!', '...', '\u{1F44F}',
+  /* A post that is only a link, verbatim from Walter Bloomberg: an image post, where the text is
+     the media link the platform appends. A row with nothing in it to read. */
+  'https://t.co/HvQM9Q2zCt', '  https://example.com/a  ', 'https://a.co/x https://a.co/y']) {
   if (!isJunk(t)) bad(`junk: "${t}" should have been dropped`);
 }
 for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks rise as yields fall',
@@ -212,7 +215,12 @@ for (const t of ['Best Buy cuts guidance', 'Top executives leave Intel', 'Stocks
   'Founder dies at age 81 as the stock hits a record',
   /* SHORT IS NOT THE SAME AS EMPTY. Every one of these is a complete headline a trader acts on,
      and the shortest is twenty-two characters. The rule counts LETTERS, not length. */
-  'OPEC SAYS OUTPUT RISES', 'FED HOLDS', 'BOJ HIKES TO 1%', 'NVDA HALTED', 'US CPI 3.1% VS 3.0% EXP']) {
+  'OPEC SAYS OUTPUT RISES', 'FED HOLDS', 'BOJ HIKES TO 1%', 'NVDA HALTED', 'US CPI 3.1% VS 3.0% EXP',
+  /* ENDING in a link is not BEING one. Most of the squawk on X carries a link, and the rule is
+     anchored at both ends so every one of these survives. */
+  'OPEC says output rises https://t.co/abc123',
+  'Fed holds rates steady - full statement https://reuters.com/x',
+  'Watch: Bessent on the dollar https://t.co/aa https://t.co/bb']) {
   if (isJunk(t)) bad(`junk: "${t}" is a real headline and must not be dropped`);
 }
 

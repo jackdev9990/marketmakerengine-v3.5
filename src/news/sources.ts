@@ -487,6 +487,23 @@ export const JUNK: RegExp[] = [
    * "dies at age 89, shares fall 4%" is the version a trader actually wants, and a rule that ate
    * that would be removing the story rather than the noise. */
   /^(?![\s\S]*\b(shares?|stock|stocks|bond|bonds|yield|merger|stake|shareholders)\b)[\s\S]*\bdies?\s+(?:at\s+)?aged?\s+\d+/i,
+
+  /* A POST THAT IS ONLY A LINK IS NOT A HEADLINE.
+   *
+   * Walter Bloomberg files "https://t.co/HvQM9Q2zCt" and nothing else - an X post whose whole
+   * content is an image, where the text is the media link the platform appends. In the feed that is
+   * a row with nothing to read, which is worse than absent because it still takes a line and a
+   * glance.
+   *
+   * `isReaction` does not catch it: that rule counts LETTERS and a t.co link has plenty. And
+   * stripTrailingLink cannot help by design - it only removes a link with whitespace before it,
+   * precisely so that a post which IS a link is not silently emptied into a blank headline. Its
+   * own comment says such a row is "dropped elsewhere". This is elsewhere; it had never been
+   * written.
+   *
+   * Anchored at BOTH ends, so a headline that merely ends in a link is untouched - that is most of
+   * the squawk on X, and the link is the version a reader wants. */
+  /^\s*(?:https?:\/\/\S+\s*)+$/i,
 ];
 
 /* A REACTION IS NOT A HEADLINE.
