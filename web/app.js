@@ -2139,6 +2139,14 @@ async function loadBars(extraDaysBack = 0) {
       /* Eight of the STORED GRID - see the memo on NEW_TAB_TICK_MULT. gridMult is 1 on an
          instrument whose finest grid IS the venue tick, so this is a no-op there. */
       setTickMult(want * gridMult());
+      /* AND IT COUNTS AS A CHOICE, so the readable-tick guard stands down for this chart.
+         That guard raises any tick that would put more than forty-five rows in the median bar,
+         which on bitcoin at fifteen minutes is a live disagreement: his eight-dollar row is about
+         fifty on a volatile afternoon, so the rescue quietly moved him to ten. The guard's own
+         rule is that his hand wins - and a default he asked for by name is his hand. It clears on
+         the next symbol switch, where the rescue is free again for a market nobody has chosen a
+         tick for. */
+      S.userTick = true;
     }
   }
   /* The server serves the nearest tick a grid can produce when the asked-for one divides into
