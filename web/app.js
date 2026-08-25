@@ -408,6 +408,15 @@ function tabToState() {
    * was left. Absent means "this record predates the field": it must not overwrite the setting
    * with a false, or a panel where the mode was switched on by hand loses it on the next open. */
   if (t.tpoMode != null) setV(S.settings, 'tpo.chartMode', t.tpoMode === true);
+  /* A MODERN RECORD THAT DOES NOT SAY TPO MEANS NOT TPO.
+   *
+   * Without this a NEW tab inherited whatever mode the panel was last in: open a TPO chart, hit
+   * plus, and the fresh tab came up as another TPO chart because nothing ever wrote the flag back
+   * to false. `t.view` is the discriminator - a record carrying one was written by this build, so
+   * a missing tpoMode on it is an answer rather than a gap, and only a record predating the field
+   * entirely is left alone. liqmap has always done exactly this, one line below; the profile
+   * simply never got the same treatment. */
+  else if (t.view) setV(S.settings, 'tpo.chartMode', false);
   /* Same contract as tpoMode above: absent means the record predates the field and must not
      overwrite a mode somebody switched on by hand. */
   if (t.liqMode != null) setV(S.settings, 'liqmap.chartMode', t.liqMode === true);
