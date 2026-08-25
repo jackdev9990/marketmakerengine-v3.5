@@ -746,7 +746,7 @@ body.view-page .bar { display: none; }
 .fl-steps { display: flex; flex-wrap: wrap; gap: 5px; }
 /* The feed's filters are chips like every other chip: the field, the latch and the radius are the
    control system's. They sat at a fifth radius of their own - 5px, which followed no appearance. */
-.fl-step, .fl-chip { font-variant-numeric: tabular-nums; }
+.fl-step { font-variant-numeric: tabular-nums; }
 
 /* THE SIZE SCALE IS ONE CONTROL. Seven separate buttons wrapped into two ragged rows and read as
    seven choices; a welded track reads as a scale with one answer on it, which is what it is. The
@@ -833,8 +833,10 @@ body.view-page .bar { display: none; }
 .fl-find:focus { border-color: var(--line-2); }
 .fl-find::placeholder { color: var(--ink-faint); }
 .fl-find[hidden] { display: none; }
-.fl-coins { display: flex; flex-wrap: wrap; gap: 5px; }
-.fl-chip { font-weight: var(--w-medium); letter-spacing: var(--tr-ticker); }
+/* The chip rail this list replaced is gone; what stood here was its second copy of `.fl-coins`,
+   which kept winning `flex-wrap` because the new rule never mentioned it - the markets laid out in
+   three columns and ran off the panel. Two copies of a rule set conflict in whatever NEITHER
+   mentions, which is the third time this lane has paid for that. */
 .fl-pnote { color: var(--ink-faint); font-size: var(--t-sm); line-height: var(--lh-ui); }
 
 .fl-list {
