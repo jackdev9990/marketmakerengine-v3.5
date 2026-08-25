@@ -19,14 +19,13 @@
  * even split would have been the alternative, and an invented ladder that looks measured is worse
  * than an empty one.
  *
- * SO IT GOES IN ITS OWN GRID - `t<tick>_60m` - beside the recorded `t<tick>_1m`, rather than into
- * it. Two reasons, and the second is the load-bearing one:
+ * SO IT GOES IN ITS OWN GRIDS - `t<tick>_1h`, `_15m`, `_5m` - beside the recorded `t<tick>_1m`,
+ * rather than into it. Two reasons, and the second is the load-bearing one:
  *
- *   1. It fits. The warehouse's base grid for these symbols is one minute, and hourly bars cannot
+ *   1. It fits. The warehouse's base grid for these symbols is one minute, and an hourly bar cannot
  *      be stored in a one-minute grid without lying about what a bar is. The reader already picks
- *      the best dataset per day and rolls up from it, so an hourly grid answers 1h, 4h and 1d
- *      requests for the months behind us while the minute grid answers everything for the days we
- *      have actually recorded.
+ *      the best dataset per day and rolls up from it, so the candle grids answer the months behind
+ *      us while the minute grid answers everything for the days actually recorded.
  *   2. It cannot contaminate the footprint. A cell-less bar written into the minute grid would sit
  *      in the same file as measured ones and be indistinguishable from a minute in which nothing
  *      traded. In its own grid it is separable, deletable, and re-derivable.
@@ -44,7 +43,28 @@ import type { FootprintBar } from '../types.js';
 const DRY = process.argv.includes('--dry');
 const ONLY = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
+
+/* THREE GRIDS, BECAUSE THE CAP IS BARS AND NOT TIME.
+ *
+ * `candleSnapshot` answers with at most 5,000 bars whatever interval is asked for, so the reach of
+ * a request is the interval times five thousand: about seven months at an hour, seven weeks at
+ * fifteen minutes, seventeen days at five. Asking only for hours would have given the longest
+ * history and left the timeframes people actually trade on - five and fifteen minutes - with
+ * nothing behind the recording start, because a coarse grid cannot be rolled DOWN.
+ *
+ * Each interval is its own dataset, which is what the reader already expects: it picks the finest
+ * grid that can serve the requested timeframe, per day, and stitches the window together. So a
+ * 5m chart gets seventeen days, a 15m chart seven weeks, and a 1h chart seven months - each from
+ * the grid that can actually answer it.
+ *
+ * One minute is deliberately NOT here. It reaches three and a half days, which is inside the
+ * recorded window already, and writing cell-less bars into the minute grid is the one thing this
+ * must not do - see the memo at the top. */
+const INTERVALS: Array<{ interval: string; tfMs: number }> = [
+  { interval: '1h', tfMs: HOUR_MS },
+  { interval: '15m', tfMs: 15 * 60_000 },
+  { interval: '5m', tfMs: 5 * 60_000 },
+];
 
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
@@ -65,12 +85,14 @@ function recorded(): Array<{ symbol: string; tick: number }> {
   return out;
 }
 
-async function one(symbol: string, tick: number): Promise<{ days: number; bars: number }> {
-  const key: DatasetKey = { venue: 'hyperliquid', symbol, tickSize: tick, tfMs: HOUR_MS };
+async function oneGrid(
+  symbol: string, tick: number, interval: string, tfMs: number,
+): Promise<{ days: number; bars: number }> {
+  const key: DatasetKey = { venue: 'hyperliquid', symbol, tickSize: tick, tfMs };
   const manifest = loadManifest(key);
 
   /* startTime 0 asks for everything; the venue answers with its 5,000-bar cap, newest-anchored. */
-  const rows = await fetchHlCandles(symbol, '1h', 0, Date.now());
+  const rows = await fetchHlCandles(symbol, interval, 0, Date.now());
   if (!rows.length) return { days: 0, bars: 0 };
 
   const byDay = new Map<string, FootprintBar[]>();
@@ -82,7 +104,7 @@ async function one(symbol: string, tick: number): Promise<{ days: number; bars: 
     byDay.set(utcDay(timeStart), byDay.get(utcDay(timeStart)) ?? []);
     byDay.get(utcDay(timeStart))!.push({
       timeStart,
-      timeEnd: Number(r.T) || timeStart + HOUR_MS,
+      timeEnd: Number(r.T) || timeStart + tfMs,
       open: Number(r.o),
       high: Number(r.h),
       low: Number(r.l),
@@ -123,6 +145,17 @@ async function one(symbol: string, tick: number): Promise<{ days: number; bars: 
     };
   }
   if (!DRY && days) saveManifest(manifest);
+  return { days, bars };
+}
+
+async function one(symbol: string, tick: number): Promise<{ days: number; bars: number }> {
+  let days = 0;
+  let bars = 0;
+  for (const { interval, tfMs } of INTERVALS) {
+    const r = await oneGrid(symbol, tick, interval, tfMs);
+    days += r.days;
+    bars += r.bars;
+  }
   return { days, bars };
 }
 
