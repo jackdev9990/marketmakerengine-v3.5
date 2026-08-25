@@ -11,7 +11,7 @@ function findChromium() {
 const PORT = process.env.LCPORT || 8080;
 mkdirSync('_fpbs',{recursive:true});
 const browser = await chromium.launch({ executablePath: findChromium() });
-const page = await browser.newPage({ viewport:{width:1680,height:1000}, deviceScaleFactor:2 });
+const page = await browser.newPage({ viewport:{width:1680,height:1000}, deviceScaleFactor:Number(process.env.DSF||2) });
 const errs=[]; page.on('pageerror',e=>errs.push(String(e))); page.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
 await page.goto(`http://localhost:${PORT}/chart.html?set=fpbs.show:1`, {waitUntil:'domcontentloaded'});
 await page.waitForSelector('body.chart-ready',{timeout:60000});

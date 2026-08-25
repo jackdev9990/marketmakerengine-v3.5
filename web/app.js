@@ -2702,8 +2702,15 @@ function drawPaneChrome(list, plotW) {
     ctx.font = `600 ${cfg('chart.indicatorLabelFontSize') || 11}px ${PALETTE.uiNum || PALETTE.ui}`;
     const chipW = 22 + ctx.measureText(chipLabel).width + 8;
     paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: Math.max(chipW, COARSE ? 26 : 19), h: COARSE ? 22 : 16 });
-    ctx.fillStyle = withAlpha(PALETTE.bg, 0.72);
-    ctx.fillRect(2, pane.y + 2, chipW, 13);
+    /* OPAQUE, like the buttons at the other end of the same header.
+     *
+     * This ground was 72%, which is fine over an empty pane and wrong over a full one: on the
+     * statistics strip the first two cells print their figures at x=0, and a chip you can read
+     * "406k" through is the same defect as the profile's info panel - chrome parked on the data,
+     * with a fragment of a number showing through the label. Same height and seat as the close
+     * and move chip too, so the two ends of the header are one object. */
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(2, pane.y + 1, chipW, 15);
     drawGear(10, pane.y + 8, 5, gearHot ? PALETTE.ink : PALETTE.inkDim);
     ctx.fillStyle = gearHot ? PALETTE.ink : PALETTE.inkDim;
     ctx.textAlign = 'left';

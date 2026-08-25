@@ -1187,10 +1187,28 @@ export const fpbsMoving = () => fpbsAnimLive;
 export function drawFpbs(ctx, pane, bars, geom, cfg) {
   const pdpr = paneDpr(geom);
   const { plotW, barX, barW } = geom;
+  /* THE STRIP IS DRAWN ON THE DEVICE LATTICE, NOT THE CSS ONE.
+   *
+   * Every glyph in here was already snapped to whole device pixels; none of the GROUND was. On a
+   * 1.25 or 1.5 scaled display - which is every Windows laptop - `Math.round(x) + 1` is a
+   * fractional device coordinate, so each cell fill got a half-lit pixel down its left edge and
+   * another down its right, and the widths of neighbouring cells disagreed by one as the rounding
+   * fell either side. That is the whole texture of "not crisp": sharp numbers sitting on soft
+   * rectangles that shimmer by a pixel every time the chart moves.
+   *
+   * `snapPx` puts an edge on a whole device pixel and `paneRule` gives a hairline that is ONE
+   * device pixel rather than one CSS pixel, so the grid stays a hairline instead of thickening to
+   * a grey band at 1.5. Cells take their edges from the SAME lattice their neighbours do - left
+   * from this bar, right from the snapped next edge - so the column widths are stable under a pan
+   * instead of breathing. */
+  const snapPx = (val) => (pdpr > 0 ? Math.round(val * pdpr) / pdpr : Math.round(val));
+  const onePx = pdpr > 0 ? 1 / pdpr : 1;
+  const top = paneRule(pane.y, pdpr);
   ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = top.width;
   ctx.beginPath();
-  ctx.moveTo(0, pane.y + 0.5);
-  ctx.lineTo(plotW, pane.y + 0.5);
+  ctx.moveTo(0, top.pos);
+  ctx.lineTo(plotW, top.pos);
   ctx.stroke();
 
   /* Row SLOTS - the reference's record per row. Each carries its own type, source, colours,
@@ -1212,16 +1230,16 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
    * skipped once bars are narrow enough that a rule per bar would be denser than the data. */
   ctx.strokeStyle = PALETTE.line;
   ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = paneRule(pane.y, pdpr).width;
   ctx.beginPath();
   for (let r = 1; r < rows.length; r++) {
-    const gy = Math.round(pane.y + r * rowH) + 0.5;
+    const gy = paneRule(pane.y + r * rowH, pdpr).pos;
     ctx.moveTo(0, gy);
     ctx.lineTo(plotW, gy);
   }
   if (barW >= 14) {
     for (let i = 0; i < bars.length; i++) {
-      const gx = Math.round(barX(i) - barW / 2) + 0.5;
+      const gx = paneRule(barX(i) - barW / 2, pdpr).pos;
       if (gx < 0 || gx > plotW) continue;
       ctx.moveTo(gx, pane.y + 1);
       ctx.lineTo(gx, pane.y + pane.h);
@@ -1238,7 +1256,16 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   const dtF = Math.max(1, Math.min(100, nowT - (fpbsLastT || nowT)));
   fpbsLastT = nowT;
   fpbsAnimLive = false;
-  const liveTs = bars.length ? bars[bars.length - 1].timeStart : null;
+  /* WHICH BAR IS ALIVE - the one the tape is still writing, not the one nearest the right edge.
+   *
+   * This was "the last bar in view", which is the same bar only while the chart is parked at the
+   * live edge. Scroll back by half a screen and the forming bar sits in the middle of the strip:
+   * it is still being rewritten ten times a second, and it was the one cell in the pane getting
+   * no ease - it jumped, while a finished bar at the right edge held an easing slot it never
+   * needed. The caller names the live bar; without one (a historical day, a harness) the old
+   * right-edge rule stands. */
+  const liveTs = cfg.liveTime != null ? cfg.liveTime
+    : (bars.length ? bars[bars.length - 1].timeStart : null);
   const easeLive = (key, target) => {
     if (FPBS_REDUCED || target == null || !Number.isFinite(target)) return target;
     const prev = fpbsAnim.get(key);
@@ -1323,10 +1350,17 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
        the number counts. Time and the point of control are labels, not readings - a clock that
        eases into place is a broken clock. */
     if (vals.length && name !== 'Time' && name !== 'POC') {
-      const li = vals.length - 1;
-      if (vals[li] != null) {
+      const li = cfg.liveTime != null
+        ? bars.findIndex((b) => b && b.timeStart === liveTs)
+        : vals.length - 1;
+      if (li >= 0 && vals[li] != null) {
         vals = vals.slice();
-        vals[li] = easeLive(name, vals[li]);
+        /* Keyed on the SLOT, not on the row type. The strip can carry the same type twice - the
+           reference's own Max. delta and Min. delta are both Delta rows, and nothing stops two
+           Volume rows with different grading - and a shared key made them ease toward each
+           other's targets, one frame each: two cells that never land, jittering between two
+           numbers for as long as the bar is open. */
+        vals[li] = easeLive(`${ri}:${name}:${row.source || ''}`, vals[li]);
       }
     }
     const mx = Math.max(maxOf(vals.filter((v) => v != null), (v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
@@ -1394,7 +1428,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
            white-to-colour ramp the wide cells use, opaque, one pixel per column. */
         const high = signed ? (best >= 0 ? upCol : downCol) : upCol;
         ctx.fillStyle = fpbsHeat(inverse ? 1 - q2 : q2, high, steps, (row.stopPct ?? cfg.colorGradeStopPct ?? 90));
-        ctx.fillRect(px, y + 1, 1, rowH - 2);
+        /* One column, on the lattice: at 1.5 a one-CSS-pixel rect is a pixel and a half, so every
+           other column came out half-lit and the strip read as noise rather than as data. */
+        const cx = snapPx(px);
+        ctx.fillRect(cx, snapPx(y + 1), Math.max(onePx, snapPx(px + 1) - cx), snapPx(y + rowH - 1) - snapPx(y + 1));
       };
       for (let i = 0; i < bars.length; i++) {
         const v = vals[i];
@@ -1452,14 +1489,39 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       /* The cluster filter, the reference's: a reading under the threshold can lose its ground,
          wear a border, or change its ink - each a separate switch on the row. */
       if (!pass && row.filterBg) cellFill = null;
+      /* The cell's own rectangle, taken off the shared lattice: its right edge is the snapped
+         start of the NEXT bar, so two neighbours can never overlap by a pixel or leave a seam,
+         and the inset that lets the grid rule through is one device pixel rather than one CSS
+         pixel - a hairline gap at every scale instead of a groove at 1.5. */
+      /* HOW WIDE IS A CELL - the bar, until the bar is too thin to be one.
+       *
+       * The cell was always inset a pixel on each side so the grid rule could show through. That
+       * rule stops being drawn under fourteen pixels a bar, and by the time a bar is three pixels
+       * the inset has eaten two thirds of it: the strip came out as a comb of one-pixel pickets
+       * with the ground between them, which is what a zoomed-out day looked like. Under four
+       * pixels the cells TILE - each one runs to where its neighbour begins, so the row is a
+       * continuous field, which is the same thing the sub-pixel path below does one column at a
+       * time. Above it the cell keeps the bar's own width, so the strip lines up with the candles
+       * it belongs to. */
+      const inset = barW >= 14 ? 1 : 0;
+      const tile = barW < 4;
+      const cx0 = snapPx(x + inset);
+      const cx1 = snapPx(tile
+        ? (i < bars.length - 1 ? barX(i + 1) - barW / 2 : x + barW)
+        : x + barW - inset);
+      const cy0 = snapPx(y + 1);
+      const cy1 = snapPx(y + rowH - 1);
+      const cw = Math.max(onePx, cx1 - cx0);
+      const chh = Math.max(onePx, cy1 - cy0);
       if (cellFill) {
         ctx.fillStyle = cellFill;
-        ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.max(1, Math.round(barW) - 2), Math.round(rowH) - 2);
+        ctx.fillRect(cx0, cy0, cw, chh);
       }
       if (!pass && row.filterBorder) {
         ctx.strokeStyle = signed ? (v >= 0 ? upCol : downCol) : upCol;
-        ctx.lineWidth = row.filterBorderW || 1;
-        ctx.strokeRect(Math.round(x) + 1.5, Math.round(y) + 1.5, Math.max(1, Math.round(barW) - 3), Math.round(rowH) - 3);
+        const lw = Math.max(onePx, snapPx(row.filterBorderW || 1));
+        ctx.lineWidth = lw;
+        ctx.strokeRect(cx0 + lw / 2, cy0 + lw / 2, Math.max(onePx, cw - lw), Math.max(onePx, chh - lw));
       }
       if (!pass && row.filterHideText) continue;
       if (!showText) continue;
@@ -1521,7 +1583,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       let wMax = 0;
       for (const n of names) wMax = Math.max(wMax, textW(ctx, n));
       ctx.fillStyle = PALETTE.panel;
-      ctx.fillRect(lx - 5, Math.round(pane.y) + 1, Math.ceil(wMax) + 22, Math.round(pane.h) - 2);
+      const ly0 = snapPx(pane.y + 1);
+      ctx.fillRect(snapPx(lx - 5), ly0, snapPx(Math.ceil(wMax) + 22), snapPx(pane.y + pane.h - 1) - ly0);
     }
     ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = 'left';
