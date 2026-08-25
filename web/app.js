@@ -8271,7 +8271,10 @@ cv.addEventListener('pointermove', (e) => {
      * prices: dragging one up or down does nothing, and a four-way arrow would offer it. */
     const h = Tools.hoveredHandle ? Tools.hoveredHandle() : null;
     const onEdge = h != null && h >= 0 && Tools.typeOf && Tools.typeOf(Tools.hoveredId()) === 'frvp';
-    cv.style.cursor = onEdge ? 'ew-resize' : 'move';
+    /* THE HAND, NOT THE FOUR-WAY ARROW. `move` paints the OS's cross-with-triangles, which on a
+       chart reads as a second crosshair sitting on top of the real one. Every other grabbable
+       thing on the page answers with the native pointing hand, and so does a drawing. */
+    cv.style.cursor = onEdge ? 'ew-resize' : 'pointer';
     return;
   }
   /* A liquidation bar under the pointer offers itself: whose wall is this is one click away - and
