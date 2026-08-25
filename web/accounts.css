@@ -273,6 +273,11 @@ body.resizing-row canvas { cursor: ns-resize !important; }
   font-family: var(--ui);
 }
 
+/* Collapsed: the panel is its own strip - the group tabs, the foot tabs, and nothing between.
+   The reference sits like this most of the time, and pressing a foot tab is what opens it. */
+.exacc.is-collapsed { min-height: 0; }
+.exacc.is-collapsed .exacc-grip { cursor: default; }
+
 /* ------------------------------------------------------------- foot tabs */
 
 .exacc-tabs {

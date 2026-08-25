@@ -44,6 +44,7 @@ import { fmtUsd, fmtSize, fmtPx } from './format.js';
 import { lucide } from '../icons.js';
 
 const KEY_H = 'orderflow.trade.accountsHeight.v1';
+const KEY_C = 'orderflow.trade.accountsCollapsed.v1';
 const MIN_H = 96;
 
 const el = (tag, cls, text) => {
@@ -160,11 +161,24 @@ export function openAccounts(ctx) {
   table.append(head, rows);
   main.append(icons, side, el('div', 'exacc-gutter'), table);
 
+  /* THE FOOT TABS ARE ALSO THE PANEL'S SWITCH, which is how the reference behaves and how the
+     owner asked for it: pressing the tab you are already on COLLAPSES the panel to its strip, and
+     pressing either tab while collapsed opens it again on that tab. It is the gesture that opened
+     the reference's own panel when it was photographed, so there is no separate close control to
+     hunt for - the thing you press to change what you are looking at is the thing you press to
+     put it away. */
   const tabs = el('div', 'exacc-tabs');
   const tabBtns = {};
   for (const [key, label] of [['positions', 'Positions'], ['orders', 'Orders']]) {
     const b = el('button', 'exacc-tab', label);
-    b.addEventListener('click', () => { dock.tab = key; render(); });
+    b.addEventListener('click', () => {
+      if (dock.collapsed) { dock.collapsed = false; dock.tab = key; }
+      else if (dock.tab === key) dock.collapsed = true;
+      else dock.tab = key;
+      applyCollapsed();
+      render();
+      dock.ctx.resized?.();
+    });
     tabBtns[key] = b;
     tabs.appendChild(b);
   }
@@ -172,13 +186,21 @@ export function openAccounts(ctx) {
   root.append(grip, groups, main, tabs);
   stage.parentElement.insertBefore(root, stage.nextSibling);
 
-  dock = { root, ctx, head, rows, sideList, tabs, tabBtns, tab: 'positions', sort: 'time-desc', height: 0 };
+  dock = {
+    root, ctx, main, head, rows, sideList, tabs, tabBtns,
+    tab: 'positions', sort: 'time-desc', height: 0, collapsed: false,
+  };
 
   let stored = NaN;
   try { stored = Number(localStorage.getItem(KEY_H)); } catch { /* private mode: the default */ }
-  applyHeight(Number.isFinite(stored) && stored > 0 ? stored : 190);
+  dock.openHeight = Number.isFinite(stored) && stored > 0 ? stored : 190;
+  /* Collapsed or not survives a reload the way the height does: it is a workspace decision, not a
+     per-session one. It opens on the first press of Trade, which is what he asked for. */
+  try { dock.collapsed = localStorage.getItem(KEY_C) === '1'; } catch { dock.collapsed = false; }
+  applyCollapsed();
 
   grip.addEventListener('pointerdown', (e) => {
+    if (dock.collapsed) return;
     e.preventDefault();
     grip.setPointerCapture(e.pointerId);
     const startY = e.clientY;
@@ -218,7 +240,22 @@ function applyHeight(h) {
   const height = Math.min(max, Math.max(MIN_H, Math.round(h)));
   dock.root.style.height = `${height}px`;
   dock.height = height;
+  dock.openHeight = height;
   return height;
+}
+
+/* Collapsed, the panel is its own strip: the group tabs and the foot tabs, and nothing between
+   them. It keeps the height it had, so re-opening puts it back where it was rather than at a
+   default somebody has to drag out again. */
+function applyCollapsed() {
+  dock.main.hidden = dock.collapsed;
+  dock.root.classList.toggle('is-collapsed', dock.collapsed);
+  if (dock.collapsed) {
+    dock.root.style.height = 'auto';
+  } else {
+    applyHeight(dock.openHeight);
+  }
+  try { localStorage.setItem(KEY_C, dock.collapsed ? '1' : '0'); } catch { /* session only */ }
 }
 
 /* ------------------------------------------------------------------ rows */
@@ -308,6 +345,11 @@ function render() {
   };
   dock.tabBtns.positions.textContent = counts.positions ? `Positions (${counts.positions})` : 'Positions';
   dock.tabBtns.orders.textContent = counts.orders ? `Orders (${counts.orders})` : 'Orders';
+  for (const b of Object.values(dock.tabBtns)) {
+    b.title = dock.collapsed ? 'Open the accounts panel' : 'Press again to put the panel away';
+  }
+  /* Nothing below this line has anywhere to draw while the panel is a strip. */
+  if (dock.collapsed) return;
 
   /* The left rail lists the accounts this panel is showing. There is one, and it is named for
      what it actually is rather than for what a multi-exchange terminal would call it. */
