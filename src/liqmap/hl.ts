@@ -58,12 +58,23 @@ export function noteRateLimited(ms = RATE_COOLDOWN_MS): void {
  * interval is the real ceiling here - a request that has not succeeded in three tries inside one
  * tick should yield to the next tick rather than stack.
  */
-async function hlFetch(url: string, init: RequestInit, tries = 3): Promise<Response | null> {
+/* Sweep traffic says so. The background tag is read by the process's weight accountant (see
+   src/live/hlBudget.ts): a sweep waits behind anything a browser is waiting for, and is turned
+   away rather than queued when the budget is full - which is exactly what a sweep should do,
+   since the next pass reads the same account again in twelve minutes. */
+function tag(init: RequestInit, background: boolean): RequestInit {
+  if (!background) return init;
+  const headers = new Headers(init.headers as HeadersInit | undefined);
+  headers.set('x-lc-hl', 'background');
+  return { ...init, headers };
+}
+
+async function hlFetch(url: string, init: RequestInit, tries = 3, background = false): Promise<Response | null> {
   /* Already refused: yield the whole request rather than joining the queue that caused it. */
   if (hlRateLimited()) return null;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(url, init);
+      const res = await fetch(url, tag(init, background));
       if (res.ok) return res;
       if (res.status === 429) {
         rateLimitedUntil = Date.now() + RATE_COOLDOWN_MS;
@@ -104,7 +115,7 @@ async function hlFetch(url: string, init: RequestInit, tries = 3): Promise<Respo
  * writes them.
  */
 export async function fetchLeaderboardAddresses(maxCount: number, minUsd = 0): Promise<string[]> {
-  const res = await hlFetch(LEADERBOARD_URL, { method: 'GET', signal: AbortSignal.timeout(45_000) });
+  const res = await hlFetch(LEADERBOARD_URL, { method: 'GET', signal: AbortSignal.timeout(45_000) }, 3, true);
   if (!res) throw new Error('leaderboard unavailable');
   if (!res.body) throw new Error('leaderboard sent no body');
 
@@ -192,7 +203,7 @@ async function positionsForDex(address: string, dex: string | null): Promise<Raw
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
-  });
+  }, 3, true);
   if (!res) return [];
   const cs = (await res.json()) as { assetPositions?: RawAssetPosition[] };
   const out: RawPosition[] = [];
@@ -255,12 +266,14 @@ export interface RawStop {
 }
 
 export async function fetchTriggerOrders(address: string): Promise<RawStop[]> {
+  /* The expensive half of the sweep: `frontendOpenOrders` is weight TWENTY where the position
+     read beside it is weight two. Eighty of these a minute is 1600 of the address's 1200. */
   const res = await hlFetch(INFO_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: 'frontendOpenOrders', user: address }),
     signal: AbortSignal.timeout(15_000),
-  });
+  }, 3, true);
   if (!res) return [];
   const rows = (await res.json()) as Array<Record<string, unknown>>;
   if (!Array.isArray(rows)) return [];

@@ -32,6 +32,7 @@ import { subscribeCoinbaseFullBook } from '../live/coinbaseBook.js';
 import { subscribeHlTape } from '../live/hlTape.js';
 import { subscribeRekt, rektRecent, rektHistory, rektStatus, recordRekt, subscribeFlow, flowRecent } from '../live/bybitLiq.js';
 import { startHlLiq, subscribeHlLiq, hlLiqRecent, hlLiqHistory, hlLiqStatus } from '../live/hlLiq.js';
+import { installHlBudget, hlBudgetStats } from '../live/hlBudget.js';
 import { hlCtxFor } from '../live/hlCtx.js';
 import { subscribeDepth, depthStatus } from '../live/depthHeat.js';
 import { readDepthGrid, depthDays, depthJournalStatus } from '../live/depthJournal.js';
@@ -92,6 +93,10 @@ import type { FootprintBar } from '../types.js';
    trading day starts and two copies of that rule would drift. Resolved by tsconfig's allowJs;
    checkJs is off, so web/ is not typechecked from here. See web/lib/session-time.js. */
 import { sessionStartOf } from '../../web/lib/session-time.js';
+
+/* The box sets NODE_ENV=production in its unit file; a development machine does not. The only
+   thing this decides is who gets the venue's per-IP weight budget - see hlBudget.ts. */
+const PROD = process.env.NODE_ENV === 'production';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const BARS_ROOT = join('data', 'bars');
@@ -1611,6 +1616,12 @@ const server = createServer((req, res) => {
         .catch((e) => json(502, { error: String(e) }));
     }
 
+    /* What this process is spending of Hyperliquid's per-IP weight budget, and therefore what is
+       left for the browser sharing the address. `freeForOthers` is the number that matters. */
+    if (url.pathname === '/api/hl/budget') {
+      return json(200, hlBudgetStats());
+    }
+
     if (url.pathname === '/api/liqmap/coins') {
       /* The totals ride with the list because the list is ORDERED by them - see liqmapTotals. */
       return json(200, { coins: liqmapCoins(), totals: liqmapTotals(), status: liqmapStatus() });
@@ -2302,6 +2313,12 @@ server.listen(PORT, () => {
      see bootLag.ts for what a deploy's settle check saw and could not explain from outside. */
   watchBootLag();
 
+  /* THE VENUE'S BUDGET IS SHARED WITH WHOEVER IS AT THE KEYBOARD, so it is accounted for before
+     anything in this process is allowed to spend it. See hlBudget.ts for the measurement that
+     made this necessary: this machine had 74 of Hyperliquid's 1200 weight per minute left, and
+     the owner could not trade on the exchange's own site in any browser. */
+  installHlBudget();
+
   /* --------------------------------------------------------------- UPSTREAM
    *
    * ONE SERVER PER MACHINE TALKS TO THE VENUES. Everything below that opens a socket or a poll to
@@ -2393,12 +2410,26 @@ server.listen(PORT, () => {
     console.log(`  OI binance ${o.market}:${o.symbol}  ${o.days} days  ${o.first} -> ${o.last}`);
   }
 
-  /* The liquidation-map sweep starts with the server. Opt out with LIQMAP=off - it is a few
-     requests a second against a public endpoint, which is nothing in production and is worth
-     silencing while working offline. */
-  if (UPSTREAM && process.env.LIQMAP !== 'off') {
+  /* The liquidation-map sweep starts with the server IN PRODUCTION, and stays down on a
+     development machine unless it is asked for.
+
+     "A few requests a second against a public endpoint" is what this comment used to say, and it
+     was the wrong unit. The venue meters /info by WEIGHT per IP address - 1200 a minute - and
+     this sweep is the heaviest thing in the process: forty accounts every ten seconds, plus a
+     `frontendOpenOrders` read at weight twenty for each of them that holds a position. On the box
+     that is the product. On the owner's own machine it was the reason app.hyperliquid.xyz had
+     been unusable in every browser for weeks - measured on 2026-08-25, this address had about 74
+     of its 1200 weight left, and his own exchange account was what could not have it. The map is
+     served from production anyway; a dev server that sweeps as well buys nothing and costs the
+     desk its exchange. LIQMAP=on forces it here, LIQMAP=off silences it there. */
+  const SWEEP = process.env.LIQMAP ? process.env.LIQMAP !== 'off' : PROD;
+  if (UPSTREAM && SWEEP) {
     step('startLiqmap', () => startLiqmap());
     console.log('  liqmap: sweeping Hyperliquid accounts (LIQMAP=off to disable)');
+  } else if (UPSTREAM && !SWEEP) {
+    console.log('  liqmap: OFF on this machine - it is the heaviest spender of Hyperliquid\'s');
+    console.log('          per-IP weight budget, and the budget belongs to your browser here.');
+    console.log('          LIQMAP=on to sweep anyway.');
   }
   console.log('');
 });
