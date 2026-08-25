@@ -323,6 +323,33 @@ if (oddsTitle('Bitcoin above $100k', 0.4, null) !== 'Bitcoin above $100k: 40%') 
 const oddsTagged = tag(oddsTitle('Will Bitcoin dip to $75,000 in August', 0.6, 0.69), { fallback: ['macro'] });
 if (!oddsTagged.assets.some((a) => a.sym === 'BTC')) bad('odds: a bitcoin market must tag BTC');
 
+/* ------------------------------------------------- marketsOnly and beat are mutually exclusive
+ *
+ * `marketsOnly` asks whether the HEADLINE was about anything this feed carries, and admits a
+ * matched `world` topic so real geopolitics survives - see tagFor. A `beat` source stamps its own
+ * categories onto every row it files, so that question would always answer yes and the filter
+ * would silently stop filtering. Nothing is both today; this is what keeps it that way. */
+for (const s of SOURCES) {
+  if (s.beat && s.marketsOnly) {
+    bad(`${s.id} is both beat and marketsOnly - a beat source injects its categories, so marketsOnly would admit everything it files`);
+  }
+}
+
+/* A matched world topic is admitted; a headline the tagger finds nothing in is not. Both halves,
+   because this rule was widened deliberately and the half that still drops is the point of it. */
+const worldDesk = { id: 'test', cats: ['world'], marketsOnly: true };
+for (const [title, want] of [
+  ['France, UK pledge stronger military support for Ukraine', true],
+  ['Fully autonomous Russian drone kills three Ukrainians', true],
+  ['Uganda and Burundi military officials visit Israel to discuss Gaza troop deployment', true],
+  ['Haaland\u2019s haircut: Man City star chops off his locks for the new season', false],
+  ['Enes Kanter Freedom and Royce White are not eligible for the WNBA draft', false],
+  ['Shelley Fabares, Johnny Angel singer, has died', false],
+]) {
+  const got = admits(worldDesk, tagFor(worldDesk, title));
+  if (got !== want) bad(`marketsOnly ${got ? 'admitted' : 'dropped'} "${title.slice(0, 52)}" - expected the opposite`);
+}
+
 if (fail.length) {
   console.log(`news: ${fail.length} problem(s)`);
   for (const f of fail) console.log('  ' + f);

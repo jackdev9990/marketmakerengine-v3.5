@@ -316,7 +316,11 @@
   /* chrome band heights, kept in one place so the chart's share of the screen is a decision
      rather than an accident */
   --h-menu: 24px;
-  --h-tabs: 25px;
+  /* THE TAB STRIP. Raised from 25, which held a 22px pill in a 3px track and left the product's
+     primary navigation reading as a caption strip above the real interface. Thirty gives the pill
+     26 and the row a presence proportionate to what it does, which is switch what you are looking
+     at. theme-familiar keeps its own 23 - that one is Exocharts' measurement, not ours. */
+  --h-tabs: 30px;
   --h-bar: 32px;
   /* Control height, so the interface scale can move it with the type rather than leaving 26px
      buttons around 15px text. */
@@ -904,13 +908,27 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   flex: 0 0 auto;
   font: inherit;
   font-size: var(--t-sm);
-  color: var(--ink-faint);
+  /* A TAB AT REST IS QUIET, NOT DISABLED.
+   *
+   * This said --ink-faint, which is the ink reserved for things that are barely there: a
+   * placeholder, a unit beside a number, a day outside the month. Every other quiet control in the
+   * product - see controls.css, which this tab is already listed in - rests at --ink-dim, and the
+   * override here is the reason an unselected tab read as switched off rather than as somewhere
+   * you could go. The comment below already claims the shared system owns everything but the
+   * metrics; now it does.
+   *
+   * Medium, for the same reason a headline is: a tab's name is its own content, not a label for
+   * something else, and 400 at 11px on a dark ground loses its stems. */
+  font-weight: var(--w-medium);
+  color: var(--ink-dim);
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--r);
-  padding: 0 10px;
-  height: calc(var(--h-tabs, 25px) - 7px);
-  min-height: 22px;
+  padding: 0 11px;
+  /* ONE NUMBER. It was `calc(var(--h-tabs) - 7)` clamped by `min-height: 22px` - 25 minus 7 is 18,
+     so the calc never once decided the height and the strip was sized by a floor that had nothing
+     to do with the token above it. Two numbers that disagree, one of them dead. */
+  height: calc(var(--h-tabs) - 4px);
   cursor: pointer;
   white-space: nowrap;
   position: relative;
@@ -976,8 +994,10 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 .tab:hover .tab-x,
 .tab.on .tab-x { opacity: 1; }
 .tab-x:hover { color: var(--sell-hi); }
+/* The same ink as the tabs beside it: a New tab control resting two shades below them read as
+   the one thing on the strip that was unavailable. */
 .tab-add {
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   padding: 0 10px;
   display: inline-flex;
   align-items: center;

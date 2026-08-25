@@ -206,8 +206,24 @@ export function tagFor(
   title: string,
 ): Tagged & { derived: boolean } {
   const raw = tag(title, src.beat ? { always: src.cats } : { fallback: [] });
+  /* WORLD COUNTS, and leaving it out was why a trader's feed had almost no geopolitics in it.
+   *
+   * `marketsOnly` keeps a wide wire to the half of its output this feed is for, and it decided
+   * that by asking whether the headline named an instrument or landed in crypto, stocks or macro.
+   * A war does none of those. Measured across the world desks on 2026-08-25: of 151 stories the
+   * filter dropped, 141 were what it exists to stop - the WNBA draft, a wildfire, an obituary,
+   * Haaland's haircut, an IndyCar result - and 10 were the geopolitics a desk actually wants:
+   * France and the UK pledging military support to Ukraine, an autonomous Russian drone killing
+   * three, Uganda and Burundi discussing Gaza deployments, the Canada trade war. Those ten were
+   * indistinguishable from the sport, to this rule, because `world` was not on the list.
+   *
+   * It is a MATCHED world topic, never a fallback one - `tag` is called above with no fallback for
+   * exactly these sources, so `world` here means the tagger recognised something in the headline
+   * rather than the source's own category being stamped on everything it files. The gate holds
+   * that invariant: no source may be both `beat` and `marketsOnly`, because a beat source injects
+   * its categories and would turn this test into "yes". */
   const derived = raw.assets.length > 0
-    || raw.cats.some((c) => c === 'crypto' || c === 'stocks' || c === 'macro');
+    || raw.cats.some((c) => c === 'crypto' || c === 'stocks' || c === 'macro' || c === 'world');
   const cats = raw.cats.length ? raw.cats : (src.cats.length ? [...src.cats] : ['world' as NewsCategory]);
   return { assets: raw.assets, cats, derived };
 }
