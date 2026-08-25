@@ -79,15 +79,35 @@ import type { NewsCategory } from '../news/types.js';
 const BOOT_ID = randomUUID();
 
 /* The build stamp deploy.sh writes next to the tree: "<short-hash> <iso-time>". A dev checkout
-   has no build.txt and honestly says so. Read once - it cannot change under a running process,
-   because writing it is what the restart is FOR. */
-const BUILD = (() => {
+   has no build.txt and honestly says so.
+
+   Read ON DEMAND, cached by the file's mtime - not once at boot, which is what this was. That was
+   true while every deploy restarted the service ("writing it is what the restart is FOR"), and it
+   is what made every deploy have to. A deploy that only changes web/ leaves nothing in this
+   process stale: the static handler reads each file off disk per request, so the only thing a
+   restart bought was this seven-character string - at the price of dropping every open stream on
+   the site, the news feed's SSE and every live room with it. Reading the stamp when it is asked
+   for is what lets that deploy skip the restart: the HTML starts stamping the new build onto its
+   assets immediately, and one ordinary refresh moves the page over.
+
+   Cached rather than re-read, because this is on the path of every HTML response; keyed on mtime
+   and size so the deploy's write is picked up on the next request after it lands. */
+let buildStamp: { key: string; hash: string; at: string | null } = { key: 'unread', hash: 'dev', at: null };
+function build() {
+  let key = '';
   try {
-    const [hash, at] = readFileSync('build.txt', 'utf8').trim().split(/\s+/);
-    if (hash) return { hash, at: at ?? null };
-  } catch { /* dev tree */ }
-  return { hash: 'dev', at: null };
-})();
+    const st = statSync('build.txt');
+    key = `${st.mtimeMs}:${st.size}`;
+  } catch { /* dev tree: no file, and the empty key is as stable as the file's absence */ }
+  if (key !== buildStamp.key) {
+    buildStamp = { key, hash: 'dev', at: null };
+    try {
+      const [hash, at] = readFileSync('build.txt', 'utf8').trim().split(/\s+/);
+      if (hash) buildStamp = { key, hash, at: at ?? null };
+    } catch { /* dev tree */ }
+  }
+  return buildStamp;
+}
 import type { FootprintBar } from '../types.js';
 /* The browser's module, imported rather than re-implemented: the session table decides where a
    trading day starts and two copies of that rule would drift. Resolved by tsconfig's allowJs;
@@ -444,8 +464,8 @@ const server = createServer((req, res) => {
       const mb = (n: number): number => Math.round(n / 1048576);
       return void json(200, {
         boot: BOOT_ID,
-        build: BUILD.hash,
-        builtAt: BUILD.at,
+        build: build().hash,
+        builtAt: build().at,
         upSec: Math.round(process.uptime()),
         mem: {
           rss: mb(m.rss), heap: mb(m.heapUsed), heapTotal: mb(m.heapTotal),
@@ -2214,10 +2234,11 @@ const server = createServer((req, res) => {
        * long cache life later, since a changed build changes the name.
        *
        * Only LOCAL js and css are stamped; anything absolute belongs to someone else. */
-      if (ext === '.html' && BUILD.hash) {
+      const stampHash = ext === '.html' ? build().hash : '';
+      if (stampHash) {
         const stamped = readFileSync(file, 'utf8').replace(
           /(\s(?:src|href)=")(\/[^"?#]+\.(?:js|css))(")/g,
-          (_m, pre, url, post) => `${pre}${url}?v=${BUILD.hash}${post}`,
+          (_m, pre, url, post) => `${pre}${url}?v=${stampHash}${post}`,
         );
         res.writeHead(200, {
           'content-type': MIME[ext] ?? 'text/html',

@@ -24,10 +24,12 @@
  * built from. That difference IS the bug.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url)));
+/* The directory argument is the first NON-FLAG one: `--list` may be given with or without it. */
+const dirArg = process.argv.slice(2).find((a) => !a.startsWith('-'));
+const root = resolve(dirArg ?? fileURLToPath(new URL('..', import.meta.url)));
 
 /* The entry points a deploy actually starts. The server is the one that took the site down; the
    CLI entries are here because a broken import in one is a repair tool that fails at the moment
@@ -161,6 +163,20 @@ for (const file of visited) {
       }
     }
   }
+}
+
+/* --list: print every file the server's graph reaches, one relative path per line, and say
+   nothing else.
+ *
+ * This is what lets deploy.sh answer a question it could not ask before: does this deploy touch
+ * the RUNNING PROCESS, or only the files it serves off disk? A deploy that changes nothing in
+ * this list needs no restart, and a restart is the thing users feel - every open stream on the
+ * site dies with it. Derived from the graph rather than from a hand-written "server paths" list,
+ * because the graph reaches into web/ (session-time.js is imported by the server) and a hand list
+ * would go stale the first time that happened again. */
+if (process.argv.includes('--list')) {
+  for (const f of [...visited].sort()) console.log(f.slice(root.length + 1).split(sep).join('/'));
+  process.exit(missing.length ? 1 : 0);
 }
 
 if (missing.length || nameMisses.length) {

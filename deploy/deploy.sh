@@ -187,6 +187,65 @@ if ! node tools/verify-eol.mjs "$T.head"; then
   exit 1
 fi
 
+# Rule 9, learned 2026-08-25 while he watched the site say "reconnecting": A RESTART IS THE MOST
+# EXPENSIVE THING A DEPLOY DOES, AND MOST DEPLOYS DO NOT NEED ONE.
+#
+# Thirty-one restarts in six hours, three of them a minute apart, because several sessions ship UI
+# from this one checkout. Every one of them kills every open connection on the site: the news feed
+# goes to "reconnecting", the live rooms empty and reseed, and a page loading through the gap waits
+# for a server that is starting. That is what he saw, and none of those deploys changed a line the
+# server process runs.
+#
+# The server reads web/ off disk per request and re-reads build.txt when it changes, so a deploy
+# that touches nothing in the SERVER GRAPH is complete the moment the files land. The graph is
+# asked rather than assumed - it reaches into web/ (session-time.js), so any hand-written list of
+# "server paths" would be wrong the first time that happened again.
+#
+# Every unknown restarts: no live build, a hash git does not have, a failed diff. The restart is
+# the safe answer and this only ever skips one it can prove is unnecessary.
+RESTART=1
+WHY="the box did not say what it runs"
+read -r LIVEB _ _ <<< "$(lc_live)" || true
+if [ -n "${LIVEB:-}" ] && git cat-file -e "$LIVEB^{commit}" 2>/dev/null; then
+  CHANGED=$(git diff --name-only "$LIVEB" HEAD 2>/dev/null || echo '__unknown__')
+  if [ "$CHANGED" = "__unknown__" ]; then
+    WHY="git could not diff $LIVEB..HEAD"
+  elif [ -z "$CHANGED" ]; then
+    RESTART=0
+    WHY="no file changed since $LIVEB"
+  else
+    # The graph of the tree being SHIPPED, not of the working tree - same reason every other check
+    # here reads the archive.
+    GRAPH=$(node tools/verify-server-graph.mjs "$T.head" --list 2>/dev/null || echo '__unknown__')
+    if [ "$GRAPH" = "__unknown__" ]; then
+      WHY="the server graph could not be listed"
+    else
+      # Anything that decides HOW the process starts, or what it starts with, is a restart too:
+      # dependencies, the unit files and its drop-ins, the TypeScript config tsx compiles through.
+      HITS=$(printf '%s
+' "$CHANGED" | grep -E '^(package(-lock)?\.json|tsconfig\.json|deploy/)' || true)
+      GRAPHHITS=$(printf '%s
+' "$CHANGED" | grep -Fxf <(printf '%s
+' "$GRAPH") || true)
+      if [ -z "$HITS" ] && [ -z "$GRAPHHITS" ]; then
+        RESTART=0
+        WHY="$(printf '%s
+' "$CHANGED" | wc -l | tr -d ' ') changed file(s), none in the server graph"
+      else
+        WHY="$(printf '%s
+' "$HITS" "$GRAPHHITS" | grep -v '^$' | head -3 | tr '
+' ' ')"
+      fi
+    fi
+  fi
+fi
+if [ "$RESTART" = "1" ]; then
+  echo "==> this deploy RESTARTS the service: $WHY"
+else
+  echo "==> browser-only deploy: no restart ($WHY)"
+  echo "    open streams stay up; the new build stamp is picked up on the next HTML request."
+fi
+
 echo "==> shipping"
 scp -i "$KEY" "$T" "$HOST:$RT"
 
@@ -250,7 +309,11 @@ for u in liquiditycharts-hlcandles.service liquiditycharts-hlcandles.timer; do
 done
 if [ "\$reload" = "1" ]; then systemctl daemon-reload; fi
 systemctl enable --now liquiditycharts-hlcandles.timer >/dev/null 2>&1 || true
-systemctl restart liquiditycharts
+if [ "$RESTART" = "1" ]; then
+  systemctl restart liquiditycharts
+else
+  echo "no restart: nothing under this deploy is loaded into the running process"
+fi
 
 # Rule 8, learned 2026-08-24 after two outages in one night: A RESTART THAT COMES BACK IS NOT A
 # DEPLOY THAT WORKED.
@@ -278,6 +341,32 @@ systemctl restart liquiditycharts
 # than no check at all: an alarm that cries wolf on every deploy is one nobody reads on the night
 # it is right. It waits for the first good answer, up to a minute, and only then watches for the
 # thing it is actually looking for - the service dying under itself.
+# A DEPLOY THAT DID NOT RESTART IS CHECKED FOR ITS OWN FAILURE, NOT FOR THE RESTART'S.
+#
+# Nothing can crash-loop here - the process was never touched - so the settle watch below has
+# nothing to watch. What CAN go wrong is the one thing the restart used to do for free: the
+# running process still serving the old build stamp, which would leave every browser on the old
+# JavaScript with no way to know. So the check is the stamp itself, read back through the server.
+if [ "$RESTART" != "1" ]; then
+  said=000
+  for i in 1 2 3 4 5 6; do
+    said=\$(curl -s -m 8 http://127.0.0.1:8081/api/version | tr -d ' "' | sed -n 's/.*build:\([^,}]*\).*//p')
+    [ "\$said" = "$HASH" ] && break
+    sleep 2
+  done
+  if [ "\$said" != "$HASH" ]; then
+    echo ""
+    echo "FILES LANDED BUT THE SERVER STILL SAYS BUILD \$said, NOT $HASH."
+    echo "It is not re-reading build.txt - so browsers would keep the old assets. Restarting."
+    systemctl restart liquiditycharts
+    sleep 8
+  else
+    echo "  settled: build \$said, no restart, every stream kept"
+    rm -f $RSCRIPT
+    exit 0
+  fi
+fi
+
 up=0
 for w in 1 2 3 4 5 6 7 8 9 10 11 12; do
   sleep 5
