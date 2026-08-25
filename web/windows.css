@@ -864,6 +864,18 @@ kbd {
   padding: 8px 4px 12px;
 }
 .ip-col { flex: 1 1 0; min-width: 168px; padding: 0 8px; }
+/* The venue named inside an empty class tab. It is a destination inside this window, not a link
+   off the site, so it wears the in-app convention: the sentence's own colour, brightening and
+   underlining under the pointer, rather than the blue that means "you are leaving". */
+.ip-goto {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.ip-goto:hover { color: var(--ink); text-decoration: underline; }
 /* A column head is a CATEGORY, not a peer of the rows under it.
  *
  * This was 13px/600 in full ink - the same size, the same weight and the same colour as the

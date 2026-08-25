@@ -19,23 +19,39 @@ import { softFocus } from './device.js';
 const WIN_ID = 'symbols';
 const FAV_KEY = 'orderflow.favourites.v1';
 
-/* Venues in the reference's order. `have` marks the ones this project ingests today; the rest are
- * listed because they exist on the reference and their absence would otherwise read as a bug
- * rather than as work not done yet. */
+/* Venues in the reference's order. The ones this project can actually open are marked from the
+ * CATALOGUE rather than from a list written here, because a hand-kept `have` flag is wrong the
+ * moment a venue is wired up and nobody remembers to come back - which is exactly what it was:
+ * Bybit Spot and Coinbase had been recording on the box for days while this file still dimmed
+ * them as "no feed yet", and Hyperliquid was dimmed while serving three hundred instruments.
+ *
+ * The rest are listed because they exist on the reference and their absence would otherwise read
+ * as a bug rather than as work not done yet. */
 export const VENUES = [
-  { id: 'bybit', label: 'Bybit', have: true },
+  { id: 'bybit', label: 'Bybit' },
   { id: 'bybit-spot', label: 'Bybit Spot' },
   { id: 'hyperliquid', label: 'Hyperliquid' },
   { id: 'bitget-futures', label: 'Bitget Futures' },
   { id: 'bitget-spot', label: 'Bitget Spot' },
-  { id: 'binance-um', label: 'Binance USDT-M', have: true },
+  { id: 'binance-um', label: 'Binance USDT-M' },
   { id: 'binance-cm', label: 'Binance COIN-M' },
-  { id: 'binance-spot', label: 'Binance Spot', have: true },
+  { id: 'binance-spot', label: 'Binance Spot' },
   { id: 'coinbase', label: 'Coinbase Spot' },
   { id: 'okx-futures', label: 'OKX Futures' },
   { id: 'okx-spot', label: 'OKX Spot' },
   { id: 'bitmex', label: 'BitMEX' },
 ];
+
+/** Venues with at least one instrument this install can open right now. */
+function servedVenues(pairs) {
+  const out = new Set();
+  for (const p of pairs || []) {
+    for (const v of p.venues || []) {
+      if (v.local || v.onDemand || v.hasArchive) out.add(v.venueId);
+    }
+  }
+  return out;
+}
 
 /* The classes a venue can actually offer. Stocks, indices, metals and FX arrived with
    Hyperliquid's HIP-3 dexes - builders deploy their own perp markets there, and that is where
@@ -44,22 +60,105 @@ export const VENUES = [
    crypto, which is what every other venue here lists. */
 const CLASSES = ['Crypto', 'Stocks', 'Index', 'Commodities', 'FX', 'Futures'];
 const CLASS_OF = { Crypto: 'crypto', Stocks: 'equity', Index: 'index', Commodities: 'commodity', FX: 'fx' };
-const COLUMNS = ['Inverse USD', 'Linear USDT', 'Linear USDC', 'Inverse Futures'];
+/* A SPOT BOOK IS NOT A LINEAR PERP, and four derivative column heads said it was: every Coinbase
+   product and every Bybit Spot pair fell through the quote rules and landed under "Linear USDT" -
+   BTC-USD, a dollar spot book, filed under a stablecoin-margined swap. The columns a venue does
+   not fill are not drawn, so adding the spot quotes costs the derivative venues nothing. */
+const COLUMNS = [
+  'Inverse USD', 'Linear USDT', 'Linear USDC', 'Inverse Futures',
+  'Spot USD', 'Spot USDT', 'Spot USDC', 'Spot',
+];
+
+/* WHAT A PAIR IS QUOTED IN, spelled the way the venue spells it.
+ *
+ * Read off the END of the symbol it was, and a suffix test cannot tell a dollar from a token that
+ * ends in one: BTCFDUSD, BTCTUSD and BTCBUSD all match /USD$/, and fifty-two Binance Spot books
+ * margined in First Digital, TrueUSD and BUSD were filed under a column head that said "Spot USD".
+ * A stablecoin is not the dollar and the difference is the whole reason somebody picks one book
+ * over another.
+ *
+ * So the quote is what is LEFT once the base is taken off the front - the base the catalogue
+ * already worked out - and the answer is a token to compare, not a pattern to match. */
+function quoteOf(v, base) {
+  let sym = v.symbol.includes(':') ? v.symbol.slice(v.symbol.indexOf(':') + 1) : v.symbol;
+  sym = sym.replace(/_PERP$/, '');                 // Binance COIN-M: BTCUSD_PERP
+  if (sym.includes('-')) return sym.slice(sym.indexOf('-') + 1);   // Coinbase: BTC-USD
+  if (base && sym.startsWith(base)) return sym.slice(base.length);
+  return '';
+}
 
 /** Which column an instrument belongs in, from how it is quoted. */
-function columnOf(v) {
-  if (/USD_PERP$|USD$/.test(v.symbol) && v.market !== 'spot') return 'Inverse USD';
-  if (/USDT$/.test(v.symbol)) return 'Linear USDT';
-  if (/USDC$/.test(v.symbol)) return 'Linear USDC';
-  if (/\d{2}[A-Z]{3}\d{2}$/.test(v.symbol)) return 'Inverse Futures';
+function columnOf(v, pair) {
+  /* HYPERLIQUID SPELLS NO QUOTE AT ALL - its perps are `BTC` and its HIP-3 assets are `xyz:TSLA` -
+     so every rule below finds nothing to read and the whole venue would default to USDT, which it
+     has never been margined in. The collateral is USDC, core perps and builder dexes alike. */
+  if (v.venueId === 'hyperliquid') return 'Linear USDC';
+  const q = quoteOf(v, pair && pair.base);
+  if (v.market === 'spot') {
+    if (q === 'USDT') return 'Spot USDT';
+    if (q === 'USDC') return 'Spot USDC';
+    if (q === 'USD') return 'Spot USD';
+    return 'Spot';                                 // FDUSD, TUSD, EUR, TRY - reachable, not relabelled
+  }
+  if (/^\d{2}[A-Z]{3}\d{2}$/.test(q) || /\d{2}[A-Z]{3}\d{2}$/.test(v.symbol)) return 'Inverse Futures';
+  if (q === 'USD') return 'Inverse USD';
+  /* Bybit's USDC perps drop the quote and say PERP instead - BTCPERP, ETHPERP - which is not a
+     currency and was reading as one, filing a USDC-margined swap under USDT. */
+  if (q === 'PERP') return 'Linear USDC';
+  if (q === 'USDC') return 'Linear USDC';
+  if (q === 'USDT') return 'Linear USDT';
   return 'Linear USDT';
 }
 
-/* Current scope. Everything else is reachable through the search box rather than the columns. */
-/* What the columns show before anyone types. BTC on the crypto tab, because that is the book
-   this install actually stores; on the other classes there is no equivalent default, so the whole
-   class is listed - a few dozen names is a browsable list, not a wall. */
-const IN_SCOPE = (base) => base === 'BTC';
+/* WHAT THE COLUMNS SHOW BEFORE ANYONE TYPES. Everything else is reachable through the search box.
+ *
+ * It used to be the single word BTC, on every venue and every tab, written when BTC was the only
+ * book this install stored. It stopped being true some time ago - the box records ETH, SOL, XRP
+ * and DOGE across five venues - and the effect was a picker that answered "no instruments in scope
+ * on this venue yet" while the data sat on disk, with the only way through being to know the
+ * ticker and type it.
+ *
+ * So scope is now three things, in order of how sure we are:
+ *
+ *   1. WHAT WE HOLD. `local` means bars are on disk and the chart opens instantly. Always shown,
+ *      on every venue, whatever else is here - the catalogue is the authority, not this file.
+ *   2. THE MAJORS. Names worth offering on a venue that lists a thousand: they download on first
+ *      open (`hasArchive`) or stream live (`onDemand`), and a list of twenty is a list you scan.
+ *   3. WHAT ACTUALLY TRADES. Hyperliquid publishes 24h turnover per market, so its crypto tab is
+ *      ranked by that rather than curated by hand - no list here goes stale when HYPE moves.
+ *
+ * The other asset classes need no floor at all: a hundred equities is a browsable list, not a
+ * wall, and there is no equivalent of "the majors" for them. */
+const MAJORS = new Set([
+  'BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK',
+  'LTC', 'SUI', 'TRX', 'TON', 'DOT', 'AAVE', 'PEPE', 'WLD', 'ARB', 'OP',
+]);
+/* The dollar quotes. A stablecoin that is not one of these is a book somebody chose on purpose
+   and can search for; putting all eight of Binance Spot's on the crypto tab was 232 rows of the
+   same twenty coins. */
+const DOLLARS = new Set(['USD', 'USDT', 'USDC']);
+/* Hyperliquid's crypto tab is deep - 194 listings once every builder dex is counted - and most of
+   the tail turns over less in a day than the twentieth core perp does in an hour. */
+const HL_MIN_NOTIONAL = 25_000_000;
+
+function inScope(pair, v) {
+  if (v.local) return true;
+  if (v.venueId === 'hyperliquid') {
+    /* A dex prefix on a CRYPTO market is a duplicate of a book that already has a row - hyna:BTC
+       beside BTC - so it stays out of the columns and inside the search box. On every other class
+       the prefix IS the market: xyz:TSLA has no unprefixed twin. */
+    if (v.dex) return false;
+    return (v.dayNotional || 0) >= HL_MIN_NOTIONAL;
+  }
+  if (!MAJORS.has(pair.base)) return false;
+  /* ONE ROW PER BOOK, not one per stablecoin. Binance Spot lists BTC against USDT, USDC, FDUSD,
+     TUSD, DAI, EUR, TRY and more; twenty majors times a dozen quotes is 232 rows of the same
+     twenty coins, and every quote past the first two lands in the USDT column because no rule
+     here knows what FDUSD is. The venue's real books are the dollar perp quotes; the rest stay
+     one search away. Anything held locally skipped this test above and shows regardless. */
+  const q = quoteOf(v, pair.base);
+  return DOLLARS.has(q) || q === 'PERP';
+}
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -198,6 +297,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
     });
     wrap.appendChild(search);
 
+    const served = servedVenues(pairs);
     const vrow = el('div', 'ip-pills');
     const star = el('button', 'ip-pill ip-fav' + (favOnly ? ' on' : ''));
     star.appendChild(starGlyphs(13));
@@ -208,10 +308,11 @@ export function openInstrumentPicker(pairs, current, handlers) {
     });
     vrow.appendChild(star);
     for (const v of VENUES) {
-      const b = el('button', 'ip-pill' + (v.id === venueId ? ' on' : '') + (v.have ? '' : ' soon'));
+      const have = served.has(v.id);
+      const b = el('button', 'ip-pill' + (v.id === venueId ? ' on' : '') + (have ? '' : ' soon'));
       b.textContent = v.label;
       // honest, but quiet: a venue with no feed is dimmed and says so on hover, not in a badge
-      if (!v.have) b.title = 'No feed yet';
+      if (!have) b.title = 'No feed yet';
       b.addEventListener('click', () => {
         venueId = v.id;
         paint();
@@ -259,13 +360,37 @@ export function openInstrumentPicker(pairs, current, handlers) {
           if (favOnly && !favs.has(key)) continue;
           const matches = needle
             ? `${p.base} ${p.quote} ${v.symbol} ${v.venue}`.toLowerCase().includes(needle)
-            : (wantClass !== 'crypto' || IN_SCOPE(p.base) || favs.has(key));
+            : (wantClass !== 'crypto' || inScope(p, v) || favs.has(key));
           if (!matches) continue;
           rows.push({ pair: p, v, key });
         }
       }
 
       if (!rows.length) {
+        /* A DEAD END NAMES ITS WAY OUT. Stocks, metals and FX exist on exactly one venue here -
+           they arrived with Hyperliquid's HIP-3 dexes - so opening the Stocks tab on Bybit is not
+           a mistake anyone should have to work out from an empty column. Where another venue
+           carries the class, the message says which and switches to it. */
+        const elsewhere = [];
+        for (const v of VENUES) {
+          if (v.id === venueId || !served.has(v.id)) continue;
+          const any = pairs.some((p) => p.venues.some((x) =>
+            x.venueId === v.id && (x.assetClass || 'crypto') === wantClass));
+          if (any) elsewhere.push(v);
+        }
+        if (elsewhere.length && !needle) {
+          const line = el('div', 'muted pad');
+          line.appendChild(document.createTextNode(`${cls} trade on `));
+          elsewhere.forEach((v, i) => {
+            if (i) line.appendChild(document.createTextNode(i === elsewhere.length - 1 ? ' and ' : ', '));
+            const go = el('button', 'ip-goto', v.label);
+            go.addEventListener('click', () => { venueId = v.id; paint(); });
+            line.appendChild(go);
+          });
+          line.appendChild(document.createTextNode('.'));
+          cols.appendChild(line);
+          return;
+        }
         cols.appendChild(el('div', 'muted pad', needle
           ? 'Nothing matches on this venue.'
           : 'No instruments in scope on this venue yet. Search to reach the full catalogue.'));
@@ -274,7 +399,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
 
       const byCol = new Map(COLUMNS.map((c) => [c, []]));
       for (const r of rows) {
-        const c = columnOf(r.v);
+        const c = columnOf(r.v, r.pair);
         (byCol.get(c) || byCol.get('Linear USDT')).push(r);
       }
 
@@ -283,8 +408,12 @@ export function openInstrumentPicker(pairs, current, handlers) {
         if (!list.length) continue;
         const col = el('div', 'ip-col');
         col.appendChild(el('div', 'ip-colhead', c));
-        // sort local data first: what can be opened right now belongs at the top
-        list.sort((a, b) => Number(b.v.local) - Number(a.v.local) || a.v.symbol.localeCompare(b.v.symbol));
+        /* What can be opened right now belongs at the top, then the biggest book, then the
+           alphabet. Turnover only exists where the venue publishes it (Hyperliquid), so on every
+           other venue this falls straight through to the name and the order is unchanged. */
+        list.sort((a, b) => Number(b.v.local) - Number(a.v.local)
+          || (b.v.dayNotional || 0) - (a.v.dayNotional || 0)
+          || a.v.symbol.localeCompare(b.v.symbol));
         for (const r of list) {
           const on = current && r.v.venueId === current.venue && r.v.symbol === current.symbol;
           const row = el('div', 'ip-row' + (on ? ' on' : ''));
