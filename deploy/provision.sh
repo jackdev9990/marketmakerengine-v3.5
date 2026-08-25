@@ -130,6 +130,11 @@ set -e
 # with nothing on :443 while both units reported active. Reload, and reload AFTER the config test
 # above has passed, so a bad file never reaches a running server.
 systemctl reload-or-restart nginx
+# ENABLED, not merely started. `restart` brings it up now; only `enable` brings it up after a
+# reboot, and a box that has been running for months is exactly the one that reboots for a kernel
+# update while nobody is watching. Without this, nginx comes back and serves 502s indefinitely -
+# the failure looks like the application crashed rather than like it was never asked to start.
+systemctl enable liquiditycharts.service
 systemctl restart liquiditycharts.service
 systemctl enable --now liquiditycharts-catchup.timer 2>/dev/null || true
 sleep 8
