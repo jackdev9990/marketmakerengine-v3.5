@@ -73,6 +73,10 @@ import { startHlSurge, noteTrade as noteSurgeTrade, hlSurgeStatus, type SurgeEve
 
 
 const WS_URL = 'wss://api.hyperliquid.xyz/ws';
+/* Every /info call in this module is tagged `x-lc-hl: background` in its headers: it is always-on
+   work nobody is waiting on, and the process's weight accountant (live/hlBudget.ts) must let a
+   browser's own request past it. The venue meters by weight per IP, and the IP is shared with
+   whoever is sitting at the machine. */
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 
 /* An ORDER has to be worth a lookup - an order, not a fill, and the distinction is the whole
@@ -642,7 +646,7 @@ async function confirmOrder(liq: HlLiquidation, oid: string): Promise<boolean> {
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
       body: JSON.stringify({
         type: 'userFillsByTime',
         user: liq.address,
@@ -996,7 +1000,7 @@ async function restLookup(address: string): Promise<boolean> {
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
       body: JSON.stringify({ type: 'userFillsByTime', user: address, startTime: Date.now() - FILL_WINDOW_MS }),
       signal: AbortSignal.timeout(12_000),
     });
@@ -1159,7 +1163,7 @@ async function dexNames(): Promise<string[]> {
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
       body: JSON.stringify({ type: 'perpDexs' }),
       signal: AbortSignal.timeout(20_000),
     });
@@ -1194,7 +1198,7 @@ async function topCoinsOnce(limit: number, dex = '', minVol = 0): Promise<string
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
       body: JSON.stringify(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' }),
       signal: AbortSignal.timeout(20_000),
     });

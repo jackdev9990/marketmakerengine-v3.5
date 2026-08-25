@@ -315,7 +315,9 @@ const hyperliquidSpec: FeedSpec = {
   async seed(symbol) {
     const res = await politeFetch('https://api.hyperliquid.xyz/info', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      /* Background: the recorder seeds every tape it opens, and ten prints nobody has asked for
+         must never queue in front of the browser sharing this address. See live/hlBudget.ts. */
+      headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
       body: JSON.stringify({ type: 'recentTrades', coin: symbol }),
     });
     if (!res) return [];

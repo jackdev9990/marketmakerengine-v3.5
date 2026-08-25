@@ -27,6 +27,10 @@
  * practice is within thirty seconds of the order being placed.
  */
 
+/* Every /info call in this module is tagged `x-lc-hl: background` in its headers: it is always-on
+   work nobody is waiting on, and the process's weight accountant (live/hlBudget.ts) must let a
+   browser's own request past it. The venue meters by weight per IP, and the IP is shared with
+   whoever is sitting at the machine. */
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 
 /** What the feed is handed. Shaped like every other row so it travels the same pipe. */
@@ -159,7 +163,7 @@ async function refreshMids(): Promise<void> {
     try {
       const res = await fetch(INFO_URL, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
         body: JSON.stringify(dex ? { type: 'allMids', dex } : { type: 'allMids' }),
         signal: AbortSignal.timeout(12_000),
       });
@@ -253,7 +257,7 @@ async function ask(address: string): Promise<void> {
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
       body: JSON.stringify({ type: 'twapHistory', user: address }),
       signal: AbortSignal.timeout(12_000),
     });

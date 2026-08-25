@@ -16,6 +16,10 @@
  * the thing that must not be starved.
  */
 
+/* This module's read is LIVE traffic to the weight accountant (live/hlBudget.ts), and it was
+   briefly tagged background by mistake: /api/hl/ctx is a route a browser waits on, so a refresh
+   that gets turned away is a panel that never fills. It is cheap enough to be live - one
+   metaAndAssetCtxs per dex behind a 45s cache. */
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 
 const TTL_MS = Number(process.env.HL_CTX_TTL_MS ?? 45_000);
