@@ -762,6 +762,15 @@ export interface TransferRow {
   /** Counterparty or destination, where the record names one. */
   who: string;
   hash: string;
+  /** The venue's own word, spaced into a phrase: "Account Class Transfer". */
+  action: string;
+  /** Which of the activity table's sub-tabs this belongs to. */
+  category: string;
+  from: string;
+  to: string;
+  destination: string;
+  usdValue: number;
+  fee: number;
 }
 
 export async function fetchTransfers(address: string): Promise<TransferRow[] | null> {
@@ -799,21 +808,100 @@ export async function fetchTransfers(address: string): Promise<TransferRow[] | n
     if (t === 'cStakingTransfer') return d.isDeposit === true ? -1 : 1;
     return 0;
   };
+  /* WHICH SUB-TAB A ROW BELONGS TO. His build's activity table is sub-tabbed the way the venue's
+     own is - transfers, deposits and withdrawals, spot, internal, earn, vaults, staking, auctions -
+     and the venue names the movement rather than the bucket, so the mapping lives here. */
+  const categoryOf = (t: string): string => {
+    if (/^(deposit|withdraw)$/.test(t)) return 'deposits';
+    if (/^spot/i.test(t)) return 'spot';
+    if (/vault/i.test(t)) return 'vaults';
+    if (/staking/i.test(t)) return 'staking';
+    if (/auction/i.test(t)) return 'auctions';
+    if (/accountClassTransfer|internal/i.test(t)) return 'internal';
+    if (/reward|referral|earn/i.test(t)) return 'earn';
+    return 'transfers';
+  };
+  /* The venue's camelCase type as words: `accountClassTransfer` is not a sentence. */
+  const actionOf = (t: string): string => t
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase());
   const out = rows.map((r) => {
     const d = r.delta ?? {};
     const amount = amountOf(d);
+    const kind = String(d.type ?? '');
+    const from = String(d.user ?? d.vault ?? '');
+    const to = String(d.destination ?? '');
     return {
       time: Number(r.time) || 0,
-      kind: String(d.type ?? ''),
+      kind,
       coin: String(d.token ?? d.coin ?? 'USDC'),
       amount,
       dir: dirOf(d),
       who: String(d.destination ?? d.user ?? d.vault ?? ''),
       hash: String(r.hash ?? ''),
+      /* Everything his activity table prints, carried rather than re-derived on the client. */
+      action: actionOf(kind),
+      category: categoryOf(kind),
+      from,
+      to,
+      /* A vault move names the vault as its destination; a spot transfer names neither end. */
+      destination: String(d.vault ?? d.destination ?? ''),
+      usdValue: Number(d.usdcValue ?? d.usdc ?? amount),
+      fee: Number(d.fee ?? 0),
     };
   }).filter((t) => t.kind && Number.isFinite(t.amount))
     .sort((a, b) => b.time - a.time);
   return out.slice(0, 300);
+}
+
+/* ----------------------------------------------------------------- funding
+ *
+ * What carrying a position COST, which the transfers ledger deliberately does not carry: funding
+ * is continuous, it would be most of the rows there, and it answers a different question. The
+ * venue's `userFunding` returns the payments newest-first; thirty days is what the page his build
+ * shows says under an empty one, so that is the window asked for.
+ */
+export interface FundingRow {
+  time: number;
+  coin: string;
+  /** The position at the moment it paid: signed, so the row can say Long or Short. */
+  szi: number;
+  /** Positive is funding RECEIVED, negative is funding PAID - the venue's own sign. */
+  usdc: number;
+  fundingRate: number;
+}
+
+const FUNDING_DAYS = 30;
+
+export async function fetchFunding(address: string): Promise<FundingRow[] | null> {
+  const res = await hlFetch(INFO_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'userFunding',
+      user: address,
+      startTime: Date.now() - FUNDING_DAYS * 86_400_000,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res) return null;
+  const rows = (await res.json()) as Array<Record<string, any>>;
+  if (!Array.isArray(rows)) return null;
+  const out: FundingRow[] = [];
+  for (const r of rows) {
+    const d = r.delta ?? r;
+    const usdc = Number(d.usdc);
+    if (!Number.isFinite(usdc)) continue;
+    out.push({
+      time: Number(r.time) || 0,
+      coin: String(d.coin ?? ''),
+      szi: Number(d.szi),
+      usdc,
+      fundingRate: Number(d.fundingRate) || 0,
+    });
+  }
+  out.sort((a, b) => b.time - a.time);
+  return out.slice(0, 1000);
 }
 
 /* ----------------------------------------------------------- order history

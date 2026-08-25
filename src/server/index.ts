@@ -44,7 +44,7 @@ import { assetLogo, logosFor, cleanBase, warmAssetLogos } from './logos.js';
 import { startLiqmap, liqmapCoins, liqmapTotals, liqmapFor, liqmapStatus, stopCoins, stopsFor } from '../liqmap/worker.js';
 import { fetchMarks, fetchTpSl } from '../liqmap/hl.js';
 import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrders, fetchTwaps,
-  fetchBalances, fetchTransfers, fetchOrderHistory } from '../liqmap/hl.js';
+  fetchBalances, fetchTransfers, fetchOrderHistory, fetchFunding } from '../liqmap/hl.js';
 
 /* wallet-inspector reads, cached briefly per address */
 const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
@@ -371,6 +371,9 @@ const twapsCache = new Map<string, { at: number; rows: unknown[] }>();
    one. */
 const balancesCache = new Map<string, { at: number; rows: unknown[] }>();
 const transfersCache = new Map<string, { at: number; rows: unknown[] }>();
+/* Funding is written once an hour per position by the venue, so this is the longest-lived of the
+   wallet rooms and the cheapest to serve twice. */
+const fundingCache = new Map<string, { at: number; rows: unknown[] }>();
 const orderHistCache = new Map<string, { at: number; rows: unknown[] }>();
 
 /* What the liquidation flow watches when nobody names a set.
@@ -610,20 +613,24 @@ const server = createServer((req, res) => {
      * answers "did money move", which is a different question and one someone wants beside a
      * chart rather than two clicks into a page. */
     if (url.pathname === '/api/hl/balances' || url.pathname === '/api/hl/transfers'
-        || url.pathname === '/api/hl/orderhistory') {
+        || url.pathname === '/api/hl/orderhistory' || url.pathname === '/api/hl/funding') {
       const address = (url.searchParams.get('address') ?? '').toLowerCase();
       if (!/^0x[0-9a-f]{40}$/.test(address)) return json(400, { error: 'address required' });
       const room = url.pathname === '/api/hl/balances' ? 'balances'
-        : url.pathname === '/api/hl/transfers' ? 'transfers' : 'orderhistory';
+        : url.pathname === '/api/hl/transfers' ? 'transfers'
+          : url.pathname === '/api/hl/funding' ? 'funding' : 'orderhistory';
       const cache = room === 'balances' ? balancesCache
-        : room === 'transfers' ? transfersCache : orderHistCache;
-      /* Balances move when money moves, which is rarely; a transfer list even less often. Both
-         are cached far longer than the orders route, which is seconds-scale by nature. */
+        : room === 'transfers' ? transfersCache
+          : room === 'funding' ? fundingCache : orderHistCache;
+      /* Balances move when money moves, which is rarely; a transfer list even less often, and a
+         funding history changes once an hour by construction. Both are cached far longer than the
+         orders route, which is seconds-scale by nature. */
       const ttl = room === 'balances' ? 15_000 : 60_000;
       const hit = cache.get(address);
       if (hit && Date.now() - hit.at < ttl) return json(200, hit.rows);
       const fetcher = room === 'balances' ? fetchBalances
-        : room === 'transfers' ? fetchTransfers : fetchOrderHistory;
+        : room === 'transfers' ? fetchTransfers
+          : room === 'funding' ? fetchFunding : fetchOrderHistory;
       return void fetcher(address).then((rows) => {
         if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
         cache.set(address, { at: Date.now(), rows });

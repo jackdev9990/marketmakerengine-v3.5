@@ -70,8 +70,10 @@ const TABS = [
   ['orders', 'Open Orders'],
   ['twaps', 'TWAP'],
   ['fills', 'Trade History'],
+  ['funding', 'Funding History'],
   ['history', 'Order History'],
-  ['transfers', 'Transfers'],
+  ['interest', 'Interest History'],
+  ['activity', 'Account Activity'],
 ];
 
 /** Where each room's rows come from. Positions ride on the account read the tiles already need. */
@@ -81,7 +83,10 @@ const SOURCE = {
   twaps: '/api/hl/twaps',
   fills: '/api/hl/fills',
   history: '/api/hl/orderhistory',
-  transfers: '/api/hl/transfers',
+  funding: '/api/hl/funding',
+  /* The activity room reads the same non-funding ledger the transfers room did - it is the venue's
+     own account-activity feed, and the server now carries every column his table prints. */
+  activity: '/api/hl/transfers',
 };
 
 /** hh:mm:ss on the day, and the date once it is not today. A ledger without times is a list. */
@@ -244,7 +249,9 @@ export function renderWalletView(host, opts = {}) {
     board: [],
     spot: null,
     spotAt: 0,
-    rows: { balances: [], orders: [], twaps: [], fills: [], history: [], transfers: [] },
+    rows: { balances: [], orders: [], twaps: [], fills: [], funding: [], history: [], activity: [] },
+    /* Which of the activity ledger's nine sub-tabs is open. */
+    sub: 'all',
     sort: { key: 'value', dir: -1 },
     boardSort: { key: null, dir: -1 },
     sig: '',            // what the current table was built from
@@ -1065,16 +1072,50 @@ export function renderWalletView(host, opts = {}) {
         b.usd == null ? '--' : usd(b.usd, true)],
       empty: 'No balances.',
     },
-    transfers: {
-      cols: ['When', 'Type', 'Asset', 'Amount', 'Counterparty'],
-      /* The sign is the point of this table and the record states it only indirectly, so the
-         mark and the colour come from the direction the server worked out. A movement the venue
-         does not take a side on - perp to spot - gets neither. */
-      cell: (t) => [when(t.time), t.kind, ticker(t.coin),
+    funding: {
+      cols: ['Time', 'Asset', 'Size', 'Direction', 'Payment', 'Rate'],
+      /* Payment is the venue's own sign: money RECEIVED for carrying the position is positive.
+         Both halves are in his build's own order - the size and its direction before the money -
+         because "what was I carrying" is what makes the payment mean anything. */
+      cell: (f) => {
+        const long = (Number(f.szi) || 0) >= 0;
+        return [when(f.time), ticker(f.coin), sz(Math.abs(Number(f.szi) || 0)),
+          { text: long ? 'Long' : 'Short', cls: long ? 'up' : 'down' },
+          { text: usd(f.usdc, true), cls: Number(f.usdc) >= 0 ? 'up' : 'down' },
+          `${((Number(f.fundingRate) || 0) * 100).toFixed(4)}%`];
+      },
+      empty: 'No funding payments in the last 30 days.',
+    },
+    /* AN HONEST EMPTY ROOM, under its real heading. Hyperliquid pays no margin interest to a
+       perpetuals account, so this table is empty for every wallet - and his build ships it anyway,
+       under the venue's own four columns, because the venue does. A tab that is missing reads as
+       something we failed to build; a tab that is empty under real headings reads as the truth. */
+    interest: {
+      cols: ['Time', 'Token', 'Earned', 'Paid'],
+      cell: () => [],
+      empty: 'No interest payments.',
+      rows: () => [],
+    },
+    activity: {
+      cols: ['Time', 'Status', 'Asset', 'Action', 'From', 'To', 'Destination',
+        'Account Change', 'USD Value', 'Fee'],
+      /* The sign is the point of this table and the record states it only indirectly, so the mark
+         and the colour come from the direction the server worked out. A movement the venue does
+         not take a side on - perp to spot - gets neither. */
+      cell: (t) => [when(t.time), t.status || 'Complete', ticker(t.coin), t.action || t.kind,
+        short0x(t.from), short0x(t.to), short0x(t.destination),
         { text: (t.dir > 0 ? '+' : t.dir < 0 ? '-' : '') + sz(t.amount),
           cls: t.dir > 0 ? 'up' : t.dir < 0 ? 'down' : '' },
-        short0x(t.who)],
-      empty: 'No transfers.',
+        t.usdValue == null ? '--' : usd(t.usdValue, true),
+        t.fee ? usd(t.fee, true) : '--'],
+      empty: 'No account activity.',
+      /* The venue's own sub-tabs, and his build carries all nine. */
+      subs: [
+        ['all', 'All'], ['transfers', 'Account Transfers'], ['deposits', 'Deposits and Withdrawals'],
+        ['spot', 'Spot Transfers'], ['internal', 'Internal Transfers'], ['earn', 'Earn'],
+        ['vaults', 'Vaults'], ['staking', 'Staking'], ['auctions', 'Auctions'],
+      ],
+      sub: (rows, id) => (id === 'all' ? rows : rows.filter((r) => r.category === id)),
     },
   };
 
@@ -1086,7 +1127,7 @@ export function renderWalletView(host, opts = {}) {
         + (state.account?.positions || []).map((p) => `${p.coin}:${p.szi}`).join(',');
     }
     const rows = state.rows[state.view] || [];
-    return `${state.view}|${rows.length}|${JSON.stringify(rows[0] ?? null).slice(0, 120)}`;
+    return `${state.view}|${state.sub || ''}|${rows.length}|${JSON.stringify(rows[0] ?? null).slice(0, 120)}`;
   }
 
   const paintBody = () => {
@@ -1116,7 +1157,23 @@ export function renderWalletView(host, opts = {}) {
     }
     const room = ROOMS[state.view];
     if (!room) { body.appendChild(el('div', 'wv-msg', 'Nothing here.')); return; }
-    body.appendChild(simpleTable(state.rows[state.view] || [], room.cols, room.cell, room.empty));
+    let rows = room.rows ? room.rows() : (state.rows[state.view] || []);
+    /* THE VENUE'S OWN SUB-TABS, on the one room that has them. A strip above the table rather than
+       a filter control beside it, because that is what it is: nine views of one ledger, and the
+       count belongs in the tab so a reader can see which ones hold anything. */
+    if (room.subs) {
+      const strip = el('div', 'wv-subs');
+      for (const [id, label] of room.subs) {
+        const n = room.sub(rows, id).length;
+        const b = el('button', `wv-sub${state.sub === id ? ' on' : ''}`, n ? `${label} (${n})` : label);
+        b.type = 'button';
+        b.addEventListener('click', () => { state.sub = id; state.sig = ''; paintBody(); });
+        strip.appendChild(b);
+      }
+      body.appendChild(strip);
+      rows = room.sub(rows, state.sub || 'all');
+    }
+    body.appendChild(simpleTable(rows, room.cols, room.cell, room.empty));
   };
 
   /* FETCH WHAT IS ON SCREEN, not everything.
