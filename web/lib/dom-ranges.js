@@ -43,4 +43,4 @@ export function nearestStepIndex(mult) {
    on the instrument, so the tree can only carry the multiple and the toolbar resolves it. `Fit`
    sizes the row so the whole published book lands in the column; `Chart` takes the chart's own
    tick, so one ladder row is one footprint row and the two can be read against each other. */
-export const GROUP_OPTIONS = ['Fit', 'Chart', ...STEP_MULTS.map((m) => `x${m}`)];
+export const GROUP_OPTIONS = ['Auto', 'Fit', 'Chart', ...STEP_MULTS.map((m) => `x${m}`)];

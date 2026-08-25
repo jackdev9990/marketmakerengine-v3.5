@@ -560,14 +560,12 @@ export function defaults() {
           'The panel docks to the right of the chart and its left edge drags to resize. The '
           + 'window floats over it. Same ladder either way.'),
         group: pick('Row size', 'Auto', GROUP_OPTIONS,
-          'How much price one ladder row covers, as a multiple of the venue tick - the same '
-          + 'control every order book has, and the toolbar prints the price it works out to. '
-          + 'Auto reads the spacing of the levels the venue is actually publishing and sizes a '
-          + 'row to hold a few of them, so the ladder is a column of numbers rather than a column '
-          + 'of gaps: on a book quoted every ten cents but filled every two dollars, a row per '
-          + 'tick is four empty rows in five. Fit sizes the row so the whole published book lands '
-          + 'in the column at once; Chart takes the chart tick, so one ladder row is one '
-          + 'footprint row.'),
+          'How much price one ladder row covers, as a multiple of the venue tick - the control '
+          + 'every order book has, and the toolbar prints the price it works out to. Auto sizes '
+          + 'a row off the spacing of the levels the venue is really publishing, so the ladder is '
+          + 'a column of numbers rather than a column of gaps. Fit puts the whole published book '
+          + 'in the column at once; Chart takes the chart tick, one ladder row per footprint '
+          + 'row.'),
         traded: pick('Traded volume at price', 'Off', ['Off', 'Session', '5m', '1m'],
           'Volume that has actually traded at each price, drawn behind the price column. The book '
           + 'says who is willing; this says who did - a wall nobody has traded into is a very '

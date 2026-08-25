@@ -9832,7 +9832,10 @@ if (mobilebar && PHONE) {
        * not take focus either, and the row is put back to its start after the first paint. */
       const tickField = $('tickVal');
       if (tickField) tickField.tabIndex = -1;
+      /* Twice: once on the frame after the move, and once after the fonts have settled and the
+         row has its real width. One of the two is always the one that lands. */
       requestAnimationFrame(() => { scroll.scrollLeft = 0; });
+      setTimeout(() => { scroll.scrollLeft = 0; }, 400);
     }
   }
   for (const ic of mobilebar.querySelectorAll('.mb-ic')) {

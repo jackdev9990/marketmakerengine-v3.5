@@ -241,7 +241,7 @@ export const INDICATORS = {
         { note: 'The resting order book and the tape - docked to the right of the chart, floating, or filling a cell of its own. Live only. Depth is aggregated by price, and how far it reaches is set by the venue: Bybit stops at 1,000 levels a side, Hyperliquid reaches about 25% either way.' },
         'domWin.show',
         'domWin.dock',
-        'domWin.range',
+        'domWin.group',
         'domWin.traded',
         'domWin.levels',
         'domWin.hideBelow',

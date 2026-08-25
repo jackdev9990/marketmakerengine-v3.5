@@ -107,6 +107,8 @@ export function createLadder(host, api) {
     hoverY: null,
     hoverX: null,
     autoGroup: 1,
+    /* The measured level spacing, averaged - see nearGap. */
+    spacing: 0,
     tick: api.tick(),
     groupKey: 0,
     split: clamp(lsGet('orderflow.domSplit.v2', 0.34), 0.15, 0.6),
@@ -288,9 +290,10 @@ export function createLadder(host, api) {
      two answers that are not a number - and they are named for what they do rather than for the
      mechanism, so nothing on the surface says "tick multiple" at anybody. */
   function openStepMenu(x, y) {
-    const raw = String(api.get('domWin.group') || 'x1');
+    const raw = String(api.get('domWin.group') || 'Auto');
     const t = st.tick || 0.5;
     const entries = [
+      { label: 'Auto', action: 'g:Auto', checked: raw === 'Auto' },
       { label: 'Fit the whole book', action: 'g:Fit', checked: raw === 'Fit' },
       { label: 'Match the chart', action: 'g:Chart', checked: raw === 'Chart' },
       { sep: true },
@@ -450,13 +453,38 @@ export function createLadder(host, api) {
   /* ------------------------------------------------------------ book maths */
 
   /** The stored row size: 'Fit', 'Chart', or a tick multiple written 'x250'. */
-  const groupSetting = () => String(api.get('domWin.group') || 'x1');
+  const groupSetting = () => String(api.get('domWin.group') || 'Auto');
   /** The ticks per row asked for, or null when the size is worked out rather than chosen. */
   function groupChoice() {
     const m = /^x(\d+)$/.exec(groupSetting());
     return m ? Number(m[1]) : null;
   }
   const isChartTick = () => groupSetting() === 'Chart';
+  const isAuto = () => groupSetting() === 'Auto';
+
+  /* HOW FAR APART THE VENUE ACTUALLY QUOTES, which is not the tick and is the reason a ladder
+   * can open as a column of empty rows.
+   *
+   * Bybit publishes inverse BTCUSD to a tenth of a dollar and a thousand levels a side, and those
+   * thousand levels are spread over three per cent - so the real spacing between one resting
+   * level and the next is nearer two dollars. A row per tick is then four empty rows in five,
+   * which is exactly what a book "built by AI" looks like and nothing like the reference tools,
+   * whose defaults land on a step where every row carries something.
+   *
+   * So the auto size is measured off the data rather than guessed: the mean gap between the
+   * levels nearest the touch, times three, snapped to a rung. Averaged over the near levels only
+   * - the far tail of any book is sparse by nature and would drag the whole ladder coarse.
+   */
+  function nearGap(bids, asks) {
+    const N = 120;
+    let span = 0;
+    let n = 0;
+    for (const side of [bids, asks]) {
+      const k = Math.min(N, side.length) - 1;
+      if (k > 0) { span += Math.abs(side[k][0] - side[0][0]); n += k; }
+    }
+    return n > 0 ? span / n : 0;
+  }
   /** The chart's own row height, in ladder rows. One book row per footprint row. */
   const chartMult = () => {
     const t = Number(api.get('chart.tickSize'));
@@ -925,7 +953,15 @@ export function createLadder(host, api) {
     const chosen = groupChoice();
     if (chosen != null) st.autoGroup = chosen;
     else if (isChartTick()) st.autoGroup = chartMult();
-    else st.autoGroup = niceStep((Math.max(bookHi - mid, mid - bookLo) * 2) / rows / (st.tick || 0.5));
+    else if (isAuto()) {
+      /* Held through an average, so a rung cannot flip back and forth while the book breathes:
+         the measurement is of the market's shape, and that changes over minutes. */
+      const gap = nearGap(bids, asks);
+      if (gap > 0) st.spacing = st.spacing ? st.spacing * 0.9 + gap * 0.1 : gap;
+      st.autoGroup = st.spacing > 0
+        ? Math.max(1, niceStep((st.spacing * 3) / (st.tick || 0.5)))
+        : 1;
+    } else st.autoGroup = niceStep((Math.max(bookHi - mid, mid - bookLo) * 2) / rows / (st.tick || 0.5));
     const s = step();
     const dp = decimals(s);
     const tickDp = decimals(st.tick || 0.5);
@@ -1210,9 +1246,12 @@ export function createLadder(host, api) {
           ctx.fillStyle = withAlpha(col, 0.1);
           ctx.fillRect(isBid ? px - cw : px + priceW, by, cw, bh);
         }
-        ctx.fillStyle = k > 0 && !grew
-          ? withAlpha(PALETTE.ink, 0.14 + 0.22 * k)
-          : withAlpha(col, 0.34 + (k > 0 ? 0.44 * k : 0));
+        /* A PULL STAYS THE SIDE'S OWN COLOUR. It used to wash to grey, and with a book updating
+           ten times a second a third of the column was mid-flash at any instant - so a quarter of
+           the rows were neither teal nor red but a third colour that means nothing on its own.
+           Two hues is the entire language of a ladder. Size arriving brightens; size being cut
+           dims; both stay the side they belong to. */
+        ctx.fillStyle = withAlpha(col, k > 0 ? (grew ? 0.34 + 0.44 * k : 0.34 - 0.16 * k) : 0.34);
         ctx.fillRect(isBid ? px - w : px + priceW, by, w, bh);
         /* The biggest resting level in the column is outlined rather than recoloured: it is the
            one row being watched for a pull, and it has to stay findable at a glance. */

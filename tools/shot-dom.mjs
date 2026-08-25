@@ -4,7 +4,7 @@
  * a plain shot of the page never shows it. This seeds the stored settings, reloads, waits for the
  * book to have actually painted rows rather than for a timer, and shoots.
  *
- *   node tools/shot-dom.mjs out.png [width] [height] [grouping] [dock]
+ *   node tools/shot-dom.mjs out.png [width] [height] [group] [dock]
  */
 import { chromium } from 'playwright-core';
 import { readdirSync, existsSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 const OUT = process.argv[2] ?? 'dom.png';
 const W = Number(process.argv[3] ?? 1680);
 const H = Number(process.argv[4] ?? 1050);
-const GROUPING = process.argv[5] ?? 'Auto';
+const GROUP = process.argv[5] ?? 'Auto';
 const DOCK = process.argv[6] ?? 'Right panel';
 const KEY = 'orderflow.settings.v7';
 
@@ -38,15 +38,15 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
 
 await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
-await page.evaluate(([key, grouping, dock]) => {
+await page.evaluate(([key, group, dock]) => {
   const saved = JSON.parse(localStorage.getItem(key) || '{}');
   saved.domWin = {
     ...(saved.domWin || {}),
-    show: true, dock, grouping, rowHeight: 18, showTape: true,
+    show: true, dock, group, rowHeight: 18, showTape: true,
     cumulative: false, flash: true, shortNumbers: true, width: 400,
   };
   localStorage.setItem(key, JSON.stringify(saved));
-}, [KEY, GROUPING, DOCK]);
+}, [KEY, GROUP, DOCK]);
 await page.reload({ waitUntil: 'domcontentloaded' });
 
 /* Wait for the book, not for a clock: the ladder is only meaningful once the stream has landed
@@ -65,7 +65,7 @@ await page.waitForFunction(() => {
 }, null, { timeout: 30_000 }).catch(() => console.log('  (book did not fill in time)'));
 
 await page.screenshot({ path: OUT });
-console.log(`${OUT} ${W}x${H} grouping=${GROUPING} dock=${DOCK}`);
+console.log(`${OUT} ${W}x${H} group=${GROUP} dock=${DOCK}`);
 if (errors.length) {
   console.log('CONSOLE ERRORS:');
   for (const e of [...new Set(errors)].slice(0, 12)) console.log('  ' + e);

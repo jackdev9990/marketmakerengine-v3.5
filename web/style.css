@@ -1435,6 +1435,11 @@ body.resizing-col .liqpanel-grip { background: var(--accent); opacity: .7; }
   color: var(--ink-dim);
 }
 .ladder-step .ctl:hover { color: var(--ink); background: var(--sel); }
+/* The value in the middle of the stepper is a button too - it opens the list of sizes, the way
+   the reference books put their grouping dropdown behind the number itself. It carries no ground
+   of its own; the track it sits in is the control. */
+.ladder-step .ctl.ladder-group { color: var(--ink); }
+.ladder-step .ctl.ladder-group:hover { background: var(--sel); }
 
 /* BOOK | TAPE, on a column too narrow to hold both - see SOLO_W in dom-ladder.js. Same welded
    track as the stepper beside it, because it answers the same kind of question: one control with
@@ -1465,7 +1470,9 @@ body.resizing-col .liqpanel-grip { background: var(--accent); opacity: .7; }
   font-variant-numeric: tabular-nums;
   font-size: var(--t-sm);
   color: var(--ink);
-  min-width: 68px;
+  /* A price, not a sentence: the value used to read "Fit +/-3.9%" and needed the room. Wide
+     enough for a five-figure step and no wider, so the arrows sit where the thumb expects. */
+  min-width: 52px;
   text-align: center;
   padding: 0 2px;
   border-left: 1px solid var(--line);
@@ -2078,7 +2085,12 @@ body.panel { position: relative; }
    axis numbers. */
 .tabstrip-nav {
   position: absolute;
-  right: 3px; /* the corner is the cluster's now - the stamp that lived here is gone */
+  /* CLEAR OF WHATEVER IS DOCKED ON THE RIGHT. The cluster is positioned against the panel, not
+     against the chart, so with the order book or the tape docked it sat ON them - three
+     viewport buttons over the bottom rows of a ladder, which is where the book prints its
+     imbalance strip. Each dock reports its own width into its own variable, so the two can be
+     open at once and neither has to know about the other. */
+  right: calc(3px + var(--dock-book, 0px) + var(--dock-tape, 0px));
   bottom: 1px;
   z-index: 30;
   display: inline-flex;

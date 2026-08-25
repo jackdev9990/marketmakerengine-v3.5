@@ -29,6 +29,11 @@ const maxW = () => Math.max(MIN_W, Math.round(innerWidth * 0.5));
 function applyWidth(w) {
   const width = clamp(Math.round(w), MIN_W, maxW());
   panel.el.style.width = width + 'px';
+  /* WHAT ELSE HAS TO GET OUT OF THE WAY. The chart's viewport buttons are positioned against the
+     panel rather than against the chart, so without this they sit on top of the ladder's bottom
+     rows. The column states its width once, here, and anything anchored to the right edge reads
+     it - see .tabstrip-nav. */
+  document.body.style.setProperty('--dock-book', width + 'px');
   return width;
 }
 
@@ -117,6 +122,7 @@ export function closeDomPanel() {
   if (!panel) return;
   panel.ladder?.destroy();
   panel.el.remove();
+  document.body.style.removeProperty('--dock-book');
   if (onViewportResize) {
     removeEventListener('resize', onViewportResize);
     onViewportResize = null;
