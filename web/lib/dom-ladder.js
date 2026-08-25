@@ -16,11 +16,12 @@
  *      tracking the instant maximum.
  *   2. IT MUST SHOW CHANGE, NOT JUST STATE.  Size arriving at a level and size being pulled from
  *      it are the whole signal, and a ladder that only paints the current number throws it away.
- *      Every level carries a short flash: brighter when it grows, washed when it is cut.
+ *      Every level carries a short flash: brighter when it grows, dimmer when it is cut, and
+ *      always its own side's colour - two hues is the whole language of a ladder.
  *   3. IT MUST REACH.  The owner's complaint, verbatim: "I can only see one percent down, one
  *      percent up." That was ours, not the exchange's - the old ladder drew a fixed 24 rows at up
- *      to x50 grouping, which on a half-dollar tick is +/- $600. The grouping ladder now runs to
- *      x10000 and Fit sizes it so the entire loaded book lands in the column at once.
+ *      to x50 grouping, which on a half-dollar tick is +/- $600. Rows are sized in tick multiples
+ *      to x10000 now, and `Fit` sizes one so the entire loaded book lands in the column at once.
  *
  * WHAT THE FEED ACTUALLY CONTAINS - and this is a real ceiling, not a setting.
  *
@@ -491,9 +492,9 @@ export function createLadder(host, api) {
     const base = st.tick || 0.5;
     return t > 0 ? Math.max(1, Math.round(t / base)) : 1;
   };
-  /* The row size the current reach works out to. Derived every frame rather than stored, because
-     it depends on the panel's height as much as on the setting - a taller column at the same
-     reach is a finer ladder, which is exactly what someone dragging it taller is asking for. */
+  /* Ticks per row, as the current setting works out to. Held on the state rather than computed
+     here because two of the three answers are measured at paint: `Auto` reads the venue's own
+     level spacing and `Fit` reads the height available. A chosen multiple is simply itself. */
   const groupMult = () => st.autoGroup;
   const step = () => (st.tick || 0.5) * groupMult();
   const rowHeight = () => clamp(Number(api.get('domWin.rowHeight')) || 18, 10, 40);
@@ -1902,6 +1903,10 @@ export function createLadder(host, api) {
       st.center = null;
       st.follow = true;
       st.peak = 0;
+      /* The measured level spacing is an average, so it would otherwise carry the last
+         instrument's shape into the first seconds of the new one - a $0.01 coin opening on a
+         BTC-sized row. */
+      st.spacing = 0;
       st.prevSizes = new Map();
       st.flash.clear();
       st.flashDir.clear();
