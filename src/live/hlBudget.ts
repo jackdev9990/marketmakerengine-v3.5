@@ -39,6 +39,10 @@
  * only number that actually matters and the only one that cannot be argued with.
  */
 
+import { mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 const PROD = process.env.NODE_ENV === 'production';
 
 /** The venue's own per-IP aggregate. Not ours to change - it is here to be reasoned against. */
@@ -109,6 +113,96 @@ export function weightOf(url: string, body: unknown): number {
   return base + (PAGED_EXTRA[type] ?? 0);
 }
 
+/* ---------------------------------------------------------------- THE MACHINE'S SHARE
+ *
+ * THE CEILING IS THE MACHINE'S, NOT THIS PROCESS'S, and that distinction is the whole reason this
+ * section exists. A per-process ceiling holds exactly as long as there is one process: this
+ * checkout is worked in by about ten sessions, each of which starts a dev server and few of which
+ * stop one, and three servers at four hundred apiece is the venue's entire 1200 all over again.
+ * The UPSTREAM guard already stops a second server from opening FEEDS, but it still serves
+ * whatever a browser asks it for, and those asks are metered against the same address.
+ *
+ * So every process publishes what it has spent in the last minute to one directory on the machine,
+ * and takes as its own allowance the ceiling MINUS what the others report. One file per pid,
+ * written at most once a second, read at most once a second; a file nobody has touched for eight
+ * seconds is a dead process and does not count. Ten sessions therefore share four hundred rather
+ * than each claiming it.
+ *
+ * IT FAILS OPEN. An unreadable directory means no rivals rather than no allowance, because being
+ * wrong that way costs some of the browser's headroom for a minute, and being wrong the other way
+ * would silently stop the only server on the machine from asking the venue anything at all. The
+ * measurement that matters is `npm run verify:hl`, which asks the venue rather than this file.
+ */
+const LEDGER_DIR = join(tmpdir(), 'lc-hl-weight');
+const LEDGER_FILE = join(LEDGER_DIR, `${process.pid}.json`);
+/* A process is never squeezed to nothing by its neighbours - it would deadlock behind a rival
+   that is spending everything and never yield a single live request. */
+const MIN_SLICE = Number(process.env.LC_HL_MIN_SLICE ?? 60);
+const LEDGER_STALE_MS = 8_000;
+const LEDGER_EVERY_MS = 250;
+/* Time alone is not enough. Two processes starting together will each BURST a whole minute's
+   allowance inside one publishing interval - measured, 820 of a 400 ceiling - because neither has
+   said anything yet. So a step in spend publishes immediately whatever the clock says. */
+const LEDGER_STEP = Math.max(20, Math.round(CEILING * 0.05));
+
+let lastPublish = 0;
+let lastPublished = 0;
+let lastRead = 0;
+let lastReadSpend = 0;
+let othersCache = 0;
+
+function publish(now: number, mine: number): void {
+  if (now - lastPublish < LEDGER_EVERY_MS && Math.abs(mine - lastPublished) < LEDGER_STEP) return;
+  lastPublish = now;
+  lastPublished = mine;
+  try {
+    mkdirSync(LEDGER_DIR, { recursive: true });
+    writeFileSync(LEDGER_FILE, JSON.stringify({ pid: process.pid, at: now, spent: mine }));
+  } catch {
+    /* fails open: a machine that will not let us write a temp file still gets to trade */
+  }
+}
+
+/** What every OTHER process on this machine says it has spent in the last minute.
+ *
+ * Re-read on a step in OUR OWN spend as well as on the clock, for the same reason publishing is:
+ * two processes that start together and read once every quarter second will each have spent a
+ * whole ceiling before either learns the other exists. */
+function othersSpent(now: number, mine = 0): number {
+  if (now - lastRead < LEDGER_EVERY_MS && Math.abs(mine - lastReadSpend) < LEDGER_STEP) return othersCache;
+  lastRead = now;
+  lastReadSpend = mine;
+  let sum = 0;
+  try {
+    for (const name of readdirSync(LEDGER_DIR)) {
+      if (name === `${process.pid}.json`) continue;
+      const file = join(LEDGER_DIR, name);
+      let row: { at?: number; spent?: number };
+      try {
+        row = JSON.parse(readFileSync(file, 'utf8')) as typeof row;
+      } catch {
+        continue;
+      }
+      const at = Number(row?.at ?? 0);
+      /* Long dead: clear it out so the directory does not grow a file per dev server ever run. */
+      if (now - at > WINDOW_MS) {
+        try { unlinkSync(file); } catch { /* another process got there first */ }
+        continue;
+      }
+      if (now - at <= LEDGER_STALE_MS) sum += Math.max(0, Number(row?.spent ?? 0));
+    }
+  } catch {
+    /* no directory yet, or no permission: no rivals */
+  }
+  othersCache = sum;
+  return sum;
+}
+
+/** This process's allowance right now: the machine's ceiling, less what the neighbours are using. */
+function allowance(now: number, mine = 0): number {
+  return Math.max(MIN_SLICE, CEILING - othersSpent(now, mine));
+}
+
 interface Spend { at: number; w: number }
 interface Waiter { w: number; at: number; type: string; resolve: (ok: boolean) => void }
 
@@ -132,8 +226,10 @@ export function spent(now = Date.now()): number {
 }
 
 function charge(w: number, type: string): void {
-  spends.push({ at: Date.now(), w });
+  const now = Date.now();
+  spends.push({ at: now, w });
   byType.set(type, (byType.get(type) ?? 0) + w);
+  publish(now, spent(now));
 }
 
 function pump(): void {
@@ -141,7 +237,7 @@ function pump(): void {
   trim(now);
   for (const p of ['live', 'background'] as const) {
     const q = queues[p];
-    for (let head = q[0]; head && spent(now) + head.w <= CEILING; head = q[0]) {
+    for (let head = q[0]; head && spent(now) + head.w <= allowance(now, spent(now)); head = q[0]) {
       q.shift();
       charge(head.w, head.type);
       head.resolve(true);
@@ -179,7 +275,8 @@ function schedule(): void {
  */
 export function acquire(w: number, priority: Priority, type = 'other'): Promise<boolean> {
   const now = Date.now();
-  if (spent(now) + w <= CEILING && !queues.live.length && !queues.background.length) {
+  const mine = spent(now);
+  if (mine + w <= allowance(now, mine) && !queues.live.length && !queues.background.length) {
     charge(w, type);
     return Promise.resolve(true);
   }
@@ -192,6 +289,10 @@ export function acquire(w: number, priority: Priority, type = 'other'): Promise<
 
 export interface HlBudgetStats {
   ceiling: number;
+  /** what other processes on this machine are spending of the same ceiling */
+  others: number;
+  /** what is left of the ceiling for THIS process right now */
+  allowance: number;
   venue: number;
   spentLastMin: number;
   freeForOthers: number;
@@ -203,12 +304,16 @@ export interface HlBudgetStats {
 }
 
 export function hlBudgetStats(): HlBudgetStats {
-  const s = spent();
+  const now = Date.now();
+  const s = spent(now);
+  const others = othersSpent(now, s);
   return {
     ceiling: CEILING,
+    others,
+    allowance: Math.max(MIN_SLICE, CEILING - others),
     venue: VENUE_WEIGHT_PER_MIN,
     spentLastMin: s,
-    freeForOthers: Math.max(0, VENUE_WEIGHT_PER_MIN - s),
+    freeForOthers: Math.max(0, VENUE_WEIGHT_PER_MIN - s - others),
     waitingLive: queues.live.length,
     waitingBackground: queues.background.length,
     queuedTotal,
@@ -268,6 +373,13 @@ export function installHlBudget(): void {
     const next = init ? { ...init, headers } : { headers };
     return real(input, next);
   }) as typeof fetch;
+
+  /* The ledger entry is this process's claim on the machine's share, so it goes when it does. */
+  const forget = () => { try { unlinkSync(LEDGER_FILE); } catch { /* already gone */ } };
+  process.once('exit', forget);
+  process.once('SIGTERM', forget);
+  process.once('SIGINT', forget);
+  publish(Date.now(), 0);
 
   console.log(`  HL weight budget: ${CEILING}/min of the venue's ${VENUE_WEIGHT_PER_MIN}/min per IP`
     + (PROD ? '' : ' (dev ceiling - the rest is left for the browser on this machine)'));
