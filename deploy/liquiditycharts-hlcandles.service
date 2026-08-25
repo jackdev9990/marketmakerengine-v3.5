@@ -1,0 +1,38 @@
+[Unit]
+Description=liquiditycharts nightly Hyperliquid candle history
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/liquiditycharts
+ExecStart=/usr/bin/node --import tsx src/cli/backfill-hl-candles.ts
+
+# WHY THIS RUNS EVERY NIGHT AND WHY IT IS ALMOST FREE.
+#
+# Hyperliquid publishes no trade archive, so a market's footprint starts the day the recorder
+# starts and its price history comes from candleSnapshot instead. That leaves one standing hole: a
+# market listed NEXT week is declared at boot, records its tape from that moment, and has nothing
+# behind it until somebody runs this by hand. A builder deploys new HIP-3 books regularly, so
+# "somebody runs it by hand" is a hole with a date on it.
+#
+# The run is cheap because it asks the venue nothing when there is nothing to fill: today is never
+# written, so if yesterday is already stored for a symbol and interval, the whole pair is skipped
+# without a request. A night where nothing new was listed costs three hundred manifest reads.
+#
+# Capped like the catch-up beside it. It walks candle rows into day files, so its peak is real
+# work rather than a leak - but real work that runs away while the chart is serving is still an
+# outage. The kernel kills this job first and the next night retries.
+MemoryHigh=280M
+MemoryMax=380M
+
+Nice=15
+IOSchedulingClass=idle
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lc-hlcandles

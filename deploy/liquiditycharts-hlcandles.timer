@@ -1,0 +1,17 @@
+[Unit]
+Description=Run the liquiditycharts Hyperliquid candle backfill daily
+
+[Timer]
+# 06:40 UTC, forty minutes behind the archive catch-up rather than beside it. Both walk trades or
+# candles into the same warehouse and both are capped at a few hundred megabytes; running them
+# together would put two accumulators and the live recorder's fold on one box at the same minute
+# for no reason, since neither is urgent.
+OnCalendar=*-*-* 06:40:00 UTC
+RandomizedDelaySec=900
+
+# A missed night is a market listed that day with no history behind it, which is exactly the hole
+# this exists to close - so it runs when the box comes back rather than waiting for the next.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
