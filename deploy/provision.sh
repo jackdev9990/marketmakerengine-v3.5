@@ -28,21 +28,30 @@ set -euo pipefail
 NEW=${1:?usage: provision.sh <new-ip> [sync]}
 MODE=${2:-full}
 OLD=${LC_OLD:-72.5.42.132}
-KEY=${LC_KEY:-$HOME/.ssh/atjliquidity_ed25519}
-S="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=15"
+# TWO BOXES, TWO KEYS, and that is the point rather than an inconvenience.
+#
+# The ATJ box is opened by the key that was made for it. The new box gets its own, so a compromised
+# private key opens one machine instead of both - which is the same separation this whole move is
+# about, applied to the thing that unlocks the door. The old key's name, atjliquidity-vps, is just
+# the comment it was generated with; SSH never reads it, and it is only confusing because it was
+# doing double duty.
+OLD_KEY=${LC_OLD_KEY:-$HOME/.ssh/atjliquidity_ed25519}
+NEW_KEY=${LC_KEY:-$HOME/.ssh/liquiditycharts_ed25519}
+SO="ssh -i $OLD_KEY -o BatchMode=yes -o ConnectTimeout=15"
+S="ssh -i $NEW_KEY -o BatchMode=yes -o ConnectTimeout=15"
 NOHOST="-o StrictHostKeyChecking=no"
 
 say() { printf '==> %s\n' "$*"; }
 
 say "checking both boxes answer"
-$S "root@$OLD" true || { echo "cannot reach the ATJ box at $OLD"; exit 1; }
+$SO "root@$OLD" true || { echo "cannot reach the ATJ box at $OLD"; exit 1; }
 $S "root@$NEW" true || {
   cat <<TXT
 cannot reach the NEW box at $NEW.
 
 Add this key to it as root, then run this again:
 
-  $(cat "$KEY.pub")
+  $(cat "$NEW_KEY.pub")
 
 In the Hetzner console: open the server's web console and append that line to
 /root/.ssh/authorized_keys - or rebuild the server selecting this key.
@@ -67,7 +76,9 @@ REMOTE
   say "giving the new box a key to read the old one"
   PUB=$($S "root@$NEW" "test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub")
   # Appended only if absent, so running this twice does not grow the file.
-  $S "root@$OLD" "grep -qxF '$PUB' /root/.ssh/authorized_keys || echo '$PUB' >> /root/.ssh/authorized_keys"
+  # NOTE: this plants the new box's transfer key on the ATJ box so rsync can read it. That is
+  # itself a trace, and decommission.sh removes it - see the note there.
+  $SO "root@$OLD" "grep -qxF '$PUB' /root/.ssh/authorized_keys || echo '$PUB' >> /root/.ssh/authorized_keys"
   $S "root@$NEW" "ssh-keyscan -H $OLD >> /root/.ssh/known_hosts 2>/dev/null; true"
 
   # ------------------------------------------------------------------------- config
@@ -148,8 +159,10 @@ journal and bars recorded since - it is a delta, so it takes seconds:
 
 Then:
   1. change the A record for liquiditycharts.xyz to $NEW
-  2. change HOST in deploy/deploy.sh to root@$NEW and commit it, or every other
-     session on this machine keeps deploying to the ATJ box
+  2. in deploy/deploy.sh set both, and commit, or every other session on this
+     machine keeps deploying to the ATJ box with a key the new one will not take:
+       HOST=\${LC_HOST:-root@$NEW}
+       KEY=\${LC_KEY:-\$HOME/.ssh/liquiditycharts_ed25519}
   3. wait for DNS to settle, then scrub the ATJ box:
        bash deploy/decommission.sh $NEW
      It refuses to delete anything until the name actually resolves here.

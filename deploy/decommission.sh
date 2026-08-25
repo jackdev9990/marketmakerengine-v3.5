@@ -27,8 +27,9 @@ set -euo pipefail
 NEW=${1:?usage: decommission.sh <new-ip> [--delete]}
 GO=${2:-}
 OLD=${LC_OLD:-72.5.42.132}
-KEY=${LC_KEY:-$HOME/.ssh/atjliquidity_ed25519}
-S="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=15"
+# The ATJ box is reached with the ATJ key. Nothing here needs to reach the new one.
+OLD_KEY=${LC_OLD_KEY:-$HOME/.ssh/atjliquidity_ed25519}
+S="ssh -i $OLD_KEY -o BatchMode=yes -o ConnectTimeout=15"
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'REFUSING: %s\n' "$*" >&2; exit 1; }
@@ -132,6 +133,17 @@ rm -rf /etc/letsencrypt/live/liquiditycharts.xyz /etc/letsencrypt/archive/liquid
 # The application and every deploy artefact it ever left in /root.
 rm -rf /opt/liquiditycharts
 rm -f /root/lc*.tar /root/lc-deploy.*.sh /root/lc.deploy.lock
+
+# AND THE KEY THE MOVE ITSELF LEFT BEHIND. provision.sh put the new box's transfer key into this
+# box's authorized_keys so rsync could read the data across. The data has moved; that door has no
+# further reason to exist, and a machine that can still be opened by another machine is exactly the
+# kind of trace that outlives everyone's memory of why it was opened. Matched on the comment the
+# new box's key carries, and the file is left alone entirely if that finds nothing.
+if grep -q 'root@liquiditycharts\|root@ubuntu-4gb' /root/.ssh/authorized_keys 2>/dev/null; then
+  cp /root/.ssh/authorized_keys /root/.ssh/authorized_keys.before-lc-removal
+  grep -v 'root@liquiditycharts\|root@ubuntu-4gb' /root/.ssh/authorized_keys.before-lc-removal > /root/.ssh/authorized_keys
+  echo "    removed the migration key; previous file kept as authorized_keys.before-lc-removal"
+fi
 REMOTE
 
 # --------------------------------------------------------------------------- prove the box is clean
