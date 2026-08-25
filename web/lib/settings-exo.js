@@ -192,7 +192,16 @@ function tpoGroups() {
          *
          * Light inside the value area, mid grey outside it, and the POC keeps the red. */
         monoColor: color('TPO Mono colour', '#d1d4dc'),
-        outsideVaColor: color('Outside VA colour', '#7a7e85'),
+        /* BLUE, which is what his own install paints outside the value area - the two-tone
+           profile in his TPO Flow is grey inside VA and blue outside it, and the blue is at
+           the extremes of every profile rather than at one end.
+
+           This is NOT a return to the tint that was removed: that one painted the value
+           area itself in the VWAP blue, so the eye was pulled to the middle of the
+           distribution by a colour that meant nothing. The value area stays the light
+           neutral it should be; only the ground outside it carries the hue, which is what
+           separates 'in value' from 'out of value' at a glance. */
+        outsideVaColor: color('Outside VA colour', '#4a72b8'),
         letterColorMode: pick('TPO Letter color mode', 'TPO Letters VA Color', TPO_LETTER_MODES),
         /* THE LETTER HAS TO READ AGAINST ITS OWN BLOCK.
          *
@@ -205,9 +214,21 @@ function tpoGroups() {
         letterVaColor: color('TPO Letter, VA colour', '#10141f'),
         letterOutsideVaColor: color('TPO Letter, outside VA colour', '#1b1f28'),
         letterOpacity: num('TPO Letter opacity', 100, 1, 100, 1),
-        minFontForLetters: num('Min. font size to show Letters', 3, 1, 20, 1),
+        minFontForLetters: num('Min. font size to show Letters', 1, 1, 20, 1),
         letterWidthRatio: num('Letter auto-size Width ratio', 1.5, 0.5, 5, 0.1),
         letterHeightRatio: num('Letter auto-size Height ratio', 1.2, 0.5, 5, 0.1),
+        /* HIS BLOCKS ARE SQUARES WITH AIR BETWEEN THEM, ours were one continuous bar.
+         *
+         * With Expand Blocks off - which is how he runs it - we drew each price row as a
+         * single rectangle spanning all its periods, so a profile read as a smooth
+         * histogram. His reads as a lattice: every TPO is its own small square with a
+         * pixel of ground showing between it and its neighbour, which is what makes the
+         * count legible at a glance rather than a silhouette you have to measure.
+         *
+         * One DEVICE pixel, and only while a cell is wide enough to lose one - below that
+         * the padding would be most of the block. Separate from Expand Blocks, which is a
+         * much larger deliberate spacing; his has that off and this on. */
+        blockPadding: bool('Increase block padding', true),
         clusterFading: bool('Add cluster fading', true),
         fadingMode: pick('Fading mode', 'Time', FADING_MODES),
         fadingAlgo: pick('Fading algo', 'Linear', FADING_ALGOS),
@@ -242,7 +263,10 @@ function tpoGroups() {
         showVa: bool('Show Value Area', true),
         useVolumeForVa: bool('Use Volume for VA Calculation', false,
           'Off counts TPO letters; on weights by traded volume, which is the footprint VA.'),
-        showVaLines: bool('Show VA Lines', true),
+        /* OFF, as his install runs it. The value area is already legible as the light half of
+           the profile; two dashed rules across every session on top of that is the belt and
+           braces that makes a chart look busy rather than precise. */
+        showVaLines: bool('Show VA Lines', false),
         vaLineColor: color('VA line colour', '#9da1a8'),
         vaLineWidth: num('VA line width', 1, 1, 6, 1),
         showVaArea: bool('Show VA area', false),
@@ -364,7 +388,7 @@ function tpoGroups() {
            Matching the flag while drawing a different mark buys the noise and none of the
            reading; it comes back on the day the embedded candle does. */
         show: bool('Initial Balance', false),
-        candles: num('No. of first candles for IB', 1, 1, 48, 1),
+        candles: num('No. of first candles for IB', 2, 1, 48, 1),
         showLines: bool('Show IB Lines', false),
         showArea: bool('Show IB area', false),
         rangeText: bool('Initial Balance Range text', false),

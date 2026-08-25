@@ -1041,6 +1041,26 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: the TPO profile to the values his own TPO Flow dialogs run.
+ *
+ * Read off screenshots of the reference tool's settings rather than inferred - value area 70 not
+ * 68, letters down to a font size of one, VA lines off, initial balance over two candles, blocks
+ * padded, and the ground outside the value area in his blue. Each one only moves if it is still
+ * on the value we shipped: anything chosen on purpose stays chosen. Defaults alone would reach
+ * nobody who has already opened the chart, which is everybody. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoRef2')) {
+    if (v(S.settings, 'tpo.vaPerc') === 68) setV(S.settings, 'tpo.vaPerc', 70);
+    if (v(S.settings, 'tpoBlocks.minFontForLetters') === 3) setV(S.settings, 'tpoBlocks.minFontForLetters', 1);
+    if (v(S.settings, 'tpoVa.showVaLines') === true) setV(S.settings, 'tpoVa.showVaLines', false);
+    if (v(S.settings, 'tpoIb.candles') === 1) setV(S.settings, 'tpoIb.candles', 2);
+    if (v(S.settings, 'tpoBlocks.outsideVaColor') === '#7a7e85') setV(S.settings, 'tpoBlocks.outsideVaColor', '#4a72b8');
+    if (v(S.settings, 'tpoBlocks.blockPadding') === undefined) setV(S.settings, 'tpoBlocks.blockPadding', true);
+    localStorage.setItem('orderflow.migrated.tpoRef2', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the defaults simply stay */ }
+
 /* One-shot migration: alerts turn white and dashed. Only the shipped amber-and-solid moves;
    a colour or style picked on purpose stays. */
 try {

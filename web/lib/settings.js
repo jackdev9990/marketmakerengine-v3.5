@@ -839,7 +839,10 @@ export function defaults() {
           + 'off puts everything back exactly as it was.'),
         periodMinutes: num('Period (minutes)', 30, 1, 1440, 1),
         splitBy: pick('Split by', 'Session', ['Session', 'UTC+00', 'Week', 'Month']),
-        vaPerc: num('TPO VA %', 68, 1, 100, 1),
+        /* SEVENTY, off his own TPO Flow dialog. The footprint's value area is a different
+           setting with a different number - this one moves every TPO VAH and VAL on the
+           chart, and 68 was a textbook figure rather than the one his tool runs. */
+        vaPerc: num('TPO VA %', 70, 1, 100, 1),
       },
     },
 

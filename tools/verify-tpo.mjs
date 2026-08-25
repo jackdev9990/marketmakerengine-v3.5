@@ -163,9 +163,18 @@ console.log('\na profile is grey, and the levels are the colour');
      the VWAP blue. That is what "it feels like it is made by AI" was: a chart tinted an accent
      colour, where every tool a reader knows is grey with one accent reserved for a level.
 
-     So: the BLOCKS are grey, and only the levels may carry a hue. Twenty counts of chroma is the
-     line - the product's own inks sit at eleven and read as grey, the blue this replaced was at a
-     hundred and thirty. */
+     So: the VALUE AREA is neutral, and so are the letters printed on it. Twenty counts of chroma
+     is the line - the product's own inks sit at eleven and read as grey, the value-area blue this
+     replaced was at a hundred and thirty.
+
+     WHAT THIS DOES NOT SAY, since 2026-08-25: that every block must be grey. That was generalised
+     from one captured screenshot whose config happened to be entirely grey, and his own install
+     disproves it - he runs TPO Mono colour light grey INSIDE the value area and a blue OUTSIDE
+     it, which is the two-tone profile in every screenshot of his TPO Flow. That blue is doing
+     work: it separates in-value from out-of-value at a glance, at the extremes of the profile
+     where the eye needs the boundary. The tint that was removed was on the value area ITSELF,
+     pulling the eye to the middle of a distribution with a colour that meant nothing. One hue
+     outside the value area is the reference; a hue on the value area is the bug. */
   const r = recorder();
   const cfg = cfgFor({ 'tpoBlocks.showLetters': false });
   drawTpoSessions(r.ctx, MODEL, geomFor(), cfg);
@@ -190,12 +199,17 @@ console.log('\na profile is grey, and the levels are the colour');
   /* The recorder proxies property SETS into state rather than ops, so the colours are read back
      from the config the renderer was handed - which is the thing under test anyway: what the
      shipped settings paint a profile in. */
-  for (const key of ['monoColor', 'outsideVaColor', 'letterVaColor', 'letterOutsideVaColor']) {
+  for (const key of ['monoColor', 'letterVaColor', 'letterOutsideVaColor']) {
     blockInks.add(cfg[key]);
   }
   const loud = [...blockInks].filter((c) => (sat(c) ?? 0) > 20);
   check(loud.length === 0,
-    `the profile is painted in greys (${[...blockInks].map((c) => `${c} chroma ${sat(c)}`).join(', ')})`);
+    `the value area and its letters are neutral (${[...blockInks].map((c) => `${c} chroma ${sat(c)}`).join(', ')})`);
+  /* And exactly ONE hue outside it, not a palette: two saturated block inks is a chart that has
+     started decorating itself. */
+  const outside = sat(cfg.outsideVaColor) ?? 0;
+  check(outside <= 160,
+    `outside the value area carries at most one restrained hue (chroma ${outside})`);
   /* And a level still gets to be a colour, or the POC is a grey line among grey lines. */
   check((sat(cfg.timePocColor) ?? 0) > 60,
     `the POC keeps its accent (${cfg.timePocColor} chroma ${sat(cfg.timePocColor)})`);

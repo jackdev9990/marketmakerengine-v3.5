@@ -351,6 +351,18 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
   const floorPx = dpr ? 1 / dpr : 0.75;
   const snapCells = dpr > 0 && cellW >= 1 / dpr;
 
+  /* A device pixel of ground between blocks, so a row reads as its own count of squares rather
+     than as one continuous bar - the lattice his profiles have and ours did not. Only when a cell
+     can afford to lose one: below three device pixels the padding IS the block and the profile
+     turns to dots. Computed here rather than with the other widths above because it needs `dpr`,
+     which is not known until the lattice is set up. */
+  const padPx = dpr ? 1 / dpr : 1;
+  /* It comes OUT OF the block, it is not added between them. Adding it would widen every row by
+     (cols - 1) pixels, and a TPO row's width IS its count - two profiles are read against each
+     other by length, so padding that grows the row is padding that lies about the distribution.
+     The pitch stays exactly what it was; each block gives up its last device pixel. */
+  const blockShrink = !cfg.expandBlocks && cfg.blockPadding && cellW >= 3 * padPx ? padPx : 0;
+
   for (const r of s.rows) {
     const yTop = yOf(r.price + rowTick);
     const h = Math.max(1, yOf(r.price) - yTop);
@@ -380,18 +392,19 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
      * one thing the chart exists to show. */
     if (cfg.colorMode !== 'None') {
       ctx.globalAlpha = alpha;
-      if (perBlock || gap) {
-        /* One rectangle per block. Necessary when the colour varies along the row, and when the
-           blocks are expanded apart; otherwise the whole row goes down as a single rectangle,
-           which is both faster and free of the hairline seams a run of adjacent rects leaves. */
+      if (perBlock || gap || blockShrink) {
+        /* One rectangle per block. Necessary when the colour varies along the row, when the
+           blocks are expanded apart, and when each one is padded; otherwise the whole row goes
+           down as a single rectangle, which is both faster and free of the hairline seams a run
+           of adjacent rects leaves. */
         for (let i = 0; i < cols; i++) {
           const bx0 = x0 + i * (cellW + gap);
           ctx.fillStyle = blockColor(r, r.letters[i]);
           if (snapCells) {
             const bx = snap(bx0);
-            ctx.fillRect(bx, by, Math.max(floorPx, snap(bx0 + cellW) - bx), bh);
+            ctx.fillRect(bx, by, Math.max(floorPx, snap(bx0 + cellW - blockShrink) - bx), bh);
           } else {
-            ctx.fillRect(bx0, by, cellW, bh);
+            ctx.fillRect(bx0, by, Math.max(0.5, cellW - blockShrink), bh);
           }
         }
       } else {
@@ -1141,6 +1154,7 @@ export function buildTpoConfig(cfg, font) {
     showWidthMultChart: cfg('tpoSet.showWidthMultChart'),
 
     showLetters: cfg('tpoBlocks.showLetters'),
+    blockPadding: cfg('tpoBlocks.blockPadding'),
     expandBlocks: cfg('tpoBlocks.expandBlocks'),
     expandLetters: cfg('tpoBlocks.expandLetters'),
     colorMode: cfg('tpoBlocks.colorMode'),
