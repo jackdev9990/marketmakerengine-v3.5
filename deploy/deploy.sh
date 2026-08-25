@@ -197,6 +197,18 @@ cd $DIR
 tar -cf /root/lc-backup-$STAMP-$$.tar web src package.json
 tar -xf $RT
 rm -f $RT
+# THE BOX KEEPS EIGHT ROLLBACKS, NOT FIVE HUNDRED.
+#
+# One of these is written on every deploy and nothing ever removed them: 502 files, 1.8GB, on a
+# 24GB disk that was already at 52%. A rollback nobody can name a reason to want is not a backup,
+# it is disk. Eight covers a bad afternoon, which is the only window anyone has ever rolled back
+# inside. Newest-first, so the list survives a clock that is not monotonic across reboots.
+ls -1t /root/lc-backup-*.tar 2>/dev/null | tail -n +9 | xargs -r rm -f
+# And the UPLOADS. This one is removed two lines up on a deploy that gets this far; a deploy that
+# aborts before it - a failed boot check, a module graph that does not resolve - leaves its
+# tarball behind forever. Ten of them, 93MB. An hour is far longer than any deploy takes, so this
+# cannot touch a run that is still in flight beside this one.
+find /root -maxdepth 1 -name 'lc.*.tar' -mmin +60 -delete 2>/dev/null || true
 printf '%s %s
 ' "$HASH" "$BUILT" > build.txt
 npm install --no-audit --no-fund 2>&1 | tail -2
