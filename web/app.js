@@ -345,10 +345,14 @@ const BOOT_QS = new URLSearchParams(location.search);
  * changes nothing else. */
 let TABS = loadTabs(
   BOOT_QS.get('fresh') === '1'
-    ? { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true }
+    ? { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false }
     : {
       venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
       timeframe: '15m', tick: 10, date: null, name: '',
+      /* Stated rather than left out: `tpo.chartMode` is one flag in a settings tree the whole
+         panel shares, so a workspace opening on its default chart would otherwise come up wearing
+         whatever mode the last profile tab switched on. */
+      tpoMode: false, liqMode: false,
     },
   BOOT_QS.get('panel') || null,
 );
@@ -656,7 +660,7 @@ function paintTabs() {
         return;
       }
       if (TABS.tabs.length <= 1) {
-        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true };
+        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false };
         TABS.active = 0;
       } else {
         TABS.tabs.splice(i, 1);
@@ -672,7 +676,7 @@ function paintTabs() {
       /* The reference flow, by the numbers: a fresh tab opens BLANK, offers the view types, then
          asks for an instrument - it becomes a chart only once one is chosen. Cloning the active
          tab here read as "it copied my chart" with a picker floated on top. */
-      TABS.tabs.push({ fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true });
+      TABS.tabs.push({ fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS, PANEL);
       tabToState();
@@ -8797,7 +8801,7 @@ const api = {
         /* Closing the LAST tab is allowed too - the owner's ask: the tab becomes a fresh one
            and the view-choice page takes the stage, the same place a brand-new install starts.
            Refusing the close made the x on a lone tab a dead control. */
-        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true };
+        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false };
         TABS.active = 0;
       }
       saveTabs(TABS, PANEL);
@@ -9089,6 +9093,15 @@ function openInstrumentRow(row) {
   t.venue = row.venue;
   t.symbol = row.symbol;
   t.market = row.market;
+  /* OPENING AN INSTRUMENT OPENS A CHART OF IT, not whatever chart type the tab was last wearing.
+   *
+   * TPO mode and liquidation mode are per-tab dress, and this path kept them: a tab left on a
+   * market profile, then pointed at Apple from a row, came up as a TPO of Apple with no candles
+   * on it - which reads as the instrument having no data rather than as a chart type nobody
+   * chose. The two doors that DO mean profile or ladder say so explicitly through their hooks
+   * (see onInstrument), so silence here means the ordinary chart. */
+  t.tpoMode = false;
+  t.liqMode = false;
   t.name = '';
   saveTabs(TABS, PANEL);
   hideNewTab();

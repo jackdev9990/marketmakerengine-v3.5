@@ -17,6 +17,7 @@
  * ring is the start; a persistent recorder can be bolted on without changing this contract.
  */
 import type { Venue } from './types.js';
+import { politeFetch } from '../util/http.js';
 
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 const POLL_MS = 2000;
@@ -342,15 +343,23 @@ export async function fetchHlPortfolio(
   return out;
 }
 
+/* THROUGH THE RATE LIMITER, because this box asks Hyperliquid a great deal now.
+ *
+ * A bare fetch that threw on the first non-200 was fine when this served one chart at a time. It
+ * is not fine beside three hundred and twenty recorded tapes, a liquidation feed and a catalogue
+ * rebuild on the same IP: the venue answers 429 and the caller sees "no history for this
+ * instrument", which is the same thing an empty chart looks like. politeFetch queues per host and
+ * backs off; it learned POST because Hyperliquid's whole read API is one POST endpoint. */
 export async function fetchHlCandles(
   coin: string, interval: string, startMs: number, endMs: number,
 ): Promise<HlCandle[]> {
-  const res = await fetch(INFO_URL, {
+  const res = await politeFetch(INFO_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'candleSnapshot', req: { coin, interval, startTime: startMs, endTime: endMs } }),
+    absentOn: [],            // nothing here is a 404; every failure is worth retrying
   });
-  if (!res.ok) throw new Error(`hyperliquid candleSnapshot ${res.status}`);
+  if (!res) throw new Error('hyperliquid candleSnapshot: no response');
   const rows = (await res.json()) as HlCandle[];
   return Array.isArray(rows) ? rows : [];
 }
