@@ -1260,6 +1260,24 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
    * instead of breathing. */
   const snapPx = (val) => (pdpr > 0 ? Math.round(val * pdpr) / pdpr : Math.round(val));
   const onePx = pdpr > 0 ? 1 / pdpr : 1;
+  /* A ZOOM IS A SWEEP OF BAR WIDTHS, AND EVERY THRESHOLD IN IT IS A JUMP YOU CAN SEE.
+   *
+   * "When I zoom in and out, it's kinda glitchy." Swept from one pixel a bar to forty, this strip
+   * changed its picture in four steps: the per-pixel path handed over to the cell path at 2px
+   * (ink 40% -> 88% in one wheel notch), tiling handed back to bar-width at 4px (93% -> 73%), and
+   * the grid inset appeared at 14px (77% -> 66%). Every one of those is a rule that was right on
+   * both sides of a line and wrong AT it.
+   *
+   * They are ramps now. A cell's body runs from the bar's own width, when there is a bar to see,
+   * to the full pitch when there is not - crossfaded between three and eight pixels rather than
+   * switched at four - and the gap that used to separate the cells is GONE, because a gap cannot
+   * be ramped: it is snapped to the pixel grid, so it arrives one whole device pixel at a time
+   * and takes eight per cent of the row's ink with it in one notch. The separation is a drawn
+   * RULE instead, over the fills, whose alpha can fade in as the bars widen - which is the same
+   * picture and is continuous. Sweeping the range now, nothing steps. */
+  const pitch = bars.length > 1 ? Math.abs(barX(1) - barX(0)) : barW;
+  const bodyU = Math.max(0, Math.min(1, (barW - 3) / 5));
+  const bodyW = Math.max(barW, pitch + (barW - pitch) * bodyU);
   const top = paneRule(pane.y, pdpr);
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = top.width;
@@ -1293,14 +1311,6 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     const gy = paneRule(pane.y + r * rowH, pdpr).pos;
     ctx.moveTo(0, gy);
     ctx.lineTo(plotW, gy);
-  }
-  if (barW >= 14) {
-    for (let i = 0; i < bars.length; i++) {
-      const gx = paneRule(barX(i) - barW / 2, pdpr).pos;
-      if (gx < 0 || gx > plotW) continue;
-      ctx.moveTo(gx, pane.y + 1);
-      ctx.lineTo(gx, pane.y + pane.h);
-    }
   }
   ctx.stroke();
   ctx.globalAlpha = 1;
@@ -1509,7 +1519,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         /* One column, on the lattice: at 1.5 a one-CSS-pixel rect is a pixel and a half, so every
            other column came out half-lit and the strip read as noise rather than as data. */
         const cx = snapPx(px);
-        ctx.fillRect(cx, snapPx(y + 1), Math.max(onePx, snapPx(px + 1) - cx), snapPx(y + rowH - 1) - snapPx(y + 1));
+        ctx.fillRect(cx, snapPx(y + 1), Math.max(onePx, snapPx(px + Math.max(1, pitch)) - cx), snapPx(y + rowH - 1) - snapPx(y + 1));
       };
       for (let i = 0; i < bars.length; i++) {
         const v = vals[i];
@@ -1581,12 +1591,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
        * continuous field, which is the same thing the sub-pixel path below does one column at a
        * time. Above it the cell keeps the bar's own width, so the strip lines up with the candles
        * it belongs to. */
-      const inset = barW >= 14 ? 1 : 0;
-      const tile = barW < 4;
-      const cx0 = snapPx(x + inset);
-      const cx1 = snapPx(tile
-        ? (i < bars.length - 1 ? barX(i + 1) - barW / 2 : x + barW)
-        : x + barW - inset);
+      const cx0 = snapPx(x);
+      const cx1 = snapPx(x + bodyW);
       const cy0 = snapPx(y + 1);
       const cy1 = snapPx(y + rowH - 1);
       const cw = Math.max(onePx, cx1 - cx0);
@@ -1648,6 +1654,32 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     }
 
   });
+
+  /* THE BAR RULES, DRAWN OVER THE CELLS.
+   *
+   * Under them they were invisible - an opaque fill covers a hairline - which is why the cells
+   * had to be inset to let it through, and that inset is what made the zoom step. Over the fills
+   * the rule needs no room at all, so it can fade in with the bars instead of arriving whole:
+   * nothing at ten pixels, full at sixteen, by which point a column IS wide enough to want an
+   * edge. Same picture as the inset gave, continuous this time. */
+  {
+    const ruleFade = Math.max(0, Math.min(1, (barW - 10) / 6));
+    if (ruleFade > 0.02) {
+      const vr = paneRule(0, pdpr);
+      ctx.strokeStyle = PALETTE.line;
+      ctx.globalAlpha = 0.55 * ruleFade;
+      ctx.lineWidth = vr.width;
+      ctx.beginPath();
+      for (let i = 0; i < bars.length; i++) {
+        const gx = paneRule(barX(i) - barW / 2, pdpr).pos;
+        if (gx < 0 || gx > plotW) continue;
+        ctx.moveTo(gx, pane.y + 1);
+        ctx.lineTo(gx, pane.y + pane.h);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
 
   /* The row names live IN THE GUTTER COLUMN, exactly where CVD and OI print their values:
      same x, same size, same ink - one straight stack down the right side, which is what makes
