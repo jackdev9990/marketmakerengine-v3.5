@@ -612,7 +612,16 @@ setInterval(() => { confirmsThisMinute = 0; }, 60_000).unref?.();
  */
 async function confirmOrder(liq: HlLiquidation, oid: string): Promise<boolean> {
   if (!oid || !liq.address) return false;
-  if (liq.usd < CONFIRM_USD) return false;
+  /* ONLY A ROW THAT COULD ACTUALLY BE PUBLISHED IS WORTH A READ.
+   *
+   * The first hour in production asked 73 times to publish ONE row: a voluntary close is collected
+   * whatever its size and then dropped at the million-dollar floor, so the allowance was being
+   * spent on exits nobody was ever going to see - and 35 confirmations were skipped for want of
+   * that allowance, some of them liquidations. A close is only asked about once it is within
+   * reach of its own floor even before the missing fills are added; the quarter is the same
+   * fraction CLOSE_PROBE_USD uses, and for the same measured reason. */
+  const floor = liq.kind === 'close' ? Math.max(CONFIRM_USD, CLOSE_USD / 4) : CONFIRM_USD;
+  if (liq.usd < floor) return false;
   if (confirmsThisMinute >= CONFIRM_PER_MIN || !restBudget()) { status.confirmSkipped++; return false; }
   confirmsThisMinute++;
   lookupsThisMinute++;
