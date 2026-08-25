@@ -852,6 +852,25 @@ const toShell = (msg) => {
   if (inShell) window.parent.postMessage({ ...msg, panel: PANEL }, '*');
 };
 
+/* AND A CELL THAT IS NO LONGER A VIEW HEALS ITSELF ON THE WAY UP.
+ *
+ * The doors that hand a cell an instrument now say so (see unbare), which fixes it from the click
+ * forward. It does not fix a panel that is ALREADY stuck: the layout still names a view, the frame
+ * still boots bare, and bare is precisely the state with no control on screen to change it - a
+ * chart with nothing at the top and nothing down the left, which is what the owner reported.
+ *
+ * The tab record is the evidence and it is unambiguous. A view cell's tab carries `view`; a chart
+ * tab carries a SYMBOL and no view. Bare plus a symbol plus no view is a cell that was handed an
+ * instrument by a build that forgot to tell the shell, so it says it now, once, on boot. A real
+ * view cell is untouched because its tab still names its view. */
+if (document.body.classList.contains('bare-chart')) {
+  const boot = TABS.tabs[TABS.active] ?? TABS.tabs[0];
+  if (boot && boot.symbol && !boot.view) {
+    document.body.classList.remove('bare-chart');
+    toShell({ t: 'unbare' });
+  }
+}
+
 /* PHONE and COARSE come from lib/device.js now - see the header there. Four modules had grown
  * their own copy of these two lines and they did not all ask the same question. */
 
