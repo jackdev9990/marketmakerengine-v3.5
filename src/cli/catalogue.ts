@@ -32,7 +32,10 @@ const args = process.argv.slice(2);
 const has = (flag: string): boolean => args.includes(flag);
 const fmtInt = (n: number): string => n.toLocaleString('en-US');
 
-const VENUES: VenueId[] = ['bybit', 'binance', 'coinbase'];
+/* Every venue discovery returns, so the table cannot quietly omit one. It listed three while the
+   catalogue carried four, and the day Hyperliquid's 320 instruments went missing from a rebuild
+   this report said nothing was wrong - the row that would have shown a zero was not printed. */
+const VENUES: VenueId[] = ['bybit', 'binance', 'coinbase', 'hyperliquid'];
 const MARKETS: MarketKind[] = ['inverse', 'linear', 'spot', 'other'];
 
 async function report(): Promise<void> {
