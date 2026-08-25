@@ -204,9 +204,13 @@
    The stepper's quiet outline becomes the shared treatment: symbol, timeframe row, tick. The
    VERBS (Indicators, Alert, Replay) stay text - framing every word turns a toolbar into a
    calculator; the frame marks the controls that carry a VALUE. */
+/* AS TALL AS THE CONTROL INSIDE IT, from the token, not a number written beside it. This was a
+   literal 26 - correct on the day --h-ctl was 26 - so when the furniture came down to 22 the three
+   welded groups stayed 26 while every plain button in the same row became 22: four pixels of dead
+   band above and below three values, and a row of controls at two heights. */
 :root[data-appearance='tv'] .stepper,
 :root[data-appearance='tv'] .sym-group,
-:root[data-appearance='tv'] .tf-group { height: 26px; }
+:root[data-appearance='tv'] .tf-group { height: var(--h-ctl, 22px); }
 :root[data-appearance='tv'] .sym-group { padding: 0 3px; display: inline-flex; align-items: center; }
 :root[data-appearance='tv'] .tf-group { padding: 0 2px; display: inline-flex; align-items: center; }
 :root[data-appearance='tv'] .sym-group .ctl,

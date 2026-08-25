@@ -1225,13 +1225,15 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 .tf-group {
   display: inline-flex;
   align-items: center;
-  height: var(--c-sm, 24px);
+  /* The group and the control it holds take the SAME token - a welded group is one control with
+     zones in it, not a box a control sits inside. */
+  height: var(--h-ctl, 22px);
   flex: 0 0 auto;
   overflow: hidden;
 }
 
 /* The stepper is ONE field with three zones, not three stacked fields. */
-.stepper { height: var(--c-sm, 24px); overflow: hidden; }
+.stepper { height: var(--h-ctl, 22px); overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .ctl, .tfq, .toggles button, .th-preset, .newtab-view, .sb-btn { transition: none; }
