@@ -204,7 +204,11 @@
 
 .nw-panel {
   flex: 0 0 auto;
-  max-height: 46%;
+  /* THE PANEL IS THE ONE SCROLLING THING IN HERE.
+   *
+   * It holds three sections now - what the feed shows, what it shouts about, where it reads from -
+   * and 46% of the view left that a sliver you had to scroll three times to cross. */
+  max-height: 72%;
   overflow-y: auto;
   padding: 12px;
   display: flex;
@@ -213,6 +217,11 @@
   border-bottom: 1px solid var(--line);
   background: var(--panel-2);
 }
+/* NO SECTION GIVES UP ITS HEIGHT. A flex column whose content overflows shrinks whichever child
+   it is allowed to, and the source list - the one child with an overflow of its own, so the one
+   with a min-height of zero - was collapsing to a single pixel while holding twenty rows of
+   thirty-four. Twenty sources, none of them on screen, between a heading and a Show-more link. */
+.nw-panel > * { flex: 0 0 auto; }
 .nw-panel[hidden] { display: none; }
 
 .nw-prow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -459,9 +468,8 @@
 .nw-srclist {
   display: flex;
   flex-direction: column;
-  max-height: 46vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  /* No scroll of its own. A list that scrolls inside a panel that scrolls is two wheels under one
+     pointer, and it was also what let this collapse - see the rule above. The panel carries it. */
   /* The rule between rows, not around them: a box around a list inside a popup is one frame too
      many, and the popup already has an edge. */
   border-top: 1px solid var(--line);

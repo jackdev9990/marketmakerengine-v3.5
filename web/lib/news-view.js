@@ -260,14 +260,16 @@ export function renderNews(host, handlers = {}) {
   searchWrap.appendChild(search);
   tools.appendChild(searchWrap);
 
-  const filterBtn = el('button', 'ctl nw-tool');
-  filterBtn.type = 'button';
-  filterBtn.title = 'Sources and filters';
-  filterBtn.setAttribute('aria-label', 'Sources and filters');
-  filterBtn.appendChild(lucide('sliders', 13));
+  /* ONE DOOR TO THE SETTINGS.
+   *
+   * There were two, side by side in the same toolbar: a sliders button holding "market news only"
+   * and the source list, and a gear holding the display options and the keyword alerts. Nothing
+   * about that split is a distinction a reader has - both are "the settings" - and it cost the
+   * header a button while making every option a coin toss over which icon to press first.
+   *
+   * The count rides the one that is left, because "some of your sources are off" is worth seeing
+   * without opening anything, and it is the reason a feed can look like it is missing stories. */
   const filterCount = el('span', 'nw-toolcount');
-  filterBtn.appendChild(filterCount);
-  tools.appendChild(filterBtn);
 
   /* THE FEED IN A WINDOW, INSIDE THE PAGE.
    *
@@ -324,6 +326,7 @@ export function renderNews(host, handlers = {}) {
   gearBtn.title = 'News settings';
   gearBtn.setAttribute('aria-label', 'News settings');
   gearBtn.appendChild(lucide('settings', 13));
+  gearBtn.appendChild(filterCount);
   tools.appendChild(gearBtn);
   head.appendChild(tools);
   root.appendChild(head);
@@ -336,9 +339,6 @@ export function renderNews(host, handlers = {}) {
   root.appendChild(symBar);
 
   /* ------------------------------------------------------------- the panels */
-  const filterPanel = el('div', 'nw-panel');
-  filterPanel.hidden = true;
-  root.appendChild(filterPanel);
   const setPanel = el('div', 'nw-panel');
   setPanel.hidden = true;
   root.appendChild(setPanel);
@@ -651,12 +651,12 @@ export function renderNews(host, handlers = {}) {
         for (const id of state.sources.keys()) if (id !== n.src) state.muted.add(id);
         state.muted.delete(n.src);
         write(K.muted, [...state.muted]);
-        paintFilterPanel();
+        paintSettings();
         refilter();
       } else if (action === 'mute') {
         state.muted.add(n.src);
         write(K.muted, [...state.muted]);
-        paintFilterPanel();
+        paintSettings();
         refilter();
       } else if (action.startsWith('sym:')) setSymbol(action.slice(4));
       else if (action.startsWith('chart:') && handlers.onSymbol) handlers.onSymbol(action.slice(6));
@@ -720,7 +720,7 @@ export function renderNews(host, handlers = {}) {
   function paintTools() {
     const n = state.muted.size;
     filterCount.textContent = n ? String(n) : '';
-    filterBtn.classList.toggle('on', n > 0 || state.tradeable);
+    gearBtn.classList.toggle('on', n > 0 || state.tradeable);
   }
 
   function paintOlder() {
@@ -1185,34 +1185,42 @@ export function renderNews(host, handlers = {}) {
     return b;
   };
 
-  function paintFilterPanel() {
-    filterPanel.textContent = '';
-    filterPanel.appendChild(panelRow('Market news only', toggle(state.tradeable, (v) => {
+  /* THE PANEL IS THREE SECTIONS IN ONE PLACE: what the feed shows, what it shouts about, and
+   * where it reads from. That order is deliberate - it goes from the setting a reader changes
+   * most often to the one they set once - and it is the order the reference panel he asked this
+   * to match uses. Each section is a function so the panel reads as its own table of contents. */
+  function sectionFeed(into) {
+    into.appendChild(panelRow('Market news only', toggle(state.tradeable, (v) => {
       state.tradeable = v;
       write(K.tradeable, v);
-      paintFilterPanel();
+      paintSettings();
       refilter();
     }, 'Market news only')));
     /* Said in the panel rather than left to be discovered, because this one is ON when a reader
        arrives and a filter nobody knows about reads as a feed that is missing things. */
-    filterPanel.appendChild(el('div', 'nw-pnote',
+    into.appendChild(el('div', 'nw-pnote',
       state.tradeable
         ? 'Showing only stories that name an instrument. Turn this off for everything the wires file.'
         : 'Showing everything the wires file, including stories with no market in them.'));
+  }
 
+  function sectionSources(into) {
+    /* The heading carries the action. It used to be a SOURCES group head with a "Sources" row
+       directly beneath it - the same name twice in nine pixels, which is the doubled label that
+       makes a panel read as assembled rather than designed. */
     const head2 = el('div', 'nw-phead');
-    head2.appendChild(el('div', 'nw-plabel', 'Sources'));
+    head2.appendChild(el('div', 'nw-pgroup', 'Sources'));
     const all = el('button', 'nw-plink', state.muted.size ? 'Turn all on' : 'All on');
     all.type = 'button';
     all.disabled = !state.muted.size;
     all.addEventListener('click', () => {
       state.muted.clear();
       write(K.muted, []);
-      paintFilterPanel();
+      paintSettings();
       refilter();
     });
     head2.appendChild(all);
-    filterPanel.appendChild(head2);
+    into.appendChild(head2);
 
     /* ONE LIST, ALPHABETICAL, WITH A SWITCH ON EACH ROW.
      *
@@ -1295,7 +1303,7 @@ export function renderNews(host, handlers = {}) {
         row.appendChild(toggle(on, (v) => {
           if (v) state.muted.delete(s.id); else state.muted.add(s.id);
           write(K.muted, [...state.muted]);
-          paintFilterPanel();
+          paintSettings();
           refilter();
         }, s.name));
       } else {
@@ -1303,7 +1311,7 @@ export function renderNews(host, handlers = {}) {
       }
       list.appendChild(row);
     }
-    filterPanel.appendChild(list);
+    into.appendChild(list);
 
     if (dark.length) {
       const more = el('button', 'nw-plink nw-srcmore',
@@ -1313,15 +1321,18 @@ export function renderNews(host, handlers = {}) {
       more.type = 'button';
       more.addEventListener('click', () => {
         state.showDark = !state.showDark;
-        paintFilterPanel();
+        paintSettings();
       });
-      filterPanel.appendChild(more);
+      into.appendChild(more);
     }
   }
 
   function paintSettings() {
+    const keepScroll = setPanel.scrollTop;
     setPanel.textContent = '';
-    setPanel.appendChild(el('div', 'nw-pgroup', 'Display'));
+
+    setPanel.appendChild(el('div', 'nw-pgroup', 'Feed'));
+    sectionFeed(setPanel);
     setPanel.appendChild(panelRow('Market pills', segmented(
       [['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
       state.pillMode,
@@ -1338,7 +1349,7 @@ export function renderNews(host, handlers = {}) {
       (v) => { state.density = v; write(K.density, v); root.dataset.density = v; paintSettings(); },
     )));
 
-    setPanel.appendChild(el('div', 'nw-pgroup', 'Keyword alerts'));
+    setPanel.appendChild(el('div', 'nw-pgroup', 'Keyword triggers'));
     setPanel.appendChild(el('div', 'nw-pnote',
       'A headline matching one of these is marked in the feed. Every word must appear; start a word '
       + 'with a minus to veto it, the same as the search box.'));
@@ -1387,24 +1398,24 @@ export function renderNews(host, handlers = {}) {
       paintSettings();
       if (v) blip();
     }, 'Sound on an alert')));
+
+    sectionSources(setPanel);
+
+    /* EVERY CHANGE IN HERE REBUILDS THE WHOLE PANEL, and the source list is long: without this,
+       muting the fortieth source threw the reader back to the top of the panel to find it again. */
+    setPanel.scrollTop = keepScroll;
   }
 
-  const openPanel = (panel, btn) => {
-    const other = panel === filterPanel ? setPanel : filterPanel;
-    const otherBtn = panel === filterPanel ? gearBtn : filterBtn;
-    other.hidden = true;
-    otherBtn.classList.remove('open');
-    panel.hidden = !panel.hidden;
-    btn.classList.toggle('open', !panel.hidden);
-  };
-  filterBtn.addEventListener('click', () => { paintFilterPanel(); openPanel(filterPanel, filterBtn); });
-  gearBtn.addEventListener('click', () => { paintSettings(); openPanel(setPanel, gearBtn); });
+  gearBtn.addEventListener('click', () => {
+    paintSettings();
+    setPanel.hidden = !setPanel.hidden;
+    gearBtn.classList.toggle('open', !setPanel.hidden);
+    if (!setPanel.hidden) setPanel.scrollTop = 0;
+  });
 
   state.onDoc = (ev) => {
-    if (head.contains(ev.target) || filterPanel.contains(ev.target) || setPanel.contains(ev.target)) return;
-    filterPanel.hidden = true;
+    if (head.contains(ev.target) || setPanel.contains(ev.target)) return;
     setPanel.hidden = true;
-    filterBtn.classList.remove('open');
     gearBtn.classList.remove('open');
   };
   document.addEventListener('pointerdown', state.onDoc, true);
@@ -1465,7 +1476,7 @@ export function renderNews(host, handlers = {}) {
     const on = list.filter((s) => s.polled).length;
     status.textContent = `${on} sources`;
     dot.classList.add('on');
-    paintFilterPanel();
+    paintSettings();
     repaint();
   });
   /* THE FIRST BATCH IS THE SEED, NOT NEWS. The stream opens by writing the last hundred and fifty
@@ -1498,7 +1509,7 @@ export function renderNews(host, handlers = {}) {
       }
       /* Which days the calendar may offer. Sorted at the server, and taken as given. */
       if (Array.isArray(j.days)) state.days = j.days;
-      if (!filterPanel.hidden) paintFilterPanel();
+      if (!setPanel.hidden) paintSettings();
     } catch { /* the names still come down the stream */ }
   };
   void loadHealth();
@@ -1518,7 +1529,7 @@ export function renderNews(host, handlers = {}) {
      "3h ago" is a no-op the browser does not repaint. */
   state.ticker = setInterval(tickAges, 1000);
   state.quoteTimer = setInterval(() => { void refreshQuotes(); }, QUOTE_MS);
-  const healthTimer = setInterval(() => { if (!filterPanel.hidden) void loadHealth(); }, 30_000);
+  const healthTimer = setInterval(() => { if (!setPanel.hidden) void loadHealth(); }, 30_000);
 
   inst = {
     destroy() {
