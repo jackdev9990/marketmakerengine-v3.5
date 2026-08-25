@@ -203,10 +203,21 @@ const el = (tag, cls, text) => {
    list appearing and the list being scannable, which is the entire reason the marks are here. */
 let artAsked = 0;
 
-function markFor(base) {
+/* THE KEY THE ART IS FILED UNDER IS NOT ALWAYS THE BASE.
+ *
+ * A HIP-3 market's mark belongs to the DEX that lists it - Hyperliquid publishes
+ * `/coins/xyz:TSLA.svg` and answers its own app shell for `/coins/TSLA.svg` - so a row asking for
+ * "TSLA" asks a coin index for a stock, gets nothing, and draws initials. Every stock, metal and
+ * index on the venue was a two-letter grey box for exactly this reason, next to a bitcoin logo.
+ *
+ * The server already knew: logos.ts takes `XYZ:TSLA`, lower-cases the prefix for the venue's path
+ * and never sends a dex market to the coin index. It was only ever the caller asking under the
+ * wrong name. The INITIALS still come from the ticker a person reads, because "XY" is not what
+ * Tesla is called when the picture is missing. */
+function markFor(artKey, label) {
   const mark = el('span', 'ip-mark');
-  mark.dataset.base = base;
-  mark.appendChild(el('span', 'ip-initials', assetOf(base).slice(0, 2)));
+  mark.dataset.base = artKey;
+  mark.appendChild(el('span', 'ip-initials', assetOf(label || artKey).slice(0, 2)));
   return mark;
 }
 
@@ -484,7 +495,8 @@ export function openInstrumentPicker(pairs, current, handlers) {
              dex namespaces them; the row says TSLA and keeps the full id on the tooltip, since the
              prefix is routing rather than identity. */
           const shown = r.v.display || r.v.symbol;
-          row.appendChild(markFor(String((r.pair && r.pair.base) || shown).toUpperCase()));
+          const base = String((r.pair && r.pair.base) || shown).toUpperCase();
+          row.appendChild(markFor(r.v.dex ? r.v.symbol.toUpperCase() : base, shown));
           const sym = setTicker(el('span', 'ip-sym'), shown, r.pair && r.pair.base);
           if (shown !== r.v.symbol) sym.title = r.v.symbol;
           row.appendChild(sym);

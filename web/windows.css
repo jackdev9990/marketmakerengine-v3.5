@@ -1025,12 +1025,18 @@ kbd {
 .ip-logo { width: 16px; height: 16px; border-radius: 50%; object-fit: contain; display: block; }
 .ip-liveonly .ip-mark { opacity: .8; }
 
+/* THE SAME WEIGHT AS EVERY OTHER LIST OF INSTRUMENTS IN THIS APPLICATION.
+ *
+ * The watchlist sets its rows in plain 12px and lets the mark and the numbers do the work. This
+ * list set the same tickers a step heavier, so the two windows disagreed about what an instrument
+ * name looks like - and a column of four hundred names in medium weight is a wall, which is the
+ * thing the mark beside it exists to break. One weight, one size, one letter-spacing, everywhere
+ * a symbol is listed. */
 .ip-sym {
   flex: 1 1 auto;
   min-width: 0;
   color: var(--ink);
   font-size: var(--t-md);
-  font-weight: var(--w-medium);
   letter-spacing: var(--tr-ticker);
   font-variant-numeric: tabular-nums;
 }
