@@ -206,7 +206,14 @@ const BASKET: AssetDef[] = [
   { sym: 'SOXL', venue: 'xyz', market: 'xyz:SOXL', kind: 'etf', cats: ['stocks'], safe: true, names: ['semiconductor bull etf'] },
   { sym: 'KORU', venue: 'xyz', market: 'xyz:KORU', kind: 'etf', cats: ['stocks'], safe: true, names: ['korea bull etf'] },
   { sym: 'URNM', venue: 'xyz', market: 'xyz:URNM', kind: 'etf', cats: ['stocks'], safe: true, names: ['uranium miners etf'] },
-  { sym: 'XYZ100', venue: 'xyz', market: 'xyz:XYZ100', kind: 'index', cats: ['stocks'], names: ['xyz 100'] },
+  /* THE VENUE'S TICKER IS NOT THE INDEX'S NAME. This carried one name - "xyz 100" - which is what
+     Hyperliquid calls the market and what no wire has ever written. Every squawk about it
+     ("NASDAQ 100 INDEX FUTURES EXTEND GAIN TO 0.7%") arrived with no instrument on it, which is
+     most of why this feed looked unfinished beside the reference: the same line has a pill there.
+     Bare "nasdaq" is deliberately absent - it appears in "Nasdaq-listed" and "the Nasdaq exchange",
+     which are about the venue rather than the index. */
+  { sym: 'XYZ100', venue: 'xyz', market: 'xyz:XYZ100', kind: 'index', cats: ['stocks'],
+    names: ['xyz 100', 'nasdaq 100', 'nasdaq-100', 'nasdaq100', 'ndx', 'nasdaq futures', 'nasdaq index'] },
 ];
 
 /* -------------------------------------------------- commodities and currencies
@@ -287,6 +294,18 @@ export const TOPICS: Array<{ phrase: string; syms: string[]; cats?: NewsCategory
   { phrase: 'nonfarm payroll', syms: ['DXY', 'SP500'], cats: ['macro'] },
   { phrase: 'jobless claims', syms: ['DXY', 'SP500'], cats: ['macro'] },
   { phrase: 'jobs report', syms: ['DXY', 'SP500'], cats: ['macro'] },
+  /* Read off what the squawks actually filed and went untagged. `nonfarm payroll` above is the
+     formal name; the wires write "PAYROLL GAIN" and "payrolls rose". */
+  { phrase: 'payroll', syms: ['DXY', 'SP500'], cats: ['macro'] },
+  /* The symposium, by name. "JACKSON HOLE COULD TRIGGER BIG MARKET MOVES" is a Fed story that
+     never says Fed. */
+  { phrase: 'jackson hole', syms: ['DXY', 'GOLD', 'SP500'], cats: ['macro'] },
+  /* `rate hike` and `rate cut` above only match that word order. "Fed Should Not Hike Rates" and
+     "the ECB will cut rates" are the other one, and both are the same story. */
+  { phrase: 'hike rates', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  { phrase: 'cut rates', syms: ['DXY', 'GOLD'], cats: ['macro'] },
+  /* What a squawk says when the whole US market moves and it will not name which index. */
+  { phrase: 'stock index futures', syms: ['SP500', 'XYZ100'], cats: ['stocks'] },
   { phrase: 'treasury yield', syms: ['DXY', 'GOLD'], cats: ['macro'] },
   { phrase: 'bond market', syms: ['DXY', 'GOLD'], cats: ['macro'] },
   { phrase: 'bond yield', syms: ['DXY', 'GOLD'], cats: ['macro'] },

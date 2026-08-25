@@ -323,6 +323,31 @@ if (oddsTitle('Bitcoin above $100k', 0.4, null) !== 'Bitcoin above $100k: 40%') 
 const oddsTagged = tag(oddsTitle('Will Bitcoin dip to $75,000 in August', 0.6, 0.69), { fallback: ['macro'] });
 if (!oddsTagged.assets.some((a) => a.sym === 'BTC')) bad('odds: a bitcoin market must tag BTC');
 
+/* ------------------------------------------------------ the phrases the wires actually file
+ *
+ * Every line below was read off production, untagged, in a sample of 300 - and the reference feed
+ * this is measured against puts a pill on the same story. A headline with no instrument on it is
+ * not wrong, but a feed of them looks unfinished, which is what "theirs feels cleaner" was.
+ * The `never` half matters as much: "nasdaq" alone is in "Nasdaq-listed", which is about the
+ * exchange and not the index. */
+for (const [title, must, never] of [
+  ['NASDAQ 100 INDEX FUTURES EXTEND GAIN TO 0.7%', ['XYZ100'], []],
+  ['NASDAQ 100 FUTURES EXTEND GAINS, LAST UP 1%', ['XYZ100'], []],
+  ['US STOCK INDEX FUTURES EXTEND GAINS FURTHER', ['SP500', 'XYZ100'], []],
+  ['JACKSON HOLE COULD TRIGGER BIG MARKET MOVES', ['DXY', 'GOLD', 'SP500'], []],
+  ['US JOBS COULD BEAT EXPECTATIONS - WOLFE SEES 65K PAYROLL GAIN', ['DXY', 'SP500'], []],
+  ['Fed Should Not Hike Rates, JPMorgan AM Says', ['DXY', 'GOLD'], []],
+  ['A Nasdaq-listed shell company changed its name', [], ['XYZ100']],
+]) {
+  const got = tag(title, { fallback: [] }).assets.map((a) => a.sym);
+  for (const sym of must) {
+    if (!got.includes(sym)) bad(`"${title.slice(0, 46)}" should tag ${sym}, tagged [${got.join(',')}]`);
+  }
+  for (const sym of never) {
+    if (got.includes(sym)) bad(`"${title.slice(0, 46)}" must NOT tag ${sym}`);
+  }
+}
+
 /* ------------------------------------------------- marketsOnly and beat are mutually exclusive
  *
  * `marketsOnly` asks whether the HEADLINE was about anything this feed carries, and admits a
