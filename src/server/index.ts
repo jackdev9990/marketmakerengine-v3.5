@@ -19,7 +19,7 @@ import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { tapeFeedFor, TAPE_FEED_VENUES, tapeFeedStatus } from '../live/feeds.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
 import { integrityStatus } from '../live/integrity.js';
-import { recorderLockStatus, recorderLockFile } from '../live/recorderLock.js';
+import { recorderLockStatus, recorderLockFile, rivalRecorder } from '../live/recorderLock.js';
 import { instrumentTick, warmInstrumentTicks } from '../venues/instrumentTick.js';
 import { journalDir } from '../live/tapeJournal.js';
 import { parseTapeCsv } from '../ingest/importTape.js';
@@ -2232,12 +2232,12 @@ const server = createServer((req, res) => {
 
 // venues publish a day's file about a day after it closes, so an idle install silently develops
 // a hole. Keep every grid on disk current without anyone remembering to run a command.
-scheduleCatchUp();
+/* Started from inside listen(), below, with every other upstream worker - see UPSTREAM. */
 
 /* And for TODAY, which no archive covers yet: the minutes the recorder was not listening for get
    their open, high, low and close from the venue's own candles. Extremes only - a candle carries
    no distribution, so a filled minute contributes nothing to a profile. See gapFill.ts. */
-scheduleGapFill();
+/* Started from inside listen(), below. */
 
 /* Start recording liquidations the moment the server does, not the moment a browser opens one.
    This is the only copy of this data that will ever exist - Bybit sells no archive of it - so
@@ -2247,11 +2247,11 @@ scheduleGapFill();
    feed that claimed to cover the market and showed Bitcoin. Liquidations are sparse enough that
    thirty-four topics cost almost nothing to hold open, and the cost of NOT holding them is a
    hole nobody can backfill. */
-recordRekt((process.env.REKT_SYMBOLS ?? FLOW_SYMBOLS.join(',')).split(',').map((s) => s.trim()).filter(Boolean));
+/* Started from inside listen(), below. */
 
 /* The Hyperliquid watcher, running whether or not a browser is open - same reason as above. This
    is a derived feed: nobody publishes it, so what we do not record now cannot be recovered. */
-void startHlLiq();
+/* Started from inside listen(), below. */
 
 /* The wires start from inside listen(), below - see there for why. */
 
@@ -2278,12 +2278,9 @@ const BYBIT_OI_SYMBOLS = [...new Set([
   ...(process.env.REKT_SYMBOLS ?? 'BTCUSD').split(',').map((s) => s.trim()).filter(Boolean),
 ])];
 
-scheduleOiCatchUp(
-  listOiSets()
-    .filter((s) => s.venue === 'binance' && (s.market === 'cm' || s.market === 'um'))
-    .map((s) => ({ market: s.market as 'cm' | 'um', symbol: s.symbol })),
-  BYBIT_OI_SYMBOLS,
-);
+const OI_CATCHUP_SETS = listOiSets()
+  .filter((s) => s.venue === 'binance' && (s.market === 'cm' || s.market === 'um'))
+  .map((s) => ({ market: s.market as 'cm' | 'um', symbol: s.symbol }));
 
 /* A port already in use is a second server, and the honest answer is to say which and stop - not
    to print a stack trace and leave half a process running against someone else's data. */
@@ -2305,14 +2302,66 @@ server.listen(PORT, () => {
      see bootLag.ts for what a deploy's settle check saw and could not explain from outside. */
   watchBootLag();
 
-  step('startRecorder', () => startRecorder(PORT));
+  /* --------------------------------------------------------------- UPSTREAM
+   *
+   * ONE SERVER PER MACHINE TALKS TO THE VENUES. Everything below that opens a socket or a poll to
+   * Bybit, Binance or Hyperliquid WITHOUT BEING ASKED runs only in the process that is alone.
+   *
+   * The always-on workers were the whole problem. They exist because a feed that only runs while a
+   * browser is open is a feed with a hole in it every night - correct, and the reason they start at
+   * boot. But they started at boot in EVERY process, and dev servers accumulate: six of them on the
+   * development machine on 2026-08-25, holding 99 of the 113 connections that address had open to
+   * Hyperliquid. The exchange rate limits per IP and caps websockets near a hundred, so the owner's
+   * own browser was starved - the exchange's own site, hyperdash and hypurrscan all hung while
+   * every other site was fine. The machine had eaten its own budget and it read exactly like a ban.
+   *
+   * A second server still SERVES: the archive, the charts, the rooms a browser actually opens. It
+   * just does not hold thirty upstream sockets nobody is looking at. LC_UPSTREAM=1 overrides.
+   *
+   * DECIDED HERE, AFTER THE PORT IS WON, and that ordering is load-bearing. A restart on the box
+   * is the dangerous case for a guard like this: if the old process were still alive and beating
+   * while the new one booted, the new one would read it as a rival and come up with no live data
+   * at all, silently. It cannot happen from here - a still-live predecessor still holds the port,
+   * so this process would have exited on EADDRINUSE long before reaching this line.
+   *
+   * It also fails towards ON: an absent, stale, corrupt or unreadable lock is NOT a rival. The
+   * cost of being wrong that way is a stale dev server; the cost of being wrong the other way is
+   * production serving yesterday's chart. */
+  const RIVAL = rivalRecorder();
+  const UPSTREAM = !RIVAL || process.env.LC_UPSTREAM === '1';
+  if (!UPSTREAM) {
+    const where = RIVAL?.port ? ` on port ${RIVAL.port}` : '';
+    console.log('');
+    console.log(`  UPSTREAM FEEDS OFF: pid ${RIVAL?.pid}${where} is already recording on this machine.`);
+    console.log('  This server serves the archive and whatever a browser opens, and holds no venue');
+    console.log('  sockets of its own. LC_UPSTREAM=1 to override.');
+    console.log('');
+  }
+
+  if (UPSTREAM) step('startRecorder', () => startRecorder(PORT));
+
+  /* The archive's own housekeeping: yesterday's published day file, and today's hole filled from
+     the venue's candles. Both are venue traffic, so both are the recorder's alone. */
+  if (UPSTREAM) step('scheduleCatchUp', () => scheduleCatchUp());
+  if (UPSTREAM) step('scheduleGapFill', () => scheduleGapFill());
+  if (UPSTREAM) step('scheduleOiCatchUp', () => scheduleOiCatchUp(OI_CATCHUP_SETS, BYBIT_OI_SYMBOLS));
+
+  /* Liquidations, Bybit's and Hyperliquid's. This is the only copy of this data that will ever
+     exist - neither venue sells an archive of it - so every minute the recorder is up and not
+     listening is a minute permanently missing. */
+  if (UPSTREAM) {
+    step('recordRekt', () => recordRekt(
+      (process.env.REKT_SYMBOLS ?? FLOW_SYMBOLS.join(',')).split(',').map((x) => x.trim()).filter(Boolean),
+    ));
+    step('startHlLiq', () => void startHlLiq());
+  }
 
   /* Live open interest, for the same reason the tape is recorded rather than fetched: the venue's
      history endpoint publishes on a five-minute grid, so a 5m OI candle built from it has one
      sample and therefore no range at all. The socket carries the number as it moves, which is
      what gives the candle a high and a low - and what makes the forming bar move while you watch
      it. It starts after the port is won, with the recorder, and writes only under its lock. */
-  step('startBybitOiLive', () => startBybitOiLive(BYBIT_OI_SYMBOLS));
+  if (UPSTREAM) step('startBybitOiLive', () => startBybitOiLive(BYBIT_OI_SYMBOLS));
 
   /* AND THE WIRES, for the same reason, learned the same way.
    *
@@ -2325,14 +2374,14 @@ server.listen(PORT, () => {
    * It does not cover a second server deliberately started on ANOTHER port, which is how the tape
    * journal was doubled in the first place. The reader refuses a repeated id (see history() in
    * news/store.ts), so nothing reaches a browser twice either way. */
-  step('startNews', () => startNews());
+  if (UPSTREAM) step('startNews', () => startNews());
   /* Pull the venue's instrument table once at boot, so the first chart of the session already
      knows what one tick is on its symbol rather than assuming a tenth of a dollar. */
-  step('warmInstrumentTicks', () => warmInstrumentTicks());
+  if (UPSTREAM) step('warmInstrumentTicks', () => warmInstrumentTicks());
   /* And the art for the assets that actually trade, so the first instrument picker of the install
      is a list of marks rather than a list of initials filling in. Written to disk once; a restart
      downloads nothing. */
-  step('warmAssetLogos', () => void warmAssetLogos());
+  if (UPSTREAM) step('warmAssetLogos', () => void warmAssetLogos());
   for (const d of scanDatasets()) {
     console.log(
       `  ${d.venue}:${d.symbol}  tick $${d.tick}  ${d.tfMs / 60_000}m  ` +
@@ -2347,7 +2396,7 @@ server.listen(PORT, () => {
   /* The liquidation-map sweep starts with the server. Opt out with LIQMAP=off - it is a few
      requests a second against a public endpoint, which is nothing in production and is worth
      silencing while working offline. */
-  if (process.env.LIQMAP !== 'off') {
+  if (UPSTREAM && process.env.LIQMAP !== 'off') {
     step('startLiqmap', () => startLiqmap());
     console.log('  liqmap: sweeping Hyperliquid accounts (LIQMAP=off to disable)');
   }

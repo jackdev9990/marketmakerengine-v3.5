@@ -23,6 +23,7 @@
     "build:hl": "node tools/build-hl-vendor.mjs",
     "verify:hlvendor": "node tools/build-hl-vendor.mjs --check",
     "verify:trade": "node tools/verify-trade.mjs",
+    "verify:solo": "node tools/verify-solo.mjs",
     "shot:trade": "node tools/shot-trade.mjs",
     "audit:settings": "node tools/audit-settings.mjs",
     "verify:persist": "tsx tools/verify-persist.mjs",

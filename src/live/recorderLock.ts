@@ -175,6 +175,35 @@ export function releaseRecorderLock(): void {
 
 export const recorderLockStatus = (): RecorderLock => state;
 
+/**
+ * IS ANOTHER SERVER ALREADY RUNNING ON THIS MACHINE? Answered by PEEKING at the lock, without
+ * claiming it, so it can be asked before the port is won.
+ *
+ * This exists because the lock's original scope turned out to be too narrow. It was written to
+ * stop a second process WRITING to the journal, and the header above says plainly that a process
+ * without it "still SERVES normally - sockets, rooms, charts, folds". That was true and it was
+ * expensive: the always-on workers - the liquidation watcher, the liquidation-map sweep, the news
+ * poller, live open interest - open their upstream connections whether or not anybody is looking.
+ *
+ * Measured on 2026-08-25: SIX dev servers had accumulated on the development machine over four
+ * hours, and between them they held 99 of the 113 open connections to Hyperliquid from that
+ * address. Hyperliquid rate limits per IP and caps websockets near a hundred of them, so the
+ * owner's own browser was starved - app.hyperliquid.xyz, hyperdash and hypurrscan all hung while
+ * every other site on the internet was fine, and the exchange spammed rate-limit errors at him.
+ * Nothing was banned and nothing was broken; the machine had simply eaten its own budget.
+ *
+ * A fresh beat from a live pid that is not us is a rival. Anything else - no file, a stale beat, a
+ * dead pid, an unreadable lock - is NOT a rival: a guard that cannot read the disk must fail
+ * towards the site working, because the cost of being wrong that way is a stale dev server and the
+ * cost of being wrong the other way is production with no live data.
+ */
+export function rivalRecorder(): LockRecord | null {
+  const current = readLock();
+  if (!current || current.pid === process.pid) return null;
+  const fresh = Date.now() - current.beatAt < STALE_MS;
+  return fresh && pidAlive(current.pid) ? current : null;
+}
+
 /** For the status endpoint: who holds it, whoever that is. */
 export function recorderLockFile(): LockRecord | null {
   return existsSync(LOCK_FILE) ? readLock() : null;
