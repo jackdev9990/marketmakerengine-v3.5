@@ -272,6 +272,21 @@ const ticketChecks = await page.evaluate(async () => {
   sl.dispatchEvent(new Event('input', { bubbles: true }));
   out.badStop = submit().disabled && /stops out/i.test(submit().title);
 
+  /* HD'S BRACKET ARITHMETIC. A $5,000 order at 3x entered at 100,000: a take profit at 110,000 is
+     ten per cent of the notional, which is $500, and that is 30% of the $1,666.67 margin. */
+  const cells = [...host.querySelectorAll('.hdt-tpsl .hdt-cell input')];
+  cells[0].value = '110000'; cells[0].dispatchEvent(new Event('input', { bubbles: true }));
+  cells[2].value = '95000'; cells[2].dispatchEvent(new Event('input', { bubbles: true }));
+  out.gain = cells[1].value;
+  out.loss = cells[3].value;
+  out.rr = host.querySelector('.hdt-rr').hidden ? null : host.querySelector('.hdt-rrval').textContent;
+  out.rrClass = host.querySelector('.hdt-rrval').className;
+  host.querySelector('.hdt-tpsl-unit').click();
+  out.gainPct = cells[1].value;
+  out.lossPct = cells[3].value;
+  cells[0].value = ''; cells[0].dispatchEvent(new Event('input', { bubbles: true }));
+  cells[2].value = ''; cells[2].dispatchEvent(new Event('input', { bubbles: true }));
+
   /* Reduce-only with no position is refused too. Ticking it clears TP/SL, which is HD's rule. */
   reduceChk.click();
   out.tpslCleared = host.querySelector('.hdt-tpsl').hidden;
@@ -295,6 +310,20 @@ check('switching to short changes the label and the face',
 check('more than the account can margin is refused', ticketChecks.overSize);
 check('a stop on the wrong side of the entry is refused', ticketChecks.badStop);
 check('reduce-only with no position is refused', ticketChecks.reduceNoPos);
+/* HD's bracket arithmetic, to the cent. Gain and Loss are MONEY - dollars, or per cent OF THE
+   MARGIN, which is return on equity - not a price move. The first pass had reinvented this as a
+   price move over the leverage, which is a different number, and it is exactly the kind of thing
+   he asked not to have reconstructed. */
+check('the take profit gain is the money it makes', ticketChecks.gain === '500.00',
+  `gain read "${ticketChecks.gain}" on a $5,000 order taking profit 10% away`);
+check('the stop loss is the money it costs', ticketChecks.loss === '250.00',
+  `loss read "${ticketChecks.loss}"`);
+check('and in per cent they are shares of the MARGIN, not of the price',
+  ticketChecks.gainPct === '30.0' && ticketChecks.lossPct === '15.0',
+  `read ${ticketChecks.gainPct}% / ${ticketChecks.lossPct}% - at 3x on $5,000 the margin is $1,666.67`);
+check('risk and reward are measured in price distance', /1 : 2\.0/.test(ticketChecks.rr || ''),
+  `the line read "${ticketChecks.rr}"`);
+check('and a 1:2 reads as the good one', /good/.test(ticketChecks.rrClass || ''));
 check('and ticking reduce-only puts the brackets away', ticketChecks.tpslCleared);
 
 /* --------------------------------------------------------- the chart layer

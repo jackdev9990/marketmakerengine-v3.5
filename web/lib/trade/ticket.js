@@ -77,6 +77,10 @@ export function createTicket(host, ctx) {
   let type = 'limit';
   let unit = 'usd';            // 'usd' | 'coin'
   let marginMode = 'cross';
+  /* The unit the Gain and Loss fields are expressed in: dollars, or per cent OF THE MARGIN - which
+     is return on equity, not a price move. HD's own toggle, and the distinction matters: 20% of a
+     $500 margin at 3x is a 6.7% move in the price. */
+  let tpSlMode = 'usd';
   let leverage = 3;
   let pct = 0;
   let sending = false;
@@ -124,8 +128,9 @@ export function createTicket(host, ctx) {
     i.type = 'text'; i.inputMode = 'decimal'; i.placeholder = '0';
     i.setAttribute('aria-label', label);
     c.append(i);
-    if (suffix) c.append(el('span', 'hdt-unit', suffix));
-    return { el: c, input: i };
+    const suf = el('span', 'hdt-unit', suffix || '');
+    if (suffix) c.append(suf);
+    return { el: c, input: i, suffix: suf };
   }
 
   /* ---------------------------------------------------------- long / short */
@@ -219,14 +224,25 @@ export function createTicket(host, ctx) {
   /* ---------------------------------------------------------------- TP/SL */
   const tpsl = el('div', 'hdt-tpsl');
   tpsl.hidden = true;
-  tpsl.append(el('div', 'hdt-tpsl-title', 'Take profit / stop loss'));
+  const tpslHead = el('div', 'hdt-tpsl-head');
+  tpslHead.append(el('span', 'hdt-tpsl-title', 'Take profit / stop loss'));
+  const unitToggle = el('button', 'hdt-tpsl-unit');
+  unitToggle.type = 'button';
+  const unitText = el('span', null, '$');
+  unitToggle.append(unitText, lucide('swap', 12));
+  unitToggle.title = 'Switch $ / %';
+  tpslHead.append(unitToggle);
   const tpGrid = el('div', 'hdt-tpsl-grid');
   const tpCell = makeCell('TP price');
-  const tpGain = makeCell('Gain', '%');
+  const tpGain = makeCell('Gain', '$');
   const slCell = makeCell('SL price');
-  const slLoss = makeCell('Loss', '%');
+  const slLoss = makeCell('Loss', '$');
   tpGrid.append(tpCell.el, tpGain.el, slCell.el, slLoss.el);
-  tpsl.append(tpGrid);
+  const rrRow = el('div', 'hdt-rr');
+  rrRow.hidden = true;
+  const rrVal = el('span', 'hdt-rrval');
+  rrRow.append(el('span', null, 'Risk : Reward'), rrVal);
+  tpsl.append(tpslHead, tpGrid, rrRow);
 
   /* --------------------------------------------------------------- commit */
   const submit = el('button', 'hdt-submit', 'Enter a size');
@@ -344,6 +360,11 @@ export function createTicket(host, ctx) {
   tpGain.input.addEventListener('input', () => { tpGain.input.value = decimalSan(tpGain.input.value); fromGain(); });
   slLoss.input.addEventListener('input', () => { slLoss.input.value = decimalSan(slLoss.input.value); fromLoss(); });
 
+  unitToggle.addEventListener('click', () => {
+    tpSlMode = tpSlMode === 'usd' ? 'pct' : 'usd';
+    render();
+  });
+
   reduceChk.onChange = (on) => { if (on) tpslChk.set(false); syncTpSl(); render(); };
   tpslChk.onChange = (on) => { if (on) reduceChk.set(false); syncTpSl(); render(); };
 
@@ -439,22 +460,59 @@ export function createTicket(host, ctx) {
     }
   }
 
-  /* Gain and loss are the same decision said the other way round, so each writes the other. */
+  /* GAIN AND LOSS ARE MONEY, not a price move - HD's arithmetic, kept exactly.
+   *
+   * A take profit at price T on a notional of `size` entered at `ent` gains size*(T-ent)/ent
+   * dollars, and the per-cent form of that is a share OF THE MARGIN, which is return on equity.
+   * The two directions are the same equation solved for the other side, so typing into either
+   * field writes the other and neither can disagree with the price.
+   *
+   * This is the part he asked not to have reinvented, and the first pass had been: it treated the
+   * per cent as a price move divided by the leverage, which is a different number entirely. */
+  const marginOf = () => {
+    const usd = notional();
+    return usd > 0 ? usd / leverage : 0;
+  };
+  const toUnit = (usd) => (tpSlMode === 'pct' ? (marginOf() ? (usd / marginOf()) * 100 : 0) : usd);
+  const fromUnit = (v) => (tpSlMode === 'pct' ? (v / 100) * marginOf() : v);
+
+  function gainOf(tp) {
+    const t = Number(tp);
+    const size = notional();
+    const ent = workingPrice();
+    if (!size || !ent || !t) return '';
+    const g = side === 'buy' ? (size * (t - ent)) / ent : (size * (ent - t)) / ent;
+    return g > 0 ? toUnit(g).toFixed(tpSlMode === 'pct' ? 1 : 2) : '';
+  }
+
+  function lossOf(sl) {
+    const v = Number(sl);
+    const size = notional();
+    const ent = workingPrice();
+    if (!size || !ent || !v) return '';
+    const l = side === 'buy' ? (size * (ent - v)) / ent : (size * (v - ent)) / ent;
+    return l > 0 ? toUnit(l).toFixed(tpSlMode === 'pct' ? 1 : 2) : '';
+  }
+
   function fromGain() {
-    const g = num(tpGain.input.value);
-    const entry = workingPrice();
-    if (!Number.isFinite(g) || !Number.isFinite(entry) || entry <= 0) { render(); return; }
-    const move = (g / 100) / leverage;
-    tpCell.input.value = String(Number((side === 'buy' ? entry * (1 + move) : entry * (1 - move)).toFixed(6)));
+    const v = num(tpGain.input.value);
+    const size = notional();
+    const ent = workingPrice();
+    if (!size || !ent || !v) { render(); return; }
+    const usd = fromUnit(v);
+    const tp = side === 'buy' ? ent * (1 + usd / size) : ent * (1 - usd / size);
+    tpCell.input.value = tp > 0 ? String(Number(tp.toFixed(6))) : '';
     render();
   }
 
   function fromLoss() {
-    const l = num(slLoss.input.value);
-    const entry = workingPrice();
-    if (!Number.isFinite(l) || !Number.isFinite(entry) || entry <= 0) { render(); return; }
-    const move = (l / 100) / leverage;
-    slCell.input.value = String(Number((side === 'buy' ? entry * (1 - move) : entry * (1 + move)).toFixed(6)));
+    const v = num(slLoss.input.value);
+    const size = notional();
+    const ent = workingPrice();
+    if (!size || !ent || !v) { render(); return; }
+    const usd = fromUnit(v);
+    const sl = side === 'buy' ? ent * (1 - usd / size) : ent * (1 + usd / size);
+    slCell.input.value = sl > 0 ? String(Number(sl.toFixed(6))) : '';
     render();
   }
 
@@ -609,6 +667,30 @@ export function createTicket(host, ctx) {
     wdRow.set(acct?.ready ? fmtUsd(acct.withdrawable) : '-');
     note.hidden = !paper;
     note.textContent = 'Practice account. The balance lives in this browser and resets when you say so.';
+
+    /* THE BRACKET BLOCK. The derived half of each pair is written from the price, unless it is the
+       field being typed into - overwriting under the cursor is how a form fights its user. */
+    const suf = tpSlMode === 'pct' ? '%' : '$';
+    unitText.textContent = suf;
+    tpGain.suffix.textContent = suf;
+    slLoss.suffix.textContent = suf;
+    if (document.activeElement !== tpGain.input) tpGain.input.value = gainOf(tpCell.input.value);
+    if (document.activeElement !== slLoss.input) slLoss.input.value = lossOf(slCell.input.value);
+
+    /* RISK : REWARD - HD's line, and its reasoning: the single biggest discipline tell, shown the
+       moment both levels exist. Green at 1:2 or better, gold below, red when the target is smaller
+       than what is being risked for it. */
+    const tpN = num(tpCell.input.value);
+    const slN = num(slCell.input.value);
+    const reward = px > 0 && tpN > 0 ? Math.abs(tpN - px) : 0;
+    const risk = px > 0 && slN > 0 ? Math.abs(px - slN) : 0;
+    const rr = risk > 0 && reward > 0 ? reward / risk : null;
+    rrRow.hidden = rr == null || tpsl.hidden;
+    if (rr != null) {
+      const note = rr < 1 ? ' · risking more than your target' : rr >= 3 ? ' · disciplined' : '';
+      rrVal.textContent = `1 : ${rr.toFixed(rr < 10 ? 1 : 0)}${note}`;
+      rrVal.className = `hdt-rrval ${rr >= 2 ? 'good' : rr >= 1 ? 'warn' : 'bad'}`;
+    }
 
     /* Anything typed that the chart can draw, it should be drawing. */
     ctx.onDraft?.(api.draft());

@@ -1,0 +1,576 @@
+/* THE ORDER TICKET - HyperDiscipline's ANATOMY, this product's SKIN.
+ *
+ * His call, after seeing the first pass wearing HD's own palette: "I just mean the right side
+ * panel to trade... if you could one to one that one, but in our style."
+ *
+ * So every PART is HD's and every COLOUR is ours. What came across from HyperDiscipline is the
+ * structure and the behaviour - which controls exist, where they sit, what each one does, the
+ * rhythm between them - because that is what was dialled in over months of him using it. What did
+ * NOT come across is the cyan-teal palette, Inter, or the 8px radii, because this window already
+ * has a look and a second one next to the Exocharts panel along the bottom made the workspace read
+ * as two applications sharing a screen.
+ *
+ * The mapping, so the next person can see which half is which:
+ *
+ *   HD #02141B page ground      ->  var(--panel)      this product's panel ground
+ *   HD #04202c cards            ->  var(--panel-2)    one tier up, as it is everywhere here
+ *   HD rgba(255,255,255,.03)    ->  transparent + var(--line-2) hairline, the FIELD role from
+ *       input wells                 controls.css - our text fields already have an answer
+ *   HD #B2F2FE brand cyan       ->  var(--accent)     the one accent this product spends
+ *   HD #4ade80 / #ff7a8a        ->  var(--buy-hi) / var(--sell-hi), which are the colours the
+ *                                   candles, the clusters and the tape already use
+ *   HD Inter / Geist Mono       ->  var(--ui) / var(--mono)
+ *   HD 8px and 10px radii       ->  var(--r), which follows the appearance
+ *
+ * The decisions that survived the reskin because they are structural rather than decorative, each
+ * one his at the time:
+ *   - LONG / SHORT segmented at the very top: direction is the first decision and the loudest
+ *     thing on the surface, so it gets the top of the ticket and its own colour
+ *   - Market / Limit as UNDERLINE tabs with a single sliding bar, not a filled segment
+ *   - the leverage and margin controls stay NEUTRAL, so buy-green and sell-red are the only
+ *     accents in the ticket - a tinted version of those "read as AI and clashed with the CTA"
+ *   - the Amount is ONE well: the label only while empty, MAX inside on the left, the number
+ *     right-aligned with its unit, a swap behind a hairline
+ *   - the % slider's fill is translucent so the snap dots read through it at 100%, and the knob is
+ *     a small solid dot with a dark ring so it sits ON the fill rather than blending into it
+ *   - Gain and Loss are MONEY - dollars, or per cent of the margin - with one toggle for both
+ */
+
+/* ------------------------------------------------------------------ ticket */
+
+.hdt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+/* Long / Short. The active side carries its own colour, the other is muted, one hairline runs
+   under both, and the active one pulls a 2px bar down over that hairline. */
+.hdt-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--line);
+}
+.hdt-side {
+  padding: 9px 0;
+  font: var(--w-semi) var(--t-md)/20px var(--ui);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--r) var(--r) 0 0;
+  background: transparent;
+  color: var(--ink-faint);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.hdt-side:hover { color: var(--ink-dim); }
+.hdt-side.on.buy {
+  background: color-mix(in srgb, var(--buy) 14%, transparent);
+  color: var(--buy-hi);
+  border-bottom-color: var(--buy-hi);
+}
+.hdt-side.on.sell {
+  background: color-mix(in srgb, var(--sell) 14%, transparent);
+  color: var(--sell-hi);
+  border-bottom-color: var(--sell-hi);
+}
+
+/* The control cluster above the entry fields: order type, leverage, availability. */
+.hdt-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+/* Market / Limit as underline tabs with ONE sliding bar. */
+.hdt-types {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hdt-type {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font: var(--w-medium) var(--t-sm)/1 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-faint);
+  transition: color var(--t-tap) var(--ease);
+}
+.hdt-type:hover { color: var(--ink-dim); }
+.hdt-type.on { color: var(--ink); font-weight: var(--w-semi); }
+.hdt-underline {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--ink);
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1), width 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Leverage + margin mode. NEUTRAL on purpose - the FIELD role, which is what this product already
+   uses for a control that carries a value and opens something. */
+.hdt-lev { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hdt-levbtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--c-md);
+  padding: 0 var(--c-pad-sm);
+  font: var(--w-medium) var(--t-sm)/1 var(--ui);
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.hdt-levbtn:hover { border-color: var(--c-line-hover); }
+.hdt-levbtn svg { color: var(--ink-faint); flex-shrink: 0; }
+.hdt-levbtn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* A label-left value-right row. Most of the ticket is built out of these. */
+.hdt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: var(--w-regular) var(--t-sm)/1.5 var(--ui);
+  color: var(--ink-faint);
+}
+.hdt-row > span:last-child {
+  color: var(--ink-dim);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.hdt-row.up > span:last-child { color: var(--buy-hi); }
+.hdt-row.down > span:last-child { color: var(--sell-hi); }
+.hdt-rows { display: flex; flex-direction: column; gap: 4px; }
+/* A label with an explanation behind it wears the dotted underline - the one affordance this
+   ticket uses for "there is more here if you want it". */
+.hdt-row .hdt-tip {
+  text-decoration: underline dotted var(--line-2);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* The input wells. The FIELD role from controls.css: a hairline frame around a transparent body,
+   the themed corner, and ONE focus - the hairline takes the accent, no second ring. */
+.hdt-field {
+  display: flex;
+  align-items: stretch;
+  background: transparent;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r);
+  overflow: hidden;
+  transition: border-color var(--t-tap) var(--ease), box-shadow var(--t-tap) var(--ease);
+}
+.hdt-field:hover { border-color: var(--c-line-hover); }
+.hdt-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.hdt-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  height: var(--c-md);
+  font: var(--w-medium) var(--t-md)/1 var(--mono);
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  outline: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hdt-field input::placeholder { color: var(--ink-faint); font-family: var(--ui); }
+.hdt-tag {
+  align-self: center;
+  font: var(--w-regular) var(--t-sm)/1 var(--ui);
+  color: var(--ink-faint);
+  padding-left: 10px;
+  flex-shrink: 0;
+}
+.hdt-unit {
+  align-self: center;
+  font: var(--w-regular) var(--t-sm)/1 var(--ui);
+  color: var(--ink-faint);
+  padding-right: 8px;
+  flex-shrink: 0;
+}
+.hdt-max {
+  align-self: center;
+  margin-left: 8px;
+  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
+  letter-spacing: var(--tr-micro);
+  color: var(--ink-dim);
+  background: var(--sel);
+  border: none;
+  border-radius: 3px;
+  padding: 3px 7px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color var(--t-tap) var(--ease);
+}
+.hdt-max:hover:not(:disabled) { color: var(--ink); }
+.hdt-max:disabled { color: var(--ink-faint); cursor: not-allowed; }
+/* The trailing control in a well - the unit swap, the Mid fill. A hairline on its left says it is
+   a separate thing from the number. */
+.hdt-fieldbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--c-line);
+  color: var(--ink-faint);
+  cursor: pointer;
+  flex-shrink: 0;
+  font: var(--w-semi) var(--t-xs)/1 var(--ui);
+  transition: color var(--t-tap) var(--ease);
+}
+.hdt-fieldbtn:hover { color: var(--ink); }
+
+/* ------------------------------------------------------------ the % slider */
+
+.hdt-pct { display: flex; align-items: center; gap: 10px; }
+.hdt-pct.is-off { opacity: .5; }
+.hdt-track {
+  position: relative;
+  flex: 1;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.hdt-rail {
+  position: absolute;
+  left: 0; right: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  border: 1px solid var(--line-2);
+  box-sizing: border-box;
+}
+/* Translucent, so the snap dots stay readable THROUGH the fill even at 100%. */
+.hdt-fill {
+  position: absolute;
+  left: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: .55;
+  pointer-events: none;
+}
+.hdt-dots {
+  position: absolute;
+  left: 0; right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 7px;
+  pointer-events: none;
+  z-index: 1;
+}
+.hdt-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--ink-faint); opacity: .55; }
+.hdt-dot.lit { opacity: 1; }
+/* A small SOLID knob with a crisp dark edge, so it sits ON the fill rather than blending into it. */
+.hdt-knob {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: none;
+  box-shadow: 0 0 0 1px var(--bg), 0 1px 4px rgba(0, 0, 0, 0.55);
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+}
+.hdt-pctbox {
+  flex: 0 0 auto;
+  width: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  height: var(--c-md);
+  padding: 0 8px;
+  background: transparent;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r);
+}
+.hdt-pctbox:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.hdt-pctbox input {
+  width: 100%;
+  min-width: 0;
+  text-align: right;
+  font: var(--w-medium) var(--t-sm)/1 var(--mono);
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.hdt-pctbox span { font: var(--w-regular) var(--t-sm)/1 var(--ui); color: var(--ink-faint); }
+
+/* ---------------------------------------------------------------- the flags */
+
+.hdt-flags { display: flex; flex-direction: column; align-items: flex-start; gap: 11px; }
+.hdt-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--w-regular) var(--t-sm)/1 var(--ui);
+  color: var(--ink-dim);
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.hdt-check:hover { color: var(--ink); }
+.hdt-box {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--c-line);
+  background: transparent;
+  transition: background var(--t-tap) var(--ease), border-color var(--t-tap) var(--ease);
+}
+.hdt-check:hover .hdt-box { border-color: var(--c-line-hover); }
+.hdt-check.on .hdt-box { background: var(--accent); border-color: var(--accent); }
+.hdt-box svg { color: var(--bg); opacity: 0; }
+.hdt-check.on .hdt-box svg { opacity: 1; }
+
+/* ------------------------------------------------------------- the brackets
+ * Take profit and stop loss. The prices and their money are two halves of one decision, so each
+ * writes the other, and ONE toggle at the top right says which unit the money is in. */
+.hdt-tpsl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.hdt-tpsl-head { display: flex; justify-content: space-between; align-items: center; }
+.hdt-tpsl-title { font: var(--w-semi) var(--t-sm)/1 var(--ui); color: var(--ink-dim); }
+.hdt-tpsl-unit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--w-semi) var(--t-sm)/1 var(--ui);
+  color: var(--ink-dim);
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.hdt-tpsl-unit:hover { color: var(--ink); }
+.hdt-tpsl-unit svg { color: var(--ink-faint); }
+.hdt-tpsl-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px;
+}
+.hdt-cell { min-height: 32px; }
+.hdt-cell .hdt-tag { font-size: var(--t-2xs); padding: 0 8px; }
+.hdt-cell input { height: 30px; padding: 0 4px; font-size: var(--t-sm); }
+.hdt-cell .hdt-unit { font-size: var(--t-2xs); padding-right: 8px; }
+
+/* Risk : Reward. Shown the moment both levels exist. */
+.hdt-rr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: var(--w-regular) var(--t-sm)/1.4 var(--ui);
+  color: var(--ink-faint);
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.hdt-rrval { font-weight: var(--w-semi); font-variant-numeric: tabular-nums; }
+.hdt-rrval.good { color: var(--buy-hi); }
+.hdt-rrval.warn { color: var(--poc); }
+.hdt-rrval.bad { color: var(--sell-hi); }
+
+/* -------------------------------------------------------------- the commit */
+
+.hdt-submit {
+  width: 100%;
+  height: 34px;
+  font: var(--w-semi) var(--t-md)/1 var(--ui);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  cursor: pointer;
+  color: #fff;
+  background: var(--buy);
+  border-color: var(--buy);
+  transition: background var(--t-tap) var(--ease), border-color var(--t-tap) var(--ease);
+}
+.hdt-submit.sell { background: var(--sell); border-color: var(--sell); }
+.hdt-submit:hover:not(:disabled) { background: var(--buy-hi); border-color: var(--buy-hi); }
+.hdt-submit.sell:hover:not(:disabled) { background: var(--sell-hi); border-color: var(--sell-hi); }
+.hdt-submit:disabled { opacity: .45; cursor: not-allowed; }
+
+.hdt-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.hdt-legal {
+  font: var(--w-regular) var(--t-xs)/var(--lh-text) var(--ui);
+  color: var(--ink-faint);
+  padding-top: 2px;
+}
+
+/* The account card under the ticket - HD keeps equity and its parts in their own panel. */
+.hdt-card {
+  margin: 8px 10px 12px;
+  padding: 11px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hdt-equity { display: flex; align-items: baseline; justify-content: space-between; }
+.hdt-equity > span:first-child {
+  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.hdt-equity > span:last-child {
+  font: var(--w-medium) var(--t-xl)/1 var(--mono);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.hdt-note {
+  font: var(--w-regular) var(--t-xs)/var(--lh-text) var(--ui);
+  color: var(--ink-faint);
+  text-align: center;
+  padding: 7px 6px;
+  background: var(--panel-3);
+  border-radius: var(--r);
+}
+
+/* ------------------------------------------------------------- the chooser
+ * Leverage and margin mode both open this. It is HD's margin-mode modal: an explicit pick that
+ * spells out what it does, applied on confirm, never a silent toggle. It mounts INSIDE the trade
+ * column rather than over the whole window - the decision belongs to this panel, and a full-screen
+ * scrim over a live chart to choose 10x is a scrim for its own sake. */
+.hdt-modal-back {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+.hdt-modal {
+  width: 100%;
+  max-width: 320px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hdt-modal h3 {
+  margin: 0 0 4px;
+  font: var(--w-semi) var(--t-lg)/var(--lh-tight) var(--ui-display);
+  letter-spacing: var(--tr-tight);
+  color: var(--ink);
+  text-align: center;
+}
+.hdt-opt {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--c-line);
+  transition: border-color var(--t-tap) var(--ease);
+}
+.hdt-opt:hover { border-color: var(--c-line-hover); }
+.hdt-opt.on { border-color: var(--accent); background: var(--sel); }
+.hdt-opthead { display: flex; align-items: center; gap: 10px; }
+.hdt-optmark {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--c-line);
+}
+.hdt-optmark svg { color: var(--bg); opacity: 0; }
+.hdt-opt.on .hdt-optmark { background: var(--accent); border-color: var(--accent); }
+.hdt-opt.on .hdt-optmark svg { opacity: 1; }
+.hdt-optlabel { font: var(--w-semi) var(--t-md)/1 var(--ui); color: var(--ink); }
+.hdt-optnote {
+  margin: 8px 0 0;
+  font: var(--w-regular) var(--t-sm)/var(--lh-text) var(--ui);
+  color: var(--ink-faint);
+}
+.hdt-confirm {
+  width: 100%;
+  height: var(--c-md);
+  margin-top: 4px;
+  font: var(--w-semi) var(--t-sm)/1 var(--ui);
+  border: 1px solid var(--primary);
+  border-radius: var(--r);
+  cursor: pointer;
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.hdt-confirm:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+/* --------------------------------------------------------------- the phone
+ * The ticket is already a column; on a phone it is the WHOLE column, so the only thing that
+ * changes is that what is typed into takes a touch-sized rung. */
+@media (max-width: 640px) {
+  .hdt-field input,
+  .hdt-pctbox input,
+  .hdt-cell input { font-size: var(--t-input-touch); }
+  .hdt-side { padding: 12px 0; }
+  .hdt-levbtn,
+  .hdt-field input { height: 36px; }
+}
