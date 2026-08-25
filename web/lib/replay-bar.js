@@ -44,6 +44,7 @@ const rate = (spb) => {
 
 // the chart's display zone, so the transport does not contradict the axis under it
 const stampAt = (ms) => (Number.isFinite(ms) ? stamp(displayZone(), ms) : '');
+// A bar with no timestamp prints nothing rather than 'Invalid Date' - the transport is a readout.
 
 /**
  * @param {object} Replay      the replay engine module
