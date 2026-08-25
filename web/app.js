@@ -375,7 +375,16 @@ const BOOT_QS = new URLSearchParams(location.search);
  * bars - which is also why it cannot simply be written into the literal.
  *
  * Eight, because that is what the owner runs: "by default it should be tick eight, not on
- * override exchange" - the multiplier, against the instrument's real step, not a hand-set row.
+ * override exchange" - and EIGHT OF WHAT is the whole of that sentence. His reference terminal
+ * reads `[Tick (Override): 1, Bar: 8]`: its base row is a dollar and it stacks eight of them, so
+ * "Tick 8" there is an $8 row on a $78,000 chart. Our base is the venue's real step, a tenth of a
+ * dollar on that instrument, so eight of ours would be eighty cents - a hundred rows in a
+ * fifteen-minute bar, the stripe wall the readable-tick guard exists to rescue people from.
+ *
+ * So it is eight of the STORED GRID, which on that instrument is the dollar his terminal counts
+ * in - the same row height, arrived at from our own numbers rather than by copying his. The
+ * toolbar still counts in exchange ticks, because that is what makes a sub-grid tick reachable at
+ * all; this only decides where a chart STARTS.
  *
  * Declared HERE, above the tab record it seeds, and not beside the other tab constants further
  * down: `let TABS` is a module-level initialiser, so a const it reads that is written after it is
@@ -2120,7 +2129,9 @@ async function loadBars(extraDaysBack = 0) {
       const want = at.tickMult;
       delete at.tickMult;
       saveTabs(TABS, PANEL);
-      setTickMult(want);
+      /* Eight of the STORED GRID - see the memo on NEW_TAB_TICK_MULT. gridMult is 1 on an
+         instrument whose finest grid IS the venue tick, so this is a no-op there. */
+      setTickMult(want * gridMult());
     }
   }
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
