@@ -211,7 +211,7 @@ const KINDS_KEY = 'orderflow.flows.kinds.v1';
  * announcing that somebody intends to buy for the next two hours, and somebody choosing to close
  * for a large profit. Any of them can be switched off; the name of the window is the thing it is
  * FOR, not an inventory of what is in it. */
-const KIND_ORDER = ['liq', 'imminent', 'twap', 'deposit', 'stake', 'close'];
+const KIND_ORDER = ['liq', 'imminent', 'twap', 'surge', 'deposit', 'stake', 'close'];
 /* ONE KIND BY DEFAULT, AND IT IS THE ONE ON THE DOOR.
  *
  * "Just the liquidations by default, in settings so you can add the realized and other things like
@@ -229,7 +229,10 @@ const KIND_ORDER = ['liq', 'imminent', 'twap', 'deposit', 'stake', 'close'];
  * the one place the chrome has to say the feed is narrowed. */
 const DEFAULT_KINDS = ['liq'];
 const kindsAreDefault = (set) => set.size === DEFAULT_KINDS.length && DEFAULT_KINDS.every((k) => set.has(k));
-const KIND_LABEL = { liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', deposit: 'Deposits', stake: 'Staking', close: 'Large closes' };
+const KIND_LABEL = {
+  liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', surge: 'Volume surges',
+  deposit: 'Deposits', stake: 'Staking', close: 'Large closes',
+};
 /* A row with no kind is a liquidation - the recording carried none before the other three existed,
    and a day of scrollback should not become uncategorised because the schema grew. */
 const kindOf = (p) => (KIND_ORDER.includes(p?.kind) ? p.kind : 'liq');
@@ -576,6 +579,15 @@ export function renderFlows(host, handlers = {}) {
     return state.symbols.slice().sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b));
   };
 
+  /* HOW MANY MARKETS THE PANEL SHOWS BEFORE THE SEARCH TAKES OVER.
+   *
+   * The feed watches a hundred markets and the chip rail printed every one it had seen: ninety-one
+   * buttons wrapping into fourteen rows, which is not a filter, it is a directory. They are
+   * ordered by what has actually printed, so the head of that list is where the answer is - and
+   * the box above it finds anything the head does not carry. Twenty-four is four rows at panel
+   * width, and it stops the panel being taller than the feed behind it. */
+  const COIN_CHIPS = 24;
+
   const paintCoins = () => {
     coinWrap.textContent = '';
     coinAll.textContent = state.coins.size ? 'Clear' : 'All';
@@ -583,12 +595,17 @@ export function renderFlows(host, handlers = {}) {
     coinFind.hidden = state.symbols.length <= 12;
     const q = coinFind.value.trim().toUpperCase();
     let shown = 0;
+    let hidden = 0;
     for (const sym of marketOrder()) {
       const label = nameOf(sym);
       /* A market already chosen stays visible whatever is typed, or clearing a filter would mean
          un-typing the search that hid it first. */
       if (q && !label.toUpperCase().includes(q) && !state.coins.has(sym)) continue;
       const on = state.coins.has(sym);
+      /* Past the cap the tail is COUNTED rather than drawn - a filter that quietly stops listing
+         is a filter that looks broken when the market you want is not in it. A chosen one is
+         always drawn, whatever its rank. */
+      if (!on && !q && shown >= COIN_CHIPS) { hidden++; continue; }
       const b = el('button', `fl-chip${on ? ' on' : ''}`, label);
       b.type = 'button';
       b.addEventListener('click', () => {
@@ -604,6 +621,9 @@ export function renderFlows(host, handlers = {}) {
     }
     if (!state.symbols.length) coinWrap.appendChild(el('div', 'fl-pnote', 'Waiting for the market list.'));
     else if (!shown) coinWrap.appendChild(el('div', 'fl-pnote', `Nothing matching "${coinFind.value.trim()}".`));
+    else if (hidden) {
+      coinWrap.appendChild(el('div', 'fl-pnote', `${hidden} quieter market${hidden === 1 ? '' : 's'} - search to find one.`));
+    }
   };
 
   coinFind.addEventListener('input', () => paintCoins());
@@ -739,18 +759,27 @@ export function renderFlows(host, handlers = {}) {
        supply leaving the market, or a seven-day queue giving it back - so like a deposit it takes
        no side, no size wash and none of the long/short inks. */
     const isStake = kind === 'stake';
+    /* NOT ONE EVENT AT ALL. A surge is five minutes of a whole market's volume against the day
+       behind it, so it has no wallet, no price and no side of its own - what it has is a
+       DIRECTION, which is where the five minutes' buys and sells netted out, and that is what
+       the row is painted by. */
+    const isSurge = kind === 'surge';
     /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
        was forced out; a voluntary exit's only interesting fact is whether it made money. */
     const won = isClose && (p.pnl ?? 0) >= 0;
     const tone = isDeposit || isStake ? 'flat'
       : isClose ? (won ? 'up' : 'down')
-        : isTwap ? (p.side === 'long' ? 'up' : 'down')
+        : isTwap || isSurge ? (p.side === 'long' ? 'up' : 'down')
           : (p.side === 'short' ? 'up' : 'down');
     /* A voluntary close is a decision, not an accident, so it never takes the size paint - see the
        `close` rule in panel.css. Its heat is zero and it says so, rather than being tinted and
        then untinted by a later rule. */
-    const heat = isClose || isImminent || isTwap || isDeposit || isStake ? 0 : heatOf(p.usd);
-    const wt = isClose || isImminent || isTwap || isDeposit || isStake ? 0 : weightOf(p.usd);
+    const quiet = isClose || isImminent || isTwap || isDeposit || isStake || isSurge;
+    /* A surge's notional is a whole market's five minutes - hundreds of millions - so the size
+       ramp, which is built for one account's forced exit, would paint every one of them at full
+       strength. It takes no wash, like every other row here that is not a print. */
+    const heat = quiet ? 0 : heatOf(p.usd);
+    const wt = quiet ? 0 : weightOf(p.usd);
     /* A MILLION DOLLARS IS A DIFFERENT EVENT FROM A QUARTER OF ONE, and for a while they shared a
        class. `whale` used to mean both "the top of the ramp" and "the row that stops being a line
        of a feed" - then the weight steps moved onto the reference channel's own bands, so the
@@ -759,7 +788,7 @@ export function renderFlows(host, handlers = {}) {
     const mega = heat >= 1;
     const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}${mega ? ' mega' : ''}`
       + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}${isTwap ? ' twap' : ''}`
-      + `${isDeposit ? ' deposit' : ''}${isStake ? ' stake' : ''}`);
+      + `${isDeposit ? ' deposit' : ''}${isStake ? ' stake' : ''}${isSurge ? ' surge' : ''}`);
     /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
        ramp rather than a JavaScript colour string that has to be kept in step with a theme it
        cannot see. Rounded to two places because a custom property that changes in the fourth
@@ -835,15 +864,24 @@ export function renderFlows(host, handlers = {}) {
     const verb = isStake ? stakeVerb
       : isDeposit ? 'Deposit'
         : isTwap ? `TWAP ${way}`
-          : isImminent ? `Imminent ${side} Liquidation`
-            : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
+          : isSurge ? '5m Volume Surge'
+            : isImminent ? `Imminent ${side} Liquidation`
+              : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
     what.appendChild(el('span', 'fl-what-full', verb));
     /* The narrow spelling is ONE WORD, because the cell is one word wide. "Short soon" was cut to
        "Short so" - a word that is not a word - and the row already says it is imminent twice over:
        in its amber and in the distance chip beside it. */
     const stakeAbbr = p.stake === 'staked' ? 'Stake' : p.stake === 'unstaked' ? 'Out' : 'Queue';
     what.appendChild(el('span', 'fl-what-abbr',
-      isStake ? stakeAbbr : isDeposit ? 'In' : isTwap ? way : side));
+      isStake ? stakeAbbr : isDeposit ? 'In' : isTwap ? way : isSurge ? 'Surge' : side));
+    /* WHICH WAY THE FIVE MINUTES NETTED, which is the reading: a hundred and sixty million dollars
+       of BTC is a fact, a hundred and sixty million that netted a hundred and twenty-four million
+       of SELLING is the fact people act on. Same chip the imminent row's distance and the TWAP's
+       pace ride in, because all three are the qualifier that makes the number mean something. */
+    if (isSurge && Number.isFinite(p.delta)) {
+      what.appendChild(el('span', 'fl-away fl-pace',
+        `${p.delta >= 0 ? 'net buying' : 'net selling'} ${money(Math.abs(p.delta))}`));
+    }
     /* HOW LONG IT RUNS AND HOW FAST, which is the whole reading of a TWAP - eleven million dollars
        is a headline, eleven million over two and a half hours is a plan. It rides in the same chip
        the imminent row's distance does, because both are the qualifier that makes their number
@@ -874,7 +912,15 @@ export function renderFlows(host, handlers = {}) {
        column is a cell working hard to say nothing. What is worth the space is where the money
        came FROM, which is the only other account in the event. */
     const px = el('span', 'fl-price',
-      isDeposit ? (p.from ? shortAddr(p.from) : (p.method === 'bridge' ? 'Bridge' : '')) : `$${priceText(p.price)}`);
+      isSurge ? `vs ${money(p.avg)}`
+        : isDeposit ? (p.from ? shortAddr(p.from) : (p.method === 'bridge' ? 'Bridge' : ''))
+          : `${priceText(p.price)}`);
+    /* A surge has no price and the column it is in is headed PRICE, so the cell says what the
+       number IS rather than leaving a reader to assume the market traded there. */
+    if (isSurge) {
+      px.classList.add('fl-from');
+      px.title = 'Average five-minute volume over the last day';
+    }
     if (isImminent) px.title = 'Liquidation price';
     if (isDeposit) {
       px.classList.add('fl-from');

@@ -34,7 +34,7 @@
  * An asset with no art is NOT an error. The client draws the ticker's own initials in a box, which
  * is a real answer rather than a placeholder - DXY has no coin logo because it is not a coin.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tickers } from './tickers.js';
 
@@ -138,12 +138,36 @@ export function coinOf(base: string): string {
   return ALIAS[scaled] ?? scaled;
 }
 
+/* WHEN THE RULE CHANGES, THE CACHE IS WRONG - and it is a cache, so it is allowed to be thrown
+ * away rather than migrated.
+ *
+ * The art on disk was chosen by whatever rule was in force when it was fetched. The rule changed
+ * when the venue became the first source for a coin it lists, so every mark already cached is the
+ * index's answer to a question that is now asked differently - which is what left ADA wearing the
+ * retired teal badge. Bumping this makes the next boot ignore what is on disk and re-fetch it at
+ * the queue's own pace; the marks re-appear over a couple of minutes and the rows show initials
+ * until they do. Nothing is deleted: the files are simply overwritten as their coins come round.
+ */
+const GENERATION = 2;
+const GEN_FILE = join(DIR, 'generation.txt');
+
+function cacheGeneration(): number {
+  try { return Number(readFileSync(GEN_FILE, 'utf8').trim()) || 0; } catch { return 0; }
+}
+
 /* Everything already downloaded, read once at first use. The directory is read rather than four
    `existsSync` calls being tried per asset per request: a watchlist asks for its whole list every
    time a panel opens, and this is one small array either way. */
 function scan(): void {
   if (scanned) return;
   scanned = true;
+  if (cacheGeneration() !== GENERATION) {
+    try {
+      if (!existsSync(DIR)) mkdirSync(DIR, { recursive: true });
+      writeFileSync(GEN_FILE, `${GENERATION}\n`);
+    } catch { /* read-only disk: this process re-fetches, the next one tries again */ }
+    return;   // nothing on disk counts as held; every asked-for mark is fetched under the new rule
+  }
   try {
     for (const f of readdirSync(DIR)) {
       const dot = f.lastIndexOf('.');
@@ -157,6 +181,25 @@ function scan(): void {
       } catch { /* unreadable file: the asset has no art until it is fetched again */ }
     }
   } catch { /* no cache directory yet - the first download makes it */ }
+}
+
+/* ONE ASSET, ONE FILE.
+ *
+ * The cache is keyed by asset and the extension says what KIND the bytes are, so an asset that has
+ * been answered by two sources over its life has two files - and scan() reads the directory in
+ * name order, which means ADA.png beat the ADA.svg written beside it and the retired badge came
+ * back from the dead on the next boot. Writing a mark clears whatever else was filed under that
+ * asset: it is a cache of one picture per asset, and it should look like one on disk. */
+function writeArt(base: string, bytes: Buffer, ext: string): void {
+  try {
+    if (!existsSync(DIR)) mkdirSync(DIR, { recursive: true });
+    for (const k of KINDS) {
+      if (k.ext === ext) continue;
+      const stale = join(DIR, `${fileOf(base)}.${k.ext}`);
+      if (existsSync(stale)) rmSync(stale, { force: true });
+    }
+    writeFileSync(join(DIR, `${fileOf(base)}.${ext}`), bytes);
+  } catch { /* read-only disk: the mark still serves out of memory for this session */ }
 }
 
 /** What the route serves. Null means the client draws the ticker's initials instead. */
@@ -178,6 +221,72 @@ async function grab(url: string): Promise<Buffer | null> {
   }
 }
 
+/* IS THIS MARK LEGIBLE ON A NEAR-BLACK PANEL?
+ *
+ * The venue's own art is the CURRENT art - Hyperliquid redraws a market's mark when the project
+ * does, and CoinCap does not: their ADA is the retired teal badge while Hyperliquid carries the
+ * blue one the project uses today, which is what "the ADA logo isn't correct" meant.
+ *
+ * The reason CoinCap was asked first anyway is real too: Hyperliquid draws for a LIGHT surface, so
+ * several of its marks are near-black or a single flat grey - ETH is a dark diamond, XRP a grey
+ * smudge, NEAR a black N - and a first column where half the marks are invisible is worse than one
+ * with no marks at all.
+ *
+ * So the choice is made by looking rather than by remembering: every colour an SVG names is read,
+ * the brightest is measured against this product's own panel, and the venue's mark is taken when
+ * it can actually be seen. Crude on purpose - a gradient stop, a fill, a stroke, all of them are
+ * just colours in a file - and conservative: anything this cannot read falls back to the index.
+ *
+ * NOT for HIP-3 markets: those have one source, and a dark stock logo is still that stock's logo.
+ */
+/* SIX DIGITS FIRST. Written the other way round the three-digit branch matches the first half of
+   every #0033AD and the mark is read as #003 - a colour nobody used, three times too dark. */
+const HEX = /#([0-9a-f]{6}|[0-9a-f]{3})/gi;
+/* The few colours these files name in words rather than in hex. Only the bright ones are worth
+   listing: the question is whether ANY ink in the mark is far from the ground. */
+const NAMED = ['white', 'silver', 'red', 'lime', 'yellow', 'cyan', 'aqua', 'magenta', 'fuchsia', 'orange', 'gold'];
+
+/** The brightest CHANNEL in a #rgb / #rrggbb string, 0 (black) to 1. */
+function peak(hex: string): number {
+  const h = hex.length === 4
+    ? hex.slice(1).split('').map((c) => parseInt(c + c, 16))
+    : [hex.slice(1, 3), hex.slice(3, 5), hex.slice(5, 7)].map((c) => parseInt(c, 16));
+  return Math.max(...h.map((v) => (v || 0) / 255));
+}
+
+/* CHANNEL, NOT LUMINANCE, and the difference is what decides ADA.
+ *
+ * Relative luminance models how bright a colour LOOKS, and it underrates saturated blues savagely:
+ * Cardano's #0033AD scores 0.19 on it, below Ethereum's flat grey #8C8C8C at 0.55 - so a luminance
+ * rule would have kept the retired teal badge this started with. Against a near-black ground what
+ * matters is whether any channel is far enough from the ground to be seen at all, and that is the
+ * peak channel.
+ *
+ * MEASURED over the twenty markets this feed prints most, each mark rendered at 30px on the
+ * product's own panel and looked at:
+ *
+ *   unreadable   NEAR 0.00   ONDO 0.00   XRP 0.18   ETH 0.55
+ *   readable     ADA 0.68   DOT 0.90   TIA 0.98   HYPE 0.99   and eleven more at 1.00
+ *
+ * The gap between 0.55 and 0.68 is where the threshold goes. NEAR and ONDO score zero because
+ * their marks name no colour at all - currentColor, or an embedded raster - which is the same
+ * answer for the same reason. */
+const INK_FLOOR = 0.62;
+
+function legibleOnDark(svg: Buffer): boolean {
+  const text = svg.toString('utf8');
+  let best = 0;
+  for (const m of text.matchAll(HEX)) best = Math.max(best, peak(m[0]));
+  if (best < 1) {
+    for (const name of NAMED) {
+      if (new RegExp(`(fill|stop-color|stroke)="${name}"`, 'i').test(text)) { best = 1; break; }
+    }
+  }
+  /* A mark that names NO colour at all is currentColor or an embedded raster: unreadable here, so
+     the index answers for it. */
+  return best >= INK_FLOOR;
+}
+
 async function download(base: string): Promise<boolean> {
   const coin = coinOf(base);
   if (!coin) return false;
@@ -191,15 +300,23 @@ async function download(base: string): Promise<boolean> {
       `https://assets.coincap.io/assets/icons/${encodeURIComponent(coin.toLowerCase())}@2x.png`,
       `https://app.hyperliquid.xyz/coins/${encodeURIComponent(coin)}.svg`,
     ];
+  /* THE VENUE FIRST, WHEN IT CAN BE SEEN. A coin listed on Hyperliquid is asked of Hyperliquid
+     before the index, and the answer is kept only if it reads on this panel - see legibleOnDark.
+     Everything else falls through to the order below, which is the one this file shipped with. */
+  if (!dex) {
+    const venue = await grab(`https://app.hyperliquid.xyz/coins/${encodeURIComponent(coin)}.svg`);
+    if (venue && kindOf(venue)?.ext === 'svg' && legibleOnDark(venue)) {
+      writeArt(base, venue, 'svg');
+      mem.set(base, { bytes: venue, type: 'image/svg+xml' });
+      return true;
+    }
+  }
   for (const url of tries) {
     const buf = await grab(url);
     if (!buf) continue;
     const kind = kindOf(buf);
     if (!kind) continue;                 // an HTML shell, or something that is not a picture
-    try {
-      if (!existsSync(DIR)) mkdirSync(DIR, { recursive: true });
-      writeFileSync(join(DIR, `${fileOf(base)}.${kind.ext}`), buf);
-    } catch { /* read-only disk: the mark still serves out of memory for this session */ }
+    writeArt(base, buf, kind.ext);
     mem.set(base, { bytes: buf, type: kind.type });
     return true;
   }

@@ -65,6 +65,10 @@ import { startHlTwap, noteTwapSlice, noteTwapOrder, hlTwapStatus, type TwapStart
    budget this box spends on the map sweep. See hlChain.ts. */
 import { startHlChain, hlChainStatus, type ChainDeposit } from './hlChain.js';
 import { startHlStake, hlStakeStatus, type StakeEvent } from './hlStake.js';
+/* THE COUNTER ON THE FIREHOSE. Every public trade this file already receives is also five minutes
+   of volume for its coin; hlSurge.ts turns those buckets into the reference channel's own
+   "5m Volume Surge", and costs one addition per trade to do it. */
+import { startHlSurge, noteTrade as noteSurgeTrade, hlSurgeStatus, type SurgeEvent } from './hlSurge.js';
 
 
 
@@ -285,7 +289,13 @@ export interface HlLiquidation {
      be liquidated is a thing you can still act on. */
   /* 'deposit' is USDC arriving at an account, which is the reference channel's "Large Deposit".
      It is the only row here that is not about a position. */
-  kind?: 'liq' | 'close' | 'imminent' | 'twap' | 'deposit' | 'stake';
+  /* 'surge' is not about an account at all: five minutes of a coin's own volume against the day
+     behind it, which is the reference channel's "5m Volume Surge". */
+  kind?: 'liq' | 'close' | 'imminent' | 'twap' | 'deposit' | 'stake' | 'surge';
+  /** surge only: the trailing five-minute average the bucket is measured against */
+  avg?: number;
+  /** surge only: buys minus sells across the bucket, in dollars - negative is net selling */
+  delta?: number;
   /** imminent only: how far the mark still has to travel, as a fraction. */
   away?: number;
   /** twap only: how many minutes the order runs for. 150 is the reference's "2.5h". */
@@ -496,6 +506,9 @@ export const hlLiqStatus = () => ({
      shape of a working one on a normal day; `actions` flat for a week says the stream stopped
      carrying what this reads, and `pending` is the queue that has to survive every deploy. */
   stake: hlStakeStatus(),
+  /* The threshold this feed is watching with, and the loudest ratio it has seen this hour -
+     which is how the rule gets tuned against their channel instead of argued about. */
+  surge: hlSurgeStatus(),
 });
 
 function flush(): void {
@@ -1251,6 +1264,9 @@ function connect(coins: string[]): void {
     for (const t of msg.data) {
       status.trades++;
       const usd = Number(t.px) * Number(t.sz);
+      /* Before this loop's own thresholds, because the volume counter wants EVERY print rather
+         than the ones big enough to probe a wallet about. */
+      noteSurgeTrade(String(t.coin ?? ''), usd, String(t.side ?? ''), Number(t.time) || now);
       /* THE ORDER, ACCUMULATED. Every fill of one aggressing order carries the same hash, so this
          is the venue's own grouping rather than a guess at one - see the memo on PROBE_USD. */
       const hash = typeof t.hash === 'string' ? t.hash : '';
@@ -1458,6 +1474,7 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
      which is why it is handed the same address list the deposit filter uses. Straight to the ring
      like a deposit: one event, none of collect()'s burst machinery. */
   startHlStake((e: StakeEvent) => push({ ...e }), () => [...liqmapTracked()]);
+  startHlSurge((e: SurgeEvent) => push({ ...e }));
   startHlTwap((e: TwapStart) => push({
     ...e,
     /* The price a TWAP row carries is the mark it was PRICED at, not a print - the order has not

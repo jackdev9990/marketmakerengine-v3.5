@@ -856,17 +856,33 @@ body.view-page .bar { display: none; }
 .fl-older.on { padding: 10px 0 8px; }
 
 /* A chat's date rule: a hairline through the width with the day sitting in it. */
+/* THE DAY RULE: a hairline through the feed with the day standing in the middle of it.
+ *
+ * The shape was already right and the TYPE was not: the label sat at row size in row ink, so it
+ * read as a row that had lost its columns rather than as the line between two days. It takes the
+ * feed's own micro-label - the grammar of the column heads above it - and the rule takes the same
+ * hairline the rows are separated by, at the same strength, so the divider belongs to the table
+ * instead of interrupting it.
+ *
+ * MORE AIR ABOVE THAN BELOW, because the line belongs to the day underneath it. */
 .fl-day {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 9px 14px 6px;
+  gap: 12px;
+  margin: 18px 16px 6px;
+  font: var(--w-medium) var(--t-2xs)/1 var(--ui);
+  letter-spacing: var(--tr-micro);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  /* The glyphs land on the device lattice rather than half a pixel off it, which is the whole
+     difference between a crisp small-caps label and a smudged one. */
+  transform: translateZ(0);
 }
 .fl-day::before, .fl-day::after {
   content: '';
   flex: 1 1 auto;
   height: 1px;
-  background: var(--line);
+  background: color-mix(in srgb, var(--line) 55%, transparent);
 }
 
 .fl-row {
@@ -1630,3 +1646,10 @@ body.view-page .bar { display: none; }
 .sh-cell:hover .sh-viewx { opacity: 1; }
 .sh-viewx:hover { color: var(--ink); background: var(--sel); }
 
+
+/* A VOLUME SURGE IS NOT A PRINT, so it takes the quiet treatment the other non-print rows take:
+   no size wash, and its ink says which way the five minutes netted rather than which side was
+   taken out. The leading edge is the buy/sell pair, because that is what the row means. */
+.fl-row.surge { background: none; }
+.fl-row.surge .fl-size { color: var(--ink); }
+.fl-kind.on .fl-kmark.k-surge { background: var(--ink-dim); }
