@@ -226,8 +226,23 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
   const room = Math.max(20, (nextX ?? geom.barsW) - x0 - 4);
 
   const rowH = Math.max(1, yOf(s.rows[0].price) - yOf(s.rows[0].price + rowTick));
-  // letters are sized from the row height, then the column width follows the ratio pair
-  const fontSize = Math.max(3, Math.min(16, rowH / cfg.letterHeightRatio));
+  /* THE LETTER FILLS ITS ROW, which is the convention every market-profile tool documents: with
+   * auto sizing "the font size is scaled to fit within the available spacing between the TPO
+   * rows" (Sierra Chart's words for the same rule Exocharts' width/height ratios describe).
+   *
+   * Ours capped it at sixteen points. Below about a nineteen-pixel row that never bites; above it
+   * the letter stops growing while its block keeps going, so a coarse row tick - a fifty-multiple
+   * on an instrument already on a wide tick - drew small characters marooned in tall empty
+   * rectangles. That is not a profile, it is a table, and it was the clearest single thing making
+   * a zoomed-out TPO look unfinished.
+   *
+   * Bounded by BOTH dimensions rather than by a constant: a glyph may not be taller than its row
+   * nor wider than its column, and the column budget is known here - the frame's cell if the
+   * caller fixed one, otherwise the slot divided by the widest row. Sizing against the width up
+   * front is also why letters now shrink to fit instead of disappearing when a slot gets tight. */
+  const cellBudget = frameCellW > 0 ? frameCellW : Math.max(2, room / Math.max(1, s.maxCount));
+  const widthCap = cellBudget / Math.max(0.35, cfg.letterWidthRatio * cfg.widthMultiplier);
+  const fontSize = Math.max(3, Math.min(40, rowH / cfg.letterHeightRatio, widthCap));
 
   /* THE PROFILE FITS ITS SLOT, AND THE SHAPE IS WHAT SURVIVES.
    *

@@ -143,10 +143,13 @@ function tpoGroups() {
         fontRangeText: num('Font size Range Text', 11, 6, 24, 1),
         openArrow: bool('Open Arrow', false),
         openArrowCluster: bool('Open Arrow on cluster', true),
-        openArrowColor: color('Open Arrow colour', C.poc),
+        /* YELLOW, off his own TPO Settings panel and visible in every screenshot of his TPO Flow as
+           small yellow squares on the profiles. It was the POC red here, which is the one colour a
+           profile reserves for a level - two different meanings in one hue. */
+        openArrowColor: color('Open Arrow colour', '#e8b14d'),
         closeArrow: bool('Close Arrow', false),
         closeArrowCluster: bool('Close Arrow on cluster', true),
-        closeArrowColor: color('Close Arrow colour', C.poc),
+        closeArrowColor: color('Close Arrow colour', '#e8b14d'),
         showProfileCandle: bool('Show Profile Candle', true, 'Draws the session candle beside its profile.'),
         /* Neutral, like everything else on the profile: C.dim is a blue-grey at eighteen per
            cent saturation and the candle is a tall bar beside every session, so it was the
