@@ -121,11 +121,13 @@ async function shoot(name, width, height) {
     body.querySelector('.tp-wallet').hidden = false;
     body.querySelector('.tp-wallet').textContent = '0x9a1f...b3c4';
 
+    const noop = async () => ({ status: 'ok', response: { data: { statuses: [] } } });
     const ctx = {
       coin: () => 'BTC',
       asset: () => ({ szDecimals: 5, maxLeverage: 40, onlyIsolated: false, assetIndex: 0 }),
       account: () => account,
-      agent: () => ({ account: {}, address: account.agent.address }),
+      broker: () => ({ assetInfo: async () => ({ szDecimals: 5, maxLeverage: 40, onlyIsolated: false }), setLeverage: noop }),
+      canTrade: () => true,
       mark: () => account.marks.BTC,
       chartPrice: () => account.marks.BTC,
       status: () => {},
@@ -135,7 +137,22 @@ async function shoot(name, width, height) {
     t.setPrice(110_400);
     main.querySelector('.tp-sz .tp-input').value = '5000';
     main.querySelector('.tp-sz .tp-input').dispatchEvent(new Event('input', { bubbles: true }));
-    createLedger(main, ctx);
+    createLedger(main, ctx, { tables: false });
+
+    /* And the accounts panel along the bottom, with the same fixture behind it. */
+    const { openAccounts } = await import('/lib/trade/accounts.js');
+    openAccounts({
+      account: () => account,
+      canTrade: () => true,
+      coin: () => 'BTC',
+      exchangeName: () => 'Hyperliquid',
+      accountName: () => '0x9a1f...b3c4',
+      close: () => {},
+      cancel: () => {},
+      status: () => {},
+      closed: () => {},
+      resized: () => {},
+    });
   }, account);
 
   await mount(FIXTURE);

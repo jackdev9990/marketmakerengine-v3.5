@@ -542,6 +542,12 @@ export function defaults() {
     trade: {
       title: 'Trading',
       fields: {
+        accounts: bool('Trading accounts panel', true,
+          'The account along the BOTTOM of the window, the way a terminal shows it: exchange, '
+          + 'account, symbol, status, type, price, size, size in dollars, the take profit and '
+          + 'stop levels, and the time - with Positions and Orders as its two tabs. It reads the '
+          + 'same account the ticket writes to, so it says the same thing whether you are '
+          + 'practising or trading.'),
         show: bool('Show the trade column', false,
           'Your own Hyperliquid account, docked to the right of the chart: the position, the '
           + 'resting orders and a ticket. Orders are signed on this device and go straight to '

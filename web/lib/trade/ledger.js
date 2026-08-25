@@ -28,12 +28,18 @@ const timeOf = (ms) => {
  * @param {HTMLElement} host
  * @param {object} ctx  coin(), account(), broker(), canTrade(), asset(), status(), onPickPrice(px)
  */
-export function createLedger(host, ctx) {
+export function createLedger(host, ctx, opts = {}) {
+  /* TABLES OPTIONAL. When the accounts panel is docked along the bottom, the tables live THERE -
+     the reference's own place for them - and this column keeps only the position strip, which is
+     a readout about the market on screen rather than a list. Two copies of the same table in one
+     window is how a workspace stops being read. */
+  const withTables = opts.tables !== false;
   const root = el('div', 'tp-ledger');
   const strip = el('div', 'tp-posstrip');
   const tabs = el('div', 'tp-tabs');
   const body = el('div', 'tp-tabbody');
-  root.append(strip, tabs, body);
+  root.append(strip);
+  if (withTables) root.append(tabs, body);
   host.appendChild(root);
 
   let tab = 'positions';
@@ -223,6 +229,7 @@ export function createLedger(host, ctx) {
   /* ------------------------------------------------------------------ render */
   function render() {
     renderStrip();
+    if (!withTables) return;
     for (const [key, btn] of Object.entries(tabBtns)) btn.classList.toggle('on', key === tab);
     const counts = {
       positions: (ctx.account()?.positions || []).length,

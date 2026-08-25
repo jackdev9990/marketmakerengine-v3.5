@@ -108,6 +108,7 @@ export function createPaper() {
       marginUsed,
       leverage: { type: p.isCross ? 'cross' : 'isolated', value: p.leverage },
       funding: 0,
+      openedAt: p.openedAt || 0,
     };
   }
 

@@ -28,6 +28,7 @@
  */
 import { createTicket } from './ticket.js';
 import { createLedger } from './ledger.js';
+import { openAccounts, closeAccounts, syncAccounts } from './accounts.js';
 import { createBroker } from './broker.js';
 import { assetInfo, approveAgent, listAgents } from './exchange.js';
 import { getOrCreateAgent, loadAgent, clearAgent, getAgentAddress } from './agent.js';
@@ -139,6 +140,65 @@ export function openTradePanel(api) {
 
   paint();
   boot();
+  mountAccounts();
+}
+
+/* THE ACCOUNTS PANEL ALONG THE BOTTOM - the reference's own home for the tables. It opens with
+ * the trade column and closes with it, and it reads from the same broker, so paper and live say
+ * the same thing in the same place. */
+function mountAccounts() {
+  if (panel.api.get?.('trade.accounts') === false) { closeAccounts(); return; }
+  openAccounts({
+    account: () => panel?.broker.state || null,
+    canTrade,
+    coin: () => panel?.coin || null,
+    exchangeName: () => (isPaper() ? 'Paper' : 'Hyperliquid'),
+    accountName: () => {
+      if (isPaper()) return 'Practice';
+      const s = wallet.connected();
+      return s ? wallet.shortAddress(s.address) : 'Not connected';
+    },
+    close: (pos) => void closeFromDock(pos),
+    cancel: (order) => void cancelFromDock(order),
+    status,
+    closed: () => {
+      setV_tradeAccounts(false);
+    },
+    resized: () => panel?.api.resized?.(),
+  });
+}
+
+/* The row verbs. They live here rather than in the dock because the dock is a TABLE - it renders
+ * what the broker holds and knows nothing about how an order is sent. */
+async function closeFromDock(pos) {
+  if (!panel || !canTrade()) return;
+  status(`Closing ${pos.coin}...`, 'pending');
+  try {
+    const res = await panel.broker.close({ coin: pos.coin, positionSize: pos.szi, fraction: 1 });
+    const bad = (res?.response?.data?.statuses || []).find((x) => x?.error);
+    status(bad ? bad.error : `Closed ${pos.coin}`, bad ? 'error' : 'ok');
+  } catch (err) {
+    status(err?.message || 'Close failed', 'error');
+  }
+}
+
+async function cancelFromDock(order) {
+  if (!panel || !canTrade()) return;
+  try {
+    const res = await panel.broker.cancel({ coin: order.coin, oid: order.oid });
+    const bad = (res?.response?.data?.statuses || []).find((x) => typeof x === 'object' && x?.error);
+    status(bad ? bad.error : 'Order cancelled', bad ? 'error' : 'ok');
+  } catch (err) {
+    status(err?.message || 'Cancel failed', 'error');
+  }
+}
+
+/* The dock's own close button turns the SETTING off, so it stays closed across a reload the same
+   way every other panel in this product does. */
+function setV_tradeAccounts(on) {
+  panel?.api.set?.('trade.accounts', on);
+  if (!on) closeAccounts();
+  panel?.api.resized?.();
 }
 
 /* THE BROKER for the current mode, and the one subscription that redraws everything below the
@@ -154,6 +214,7 @@ function mountBroker() {
     panel.ledger?.render();
     panel.ticket?.render();
     paintAccountBar();
+    syncAccounts();
     pushLines();
   });
   startPricePump();
@@ -235,6 +296,7 @@ export function closeTradePanel() {
   for (const off of panel.unsubs) { try { off(); } catch { /* already gone */ } }
   panel.ticket?.destroy();
   panel.ledger?.destroy();
+  closeAccounts();
   panel.broker?.destroy?.();
   panel.el.remove();
   if (onViewportResize) { removeEventListener('resize', onViewportResize); onViewportResize = null; }
@@ -567,11 +629,11 @@ function paintReady(host) {
     host.appendChild(box);
     /* The ledger still belongs here: positions and orders in OTHER markets are the reason a
        person opens this column while looking at a chart they are not trading. */
-    panel.ledger = createLedger(host, ledgerCtx());
+    panel.ledger = createLedger(host, ledgerCtx(), { tables: false });
     return;
   }
   panel.ticket = createTicket(host, ticketCtx());
-  panel.ledger = createLedger(host, ledgerCtx());
+  panel.ledger = createLedger(host, ledgerCtx(), { tables: false });
   panel.ticket.sync();
 }
 

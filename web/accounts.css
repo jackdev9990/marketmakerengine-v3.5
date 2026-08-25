@@ -1,0 +1,290 @@
+/* THE TRADING ACCOUNTS PANEL - Exocharts' bottom dock, measured rather than remembered.
+ *
+ * Every value with a hex code beside it in this file was read off a capture of the running
+ * application with a pixel probe, not eyeballed and not invented:
+ *
+ *   #1e1e1e   the panel ground, and the status strip above it
+ *   #2b2b2b   the splitter at rest
+ *   #686868   the splitter under the pointer - the reference lights the whole hairline
+ *   #353535   the selected group tab's ground
+ *   #b7b7b7   group tab ink; the overflow dots sit one step down at #949494
+ *   21px      the group tab's height, first tab inset 8px from the left edge
+ *
+ * The rest - the header row, the row rhythm, the rail - follows the same grammar at the same
+ * scale. Where a number here is ours rather than theirs it is because the reference's own value
+ * could not be read from a collapsed panel; those are marked, so the next capture can settle them
+ * instead of somebody having to work out which is which.
+ *
+ * THE PANEL IS NOT THEMED. It is a port of one specific application's chrome and it keeps that
+ * application's palette on every appearance, for the same reason the footprint keeps its own: a
+ * ported surface that drifts with the theme stops being a port. The one exception is the two
+ * market colours, which are ours, because those already agree across the product.
+ */
+
+.exacc {
+  position: relative;
+  flex: 0 0 auto;
+  /* BELOW THE CHART, and it has to be said explicitly: the body is a flex column in which the
+     stage is given `order: 2`, so a sibling with the default order of 0 floats to the TOP of the
+     window - above the toolbar, which is exactly where this landed the first time. */
+  order: 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 96px;
+  background: #1e1e1e;
+  overflow: hidden;
+  font-family: var(--ui);
+  /* Its own type scale: the reference's table is denser than this product's chrome. */
+  font-size: 11px;
+  color: #b7b7b7;
+}
+.exacc [hidden] { display: none !important; }
+
+/* The splitter, on the TOP edge - the panel grows upward into the chart. */
+.exacc-grip {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  cursor: ns-resize;
+  background: #2b2b2b;
+  z-index: 2;
+  transition: background var(--t-tap) var(--ease);
+}
+.exacc-grip:hover,
+body.resizing-row .exacc-grip { background: #686868; }
+body.resizing-row { cursor: ns-resize; user-select: none; }
+body.resizing-row canvas { cursor: ns-resize !important; }
+
+/* ------------------------------------------------------------ group strip */
+
+.exacc-groups {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 21px;
+  padding-left: 8px;
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+.exacc-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 21px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 3px 3px 0 0;
+  background: transparent;
+  color: #949494;
+  font: inherit;
+  cursor: pointer;
+}
+.exacc-group.on { background: #353535; color: #b7b7b7; }
+.exacc-group svg { opacity: .85; }
+.exacc-add,
+.exacc-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 21px;
+  border: 0;
+  background: transparent;
+  color: #b7b7b7;
+  cursor: default;
+}
+.exacc-more { color: #949494; }
+
+/* ------------------------------------------------------------ the two halves */
+
+.exacc-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  border-top: 1px solid #2b2b2b;
+}
+
+/* The rail. Its width is ours: the reference's own is only readable with the panel open, and a
+   guess at a number is better admitted than dressed up as a measurement. */
+.exacc-side {
+  flex: 0 0 auto;
+  width: 232px;
+  min-width: 160px;
+  border-right: 1px solid #2b2b2b;
+  display: flex;
+  flex-direction: column;
+}
+.exacc-sidehead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 4px 0 10px;
+  color: #b7b7b7;
+  background: #232323;
+}
+.exacc-sidehead span { flex: 1 1 auto; }
+.exacc-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  background: transparent;
+  color: #949494;
+  cursor: pointer;
+}
+.exacc-x:hover { color: #e6e6e6; }
+
+.exacc-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.exacc-acct {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'name eq' 'id eq';
+  gap: 0 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #232323;
+}
+.exacc-acct.on { background: #232323; }
+.exacc-acctname { grid-area: name; color: #d8d8d8; }
+.exacc-acctid { grid-area: id; color: #7d7d7d; font-family: var(--mono); font-size: 10px; }
+.exacc-accteq {
+  grid-area: eq;
+  align-self: center;
+  color: #d8d8d8;
+  font-family: var(--mono);
+}
+
+/* ------------------------------------------------------------- the table */
+
+.exacc-table {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.exacc-head,
+.exacc-row {
+  display: grid;
+  align-items: center;
+  gap: 0;
+  padding: 0 8px;
+}
+.exacc-head {
+  height: 22px;
+  flex: 0 0 auto;
+  background: #232323;
+  color: #9a9a9a;
+  border-bottom: 1px solid #2b2b2b;
+}
+.exacc-h {
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exacc-h.num { text-align: right; }
+.exacc-h.sortable {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  color: #d8d8d8;
+}
+.exacc-h.sortable svg { transition: transform var(--t-tap) var(--ease); }
+.exacc-h.sortable.asc svg { transform: rotate(180deg); }
+
+.exacc-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.exacc-row {
+  height: 22px;
+  border-bottom: 1px solid #232323;
+  color: #c8c8c8;
+}
+.exacc-row:hover { background: #262626; }
+/* The market the chart is on reads first, by INK - a plate behind one row of four is a
+   highlight, and this table already has a selection colour of its own. */
+.exacc-row.is-current .exacc-c { color: #ffffff; }
+.exacc-c {
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.exacc-c.num { text-align: right; }
+/* Only the SIDE is coloured, and only in its own cell: a whole row in the market colour turns a
+   table into a heat map, and this one is read for numbers. */
+.exacc-row.long .exacc-c:nth-child(5) { color: var(--buy-hi); }
+.exacc-row.short .exacc-c:nth-child(5) { color: var(--sell-hi); }
+
+.exacc-verb {
+  height: 17px;
+  padding: 0 8px;
+  border: 1px solid #3a3a3a;
+  border-radius: 3px;
+  background: transparent;
+  color: #b7b7b7;
+  font: inherit;
+  cursor: pointer;
+}
+.exacc-verb:hover:not(:disabled) { border-color: #5a5a5a; color: #ffffff; }
+.exacc-verb:disabled { opacity: .4; cursor: not-allowed; }
+
+.exacc-empty {
+  padding: 14px 16px;
+  color: #7d7d7d;
+}
+
+/* ------------------------------------------------------------- foot tabs */
+
+.exacc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 20px;
+  padding: 0 10px;
+  flex: 0 0 auto;
+  border-top: 1px solid #2b2b2b;
+}
+.exacc-tab {
+  border: 0;
+  background: transparent;
+  color: #7d7d7d;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.exacc-tab:hover { color: #b7b7b7; }
+.exacc-tab.on { color: #e6e6e6; }
+
+/* --------------------------------------------------------------- the phone
+ * A thirteen-column table does not fit a 390 point screen and never will. On a phone the panel
+ * keeps the columns that answer the question - what, which way, how much, at what - and the rest
+ * are dropped rather than squeezed into two characters each. */
+@media (max-width: 640px) {
+  .exacc-side { display: none; }
+  .exacc-head,
+  .exacc-row { grid-template-columns: .9fr .8fr 1fr 1fr auto !important; }
+  .exacc-h:nth-child(1),
+  .exacc-h:nth-child(2),
+  .exacc-h:nth-child(4),
+  .exacc-h:nth-child(9),
+  .exacc-h:nth-child(10),
+  .exacc-h:nth-child(11),
+  .exacc-h:nth-child(12),
+  .exacc-h:nth-child(13),
+  .exacc-c:nth-child(1),
+  .exacc-c:nth-child(2),
+  .exacc-c:nth-child(4),
+  .exacc-c:nth-child(9),
+  .exacc-c:nth-child(10),
+  .exacc-c:nth-child(11),
+  .exacc-c:nth-child(12),
+  .exacc-c:nth-child(13) { display: none; }
+}

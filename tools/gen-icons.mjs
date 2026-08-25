@@ -83,6 +83,10 @@ const CHROME = {
   /* The trade column's door. A wallet, because what the button asks for is the wallet - the
      order ticket behind it is what happens after. */
   wallet: 'wallet',
+  /* The accounts panel along the bottom: the reference files accounts into named groups, and its
+     strip carries a folder, a plus and a vertical overflow. */
+  folder: 'folder',
+  ellipsisV: 'dots-three-vertical',
   sliders: 'faders-horizontal', globe: 'globe-simple',
   /* The news feed's own door. A folded broadsheet - a silhouette no other icon in this set
      shares, which is the rule a menu glyph has to pass. */
