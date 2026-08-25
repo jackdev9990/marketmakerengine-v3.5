@@ -56,7 +56,12 @@ runBuilders();
 
 /* ----------------------------------------------------------------- static */
 
-const files = ['web/app.js', ...readdirSync('web/lib').map((f) => `web/lib/${f}`)];
+/* web/lib holds DIRECTORIES now as well as modules, and readFileSync on one throws EISDIR - which
+   took the whole suite down the day a subdirectory first appeared there. Read what is in the
+   folder, one level, and let the tree grow without this being the thing that notices. */
+const files = ['web/app.js', ...readdirSync('web/lib', { withFileTypes: true })
+  .filter((e) => e.isFile() && e.name.endsWith('.js'))
+  .map((e) => `web/lib/${e.name}`)];
 const code = files.map((f) => readFileSync(f, 'utf8')).join('\n');
 
 /* A path built by a TEMPLATE LITERAL, e.g. cfg(`vwap.vwap${n}Width`) for the second and third
