@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -367,10 +367,10 @@ const BOOT_QS = new URLSearchParams(location.search);
  * on the way out, so the incoming one read them straight back and the feed that had just been
  * closed returned. The url is the instruction here, not a hint for when storage is empty. */
 let TABS = BOOT_QS.get('fresh') === '1'
-  ? { tabs: [{ fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false }], active: 0 }
+  ? { tabs: [{ fresh: true, name: 'New Tab', timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true, tpoMode: false, liqMode: false }], active: 0 }
   : loadTabs({
       venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
-      timeframe: '15m', tick: 10, date: null, name: '',
+      timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, date: null, name: '',
       /* Stated rather than left out: `tpo.chartMode` is one flag in a settings tree the whole
          panel shares, so a workspace opening on its default chart would otherwise come up wearing
          whatever mode the last profile tab switched on. */
@@ -481,8 +481,54 @@ function tabToState() {
   /* Same contract as tpoMode above. */
   if (t.liqMode != null) setV(S.settings, 'liqmap.chartMode', t.liqMode === true);
   else if (t.view || t.symbol) setV(S.settings, 'liqmap.chartMode', false);
+  /* THE TAB'S OWN DRESS, or the defaults when it has never had one - see the memo on TAB_SHOWN.
+     A record written before this existed has no `shown`, and defaults is the right answer for it
+     too: the alternative is inheriting whatever the panel was last left in, which is the bug. */
+  if (!t.view) {
+    const shown = t.shown && typeof t.shown === 'object' ? t.shown : null;
+    for (const path of TAB_SHOWN) {
+      setV(S.settings, path, shown && path in shown ? shown[path] === true : SHOWN_DEFAULTS[path]);
+    }
+  }
   commitView();   // whatever the tab was missing is now filled in from the settings, and written
 }
+
+/* WHAT A NEW CHART OPENS ON, in MULTIPLES of the instrument's own tick rather than in dollars.
+ *
+ * A tab stores `tick` as a row height in quote currency, which is the right thing to persist and
+ * the wrong thing to default: ten dollars is a sane BTC row and nonsense on a coin that steps by
+ * a thousandth, and the toolbar reads it as "x X of the exchange tick" anyway. So a fresh tab
+ * carries a MULTIPLIER and resolves it the moment the venue's own step arrives with the first
+ * bars - which is also why it cannot simply be written into the literal.
+ *
+ * Eight, because that is what the owner runs: "by default it should be tick eight, not on
+ * override exchange" - the multiplier, against the instrument's real step, not a hand-set row. */
+const NEW_TAB_TICK_MULT = 8;
+
+/* WHAT IS SHOWN BELONGS TO THE TAB. WHAT IT LOOKS LIKE BELONGS TO THE PANEL.
+ *
+ * Every indicator was one flag in a settings tree the whole panel shares, so a chart was not a
+ * chart of an instrument - it was a view onto whatever the last chart had been dressed as. Open
+ * BTCUSD with open interest, CVD and the liquidation heatmap on, then open a second chart on the
+ * same instrument or another one, and it arrived wearing all three. The owner's words: "it should
+ * be default settings in that one."
+ *
+ * So the visibility flags - every indicator in the toolbar strip and every button in the left
+ * rail - are stored ON THE TAB. A tab that has them uses them; a tab that has none gets the
+ * DEFAULTS, which is what a new chart is. Closing a tab takes its dress with it, so reopening the
+ * same instrument gives a clean chart rather than resurrecting a dead one's state.
+ *
+ * DELIBERATELY NOT THE WHOLE TREE. Colours, fonts, cluster style, number rules, sessions - the
+ * things that make this look like one application - stay panel-wide. Nobody wants their theme
+ * reset because they opened a second chart; they want the INDICATORS reset, which is this list. */
+const TAB_SHOWN = [...new Set([...INDICATORS.map((i) => i.path), ...RAIL.map((r) => r.path)])];
+/* Read once: the defaults tree is rebuilt on every call and this is read on every tab switch. */
+const SHOWN_DEFAULTS = (() => {
+  const d = settingDefaults();
+  const out = {};
+  for (const path of TAB_SHOWN) out[path] = v(d, path) === true;
+  return out;
+})();
 
 /* The one place that persists view state, and the only correct time to call it: the moment
  * something that DEFINES the view changes.
@@ -553,6 +599,11 @@ function stateToTab() {
   if (!t.view) {
     t.tpoMode = cfg('tpo.chartMode') === true;
     t.liqMode = cfg('liqmap.chartMode') === true;
+    /* Written on every view commit, which is every change that defines what this tab is - so a
+       tab switched away from carries back exactly the indicators it was wearing, and a tab that
+       never had any keeps having none. Charts only: a view tab has no indicators to dress. */
+    t.shown = {};
+    for (const path of TAB_SHOWN) t.shown[path] = cfg(path) === true;
   }
   /* Saved beside the tick it qualifies, because a tick and "who chose it" are one fact. */
   t.userTick = S.userTick === true;
@@ -715,7 +766,7 @@ function paintTabs() {
         return;
       }
       if (TABS.tabs.length <= 1) {
-        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false };
+        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true, tpoMode: false, liqMode: false };
         TABS.active = 0;
       } else {
         TABS.tabs.splice(i, 1);
@@ -731,7 +782,7 @@ function paintTabs() {
       /* The reference flow, by the numbers: a fresh tab opens BLANK, offers the view types, then
          asks for an instrument - it becomes a chart only once one is chosen. Cloning the active
          tab here read as "it copied my chart" with a picker floated on top. */
-      TABS.tabs.push({ fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false });
+      TABS.tabs.push({ fresh: true, name: 'New Tab', timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true, tpoMode: false, liqMode: false });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS, PANEL);
       tabToState();
@@ -2028,6 +2079,18 @@ async function loadBars(extraDaysBack = 0) {
      ticks by 0.001, so the same number in this chart and in another tool drew different ladders.
      Absent (an older server, a venue with no table) leaves the configured value in charge. */
   if (r.exchangeTick > 0) S.exchangeTick = r.exchangeTick;
+  /* A FRESH TAB ASKED FOR A MULTIPLE, and this is the first moment it can be turned into one.
+     Cleared before it is applied, because setTickMult commits and reloads - leaving the field set
+     would ask for the same thing again on the answer to that load, for ever. */
+  {
+    const at = activeTab();
+    if (at && at.tickMult > 0 && S.exchangeTick > 0) {
+      const want = at.tickMult;
+      delete at.tickMult;
+      saveTabs(TABS, PANEL);
+      setTickMult(want);
+    }
+  }
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   if (S.finestTick > 0) setPriceDecimals(Math.max(0, -Math.floor(Math.log10(S.finestTick))));
@@ -2864,6 +2927,8 @@ const PANE_CHIP = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', 
 const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : PANE_CHIP[id] || id);
 let paneHits = [];
 let paneDrag = null;
+/* How near the seam counts as ON it, for the grab and for the cursor alike. */
+const COL_SEAM_PX = 6;
 let colDrag = null; // { side: 'cpl' | 'cpr', x0, w0 } while a profile column edge is carried
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
 /* The trade level being carried: a draft limit / take profit / stop, or a resting order. */
@@ -7726,12 +7791,15 @@ cv.addEventListener('pointerdown', (e) => {
   const yInPlot = e.clientY - r.top;
 
   /* The profile columns resize BY HAND: grab the seam. His spec for the CPR verbatim -
-     "stretch it, and the candles become bigger" - and the CPL earns the same. The seam wins
-     its four pixels; everything else keeps its usual meaning. */
+     "stretch it, and the candles become bigger" - and the CPL earns the same.
+     SIX PIXELS, NOT FOUR. Four is the width of the line itself, which means the pointer has to
+     land ON it rather than near it - and the owner reported the CPR as not resizable at all, on
+     a column whose handle was there and unfindable. The cursor already changes over the band
+     (colSeamHot), so a slightly wider one is discoverable rather than merely present. */
   if (S.colEdges && yInPlot <= (S.toolGeom ? S.toolGeom.priceH : Infinity)) {
     for (const side of ['cpl', 'cpr']) {
       const ex = S.colEdges[side];
-      if (ex != null && Math.abs(x - ex) <= 4) {
+      if (ex != null && Math.abs(x - ex) <= COL_SEAM_PX) {
         colDrag = { side, x0: e.clientX, w0: cfg(side === 'cpl' ? 'cpl.width' : 'cprDisplay.width') };
         cv.setPointerCapture(e.pointerId);
         return;
@@ -7966,7 +8034,7 @@ cv.addEventListener('pointermove', (e) => {
     const hx = e.clientX - rr.left;
     const hy = e.clientY - rr.top;
     const nearSeam = S.colEdges && hy <= (S.toolGeom ? S.toolGeom.priceH : Infinity)
-      && ['cpl', 'cpr'].some((side) => S.colEdges[side] != null && Math.abs(hx - S.colEdges[side]) <= 4);
+      && ['cpl', 'cpr'].some((side) => S.colEdges[side] != null && Math.abs(hx - S.colEdges[side]) <= COL_SEAM_PX);
     S.colSeamHot = nearSeam;
   }
   if (paneDrag) {
@@ -8424,6 +8492,9 @@ const keysApi = {
     setV(S.settings, path, next);
     if (next) normaliseOnEnable(path);
     saveSettings(S.settings);
+    /* An indicator belongs to the TAB now, so turning one on is a change to what this tab is and
+       has to reach the tab record - otherwise switching away and back would undo it. */
+    commitView();
     chrome();
     draw();
   },
@@ -8953,7 +9024,7 @@ const api = {
         /* Closing the LAST tab is allowed too - the owner's ask: the tab becomes a fresh one
            and the view-choice page takes the stage, the same place a brand-new install starts.
            Refusing the close made the x on a lone tab a dead control. */
-        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false };
+        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true, tpoMode: false, liqMode: false };
         TABS.active = 0;
       }
       saveTabs(TABS, PANEL);
@@ -9280,8 +9351,11 @@ function openInstrumentRow(row) {
   S.freshTab = false;
   tabToState();
   S.autofit = true;
-  const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
-  setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+  /* THE SAME MULTIPLE A NEW CHART OPENS ON, not a guessed row height. defaultTickFor keyed a
+     ten-coin table off a base parsed out of the symbol - which for `xyz:TSLA` parses to "xyz" and
+     lands on a cent by luck rather than by knowing anything. The instrument's own step arrives
+     with its first bars and the multiplier is exact against it. */
+  activeTab().tickMult = NEW_TAB_TICK_MULT;
   commitView();
   paintTabs();
   /* The bars read is skipped for an instrument with nothing on disk: it is a guaranteed 404 in the
@@ -9465,8 +9539,7 @@ function openNewTabPage() {
           S.freshTab = false;
           tabToState();
           S.autofit = true;
-          const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
-          setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+          activeTab().tickMult = NEW_TAB_TICK_MULT;   // see openInstrumentRow
           commitView();
           paintTabs();
           loadBars();
@@ -9491,8 +9564,7 @@ function switchInstrument(row) {
   /* A new instrument steps by its own amount - a cent, a thousandth, a tenth of a dollar - so the
      old one's is dropped rather than carried across. The next response names it. */
   S.exchangeTick = 0;
-  const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
-  setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+  activeTab().tickMult = NEW_TAB_TICK_MULT;   // see openInstrumentRow
   commitView();
   loadBars();
 }
@@ -9543,8 +9615,11 @@ registerChartOpener(async (coin) => {
     S.freshTab = false;
     tabToState();
     S.autofit = true;
-    const m = row.symbol.match(/^[A-Z0-9]+?(?=USD|_PERP|-)/);
-    setV(S.settings, 'chart.tickSize', defaultTickFor(m ? m[0] : row.symbol.slice(0, 3)));
+    /* THE SAME MULTIPLE A NEW CHART OPENS ON, not a guessed row height. defaultTickFor keyed a
+       ten-coin table off a base parsed out of the symbol, which for `xyz:TSLA` parses to "xyz"
+       and falls to a cent by luck rather than by knowing anything. The instrument's own step
+       arrives with its first bars and the multiplier is exact against it. */
+    activeTab().tickMult = NEW_TAB_TICK_MULT;
     commitView();
     paintTabs();
     loadBars();
