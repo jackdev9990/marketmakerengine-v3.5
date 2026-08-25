@@ -362,6 +362,9 @@ const status = {
      back toward REST the feed is quietly back inside the old ceiling. `wsConfirms` counts the
      times a snapshot named a liquidation and was re-asked over REST for the exact fills. */
   wsAnswers: 0, wsConfirms: 0, restLookups: 0,
+  /* THE LEDGER CHECK ON EVERY PUBLISHED EVENT. `confirmGrew` is the one that matters: it counts
+     rows that would have gone out as a fraction of themselves. */
+  confirmAsks: 0, confirmGrew: 0, confirmFails: 0, confirmSkipped: 0,
 };
 
 const filePath = (coin: string, date: string) => `data/rekt/hyperliquid/${coin}/${date}.ndjson`;
@@ -567,20 +570,130 @@ function collect(f: HlLiquidation, oid = ''): void {
     held.liq.price = held.liq.size > 0 ? held.notional / held.liq.size : f.price;
     held.liq.dp = Math.max(held.liq.dp ?? 0, f.dp ?? 0);
     held.liq.ts = Math.max(held.liq.ts, f.ts);
-    held.timer = setTimeout(() => { bursts.delete(key); release(held.liq); }, BURST_MS);
+    held.timer = setTimeout(() => { bursts.delete(key); release(held.liq, oid); }, BURST_MS);
     held.timer.unref?.();
     return;
   }
   const liq: HlLiquidation = { ...f };
-  const timer = setTimeout(() => { bursts.delete(key); release(liq); }, BURST_MS);
+  const timer = setTimeout(() => { bursts.delete(key); release(liq, oid); }, BURST_MS);
   timer.unref?.();
   bursts.set(key, { liq, notional: f.usd, timer });
+}
+
+/* HALF AN EVENT IS A WRONG NUMBER, NOT A SMALL ONE.
+ *
+ * Measured against the reference channel over 2026-08-25: their #xyz:CL row for 0xa72dc2 was
+ * $104.75K and ours was $46.85K. The venue settles it - oid 526037898033 is TWENTY fills totalling
+ * 1,253.826 at a volume-weighted 83.5404, exactly their number - and we had nine of those fills.
+ *
+ * The websocket snapshot is a COUNT, the last thirty fills of a wallet, and in a cascade a wallet
+ * makes thirty fills in seconds: whatever slice of an order is inside that window is what this
+ * feed published, as if it were the order. There is already a re-ask for exactly this
+ * (hasFreshLiquidation -> restLookup), and it is gated on the REST budget - which is spent during
+ * precisely the minute a cascade needs it.
+ *
+ * So a row that is about to be published is measured against the venue's own ledger first: one
+ * read, for one wallet, for the order the row names. Not per fill - per EVENT, which is a handful
+ * an hour even in a bad hour. If the venue answers, the row carries the order's true size, its
+ * true volume-weighted price and every one of its fills marked seen, so no later probe can emit
+ * the remainder as a second row. If it refuses or the budget is spent, the row goes out as it
+ * stands: a slice published late is worse than a slice published now.
+ */
+const CONFIRM_USD = Number(process.env.HL_CONFIRM_USD ?? 25_000);
+/* Its own allowance, so a cascade cannot spend the tape's lookups on confirmations - and small
+   enough that it is a rounding error against the ceiling the sweep and the tape share. */
+const CONFIRM_PER_MIN = Number(process.env.HL_CONFIRM_PER_MIN ?? 12);
+let confirmsThisMinute = 0;
+setInterval(() => { confirmsThisMinute = 0; }, 60_000).unref?.();
+
+/**
+ * The venue's own total for the order this row names.
+ * @returns true when the row was corrected against the ledger.
+ */
+async function confirmOrder(liq: HlLiquidation, oid: string): Promise<boolean> {
+  if (!oid || !liq.address) return false;
+  if (liq.usd < CONFIRM_USD) return false;
+  if (confirmsThisMinute >= CONFIRM_PER_MIN || !restBudget()) { status.confirmSkipped++; return false; }
+  confirmsThisMinute++;
+  lookupsThisMinute++;
+  status.confirmAsks++;
+  try {
+    const res = await fetch(INFO_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: 'userFillsByTime',
+        user: liq.address,
+        /* The order's own minute, either side: a forced close's fills all carry one millisecond,
+           and a tranche of it can land three seconds later. */
+        startTime: liq.ts - 60_000,
+        endTime: liq.ts + 60_000,
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) {
+      if (res.status === 429) refusedThisMinute++;
+      status.confirmFails++;
+      return false;
+    }
+    const fills = await res.json() as Array<Record<string, any>>;
+    if (!Array.isArray(fills)) { status.confirmFails++; return false; }
+    let size = 0;
+    let usd = 0;
+    let pnl = 0;
+    let dp = liq.dp ?? 0;
+    const tids: string[] = [];
+    for (const fill of fills) {
+      if (String(fill?.oid ?? '') !== oid) continue;
+      if (String(fill?.coin ?? '') !== liq.coin) continue;
+      /* The same test the ingest path applies: a forced fill belongs to its own victim, and a
+         voluntary close is recognised by `dir`. */
+      if (liq.kind === 'close') {
+        if (fill?.liquidation) continue;
+        if (!/^Close /i.test(String(fill?.dir ?? ''))) continue;
+      } else {
+        if (!fill?.liquidation) continue;
+        if (String(fill.liquidation.liquidatedUser ?? '').toLowerCase() !== liq.address.toLowerCase()) continue;
+      }
+      const px = Number(fill.px);
+      const sz = Math.abs(Number(fill.sz));
+      if (!Number.isFinite(px) || !Number.isFinite(sz) || sz <= 0) continue;
+      size += sz;
+      usd += px * sz;
+      dp = Math.max(dp, decimalsOf(String(fill.px)));
+      tids.push(String(fill.tid ?? `${fill.hash}:${fill.oid}`));
+      pnl += Number(fill.closedPnl) || 0;
+    }
+    if (!(size > 0) || !(usd > 0)) { status.confirmFails++; return false; }
+    /* EVERY FILL OF THIS ORDER IS NOW SPOKEN FOR. Without this the fills we had never seen would
+       arrive on the next probe and be published as a second, smaller row for the same event. */
+    for (const tid of tids) seenFills.add(tid);
+    const grew = usd > liq.usd * 1.01;
+    liq.size = size;
+    liq.usd = usd;
+    liq.price = usd / size;
+    liq.dp = dp;
+    /* REPLACED, not added to: the realised profit of the fills we happened to hold is a fraction
+       of the order's, and adding the ledger's total to it would print the sum of the two. */
+    if (liq.kind === 'close') liq.pnl = pnl;
+    if (grew) status.confirmGrew++;
+    return true;
+  } catch {
+    status.confirmFails++;
+    return false;
+  }
 }
 
 /* The floor applies to the WHOLE event, not to its pieces. A close is worked through the book the
    same way a liquidation is, so judging each fill would drop a five-million-dollar exit for having
    arrived in forty parts. */
-function release(liq: HlLiquidation): void {
+function release(liq: HlLiquidation, oid = ''): void {
+  /* Measured against the venue before it is published - see confirmOrder. The row waits on one
+     read; everything else about the pipeline is unchanged, and a refusal publishes what we have. */
+  void confirmOrder(liq, oid).catch(() => false).finally(() => releaseNow(liq));
+}
+
+function releaseNow(liq: HlLiquidation): void {
   if (liq.kind === 'close' && liq.usd < CLOSE_USD) return;
   /* Back to the precision the venue actually quoted - see decimalsOf. Done here rather than in the
      formatter because it is a fact about the DATUM, not about how it is displayed: every consumer

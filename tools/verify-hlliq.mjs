@@ -98,7 +98,49 @@ for (let i = 0; i < Math.min(rows.length, EXPECT.length); i++) {
 const naive = new Set(fills.map((f) => `${f.liquidation.liquidatedUser}|${f.coin}|${f.dir}`));
 if (naive.size !== 1) fail(`the pre-fix key should collapse this cascade to 1 row, got ${naive.size}`);
 
+/* HALF AN ORDER IS A WRONG NUMBER, AND THIS IS THE ORDER THAT PROVED IT.
+ *
+ * 2026-08-25, #xyz:CL, wallet 0xa72dc2: the reference channel published $104.75K and this feed
+ * published $46.85K. The venue's ledger for that order - captured here - is twenty fills totalling
+ * 1,253.826 at a volume-weighted 83.540392, which is their number to the cent. We held nine of
+ * those fills, because a websocket snapshot is the wallet's last THIRTY fills and in a cascade a
+ * wallet makes thirty in seconds.
+ *
+ * So the fixture pins both halves: summing the whole order reproduces the reference, and the slice
+ * we happened to hold does not. confirmOrder() in src/live/hlLiq.ts is what closes the gap - a row
+ * over the confirm floor is measured against the venue's own ledger before it is published. */
+const order = JSON.parse(readFileSync('tools/fixtures/hl-partial-order-fills.json', 'utf8'));
+const sumOf = (list) => {
+  let sz = 0;
+  let ntl = 0;
+  for (const one of list) { sz += Number(one.sz); ntl += Number(one.sz) * Number(one.px); }
+  return { sz, ntl, vwap: ntl / sz };
+};
+const whole = sumOf(order);
+if (Math.abs(whole.ntl - 104745) > 5) {
+  fail(`the whole order sums to ${Math.round(whole.ntl)}, the reference published 104745`);
+}
+if (Number(whole.vwap.toFixed(6)) !== 83.540392) {
+  fail(`the whole order's vwap is ${whole.vwap.toFixed(6)}, the reference printed 83.540392`);
+}
+const slice = sumOf(order.slice(0, 9));
+if (!(slice.ntl < whole.ntl * 0.6)) {
+  fail('the fixture no longer demonstrates a partial slice - the whole point is that a slice falls far short');
+}
+
+/* And the fix has to still be wired: a row is measured against the ledger on its way out, and the
+   confirmed fills are marked seen so the remainder cannot be published as a second row. */
+const liqSrc = readFileSync('src/live/hlLiq.ts', 'utf8');
+if (!/async function confirmOrder\(/.test(liqSrc)) fail('confirmOrder is gone - rows can ship as slices again');
+if (!/void confirmOrder\(liq, oid\)[\s\S]{0,40}releaseNow\(liq\)/.test(liqSrc)) {
+  fail('release no longer measures the row against the venue before publishing it');
+}
+if (!/for \(const tid of tids\) seenFills\.add\(tid\)/.test(liqSrc)) {
+  fail('the confirmed order\'s fills are not marked seen - the remainder would print as a second row');
+}
+
 console.log(bad
   ? `hyperliquid liquidations: ${bad} problem(s)`
-  : `hyperliquid liquidations: ${fills.length} fills cut into ${rows.length} events, matching the reference`);
+  : `hyperliquid liquidations: ${fills.length} fills cut into ${rows.length} events, matching the reference;`
+    + ` one partial order (${order.length} fills, ${Math.round(whole.ntl).toLocaleString()}) is confirmed before it ships`);
 process.exitCode = bad ? 1 : 0;

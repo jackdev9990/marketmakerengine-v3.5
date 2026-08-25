@@ -1,0 +1,77 @@
+# Hyperdash's own Flows channel, 2026-08-25 05:54-12:14, forwarded by the owner with "Can you make
+# sure we have the same liquidation feed as theirs? They're skewed. Compare it."
+# Verbatim, in the order he sent them. Times are the channel's own stamps (UTC+2).
+[2026-08-25 05:54] Hyperdash Flows: 💰 #BTC trader closed $16.12M long, realizing +$4.26M profit
+[2026-08-25 05:55] Hyperdash Flows: 💰 #BTC trader closed $6.28M long, realizing +$1.56M profit
+[2026-08-25 06:04] Hyperdash Flows: 💰 #BTC trader closed $8.05M long, realizing +$2.06M profit
+[2026-08-25 06:31] Hyperdash Flows: 🌉 Large Deposit - $3.11M by Wintermute #1
+[2026-08-25 07:44] Hyperdash Flows: ⚠️ 🔴 #ETH Imminent Long Liquidation: $10.04M @ 1.0% away (liq: $2,481.56)
+[2026-08-25 07:51] Hyperdash Flows: 🔴 #xyz:BRENTOIL Liquidated Long: $71.98K at $89.972
+[2026-08-25 07:56] Hyperdash Flows: 🔴 #xyz:BRENTOIL Liquidated Long: $102.20K at $89.7251 💥
+[2026-08-25 09:18] Hyperdash Flows: ⚠️ 🔴 #ETH Imminent Long Liquidation: $10.03M @ 1.0% away (liq: $2,479.92)
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #XRP Liquidated Long: $84.20K at $1.4899
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #XRP Liquidated Long: $77.38K at $1.4897
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #XRP Liquidated Long: $306.44K at $1.4886 💥💥💥
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #BTC Liquidated Long: $79.59K at $79,731.00
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #BTC Liquidated Long: $77.28K at $79,731.00
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #BTC Liquidated Long: $57.17K at $79,731.00
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #BTC Liquidated Long: $60.02K at $79,731.00
+[2026-08-25 09:49] Hyperdash Flows: 🔴 #BTC Liquidated Long: $74.45K at $79,730.23
+[2026-08-25 09:49] Hyperdash Flows: ⚠️ Liquidation Cascade - $272.80K Total
+[2026-08-25 09:49] Hyperdash Flows: ⚠️ 🔴 #ETH Imminent Long Liquidation: $10.01M @ 0.2% away (liq: $2,470.77)
+[2026-08-25 09:49] Hyperdash Flows: ⚠️ Liquidation Cascade - $396.94K Total
+[2026-08-25 09:50] Hyperdash Flows: 🔴 #BTC Liquidated Long: $70.05K at $79,762.10
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $81.70K at $79,700.00
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $95.43K at $79,680.83
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $83.61K at $79,707.00
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $63.33K at $79,658.04
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #NEAR Liquidated Long: $51.29K at $1.9011
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $85.47K at $79,335.00
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $98.34K at $79,335.00
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $115.64K at $79,335.00 💥
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $67.25K at $79,335.00
+[2026-08-25 09:51] Hyperdash Flows: ⚠️ Liquidation Cascade - $264.63K Total
+[2026-08-25 09:51] Hyperdash Flows: ⚠️ Liquidation Cascade - $2.63M Total
+[2026-08-25 09:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $226.28K at $79,401.67 💥💥
+[2026-08-25 10:17] Hyperdash Flows: 🌉 Large Deposit - $3.04M by Wintermute #1
+[2026-08-25 10:24] Hyperdash Flows: 💰 #BTC trader closed $4.01M long, realizing +$530.49K profit
+[2026-08-25 10:24] Hyperdash Flows: 🔴 #xyz:CL Liquidated Long: $80.80K at $84.0317
+[2026-08-25 10:24] Hyperdash Flows: 🔴 #xyz:CL Liquidated Long: $167.67K at $83.8351 💥💥
+[2026-08-25 10:24] Hyperdash Flows: 🔴 #xyz:CL Liquidated Long: $104.75K at $83.5404 💥
+[2026-08-25 10:24] Hyperdash Flows: 🔴 #xyz:BRENTOIL Liquidated Long: $67.22K at $89.1849
+[2026-08-25 10:55] Hyperdash Flows: 🔴 #xyz:CL Liquidated Long: $90.30K at $83.1456
+[2026-08-25 10:55] Hyperdash Flows: 🔴 #xyz:BRENTOIL Liquidated Long: $92.24K at $88.6932
+[2026-08-25 10:56] Hyperdash Flows: 🔴 #xyz:BRENTOIL Liquidated Long: $175.76K at $88.5998 💥💥
+[2026-08-25 10:58] Hyperdash Flows: 🔴 #xyz:CL Liquidated Long: $163.65K at $82.9423 💥💥
+[2026-08-25 11:11] Hyperdash Flows: 🔴 #xyz:CL Liquidated Long: $54.59K at $82.7122
+[2026-08-25 11:11] Hyperdash Flows: 🔴 #xyz:CL Liquidated Long: $97.17K at $82.6853
+[2026-08-25 11:12] Hyperdash Flows: 🔴 #XPL Liquidated Long: $71.37K at $0.092558
+[2026-08-25 11:12] Hyperdash Flows: 🔴 #XPL Liquidated Long: $86.97K at $0.092914
+[2026-08-25 11:36] Hyperdash Flows: 🔴 #xyz:BRENTOIL Liquidated Long: $85.69K at $87.8908
+[2026-08-25 11:39] Hyperdash Flows: 🔴 #xyz:BRENTOIL Liquidated Long: $80.09K at $87.8932
+[2026-08-25 11:39] Hyperdash Flows: 🟢 #xyz:SP500 Liquidated Short: $98.19K at $7,687.90
+[2026-08-25 11:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $76.63K at $79,134.00
+[2026-08-25 11:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $80.31K at $79,134.00
+[2026-08-25 11:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $74.55K at $79,134.00
+[2026-08-25 11:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $88.39K at $79,218.00
+[2026-08-25 11:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $88.58K at $79,215.08
+[2026-08-25 11:51] Hyperdash Flows: 🔴 #BTC Liquidated Long: $83.88K at $79,214.00
+[2026-08-25 11:52] Hyperdash Flows: 🔴 #BTC Liquidated Long: $185.41K at $79,100.20 💥💥
+[2026-08-25 11:52] Hyperdash Flows: 🔴 #BTC Liquidated Long: $61.25K at $79,100.00
+[2026-08-25 11:52] Hyperdash Flows: 🔴 #BTC Liquidated Long: $50.79K at $79,105.00
+[2026-08-25 11:52] Hyperdash Flows: 🔴 #BTC Liquidated Long: $83.36K at $79,105.00
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $269.09K at $79,038.05 💥💥💥
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $57.76K at $78,956.65
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $58.71K at $78,955.82
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $150.92K at $78,971.00 💥💥
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $94.77K at $78,967.33
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #BTC Liquidated Long: $198.77K at $78,951.00 💥💥
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #ETH Liquidated Long: $197.82K at $2,462.90 💥💥
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #SOL Liquidated Long: $80.65K at $99.6004
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #XRP Liquidated Long: $76.75K at $1.4756
+[2026-08-25 11:53] Hyperdash Flows: 🔴 #ADA Liquidated Long: $87.06K at $0.217643
+[2026-08-25 11:54] Hyperdash Flows: 🔴 #ONDO Liquidated Long: $75.86K at $0.379183
+[2026-08-25 11:54] Hyperdash Flows: ⚠️ Liquidation Cascade - $378.35K Total
+[2026-08-25 11:54] Hyperdash Flows: 🔴 #XRP Liquidated Long: $72.09K at $1.4714
+[2026-08-25 11:55] Hyperdash Flows: 📊 #BTC 5m Volume Surge $162.91M vs $11.78M avg
+[2026-08-25 12:14] Hyperdash Flows: 🔴 #SOL Liquidated Long: $97.08K at $99.1184 💥
