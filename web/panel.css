@@ -726,7 +726,7 @@ body.view-page .bar { display: none; }
    as a generated dashboard. The heads are quiet labels here, the way the wallet rail sets them. */
 .fl-plabel {
   text-transform: none;
-  letter-spacing: 0;
+  letter-spacing: var(--tr-none);
   font-size: var(--t-sm);
   font-weight: var(--w-regular);
   color: var(--ink-faint);
