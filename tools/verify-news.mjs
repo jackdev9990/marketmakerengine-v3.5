@@ -18,7 +18,7 @@
  */
 import { tag, tagFor, admits, titleKey } from '../src/news/tag.js';
 import { ASSETS, BY_SYM, TOPICS, SAFE_TICKERS } from '../src/news/assets.js';
-import { SOURCES, isJunk, publicSources } from '../src/news/sources.js';
+import { SOURCES, isJunk, isLowValue, publicSources } from '../src/news/sources.js';
 import { parseFeed, parseX, parseTelegram, decode, trimPublisher, stripLeadingFlags } from '../src/news/parse.js';
 import { canonicalUrl } from '../src/news/store.js';
 import { oddsTitle } from '../src/news/odds.js';
@@ -322,6 +322,34 @@ if (oddsTitle('Bitcoin above $100k', 0.4, null) !== 'Bitcoin above $100k: 40%') 
 /* And it must survive the tagger, or a prediction-market row arrives with no pill under it. */
 const oddsTagged = tag(oddsTitle('Will Bitcoin dip to $75,000 in August', 0.6, 0.69), { fallback: ['macro'] });
 if (!oddsTagged.assets.some((a) => a.sym === 'BTC')) bad('odds: a bitcoin market must tag BTC');
+
+/* --------------------------------------------------- the thin shapes, and what redeems them
+ *
+ * isLowValue exists because the shape alone cannot decide. Measured against production, a rule
+ * that dropped Bloomberg's video segments would have taken the Strait of Hormuz one, which
+ * carries BRENT and WTI. So both halves are held here: the shape with nothing behind it goes, and
+ * the same shape carrying an instrument or a real topic - `world` included, which is what keeps
+ * the geopolitics - stays. */
+const thinDesk = { id: 'test', cats: ['world'] };
+for (const [title, want] of [
+  ['Machete Attacks Disrupt Congo Ebola Response (Video)', true],
+  ['Horizons Middle East & Africa 8/25/2026 (Video)', true],
+  ['S&P: Hamkorbank outlook upgraded to positive on strong asset quality', true],
+  ['Signet Jewelers awarded upside-30-day catalyst watch at Citi', true],
+  ['Hong Kong’s 2026 Luxury Rents to Rise 5% on Expat Wave, JLL Says', true],
+  /* Redeemed by an instrument. */
+  ['How the World Adapted to the Strait of Hormuz Crisis (Video)', false],
+  ['Fed Should Not Hike Rates, JPMorgan AM Says (Video)', false],
+  /* Redeemed by a world topic - the geopolitics must survive its own shape. */
+  ['Israel Warns Hamas Over Gaza Kites and Balloons (Video)', false],
+  /* Not a thin shape at all. */
+  ['NASDAQ 100 INDEX FUTURES EXTEND GAIN TO 0.7%', false],
+]) {
+  const got = isLowValue(title, tagFor(thinDesk, title));
+  if (got !== want) {
+    bad(`isLowValue ${got ? 'dropped' : 'kept'} "${title.slice(0, 50)}" - expected the opposite`);
+  }
+}
 
 /* ------------------------------------------------------ the phrases the wires actually file
  *

@@ -508,6 +508,50 @@ export const isReaction = (title: string): boolean => {
 
 export const isJunk = (title: string): boolean => isReaction(title) || JUNK.some((re) => re.test(title));
 
+/* SHAPES THAT ARE ONLY NOISE WHEN THE LINE CARRIES NOTHING ELSE.
+ *
+ * "Theirs feels cleaner, can we filter out five or ten percent more." The rules above can be
+ * decided from the words alone - an obituary is an obituary. These cannot, and measuring them
+ * against 300 production rows is what showed why: a rule that drops Bloomberg's video segments
+ * would have taken "How the World Adapted to the Strait of Hormuz Crisis (Video)", which carries
+ * BRENT and WTI, and "Fed Should Not Hike Rates, JPMorgan AM Says (Video)", which carries gold and
+ * the dollar. Four of the six it caught were market news. The shape is not the problem; the shape
+ * with nothing behind it is.
+ *
+ * So every rule here stands down the moment the tagger finds an instrument or a real topic in the
+ * headline - including `world`, which is what keeps the geopolitics he asked for. What is left is
+ * the television listing, the ratings note on a bank nobody here can trade, the micro-cap result
+ * in a currency this feed does not quote, and the property-supplement copy.
+ *
+ * Measured on that sample: these remove 8 rows of 300. Deliberately fewer than the ten percent
+ * asked for - the rest of what looks like filler is real squawk that simply arrived without a
+ * pill on it, and the answer to that was giving the tagger the words the wires use, not deleting
+ * the rows. */
+const THIN: RegExp[] = [
+  /* A programme, not a story: "Horizons Middle East & Africa 8/25/2026 (Video)". */
+  /\((video|podcast|audio)\)\s*$/i,
+  /* A ratings action on an institution that is not in this dictionary and so cannot be traded
+     from here. Signet Jewelers' 30-day catalyst watch at Citi is a real event for somebody; it is
+     not an event for a feed whose whole purpose is instruments you can act on. */
+  /\b(outlook (raised|revised|upgraded|downgraded|affirmed|changed)|catalyst watch|coverage initiated|initiated at (buy|hold|sell|neutral|overweight))\b/i,
+  /* A result reported in a currency this feed does not quote, from a company it does not carry. */
+  /\b(net (loss|profit|income)|revenue) of (RMB|IDR|VND|PHP|THB|TRY|NGN|PKR|BDT|KZT|UAH|RON|HUF)\b/i,
+  /* The property supplement, the travel page and the theme park. */
+  /\b(luxury rents?|hotel|resort|restaurant|theme park|direct flights?|new route|tourism|cruise)\b/i,
+];
+
+/**
+ * Whether a story is one of the thin shapes AND carries nothing to redeem it.
+ *
+ * @param title    the headline
+ * @param tagged   what the tagger made of it - `assets` it named, `derived` whether the headline
+ *                 itself put it in a category rather than the source's own being stamped on
+ */
+export const isLowValue = (
+  title: string,
+  tagged: { assets: unknown[]; derived: boolean },
+): boolean => !tagged.assets.length && !tagged.derived && THIN.some((re) => re.test(title));
+
 /* What the client is told about a source. The poll URL stays here: a browser cannot fetch these
    anyway (the page is single-origin by policy), and a handle or a Google query string in a
    settings list is noise beside the name and the mark. */

@@ -25,7 +25,7 @@
  */
 import { createHash } from 'node:crypto';
 import { parseFeed, parseX, parseTelegram, trimPublisher, stripLeadingFlags, stripTrailingLink, type RawItem } from './parse.js';
-import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, publicSources } from './sources.js';
+import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, isLowValue, publicSources } from './sources.js';
 import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
@@ -294,7 +294,13 @@ async function poll(st: State): Promise<void> {
         .filter((i) => Number.isFinite(i.ts) && now - i.ts < MAX_AGE_MS && i.ts < now + 3600_000)
         /* A wide wire is kept to the market half of what it files - see `marketsOnly` in types.ts
            and tagFor() for why this cannot be tested against the stored categories. */
-        .filter((i) => admits(st.src, tagFor(st.src, i.title)));
+        /* Tagged once and asked twice: is this a kind of story this feed carries at all, and if
+           it carries nothing, is it one of the thin shapes? Both questions need the same tag, and
+           tagging is the expensive part. */
+        .filter((i) => {
+          const tagged = tagFor(st.src, i.title);
+          return admits(st.src, tagged) && !isLowValue(i.title, tagged);
+        });
       const fresh = add(items);
       st.count += fresh.length;
       const newest = items.reduce((a, i) => Math.max(a, i.ts), 0);
