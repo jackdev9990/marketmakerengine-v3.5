@@ -6695,10 +6695,28 @@ function statusFields() {
   /* Either door onto a profile counts: the dedicated TPO chart, or the TPO overlay switched on
      over candles. The layer toggles belong to the profile, not to the mode that opened it. */
   const tpoDrawn = cfg('tpo.chartMode') === true || cfg('tpo.show') === true;
+
+  /* A CHART READOUT ON A PAGE WITH NO CHART IS NOT A READOUT.
+   *
+   * This bar was built for a chart and is drawn under everything, so the news feed, the wallet, the
+   * liquidation map and the view chooser all carried "Volume --", "Trades --", "Tick 100 $10 - 1h"
+   * and a session date underneath them. Every one of those is empty or describes a chart that is
+   * not on screen; a row of labelled blanks is the thing that reads as a template with the data
+   * missing rather than as a tool.
+   *
+   * `view-page` is the class the panel already wears whenever what it is showing is a view or the
+   * chooser rather than candles, so this asks the same question the layout does. What survives is
+   * the wall clock, which is true wherever you are - and the connection light, the feedback link
+   * and the build, which are drawn elsewhere in the bar and were always right.
+   *
+   * renderStatusBar hides a field whose value is null, so nothing here needs a second code path. */
+  const onChart = !document.body.classList.contains('view-page');
+  const chartOnly = (v) => (onChart ? v : null);
+
   return {
-    sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`,
-    sbVolume: `Volume <b>${vol ? short(vol) : '--'}</b>`,
-    sbTrades: `Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`,
+    sbSession: chartOnly(`Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`),
+    sbVolume: chartOnly(`Volume <b>${vol ? short(vol) : '--'}</b>`),
+    sbTrades: chartOnly(`Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`),
     /* The same label-and-value grammar as every other readout in the bar. The bracketed
        "[Tick: 100, Bar: 15m]" form read as debug output that shipped. */
     /* THE ROW HEIGHT IN MONEY, beside the multiplier. Both numbers describe the same thing and
@@ -6707,7 +6725,7 @@ function statusFields() {
        set to "40" can be drawing $4.00 rows and $0.40 rows, and a ladder compared across that
        gap disagrees on every rung while both are right. The dollar figure was already in the
        tooltip; a number you have to hover for is a number nobody checks. */
-    sbTick: `Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> · <b>${esc(barLabel)}</b>`,
+    sbTick: chartOnly(`Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> · <b>${esc(barLabel)}</b>`),
     /* THE PROFILE'S LAYERS, reported only while a profile is on screen.
        `on` rides alongside the label so the bar can show which of the three are live without the
        chart having to send a second message or the shell having to read the settings tree. An
@@ -6717,7 +6735,7 @@ function statusFields() {
       sbIb: { html: 'Initial B.', on: cfg('tpoIb.show') === true },
       sbVp: { html: 'Volume P.', on: cfg('tpoVp.show') === true },
     } : { sbSingle: '', sbIb: '', sbVp: '' }),
-    sbZone: `<b>${esc(cfg('data.chartTimezone') || 'UTC')}</b>${CHEV}`,
+    sbZone: chartOnly(`<b>${esc(cfg('data.chartTimezone') || 'UTC')}</b>${CHEV}`),
     sbTz: `UTC <b>${clock}</b>`,
   };
 }
