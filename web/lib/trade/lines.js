@@ -14,17 +14,41 @@
  * against, and a frame drawn for any other symbol renders nothing. A position line left over from
  * the last instrument, sitting at a price that means nothing on this one, is worse than no line.
  *
- * Read-only. Nothing here is clickable: cancelling and closing are verbs, they live on the rows
- * that name them, and a chart where a stray click cancels an order is a chart people stop
- * clicking on.
+ * AND THEY ARE DRAGGABLE, which is the half that makes a chart a trading surface rather than a
+ * picture of one. Two kinds of line move:
+ *
+ *   A DRAFT - the limit, take profit or stop loss being typed into the ticket right now - follows
+ *   the cursor and writes back into the ticket field as it goes. No order exists yet, so there is
+ *   nothing to be careful about and everything to be immediate about.
+ *
+ *   A RESTING ORDER follows the cursor too, but the exchange is NOT told until the pointer comes
+ *   up. HD learned that one the hard way: modifying on every pointermove fired "order modified"
+ *   over and over while the button was still held down. The line is glued to the cursor by the
+ *   renderer; the commit happens once.
+ *
+ * The position's own entry and its liquidation price are NOT draggable - neither is a decision you
+ * can move, and a handle on them would only ever be a mis-grab. Cancelling is a small x at the end
+ * of a resting order's label, which is the one click this layer takes.
  */
 const state = {
   symbol: null,
   coin: null,
   position: null,   // { szi, entryPx, liquidationPx, unrealizedPnl }
-  orders: [],       // [{ side, sz, limitPx, triggerPx, isTrigger, orderType, reduceOnly }]
+  orders: [],       // [{ oid, side, sz, limitPx, triggerPx, isTrigger, orderType, reduceOnly }]
+  draft: null,      // { side, type, limitPx, tpPx, slPx, reduceOnly } - what the ticket is building
   dp: 1,
 };
+
+/* Where every line landed on the LAST frame, so the pointer can be asked what it is over without
+   the hit test having to re-derive the geometry the renderer already worked out. Rebuilt each
+   frame; a stale entry can only mean the layer has not drawn yet, and then there is nothing to
+   grab. */
+let hits = [];        // [{ id, kind, y, price, oid, closeX, closeY }]
+let drag = null;      // { id, price } while a line is being moved
+let hover = null;     // the id under the pointer, for the cursor and the emphasis
+
+/** The handles the chart offers, by id. */
+export const DRAFT_KINDS = { 'draft:limit': 'limit', 'draft:tp': 'tp', 'draft:sl': 'sl' };
 
 /** The panel pushes what it knows. Passing null for `symbol` clears the layer. */
 export function setLines(next) {
@@ -32,110 +56,113 @@ export function setLines(next) {
     state.symbol = null;
     state.position = null;
     state.orders = [];
+    state.draft = null;
+    hits = [];
+    drag = null;
     return;
   }
   state.symbol = next.symbol;
   state.coin = next.coin || null;
   state.position = next.position || null;
   state.orders = next.orders || [];
+  state.draft = next.draft || null;
   state.dp = Number.isFinite(next.dp) ? next.dp : 1;
 }
 
 /** True when there is anything to draw for this symbol - the caller skips the work otherwise. */
-export const hasLines = (symbol) => state.symbol === symbol && !!(state.position || state.orders.length);
+export const hasLines = (symbol) => state.symbol === symbol
+  && !!(state.position || state.orders.length || draftLevels().length);
 
-/* A label at the RIGHT edge, where the price axis is, so it reads as a level rather than as
-   something written on the data. Right-aligned against the plot edge and clipped with it. */
-function tag(ctx, g, y, text, ink, ground) {
-  const padX = 5;
-  const w = Math.ceil(ctx.measureText(text).width) + padX * 2;
-  const h = 14;
-  const x = Math.round(g.plotW - w - 3);
-  const top = Math.round(y - h / 2);
-  ctx.fillStyle = ground;
-  ctx.fillRect(x, top, w, h);
-  ctx.fillStyle = ink;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + padX, top + h / 2 + 0.5);
+/* The draft levels worth drawing: a price the ticket holds that is a real number. */
+export function draftLevels() {
+  const d = state.draft;
+  if (!d) return [];
+  const out = [];
+  const buy = d.side === 'buy';
+  if (d.type === 'limit' && d.limitPx > 0) {
+    out.push({
+      id: 'draft:limit', price: d.limitPx, kind: 'limit',
+      label: buy ? 'BUY' : 'SELL', color: buy ? 'buy' : 'sell',
+    });
+  }
+  if (d.tpPx > 0) out.push({ id: 'draft:tp', price: d.tpPx, kind: 'tp', label: 'TP', color: 'buy' });
+  if (d.slPx > 0) out.push({ id: 'draft:sl', price: d.slPx, kind: 'sl', label: 'SL', color: 'sell' });
+  return out;
 }
 
-function line(ctx, g, y, color, width, dash) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.setLineDash(dash);
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(g.plotW, y);
-  ctx.stroke();
-  ctx.setLineDash([]);
+/* ------------------------------------------------------- what the renderer needs */
+
+export const lineState = () => state;
+export const dragState = () => drag;
+export const setHits = (next) => { hits = next; };
+
+/* ------------------------------------------------------------------ the pointer
+ *
+ * The chart owns the pointer, so this exposes the same shape the alert layer does: ask what is
+ * under the cursor, begin, move, end. Nothing here draws or commits - the caller redraws, and the
+ * caller decides what a finished drag means.
+ */
+
+/** The draggable line under y, or null. Within four pixels, which is a line's worth of tolerance. */
+export function hitLine(x, y) {
+  let best = null;
+  for (const h of hits) {
+    if (!h.draggable) continue;
+    const d = Math.abs(y - h.y);
+    if (d > 4) continue;
+    if (!best || d < best.d) best = { d, h };
+  }
+  return best ? best.h.id : null;
 }
+
+/** The cancel cross under (x, y), if any - returns the order id it belongs to. */
+export function hitClose(x, y) {
+  for (const h of hits) {
+    const c = h.box && h.box.close;
+    if (!c || h.kind !== 'order') continue;
+    if (Math.abs(x - c.x) <= 6 && Math.abs(y - c.y) <= 6) return h.oid;
+  }
+  return null;
+}
+
+/** Light a line without grabbing it, so the pointer can show what is grabbable. */
+export function setHover(id) {
+  const changed = hover !== id;
+  hover = id;
+  return changed;
+}
+
+export const hoveredLine = () => hover;
+
+export function beginDrag(id) {
+  const h = hits.find((x) => x.id === id);
+  if (!h) return false;
+  drag = { id, kind: h.kind, oid: h.oid, price: h.price, from: h.price };
+  return true;
+}
+
+/** Move the held line. Returns the kind and price so the caller can mirror it into the ticket. */
+export function dragTo(price) {
+  if (!drag || !(price > 0)) return null;
+  drag.price = price;
+  return { id: drag.id, kind: drag.kind, oid: drag.oid, price };
+}
+
+export const dragging = () => (drag ? drag.id : null);
 
 /**
- * @param {CanvasRenderingContext2D} ctx
- * @param {object} g       the chart geometry: yOf(price), plotW, priceH
- * @param {object} palette the app palette
- * @param {string} font    the chart font stack
- * @param {object} opts    { symbol, fmt(price) -> string, showLabels }
+ * Let go. Returns what was moved and where to, or null if nothing was - so the caller commits
+ * once, on the way up, rather than on every frame of the drag. That is HD's rule and it was
+ * learned the expensive way: modifying on every pointermove fired "order modified" over and over
+ * while the button was still held down.
  */
-export function render(ctx, g, palette, font, opts = {}) {
-  if (state.symbol !== opts.symbol) return;
-  if (!state.position && !state.orders.length) return;
-
-  const fmt = opts.fmt || ((p) => String(p));
-  const showLabels = opts.showLabels !== false;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, g.plotW, g.priceH);
-  ctx.clip();
-  ctx.font = `10px ${font}`;
-
-  const onScreen = (y) => y > -20 && y < g.priceH + 20;
-
-  /* Resting orders first, so the position's own lines sit on top of them where they coincide. */
-  for (const o of state.orders) {
-    const px = o.isTrigger ? o.triggerPx : o.limitPx;
-    if (!Number.isFinite(px) || px <= 0) continue;
-    const y = Math.round(g.yOf(px)) + 0.5;
-    if (!onScreen(y)) continue;
-    /* A stop is drawn in the loss colour whichever side it is on: what it states is "this is
-       where the trade is wrong", and that is not a buy or a sell, it is a stop. */
-    const isStop = o.isTrigger && /sl|stop/i.test(o.orderType || '');
-    const col = isStop ? palette.sell : o.side === 'buy' ? palette.buy : palette.sell;
-    ctx.globalAlpha = 0.75;
-    line(ctx, g, y, col, 1, o.isTrigger ? [2, 3] : [8, 5]);
-    if (showLabels) {
-      const kind = o.isTrigger ? (isStop ? 'STOP' : 'TARGET') : o.side === 'buy' ? 'BUY' : 'SELL';
-      ctx.globalAlpha = 1;
-      tag(ctx, g, y, `${kind} ${fmt(px)}`, palette.bg, col);
-    }
-  }
-
-  const p = state.position;
-  if (p && Number.isFinite(p.entryPx) && p.entryPx > 0) {
-    const y = Math.round(g.yOf(p.entryPx)) + 0.5;
-    if (onScreen(y)) {
-      const col = p.szi > 0 ? palette.buy : palette.sell;
-      ctx.globalAlpha = 0.9;
-      line(ctx, g, y, col, 1.5, []);
-      if (showLabels) {
-        ctx.globalAlpha = 1;
-        tag(ctx, g, y, `${p.szi > 0 ? 'LONG' : 'SHORT'} ${fmt(p.entryPx)}`, palette.bg, col);
-      }
-    }
-    /* The liquidation price is the one level on this chart that is not a choice. It is drawn in
-       the loss colour at full strength and it is the only thing in this layer that is. */
-    if (Number.isFinite(p.liquidationPx) && p.liquidationPx > 0) {
-      const ly = Math.round(g.yOf(p.liquidationPx)) + 0.5;
-      if (onScreen(ly)) {
-        ctx.globalAlpha = 1;
-        line(ctx, g, ly, palette.sellHi || palette.sell, 1, [1, 3]);
-        if (showLabels) tag(ctx, g, ly, `LIQ ${fmt(p.liquidationPx)}`, palette.bg, palette.sellHi || palette.sell);
-      }
-    }
-  }
-
-  ctx.globalAlpha = 1;
-  ctx.restore();
+export function endDrag() {
+  if (!drag) return null;
+  const out = drag.price > 0 && drag.price !== drag.from
+    ? { id: drag.id, kind: drag.kind, oid: drag.oid, price: drag.price }
+    : null;
+  drag = null;
+  return out;
 }
+
+export function cancelDrag() { drag = null; }

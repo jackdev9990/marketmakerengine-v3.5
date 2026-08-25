@@ -226,6 +226,57 @@ export async function placeLimitOrder({
   return submit(exch, withBrackets(entry, { reduceOnly, tpPx, slPx, assetIndex, entryIsBuy: isBuy, coinSize, szDecimals, slippage: DEFAULT_SLIPPAGE }));
 }
 
+/**
+ * MOVE a resting order to a new price, which is what dragging its line on the chart does.
+ *
+ * Hyperliquid has a modify action, and it is the right one rather than cancel-then-place: a cancel
+ * followed by a place has a window in between where the order does not exist, and on a fast tape
+ * that window is where the fill you were waiting for happens to somebody else. Modify keeps the
+ * order alive, and the exchange either moves it or refuses.
+ *
+ * Everything except the price is carried over from the order as it stands, because a drag on a
+ * chart says one thing - "not there, HERE" - and must not quietly change the size or the flags.
+ */
+export async function modifyOrder({ agentAccount, coin, order, limitPx } = {}) {
+  await assertAllowed();
+  if (!agentAccount) throw new Error('exchange: no agent key - enable trading first');
+  if (!order?.oid) throw new Error('exchange: which order?');
+  const { exch } = await makeClients(agentAccount);
+  const { assetIndex, szDecimals } = await assetInfo(coin);
+  const px = normalizePrice(limitPx, szDecimals);
+  if (px == null) throw new Error('exchange: that is not a price');
+  const sz = normalizeSize(order.sz, szDecimals, order.reduceOnly ? 'down' : 'nearest');
+  if (sz == null || sz <= 0) throw new Error('exchange: that order has no size left to move');
+
+  /* A TRIGGER MOVES ITS TRIGGER, a limit moves its limit. They are different fields on the same
+     action, and sending the wrong one is how a stop ends up as a resting limit at the stop price -
+     which does not protect anything. */
+  const t = order.isTrigger
+    ? {
+      trigger: {
+        isMarket: true,
+        triggerPx: String(px),
+        tpsl: /tp|take/i.test(order.orderType || '') ? 'tp' : 'sl',
+      },
+    }
+    : { limit: { tif: 'Gtc' } };
+
+  return exch.modify({
+    oid: Number(order.oid),
+    order: {
+      a: assetIndex,
+      b: order.side === 'buy',
+      /* A trigger's `p` is its own slippage-protected close price, not the trigger level. */
+      p: String(order.isTrigger
+        ? normalizePrice(px * (order.side === 'buy' ? 1 + DEFAULT_SLIPPAGE : 1 - DEFAULT_SLIPPAGE), szDecimals, order.side === 'buy' ? 'up' : 'down')
+        : px),
+      s: String(sz),
+      r: !!order.reduceOnly,
+      t,
+    },
+  });
+}
+
 /** Cancel one resting order by exchange order id. */
 export async function cancelOrder({ agentAccount, coin, oid } = {}) {
   await assertAllowed();

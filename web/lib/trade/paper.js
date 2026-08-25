@@ -399,6 +399,20 @@ export function createPaper() {
       return { status: 'ok', response: { data: { statuses: [{ resting: { oid } }] } } };
     },
 
+    /** Move a resting order. Same contract as the live path: only the price changes. */
+    async modify({ coin, order, limitPx }) {
+      const px = Number(limitPx);
+      if (!Number.isFinite(px) || px <= 0) throw new Error('paper: that is not a price');
+      const o = book.orders.find((x) => x.oid === Number(order?.oid));
+      if (!o) throw new Error('paper: that order is no longer resting');
+      if (o.isTrigger) o.triggerPx = px; else o.limitPx = px;
+      o.timestamp = now();
+      /* The sweep runs immediately, because a limit dragged THROUGH the market should fill now
+         rather than on the next tick - which is what the exchange would do with it. */
+      if (!sweep()) commit();
+      return { status: 'ok', response: { data: { statuses: [{ resting: { oid: o.oid } }] } } };
+    },
+
     async cancel({ oid }) {
       book.orders = book.orders.filter((o) => o.oid !== Number(oid));
       commit();

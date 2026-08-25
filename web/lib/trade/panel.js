@@ -285,6 +285,9 @@ function pushLines() {
     dp: panel.asset?.szDecimals ?? 1,
     position: acct.positions.find((p) => p.coin === panel.coin) || null,
     orders: acct.openOrders.filter((o) => o.coin === panel.coin),
+    /* What the ticket is BUILDING, so the level appears on the chart as it is typed and can be
+       dragged from there. One source of truth, read by both surfaces. */
+    draft: panel.draft || panel.ticket?.draft?.() || null,
   });
   panel.api.repaint?.();
 }
@@ -308,8 +311,41 @@ export const tradePanelOpen = () => !!panel;
 /** The chart changed instrument. Re-resolve the coin and tell the ticket. */
 export function syncTradePanel() { if (panel) repoint(); }
 
-/** Put a price into the ticket - the chart's own click-to-price lands here. */
-export function tradePanelSetPrice(px) { panel?.ticket?.setPrice(px); }
+/**
+ * Put a price into the ticket. The chart's draggable levels land here, which is what makes the
+ * chart and the form one surface: `kind` is 'limit', 'tp' or 'sl'.
+ */
+export function tradePanelSetPrice(px, kind = 'limit') { panel?.ticket?.setPrice(px, kind); }
+
+/** Cancel a resting order from its line's own x on the chart. */
+export async function tradePanelCancelOrder(oid) {
+  if (!panel || !canTrade()) return;
+  const order = (panel.broker.state.openOrders || []).find((o) => o.oid === oid);
+  if (!order) return;
+  await cancelFromDock(order);
+}
+
+/**
+ * Move a resting order to where its line was dropped. The exchange is told ONCE, here, on the way
+ * up - never on every frame of the drag.
+ */
+export async function tradePanelMoveOrder(oid, price) {
+  if (!panel || !canTrade()) return;
+  const order = (panel.broker.state.openOrders || []).find((o) => o.oid === oid);
+  if (!order) return;
+  status(`Moving ${order.coin} order to ${price.toFixed(2)}...`, 'pending');
+  try {
+    const res = await panel.broker.modify({ coin: order.coin, order, limitPx: price });
+    const bad = (res?.response?.data?.statuses || []).find((x) => x?.error);
+    status(bad ? bad.error : 'Order moved', bad ? 'error' : 'ok');
+  } catch (err) {
+    status(err?.message || 'Could not move the order', 'error');
+    /* The account feed still holds the old price, and the next frame draws from it - so a refused
+       move puts the line back where the exchange still has it rather than leaving it where the
+       hand let go. */
+    pushLines();
+  }
+}
 
 /* ------------------------------------------------------------------- boot */
 

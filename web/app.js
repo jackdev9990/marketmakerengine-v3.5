@@ -27,8 +27,12 @@ import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTra
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
-import { openTradePanel, closeTradePanel, syncTradePanel, tradePanelOpen } from './lib/trade/panel.js';
+import {
+  openTradePanel, closeTradePanel, syncTradePanel, tradePanelOpen,
+  tradePanelSetPrice, tradePanelCancelOrder, tradePanelMoveOrder,
+} from './lib/trade/panel.js';
 import * as TradeLines from './lib/trade/lines.js';
+import { renderLines } from './lib/trade/lines-draw.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
@@ -2862,6 +2866,8 @@ let paneHits = [];
 let paneDrag = null;
 let colDrag = null; // { side: 'cpl' | 'cpr', x0, w0 } while a profile column edge is carried
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
+/* The trade level being carried: a draft limit / take profit / stop, or a resting order. */
+let tradeDrag = null;
 
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
  * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
@@ -6098,9 +6104,10 @@ function draw() {
      deciding and a position is something you are already in - the decision goes on top. The layer
      draws nothing unless the trade column is open AND pointed at the market on screen. */
   if (TradeLines.hasLines(S.symbol)) {
-    TradeLines.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
+    renderLines(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
       symbol: S.symbol,
       fmt: (pr) => full(pr, S.priceDp ?? 1),
+      hover: TradeLines.hoveredLine(),
     });
   }
 
@@ -7773,6 +7780,24 @@ cv.addEventListener('pointerdown', (e) => {
    * dialog. A grab that never moves is a click, and a click opens the dialog on release. */
   if (S.toolGeom && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH
       && Tools.active() === 'cursor') {
+    /* A TRADE LEVEL IS GRABBED FIRST OF ALL, before an alert and before a drawing. It is the
+       only line on this chart that costs money to be wrong about, so it gets the pointer, and its
+       small x gets it before the line does - a cancel is a click, not a drag that went nowhere. */
+    const closeOid = TradeLines.hitClose(x, yInPlot);
+    if (closeOid != null) {
+      cancelHold();
+      void tradePanelCancelOrder(closeOid);
+      return;
+    }
+    const tid = TradeLines.hitLine(x, yInPlot);
+    if (tid && TradeLines.beginDrag(tid)) {
+      cancelHold();
+      tradeDrag = { id: tid, y0: e.clientY, moved: false };
+      cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = 'ns-resize';
+      return;
+    }
+
     const aid = Alerts.hitLine(x, yInPlot, S.toolGeom, cfg('alerts.mode'));
     if (aid) {
       cancelHold();
@@ -7853,6 +7878,30 @@ cv.addEventListener('pointermove', (e) => {
       S.alertHover = hid;
       schedule();
     }
+  }
+
+  /* CARRYING A TRADE LEVEL. A draft writes straight back into the ticket as it moves - there is no
+     order yet, so there is nothing to be careful about. A RESTING order only follows the cursor;
+     the exchange is told once, on the way up. */
+  if (tradeDrag && S.toolGeom) {
+    const r = rectOf();
+    const py = Math.max(0, Math.min(S.toolGeom.priceH, e.clientY - r.top));
+    if (Math.abs(e.clientY - tradeDrag.y0) > 2) tradeDrag.moved = true;
+    const moved = TradeLines.dragTo(S.toolGeom.priceOfY(py));
+    if (moved && moved.kind !== 'order') {
+      /* Throttled: the ticket re-renders on every write and the pointer moves faster than a form
+         needs to. The final price lands on pointer-up regardless. */
+      const now = performance.now();
+      if (now - (tradeDrag.lastWrite || 0) > 70) {
+        tradeDrag.lastWrite = now;
+        tradePanelSetPrice(moved.price, moved.kind);
+      }
+    }
+    S.cursor = null;
+    S.hover = null;
+    S.markHover = null;
+    schedule();
+    return;
   }
 
   /* Carrying an alert: the line follows the pointer, clamped to the price pane. */
@@ -8120,6 +8169,17 @@ const endDrag = (e) => {
     timeDrag = null;
     samples = [];
     schedule();
+    return;
+  }
+  if (tradeDrag) {
+    const out = TradeLines.endDrag();
+    tradeDrag = null;
+    applyCursor();
+    schedule();
+    if (out) {
+      if (out.kind === 'order') void tradePanelMoveOrder(out.oid, out.price);
+      else tradePanelSetPrice(out.price, out.kind);
+    }
     return;
   }
   if (alertDrag) {
@@ -10176,7 +10236,14 @@ if ($('moreBtn')) {
       const [kind, ...rest] = picked.split(':');
       const name = rest.join(':');
       if (kind === 'dialog') openSettingsDialog(name, api); // menu dialogs are browser pages
-      else if (name.startsWith('shell:')) toShell({ t: 'shell-action', name: name.slice(6) });
+      /* WHAT THIS PANEL IS SHOWING travels with the request, because the shell cannot see it. A
+         pane whose src carries a view is a view CELL; a panel whose active TAB is a view looks
+         like an ordinary chart pane from the outside, and that is the common case - it is what
+         picking News off the chooser makes. Splitting one used to clone the pane's src and hand
+         back a second chart, when what was wanted was a blank half. */
+      else if (name.startsWith('shell:')) {
+        toShell({ t: 'shell-action', name: name.slice(6), viewTab: !!activeTab()?.view });
+      }
       else chromeApi.action(name);
     });
   });

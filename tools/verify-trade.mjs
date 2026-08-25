@@ -302,7 +302,8 @@ check('and ticking reduce-only puts the brackets away', ticketChecks.tpslCleared
  * is: against a stub context that counts what reaches the screen. A layer that silently draws
  * nothing looks exactly like a layer that is switched off. */
 {
-  const { setLines, render, hasLines } = await import('../web/lib/trade/lines.js');
+  const { setLines, hasLines } = await import('../web/lib/trade/lines.js');
+  const { renderLines: render } = await import('../web/lib/trade/lines-draw.js');
   const stub = () => {
     const c = {
       ops: 0, tags: 0, alpha: 1,
@@ -331,8 +332,11 @@ check('and ticking reduce-only puts the brackets away', ticketChecks.tpslCleared
     symbol: 'BTCUSD', coin: 'BTC', dp: 1,
     position: { szi: 0.42, entryPx: 109_800, liquidationPx: 96_120, unrealizedPnl: 600 },
     orders: [
-      { side: 'buy', sz: 0.15, limitPx: 110_100, triggerPx: null, isTrigger: false, orderType: 'Limit' },
-      { side: 'sell', sz: 0.42, limitPx: 0, triggerPx: 105_500, isTrigger: true, orderType: 'Stop Market' },
+      /* Real orders always carry an oid - it is what the cancel and the move are addressed to -
+         so the fixture does too. Without it the hit test answers "order:undefined", which is a
+         line nobody can grab. */
+      { oid: 811, side: 'buy', sz: 0.15, limitPx: 110_100, triggerPx: null, isTrigger: false, orderType: 'Limit' },
+      { oid: 812, side: 'sell', sz: 0.42, limitPx: 0, triggerPx: 105_500, isTrigger: true, orderType: 'Stop Market' },
     ],
   });
   check('the layer reports itself for the market it was pushed for', hasLines('BTCUSD'));
@@ -355,6 +359,56 @@ check('and ticking reduce-only puts the brackets away', ticketChecks.tpslCleared
   const c3 = stub();
   render(c3, { ...geom, yOf: () => -5000 }, palette, 'mono', { symbol: 'BTCUSD', fmt: String });
   check('a level off screen is skipped, not clamped to the edge', c3.ops === 0);
+
+  /* ---------------------------------------------------------- the handles
+   * The lines are draggable, and a hit test that is off by a few pixels is a feature nobody can
+   * use. The renderer records where every line landed; this asks the same questions the pointer
+   * does, at the coordinates the renderer just drew at. */
+  const c4 = stub();
+  render(c4, geom, palette, 'mono', { symbol: 'BTCUSD', fmt: (p) => String(p) });
+  const { hitLine, hitClose, beginDrag, dragTo, endDrag } = await import('../web/lib/trade/lines.js');
+
+  const entryY = geom.yOf(109_800);
+  const orderY = geom.yOf(110_100);
+  check('a resting order line answers the pointer', hitLine(400, orderY) === 'order:811',
+    `got ${hitLine(400, orderY)}`);
+  check('the position entry does NOT - it is not a decision you can drag', hitLine(400, entryY) === null);
+  check('and four pixels away is still the same line', hitLine(400, orderY + 3) === 'order:811');
+  check('nine pixels away is nothing', hitLine(400, orderY + 9) === null);
+
+  check('a resting order carries a cancel', hitClose(0, 0) === null && (() => {
+    /* The x sits inside the label, at the right edge of the plot. */
+    for (let x = geom.plotW - 40; x < geom.plotW; x++) {
+      if (hitClose(x, orderY) === 811) return true;
+    }
+    return false;
+  })());
+
+  check('grabbing a line and moving it reports the new price', (() => {
+    if (!beginDrag('order:811')) return false;
+    const moved = dragTo(107_000);
+    return moved && moved.oid === 811 && moved.price === 107_000;
+  })());
+  check('and letting go returns it once, to be committed once', (() => {
+    const out = endDrag();
+    return out && out.oid === 811 && out.price === 107_000;
+  })());
+  check('letting go without having moved commits nothing',
+    (() => { beginDrag('order:811'); return endDrag() === null; })());
+
+  /* The DRAFT - what the ticket is building - is drawn and grabbable too. */
+  setLines({
+    symbol: 'BTCUSD', coin: 'BTC', dp: 1,
+    position: null,
+    orders: [],
+    draft: { side: 'buy', type: 'limit', limitPx: 108_000, tpPx: 112_000, slPx: 104_000 },
+  });
+  const c5 = stub();
+  render(c5, geom, palette, 'mono', { symbol: 'BTCUSD', fmt: (p) => String(p) });
+  check('a typed limit, take profit and stop all reach the chart', c5.ops >= 3, `${c5.ops} draws`);
+  check('and the typed limit can be grabbed', hitLine(400, geom.yOf(108_000)) === 'draft:limit');
+  check('and the stop knows it is a stop',
+    (() => { beginDrag('draft:sl'); const m = dragTo(103_000); endDrag(); return m?.kind === 'sl'; })());
 
   setLines(null);
 }

@@ -10,7 +10,8 @@
  */
 import { createAccount } from './account.js';
 import {
-  placeMarketOrder, placeLimitOrder, cancelOrder, cancelOrders, closePosition, setLeverage, assetInfo,
+  placeMarketOrder, placeLimitOrder, cancelOrder, cancelOrders, closePosition, setLeverage,
+  assetInfo, modifyOrder,
 } from './exchange.js';
 import { makeCloid } from './format.js';
 import { createPaper } from './paper.js';
@@ -54,6 +55,7 @@ export function createLiveBroker() {
     }),
 
     cancel: ({ coin, oid }) => cancelOrder({ agentAccount: need(), coin, oid }),
+    modify: ({ coin, order, limitPx }) => modifyOrder({ agentAccount: need(), coin, order, limitPx }),
     cancelMany: ({ orders }) => cancelOrders({ agentAccount: need(), orders }),
 
     close: ({ coin, positionSize, fraction }) => closePosition({
