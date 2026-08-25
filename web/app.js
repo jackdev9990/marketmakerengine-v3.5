@@ -4077,15 +4077,6 @@ function draw() {
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
     ctx.setLineDash(gridDash);
-  /* AND NO TWO OF THEM ARE PRINTED ON TOP OF EACH OTHER.
-   *
-   * The nudge above pushes a label that would hang off an edge back inside, which is right - and
-   * on a phone, where the axis carries three or four labels and the last one is always in that
-   * margin, it pushed the final label straight onto its neighbour: "12:0013:00" under the chart,
-   * two times fused into one string. A label that cannot be placed without landing on the one
-   * before it is dropped; the gridline it belongs to is still drawn, which is what the gridline
-   * is for. */
-  let lastRight = -Infinity;
   for (const t of tt) {
       /* The SAME x the candles use - the bar's own anchor, CPL gutter and sub-bar pan included.
          This pass had a private `i * bw`, which parted company with the pane grid below (which
@@ -5731,6 +5722,15 @@ function draw() {
   ctx.fillStyle = PALETTE.inkFaint;
   ctx.font = `${cfg('grid.timeAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
   ctx.textAlign = 'center';
+  /* AND NO TWO OF THEM ARE PRINTED ON TOP OF EACH OTHER.
+   *
+   * The nudge below pushes a label that would hang off an edge back inside, which is right - and
+   * on a phone, where the axis carries three or four labels and the last one is always in that
+   * margin, it pushed the final label straight onto its neighbour: "12:0013:00" under the chart,
+   * two times fused into one string. A label that cannot be placed without landing on the one
+   * before it is dropped; the gridline it belongs to is still drawn, which is what a gridline
+   * is for. */
+  let lastRight = -Infinity;
   for (const t of tt) {
     const x = anchorX(t.index);
     const label = formatTick(t.ts, t.step, tz());
