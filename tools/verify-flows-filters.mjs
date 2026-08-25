@@ -164,6 +164,23 @@ check('and the ones who already had imminent and TWAP on get it too',
   /LIQONLY_MIGRATION_KEY/.test(view)
   && /const LIQONLY_KINDS = \['imminent', 'twap'\]/.test(view)
   && /dropKindsOnce\(kinds, LIQONLY_KINDS, LIQONLY_MIGRATION_KEY\)/.test(view));
+/* THEIR CLOSE RULE IS THE PROFIT, measured rather than assumed. Across the 78 "trader closed ...
+   realizing +X profit" rows in this fixture there is not one loss and not one profit under about
+   five hundred thousand dollars. Ours published on notional alone, which is why one afternoon
+   carried 202 close rows against their 7 - and 115 of ours were losses. */
+const closeProfits = rows.map((t) => /realizing \+(\$[\d,.]+[KMB]?) profit/.exec(t))
+  .filter(Boolean).map((m) => usd(m[1])).filter(Number.isFinite);
+const closeLosses = rows.filter((t) => /realizing -\$/.test(t)).length;
+const closeFloor = closeProfits.length ? Math.min(...closeProfits) : NaN;
+const hlLiqSrc = src('src/live/hlLiq.ts');
+const codePnl = Number(/HL_CLOSE_PNL \?\? ([\d_]+)/.exec(hlLiqSrc)?.[1]?.replace(/_/g, '') ?? 0);
+check('a close is published on its PROFIT, at the floor they publish at',
+  closeProfits.length >= 20 && codePnl > 0 && codePnl <= closeFloor * 1.02,
+  `code ${codePnl.toLocaleString()}, measured ${Math.round(closeFloor).toLocaleString()} over ${closeProfits.length} rows`);
+check('and a losing close is never published - neither is one of theirs',
+  closeLosses === 0 && /\(liq\.pnl \?\? 0\) < CLOSE_PNL/.test(hlLiqSrc),
+  `${closeLosses} losing rows in ${rows.length} messages`);
+
 /* The explosion bands, which are thresholds about how LOUD a row is. */
 const boom = new Map();
 for (const t of rows) {

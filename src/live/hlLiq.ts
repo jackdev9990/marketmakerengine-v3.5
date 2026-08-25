@@ -114,6 +114,14 @@ const ORDER_TTL_MS = 15_000;
    because it was forced, while a fifty-thousand-dollar exit is a Tuesday. The reference publishes
    these in the millions, so that is where this sits. */
 const CLOSE_USD = Number(process.env.HL_CLOSE_USD ?? 1_000_000);
+/* AND THE RULE IS THE PROFIT, NOT THE SIZE. Measured across every close the reference channel
+   published in three forwarded windows - some forty rows - not one is under five hundred thousand
+   dollars of realised profit and not one is a LOSS: +$501.60K, +$505.13K, +$508.98K, +$525.90K,
+   +$544.77K ... +$4.50M. Their sentence is "trader closed X, realizing +Y profit", and the +Y is
+   what earns the row.
+   We published on notional alone, which is why one afternoon carried 202 close rows against their
+   7 - and 115 of ours were losses, which their feed never prints. */
+const CLOSE_PNL = Number(process.env.HL_CLOSE_PNL ?? 500_000);
 
 /* SIZE IS NOT THE ONLY TELL, AND ON ITS OWN IT MISSES THE BIG ONES.
  *
@@ -720,7 +728,9 @@ function release(liq: HlLiquidation, oid = ''): void {
 }
 
 function releaseNow(liq: HlLiquidation): void {
-  if (liq.kind === 'close' && liq.usd < CLOSE_USD) return;
+  /* Both floors, and the profit is the binding one: the size keeps a lucky scalp off the feed,
+     the profit is what the reference actually publishes on. */
+  if (liq.kind === 'close' && (liq.usd < CLOSE_USD || (liq.pnl ?? 0) < CLOSE_PNL)) return;
   /* Back to the precision the venue actually quoted - see decimalsOf. Done here rather than in the
      formatter because it is a fact about the DATUM, not about how it is displayed: every consumer
      of this row, including the recording on disk, should carry the honest number. */
