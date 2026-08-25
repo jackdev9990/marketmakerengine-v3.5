@@ -1002,6 +1002,19 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* The tick badge comes off the canvas with the width stepper, and for the same reason: floating
+   furniture on the plot, which no other chart here has, and on a phone it printed over the newest
+   profile. Its own key, because the stepper's has already run wherever this is read. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoTickBadge')) {
+    if (v(S.settings, 'tpoSet.showTicksMultTop') === true) {
+      setV(S.settings, 'tpoSet.showTicksMultTop', false);
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.tpoTickBadge', '1');
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* The width stepper comes off the canvas - "I don't like the thing at the bottom that says minus
    one x plus, it should just be a normal chart". Its OWN key rather than a line inside the
    migration above, because that one has already run wherever this is being read: a stamped

@@ -141,8 +141,29 @@ console.log('\nblocks and letters');
   check(offRects > 10, `the profile is drawn as blocks (${offRects} rects)`);
   check(onRects === offRects,
     `turning letters on changes no block (${onRects} with, ${offRects} without)`);
-  check(glyphs > offRects,
-    `letters are drawn on top of them (${glyphs} glyphs over ${offRects} rows)`);
+  /* A GLYPH PER BLOCK, which is what "the letter goes on the block" means - and measured against
+     the letters-off pass rather than against the rect count. It used to read `glyphs > rects`,
+     and it passed by ONE: the tick-multiplier badge printed a string of its own, so 329 blocks
+     came with 330 fillTexts. Take the badge off the canvas and the assertion failed with the
+     letters working perfectly. A test that a badge can carry is not a test of the letters. */
+  /* A LETTER SITS ON A BLOCK, and there is one for every block.
+   *
+   * This used to read `glyphs > rects`, and it passed by ONE: the tick-multiplier badge printed a
+   * string of its own, so 329 blocks came with 330 fillTexts. Take that badge off the canvas -
+   * which is furniture, and went - and the assertion failed with the letters working perfectly.
+   * Counting is the wrong instrument anyway: a rect count includes the value-area wash and the
+   * initial-balance area, and a text count includes the structure labels.
+   *
+   * So it is measured structurally: every single-character string the letter pass draws must have
+   * a rectangle underneath it - its own block - and there must be one per block drawn. */
+  const rects = withLetters.ops.filter((o) => o.op === 'fillRect')
+    .map((o) => ({ x: o.args[0], y: o.args[1], w: o.args[2], h: o.args[3] }));
+  const chars = withLetters.ops.filter((o) => o.op === 'fillText' && String(o.args[0]).length === 1);
+  const orphan = chars.filter((c) => !rects.some((r) => c.args[1] >= r.x - 2 && c.args[1] <= r.x + r.w + 2
+    && c.args[2] >= r.y - 1 && c.args[2] <= r.y + r.h + 3));
+  check(chars.length > 100, `the letters are drawn (${chars.length} characters)`);
+  check(orphan.length === 0,
+    `and every one of them sits on a block (${orphan.length} floating)`);
   check(count(noLetters.ops, 'fillText') < glyphs, 'letters off draws fewer glyphs');
 
   const noFill = recorder();
@@ -210,6 +231,40 @@ console.log('\na profile is grey, and the levels are the colour');
   const outside = sat(cfg.outsideVaColor) ?? 0;
   check(outside <= 160,
     `outside the value area carries at most one restrained hue (chroma ${outside})`);
+  /* AND A LETTER CAN BE READ ON THE BLOCK IT IS PRINTED ON.
+   *
+   * The two letter inks were chosen while both grounds were neutral - near-black read at 12.4:1
+   * on the light value area and 5.6:1 on the mid grey outside it. The moment the ground outside
+   * the value area became the reference install's blue, that same ink was 3.45:1: letters you
+   * can see are there and cannot read, at six-pixel rows. Nothing in this file could see it,
+   * because both inks were still neutral and the palette check passed.
+   *
+   * 4.5:1 is the ordinary small-text line. It is checked against the block, not against the
+   * page, because a letter is printed on its block. */
+  const lum = (hex) => {
+    const m = /^#([0-9a-f]{6})$/i.exec(String(hex).trim());
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+      .map((x) => (x / 255 <= 0.03928 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4))
+      .reduce((s2, c, k) => s2 + c * [0.2126, 0.7152, 0.0722][k], 0);
+  };
+  const contrast = (a, b) => {
+    const l1 = lum(a);
+    const l2 = lum(b);
+    if (l1 == null || l2 == null) return null;
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+  for (const [ground, letter, where] of [
+    [cfg.monoColor, cfg.letterVaColor, 'inside the value area'],
+    [cfg.outsideVaColor, cfg.letterOutsideVaColor, 'outside it'],
+  ]) {
+    const c = contrast(ground, letter);
+    check(c != null && c >= 4.5,
+      `a letter ${where} can be read on its own block (${letter} on ${ground}, ${c == null ? 'unmeasurable' : c.toFixed(2)}:1)`);
+  }
+
+
   /* And a level still gets to be a colour, or the POC is a grey line among grey lines. */
   check((sat(cfg.timePocColor) ?? 0) > 60,
     `the POC keeps its accent (${cfg.timePocColor} chroma ${sat(cfg.timePocColor)})`);

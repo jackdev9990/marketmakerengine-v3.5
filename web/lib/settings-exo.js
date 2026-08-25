@@ -156,7 +156,12 @@ function tpoGroups() {
            loudest tinted thing left on a chart that is otherwise measured in greys. */
         profileCandleColor: color('Profile candle colour', '#8a8f98'),
         leftPadding: num('VA, Tails, Singles left padding', 0, 0, 200, 1),
-        showTicksMultTop: bool('Show TPO Ticks per bar multiplier (top)', true),
+        /* OFF, for the same reason the width stepper came off the canvas: it is furniture painted
+           on the plot, and no other chart in this product has any. The reference does show the
+           tick multiplier - in its TOOLBAR, as "TPO * 8", beside the controls it belongs with -
+           and on a phone ours landed in the middle of the newest profile. The row height is
+           stated where it is set, in the tick control and in TPO settings. */
+        showTicksMultTop: bool('Show TPO Ticks per bar multiplier (top)', false),
         /* OFF, at the owner's word: "I don't like the thing at the bottom that says minus one x
            plus - it should just be a normal chart". The reference does paint that stepper on its
            canvas and his install has it on, but a widget floating over the plot is the one piece
@@ -215,7 +220,15 @@ function tpoGroups() {
          * its light blocks. Ink chosen for the ground, then: near-black inside the value area,
          * near-white outside it. */
         letterVaColor: color('TPO Letter, VA colour', '#10141f'),
-        letterOutsideVaColor: color('TPO Letter, outside VA colour', '#1b1f28'),
+        /* WHITE, because the ground under it stopped being grey.
+         *
+         * These two inks were chosen when both blocks were neutral: near-black read at 12.4:1 on
+         * the light value area and at 5.6:1 on the mid grey outside it. The ground outside the
+         * value area is his install's blue now, and near-black on #4a72b8 is 3.45:1 - under the
+         * 4.5 a small character needs, which at six-pixel rows means letters you can see are
+         * there and cannot read. White is the best available on that blue at 4.78:1, and it is
+         * measured rather than picked: see the contrast check in verify:tpo. */
+        letterOutsideVaColor: color('TPO Letter, outside VA colour', '#ffffff'),
         letterOpacity: num('TPO Letter opacity', 100, 1, 100, 1),
         minFontForLetters: num('Min. font size to show Letters', 1, 1, 20, 1),
         letterWidthRatio: num('Letter auto-size Width ratio', 1.5, 0.5, 5, 0.1),

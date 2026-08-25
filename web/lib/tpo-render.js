@@ -267,8 +267,13 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
     ? frameCellW
     : (s.maxCount * wantW > room ? Math.max(0.35, room / s.maxCount) : wantW);
   /* Letters need the CELL as well as the row: a glyph in a two-pixel column is a smear whatever
-     the point size says, and that smear over every block is the "static" look. */
-  const showLetters = cfg.showLetters && fontSize >= cfg.minFontForLetters && rowH >= 4
+     the point size says, and that smear over every block is the "static" look.
+     AND THE ROW HAS A FLOOR OF ITS OWN, which is the reference install's `minHeightForTPOText` -
+     six, and the one TPO setting that is identical across all twenty-five of his chart tabs. The
+     minimum FONT size is a different question and he runs it as low as one; a one-point letter
+     is not a letter, and the row height is what actually decides whether a character can be a
+     character. Four let a five-pixel row print ink nobody can read as a letter. */
+  const showLetters = cfg.showLetters && fontSize >= cfg.minFontForLetters && rowH >= 6
     && cellW >= fontSize * 0.7;
   const maxCols = Math.max(1, Math.ceil(room / cellW));
   const profileW = Math.min(room, s.maxCount * cellW);
