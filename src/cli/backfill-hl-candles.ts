@@ -91,6 +91,17 @@ async function oneGrid(
   const key: DatasetKey = { venue: 'hyperliquid', symbol, tickSize: tick, tfMs };
   const manifest = loadManifest(key);
 
+  /* NOTHING TO ADD MEANS NOTHING TO ASK FOR.
+   *
+   * This used to fetch first and check the manifest after, so a second run - the one that picks up
+   * whatever the venue rate-limited on the first - spent nine hundred and sixty requests to write
+   * almost nothing, and took as long as the run that did the work. Today is never written, so the
+   * newest day this can own is yesterday: if yesterday is already stored there is no window left
+   * to fill, and the whole symbol-interval is skipped without a request. That is what makes a
+   * re-run cheap enough to be worth scheduling. */
+  const yesterday = utcDay(Date.now() - 86_400_000);
+  if (manifest.days[yesterday]?.status === 'done') return { days: 0, bars: 0 };
+
   /* startTime 0 asks for everything; the venue answers with its 5,000-bar cap, newest-anchored. */
   const rows = await fetchHlCandles(symbol, interval, 0, Date.now());
   if (!rows.length) return { days: 0, bars: 0 };
