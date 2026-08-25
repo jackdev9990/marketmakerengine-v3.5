@@ -1069,7 +1069,22 @@ export function createLadder(host, api) {
 
     const priceW = clamp(Math.round(ladderW * 0.3), 58, 116);
     const px = snap((ladderW - priceW) / 2);
-    const sideW = px;
+    /* WHAT TRADED, IN ITS OWN COLUMNS - which is how the DOM this is measured against is built.
+     *
+     * Exocharts' ladder is `bid, at_bid, PRICE, at_ask, ask`: the resting size on the outside,
+     * what has actually traded into each side immediately beside the price, and the price down
+     * the middle. That pairing is the whole reading - a wall with nothing trading into it is a
+     * different object from one price has been sawing at - and drawing it as a wash behind the
+     * price column, which is what this did, says the total and hides the split.
+     *
+     * The columns cost width, so they are taken only when the column has width to give. Under
+     * 300 the ground behind the price is still the honest fallback: it carries the shape, and a
+     * shape is what a 200-pixel column can hold. */
+    const tradedOn = tradedMode() !== 'Off';
+    const atW = tradedOn && ladderW >= 300 ? clamp(Math.round(ladderW * 0.11), 30, 54) : 0;
+    const bidR = snap(px - atW);          // right edge of the bid bars
+    const askL = snap(px + priceW + atW); // left edge of the ask bars
+    const sideW = bidR;
     const fmtSize = sizeFormatter();
     const fpx = clamp(Math.round(rowH * 0.62), 8, 13);
 
@@ -1158,11 +1173,21 @@ export function createLadder(host, api) {
     const uLab = unitLabel();
     const wide = sideW > 74;
     ctx.textAlign = 'right';
-    ctx.fillText(wide ? `BID (${uLab})` : 'BID', snap(px - 6), snap(HEAD_H + COLHEAD_H / 2));
+    ctx.fillText(wide ? `BID (${uLab})` : 'BID', snap(bidR - 6), snap(HEAD_H + COLHEAD_H / 2));
     ctx.textAlign = 'center';
     ctx.fillText('PRICE', snap(px + priceW / 2), snap(HEAD_H + COLHEAD_H / 2));
     ctx.textAlign = 'left';
-    ctx.fillText(wide ? `ASK (${uLab})` : 'ASK', snap(px + priceW + 6), snap(HEAD_H + COLHEAD_H / 2));
+    ctx.fillText(wide ? `ASK (${uLab})` : 'ASK', snap(askL + 6), snap(HEAD_H + COLHEAD_H / 2));
+    if (atW) {
+      /* Named for what the print was, not for which way it moved the tape: volume that traded
+         INTO the bid is a sale, and the two columns are on the side of the price that the
+         liquidity they hit was resting on. */
+      ctx.fillStyle = withAlpha(PALETTE.inkFaint, 0.9);
+      ctx.textAlign = 'center';
+      ctx.fillText('SELLS', snap(px - atW / 2), snap(HEAD_H + COLHEAD_H / 2));
+      ctx.fillText('BUYS', snap(px + priceW + atW / 2), snap(HEAD_H + COLHEAD_H / 2));
+      ctx.fillStyle = PALETTE.inkDim;
+    }
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1191,7 +1216,11 @@ export function createLadder(host, api) {
     if (traded) {
       for (const r of visible) {
         const t = traded.at(r.p);
-        if (t) tradedRef = Math.max(tradedRef, t.buy + t.sell);
+        if (!t) continue;
+        /* Scaled against the biggest ONE SIDE when the two are drawn as separate columns, and
+           against the busiest ROW when they share one ground - a bar means "against the biggest
+           thing of its own kind", and mixing the two makes every column half-length. */
+        tradedRef = Math.max(tradedRef, atW ? Math.max(t.buy, t.sell) : t.buy + t.sell);
       }
     }
     const lastRowIdx = st.lastPrice != null
@@ -1267,7 +1296,7 @@ export function createLadder(host, api) {
         if (cumBid) {
           const cw = snap(smooth('C' + key, Math.max(1, Math.round((r.cum / cumRef) * (sideW - 6)))));
           ctx.fillStyle = withAlpha(col, 0.1);
-          ctx.fillRect(isBid ? px - cw : px + priceW, by, cw, bh);
+          ctx.fillRect(isBid ? bidR - cw : askL, by, cw, bh);
         }
         /* A PULL STAYS THE SIDE'S OWN COLOUR. It used to wash to grey, and with a book updating
            ten times a second a third of the column was mid-flash at any instant - so a quarter of
@@ -1275,13 +1304,13 @@ export function createLadder(host, api) {
            Two hues is the entire language of a ladder. Size arriving brightens; size being cut
            dims; both stay the side they belong to. */
         ctx.fillStyle = withAlpha(col, k > 0 ? (grew ? 0.34 + 0.44 * k : 0.34 - 0.16 * k) : 0.34);
-        ctx.fillRect(isBid ? px - w : px + priceW, by, w, bh);
+        ctx.fillRect(isBid ? bidR - w : askL, by, w, bh);
         /* The biggest resting level in the column is outlined rather than recoloured: it is the
            one row being watched for a pull, and it has to stay findable at a glance. */
         if (sz === maxRow && maxRow > 0) {
           ctx.strokeStyle = withAlpha(col, 0.95);
           ctx.lineWidth = 1;
-          ctx.strokeRect((isBid ? px - w : px + priceW) + hairline(), by + hairline(), Math.max(1, w - g), Math.max(1, bh - g));
+          ctx.strokeRect((isBid ? bidR - w : askL) + hairline(), by + hairline(), Math.max(1, w - g), Math.max(1, bh - g));
         }
         /* THE MARK ONLY APPEARS WHEN IT HAS SOMETHING TO SAY.
          *
@@ -1297,14 +1326,14 @@ export function createLadder(host, api) {
         if (showHeld && heldSz < sz * HELD_SHARE && w > 3) {
           const hw = Math.max(0, Math.min(w, Math.round((heldSz / ref) * (sideW - 6))));
           if (w - hw < 3) return;   // a gap too small to see is a mark with nothing to say
-          const hx = isBid ? px - hw : px + priceW + hw;
+          const hx = isBid ? bidR - hw : askL + hw;
           ctx.fillStyle = withAlpha(isBid ? PALETTE.buyHi : PALETTE.sellHi, 0.95);
           ctx.fillRect(snap(hx) - (isBid ? g : 0), by, g, bh);
         }
         if (rowH >= 12) {
           ctx.fillStyle = capped || sz === maxRow ? PALETTE.ink : PALETTE.inkDim;
           ctx.textAlign = isBid ? 'right' : 'left';
-          ctx.fillText(fmtSize(sz), snap(isBid ? px - 5 : px + priceW + 5), snap(ys + yh / 2));
+          ctx.fillText(fmtSize(sz), snap(isBid ? bidR - 5 : askL + 5), snap(ys + yh / 2));
         }
       };
       drawSide(r.bSz, true, r.bHeld);
@@ -1313,15 +1342,40 @@ export function createLadder(host, api) {
       if (traded && tradedRef > 0) {
         const t = traded.at(r.p);
         if (t && t.buy + t.sell > 0) {
-          const w = smooth('T' + r.key, Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2))));
-          const buyW = snap(smooth('Tb' + r.key, Math.round(w * (t.buy / (t.buy + t.sell)))));
-          /* Buys from the left, sells from the right, meeting where the split is - so a row that
-             traded mostly into offers leans one way and the eye reads the balance without a
-             number. Kept faint: this is ground for the price, never a competitor to it. */
-          ctx.fillStyle = withAlpha(PALETTE.buy, 0.3);
-          ctx.fillRect(px + g, ys + g, buyW, yh - 2 * g);
-          ctx.fillStyle = withAlpha(PALETTE.sell, 0.3);
-          ctx.fillRect(px + g + buyW, ys + g, snap(w) - buyW, yh - 2 * g);
+          if (atW) {
+            /* A COLUMN EACH, with the number in it. Sells sit against the bid side and buys
+               against the ask side, so the row reads outward from the price: what was resting,
+               and what was taken. The bar behind each figure is that figure against the busiest
+               row on screen - it is what makes a level someone has been hitting for ten minutes
+               findable without reading a single number. */
+            const draw = (v, x0c, alignRight) => {
+              if (!(v > 0)) return;
+              const col = alignRight ? PALETTE.sell : PALETTE.buy;
+              const bw = snap(smooth('T' + (alignRight ? 's' : 'b') + r.key,
+                Math.max(1, Math.round((v / tradedRef) * (atW - 2)))));
+              ctx.fillStyle = withAlpha(col, 0.26);
+              ctx.fillRect(alignRight ? snap(x0c + atW) - bw : snap(x0c), ys + g, bw, yh - 2 * g);
+              if (rowH >= 12) {
+                ctx.fillStyle = withAlpha(PALETTE.ink, 0.85);
+                ctx.textAlign = alignRight ? 'right' : 'left';
+                ctx.fillText(fmtSize(v), snap(alignRight ? x0c + atW - 4 : x0c + 4), snap(ys + yh / 2));
+              }
+            };
+            ctx.font = `${Math.max(8, fpx - 1)}px ${PALETTE.uiNum}`;
+            draw(t.sell, px - atW, true);
+            draw(t.buy, px + priceW, false);
+            ctx.font = `${fpx}px ${PALETTE.uiNum}`;
+          } else {
+            const w = smooth('T' + r.key, Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2))));
+            const buyW = snap(smooth('Tb' + r.key, Math.round(w * (t.buy / (t.buy + t.sell)))));
+            /* Buys from the left, sells from the right, meeting where the split is - so a row
+               that traded mostly into offers leans one way and the eye reads the balance without
+               a number. Kept faint: this is ground for the price, never a competitor to it. */
+            ctx.fillStyle = withAlpha(PALETTE.buy, 0.3);
+            ctx.fillRect(px + g, ys + g, buyW, yh - 2 * g);
+            ctx.fillStyle = withAlpha(PALETTE.sell, 0.3);
+            ctx.fillRect(px + g + buyW, ys + g, snap(w) - buyW, yh - 2 * g);
+          }
         }
       }
 
@@ -1447,6 +1501,14 @@ export function createLadder(host, api) {
     ctx.lineTo(px + hairline(), top + bodyH);
     ctx.moveTo(px + priceW + hairline(), top);
     ctx.lineTo(px + priceW + hairline(), top + bodyH);
+    if (atW) {
+      /* Five columns need four rules, or the traded figures read as part of the resting size
+         beside them - which is the one confusion this layout exists to remove. */
+      ctx.moveTo(bidR + hairline(), top);
+      ctx.lineTo(bidR + hairline(), top + bodyH);
+      ctx.moveTo(askL + hairline(), top);
+      ctx.lineTo(askL + hairline(), top + bodyH);
+    }
     ctx.stroke();
 
     /* -------- footer: the hovered row, in full -------- */
