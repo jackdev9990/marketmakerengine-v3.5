@@ -44,3 +44,20 @@ export function nearestStepIndex(mult) {
    sizes the row so the whole published book lands in the column; `Chart` takes the chart's own
    tick, so one ladder row is one footprint row and the two can be read against each other. */
 export const GROUP_OPTIONS = ['Auto', 'Fit', 'Chart', ...STEP_MULTS.map((m) => `x${m}`)];
+
+/* THE DECIMALS A ROW SIZE IS PRINTED TO, taken from the size ITSELF.
+ *
+ * The old rule was "anything a dollar or more prints whole", and it made a correct ladder look
+ * broken: a 2.5-wide row printed 78,685 / 78,683 / 78,680 / 78,678 - a column of uneven gaps,
+ * the one thing a price ladder must never show - and the stepper above it read "3" for a row
+ * that is two and a half. It was wrong under a dollar too: a 0.25 row rounded to one decimal and
+ * printed the same price twice running.
+ *
+ * A row size is a number off a list, so the answer is the shortest form that still IS that
+ * number. It lives here rather than in the ladder because it is arithmetic with no document
+ * behind it - which is what lets `npm run verify:domstep` hold it to its word.
+ */
+export function stepDecimals(s) {
+  for (let d = 0; d <= 6; d++) if (Math.abs(s - Number(s.toFixed(d))) < 1e-9) return d;
+  return 6;
+}

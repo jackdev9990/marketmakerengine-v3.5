@@ -37,7 +37,7 @@ import { PALETTE, short, full, snapTextOn } from './draw.js';
 import { acquireStream } from './live-streams.js';
 import { withAlpha } from './tpo-render.js';
 import { showMenuAt } from './menu.js';
-import { STEP_MULTS, nearestStepIndex } from './dom-ranges.js';
+import { STEP_MULTS, nearestStepIndex, stepDecimals } from './dom-ranges.js';
 
 /* AUTO is not restricted to the stepper's rungs, and it matters more than it sounds. Snapping to
    the manual list meant a book that wanted x1128 got x2000, so the column drew twice the price
@@ -499,9 +499,9 @@ export function createLadder(host, api) {
   const step = () => (st.tick || 0.5) * groupMult();
   const rowHeight = () => clamp(Number(api.get('domWin.rowHeight')) || 18, 10, 40);
 
-  /* Decimals for a price printed at this row size. A $25 row wants no decimal point; a 0.0001
-     row wants four. */
-  const decimals = (s) => (s >= 1 ? 0 : Math.min(6, Math.ceil(-Math.log10(s))));
+  /* Decimals for a price printed at this row size - see stepDecimals, which lives in dom-ranges
+     because it is arithmetic with no document behind it and a gate reads it there. */
+  const decimals = stepDecimals;
 
   /* WHAT A SIZE IS COUNTED IN, which is not the same question on every contract and is why this
    * ladder could not be compared with anybody else's.
