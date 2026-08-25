@@ -37,7 +37,22 @@ const { defaults } = await import('../web/lib/settings.js');
 const { RAIL, INDICATORS, RAIL_MENUS } = await import('../web/lib/chrome.js');
 
 const tree = defaults();
-const code = ['app.js', ...readdirSync(join(WEB, 'lib')).map((f) => join('lib', f))]
+/* EVERY .js UNDER web/, not every ENTRY in web/lib.
+ *
+ * This read the directory listing and handed each name straight to readFileSync, which was fine
+ * for exactly as long as lib/ held nothing but files. The trade panel arrived as lib/trade/ and
+ * the whole gate died on EISDIR - a chain in `npm run check` stopped by a folder. Walking for
+ * source is also what this wants: a control declared in lib/trade/ticket.js is as real as one in
+ * lib/menu.js, and a scan that cannot see it would call it unread. */
+const sources = [];
+const walk = (dir) => {
+  for (const ent of readdirSync(join(WEB, dir), { withFileTypes: true })) {
+    if (ent.isDirectory()) walk(join(dir, ent.name));
+    else if (ent.name.endsWith('.js')) sources.push(join(dir, ent.name));
+  }
+};
+walk('lib');
+const code = ['app.js', ...sources]
   .map((f) => readFileSync(join(WEB, f), 'utf8'))
   .join('\n');
 
