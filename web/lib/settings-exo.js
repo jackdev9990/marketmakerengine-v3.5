@@ -148,7 +148,10 @@ function tpoGroups() {
         closeArrowCluster: bool('Close Arrow on cluster', true),
         closeArrowColor: color('Close Arrow colour', C.poc),
         showProfileCandle: bool('Show Profile Candle', true, 'Draws the session candle beside its profile.'),
-        profileCandleColor: color('Profile candle colour', C.dim),
+        /* Neutral, like everything else on the profile: C.dim is a blue-grey at eighteen per
+           cent saturation and the candle is a tall bar beside every session, so it was the
+           loudest tinted thing left on a chart that is otherwise measured in greys. */
+        profileCandleColor: color('Profile candle colour', '#8a8f98'),
         leftPadding: num('VA, Tails, Singles left padding', 0, 0, 200, 1),
         showTicksMultTop: bool('Show TPO Ticks per bar multiplier (top)', true),
         /* OFF, at the owner's word: "I don't like the thing at the bottom that says minus one x
@@ -175,8 +178,21 @@ function tpoGroups() {
          * tails, and the whole overlay reads as something that failed to load. */
         profileOpacity: num('TPO Profile opacity', 100, 1, 100, 1),
         useMonoColor: bool('Use TPO Mono colour', true),
-        monoColor: color('TPO Mono colour', C.vwap),
-        outsideVaColor: color('Outside VA colour', C.faint),
+        /* A MARKET PROFILE IS MONOCHROME, and this is measurable rather than a taste.
+         *
+         * Sampled off the reference tool's own TPO chart (tools/_palcmp.mjs over
+         * _tpo/ref/crop-tpo-panel.png): every colour covering that profile is a pure grey -
+         * #303030 through #f0f0f0 at zero saturation - and exactly one saturated colour appears
+         * anywhere in the region, the dark red of the POC line, on 0.3% of the pixels. The same
+         * measurement over ours came back with every single entry between 17% and 55%
+         * saturation, because the value area was painted in the VWAP blue and the ground outside
+         * it in a blue-grey. That is the whole of "it feels like it's made by AI": a picture
+         * tinted an accent colour somebody liked, where every tool a reader knows is grey with
+         * one accent reserved for a level.
+         *
+         * Light inside the value area, mid grey outside it, and the POC keeps the red. */
+        monoColor: color('TPO Mono colour', '#d1d4dc'),
+        outsideVaColor: color('Outside VA colour', '#7a7e85'),
         letterColorMode: pick('TPO Letter color mode', 'TPO Letters VA Color', TPO_LETTER_MODES),
         /* THE LETTER HAS TO READ AGAINST ITS OWN BLOCK.
          *
@@ -187,7 +203,7 @@ function tpoGroups() {
          * its light blocks. Ink chosen for the ground, then: near-black inside the value area,
          * near-white outside it. */
         letterVaColor: color('TPO Letter, VA colour', '#10141f'),
-        letterOutsideVaColor: color('TPO Letter, outside VA colour', '#cfd6e2'),
+        letterOutsideVaColor: color('TPO Letter, outside VA colour', '#1b1f28'),
         letterOpacity: num('TPO Letter opacity', 100, 1, 100, 1),
         minFontForLetters: num('Min. font size to show Letters', 3, 1, 20, 1),
         letterWidthRatio: num('Letter auto-size Width ratio', 1.5, 0.5, 5, 0.1),
@@ -227,7 +243,7 @@ function tpoGroups() {
         useVolumeForVa: bool('Use Volume for VA Calculation', false,
           'Off counts TPO letters; on weights by traded volume, which is the footprint VA.'),
         showVaLines: bool('Show VA Lines', true),
-        vaLineColor: color('VA line colour', C.va),
+        vaLineColor: color('VA line colour', '#9da1a8'),
         vaLineWidth: num('VA line width', 1, 1, 6, 1),
         showVaArea: bool('Show VA area', false),
         showVaRangeText: bool('Show VA range text', false),
@@ -435,7 +451,16 @@ function tpoGroups() {
     tpoMp2: {
       title: 'TPO MP statistics 2',
       fields: {
-        show: bool('Show MP statistics 2', true),
+        /* OFF, as the reference install has both strips (TPO_ShowSessStats and
+           TPO_ShowSessStats2 are false across all twenty-five of his chart tabs).
+         *
+         * It shipped on here on the argument that "the caption is what names a profile", and on
+         * three sessions that is true. On twenty it is sixty lines of small grey text scattered
+         * across the plot, each one describing the distribution beneath it in a place the eye
+         * has to visit - the loudest thing on a chart whose subject is a shape. A profile is
+         * named by where it sits on the time axis; the numbers are one hover away in the
+         * readout, and one checkbox away here for anyone who wants them printed. */
+        show: bool('Show MP statistics 2', false),
         shortNumbers: bool('MP statistics 2 short numbers', true),
         opacity: num('MP statistics 2 Text opacity', 50, 1, 100, 1),
         b1Prefix: text('Block 1 prefix', 'POC:'),

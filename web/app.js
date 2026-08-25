@@ -822,6 +822,48 @@ try {
   }
 } catch { /* private mode: the defaults simply stay */ }
 
+/* THE CAPTION COMES OFF EVERY PROFILE. Both of the reference install's statistics strips are
+   off - TPO_ShowSessStats and TPO_ShowSessStats2, across all twenty-five of his chart tabs - and
+   ours shipped the second one on. On twenty profiles that is sixty lines of small grey text
+   scattered over the plot. Only the value this shipped with moves. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoCaptionOff')) {
+    if (v(S.settings, 'tpoMp2.show') === true) setV(S.settings, 'tpoMp2.show', false);
+    localStorage.setItem('orderflow.migrated.tpoCaptionOff', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* THE PROFILE GOES MONOCHROME, which is what the reference measures as.
+ *
+ * Sampled off its own TPO chart, every colour covering a profile there is a pure grey and the
+ * only saturated thing in the region is the red POC line. Ours came back with every entry
+ * between 17% and 55% saturation - the value area in the VWAP blue, the ground outside it in a
+ * blue-grey - which is why it read as designed rather than as a chart. Only the exact shipped
+ * pair moves, so a colour anyone has picked stays picked.
+ */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoMono')) {
+    if (v(S.settings, 'tpoBlocks.monoColor') === '#7aa2f7'
+      && v(S.settings, 'tpoBlocks.outsideVaColor') === '#4d5666') {
+      setV(S.settings, 'tpoBlocks.monoColor', '#d1d4dc');
+      setV(S.settings, 'tpoBlocks.outsideVaColor', '#7a7e85');
+    }
+    /* The profile candle with them - a blue-grey bar the height of the session beside every
+       profile is the loudest tinted mark left once the blocks are grey. */
+    if (v(S.settings, 'tpoSet.profileCandleColor') === '#7c8798') {
+      setV(S.settings, 'tpoSet.profileCandleColor', '#8a8f98');
+    }
+    /* The value-area lines with them: a dark blue-grey dash over a light grey block is the one
+       mark on the profile that could not be seen at all. */
+    if (v(S.settings, 'tpoVa.vaLineColor') === '#3a4657') {
+      setV(S.settings, 'tpoVa.vaLineColor', '#9da1a8');
+    }
+    localStorage.setItem('orderflow.migrated.tpoMono', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the defaults simply stay */ }
+
 /* The TPO letters take ink chosen for the block they are printed on: they shipped as the block
    colours themselves, which at the zoom where letters appear is a character the same colour as
    its own background. Only the exact old pair moves. */
@@ -830,7 +872,7 @@ try {
     if (v(S.settings, 'tpoBlocks.letterVaColor') === '#7aa2f7'
       && v(S.settings, 'tpoBlocks.letterOutsideVaColor') === '#4d5666') {
       setV(S.settings, 'tpoBlocks.letterVaColor', '#10141f');
-      setV(S.settings, 'tpoBlocks.letterOutsideVaColor', '#cfd6e2');
+      setV(S.settings, 'tpoBlocks.letterOutsideVaColor', '#1b1f28');
       saveSettings(S.settings);
     }
     localStorage.setItem('orderflow.migrated.tpoLetterInk', '1');
@@ -5359,6 +5401,10 @@ function draw() {
       drawFpbs(ctx, pane, bars, pg, {
         rowSpec: cfg('fpbs.rowSpec'), hideZeros: cfg('fpbs.hideZeros'), legendLeft: cfg('fpbs.legendLeft'),
         zone: tz(),
+        /* WHICH bar is still being written, so the strip eases THAT cell wherever it sits on
+           screen rather than whichever bar happens to be at the right edge. Null when nothing is
+           streaming - a historical day has no cell that moves. */
+        liveTime: S.live && SRC.length ? SRC[SRC.length - 1].timeStart : null,
         /* Its CVD rows offer a "Session" basis, and a session is whatever `data.session` says. */
         session: sessionName(),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),

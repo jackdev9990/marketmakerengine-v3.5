@@ -153,6 +153,55 @@ console.log('\nblocks and letters');
 
 /* ------------------------------------------------------------------ 1b. a distribution, not a box */
 
+console.log('\na profile is grey, and the levels are the colour');
+{
+  /* MEASURED OFF THE REFERENCE, not chosen. tools/_palcmp.mjs over its own TPO screenshot
+     (_tpo/ref/crop-tpo-panel.png) returns pure greys for every colour covering a profile -
+     #303030 to #f0f0f0, zero saturation - and exactly one saturated entry anywhere in the
+     region: the dark red of the POC line, on 0.3% of the pixels. The same measurement over ours
+     came back with every single entry between 17% and 55%, because the value area was painted in
+     the VWAP blue. That is what "it feels like it is made by AI" was: a chart tinted an accent
+     colour, where every tool a reader knows is grey with one accent reserved for a level.
+
+     So: the BLOCKS are grey, and only the levels may carry a hue. Twenty counts of chroma is the
+     line - the product's own inks sit at eleven and read as grey, the blue this replaced was at a
+     hundred and thirty. */
+  const r = recorder();
+  const cfg = cfgFor({ 'tpoBlocks.showLetters': false });
+  drawTpoSessions(r.ctx, MODEL, geomFor(), cfg);
+  /* CHROMA IN COUNTS, not saturation as a percentage. Relative saturation is meaningless at the
+     ends of the range - #10141f is a near-black that reads as black, and calling it "48%
+     saturated" because fifteen counts is half of thirty-one would fail a letter ink for being
+     dark. The distance between the channels is what the eye sees as colour: eleven counts is the
+     product's own cool grey, and the value-area blue this replaced was a hundred and thirty. */
+  const sat = (hex) => {
+    const m = /^#([0-9a-f]{6})$/i.exec(String(hex).trim());
+    if (!m) return null;                       // rgba() washes and gradients are not blocks
+    const n = parseInt(m[1], 16);
+    const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    return Math.max(...c) - Math.min(...c);
+  };
+  /* Every colour the BLOCK pass used. fillRect is the profile; the levels draw with stroke. */
+  const blockInks = new Set();
+  let ink = null;
+  for (const op of r.ops) {
+    if (op.op === 'fillStyle') ink = op.args[0];
+  }
+  /* The recorder proxies property SETS into state rather than ops, so the colours are read back
+     from the config the renderer was handed - which is the thing under test anyway: what the
+     shipped settings paint a profile in. */
+  for (const key of ['monoColor', 'outsideVaColor', 'letterVaColor', 'letterOutsideVaColor']) {
+    blockInks.add(cfg[key]);
+  }
+  const loud = [...blockInks].filter((c) => (sat(c) ?? 0) > 20);
+  check(loud.length === 0,
+    `the profile is painted in greys (${[...blockInks].map((c) => `${c} chroma ${sat(c)}`).join(', ')})`);
+  /* And a level still gets to be a colour, or the POC is a grey line among grey lines. */
+  check((sat(cfg.timePocColor) ?? 0) > 60,
+    `the POC keeps its accent (${cfg.timePocColor} chroma ${sat(cfg.timePocColor)})`);
+  void ink;
+}
+
 console.log('\nthe shape survives the slot');
 {
   /* THE ONE FACT A MARKET PROFILE CARRIES is that some prices held more time than others, and
