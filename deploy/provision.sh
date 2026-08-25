@@ -124,7 +124,12 @@ REMOTE
 say "starting liquiditycharts on the new box"
 $S "root@$NEW" bash -s <<'REMOTE'
 set -e
-systemctl enable --now nginx
+# ENABLE IS NOT RELOAD. apt starts nginx the moment it installs it, with the stock config, so by
+# the time the site is copied in nginx is already running - and `enable --now` on a running unit
+# does nothing at all. The site sat on disk, unread, and the box served the default page on :80
+# with nothing on :443 while both units reported active. Reload, and reload AFTER the config test
+# above has passed, so a bad file never reaches a running server.
+systemctl reload-or-restart nginx
 systemctl restart liquiditycharts.service
 systemctl enable --now liquiditycharts-catchup.timer 2>/dev/null || true
 sleep 8
@@ -147,6 +152,23 @@ curl -s --max-time 25 --resolve "liquiditycharts.xyz:443:$NEW" \
 # And that nothing of ATJ's came along for the ride.
 say "confirming atjliquidity was NOT copied here"
 $S "root@$NEW" "ls /srv/atjliquidity 2>/dev/null && echo 'ATJ FILES PRESENT - unexpected' || echo '    clean: no atjliquidity on the new box'"
+
+# --------------------------------------------------------------------------- and then stand down
+#
+# THE APPLICATION IS STOPPED AGAIN once it has been proven, and that is not tidiness.
+#
+# Both boxes read X with the SAME session - there is one account, and X's rate limit is counted
+# against the account rather than the machine. Leaving this one polling would spend half the live
+# site's quota on a box nobody is looking at, and the live site would start reporting accounts it
+# could not read. The same argument is true in miniature of every venue tape it would record over
+# data that `sync` is about to replace.
+#
+# nginx stays up, so the box goes on answering on its own IP and this can be re-run and re-checked
+# at any time. `sync` starts the application again, which is the moment it should be running.
+if [ "$MODE" = full ]; then
+  say "standing the application down until cutover, so it stops sharing the live site's X quota"
+  $S "root@$NEW" "systemctl stop liquiditycharts.service"
+fi
 
 cat <<TXT
 
