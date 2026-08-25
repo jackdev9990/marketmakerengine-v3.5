@@ -40,7 +40,9 @@ export interface Quote {
   last: number;
   /** Percent move against the venue's previous-day price. */
   changePct: number | null;
-  /** What the price is quoted in, so a pill can print 158.94 as yen rather than dollars. */
+  /** What the price is quoted in, so a pill can print 158.94 as yen rather than dollars.
+   *  An empty string means the number carries NO unit: see `level` in assets.ts, where the index
+   *  levels say so - the S&P is 7,687, not $7,687. */
   ccy: string;
   /** When this reading was taken. */
   at: number;
@@ -91,8 +93,10 @@ async function loadXyz(): Promise<void> {
       last,
       changePct: Number.isFinite(prev) && prev !== 0 ? ((last - prev) / prev) * 100 : null,
       /* Every HIP-3 market on this dex is quoted in dollars, including the currency pairs - JPY is
-         a dollar price of yen exposure, not a yen price. */
-      ccy: 'USD',
+         a dollar price of yen exposure, not a yen price. The exception is an INDEX: the venue
+         quotes exposure to the S&P in dollars, but the number on the pill is the index level, and
+         a dollar sign in front of it says the S&P costs seven thousand dollars. */
+      ccy: BY_SYM.get(name.replace(/^xyz:/, ''))?.level ? '' : 'USD',
       at: Date.now(),
     });
   }

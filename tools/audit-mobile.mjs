@@ -93,7 +93,7 @@ function findChromium() {
 
 /* Runs INSIDE the page. One function so it can be handed to evaluate() as-is. */
 function inspect([tapMin, tapSecondary, secondarySel, inlineSel]) {
-  const out = { overflow: null, zoomedOut: null, offscreen: [], taps: [], accepted: [], clipped: [], covered: [] };
+  const out = { overflow: null, zoomedOut: null, offscreen: [], taps: [], accepted: [], clipped: [], covered: [], bare: [] };
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
@@ -172,6 +172,26 @@ function inspect([tapMin, tapSecondary, secondarySel, inlineSel]) {
     if (leaf && st.overflowX === 'hidden' && st.textOverflow !== 'ellipsis'
         && n.scrollWidth > n.clientWidth + 2) {
       out.clipped.push({ el: name(n), by: n.scrollWidth - n.clientWidth });
+
+    /* A CONTROL WEARING THE BROWSER'S OWN FACE.
+     *
+     * The liquidation feed's event switches were seven bare <button> elements: no role class, and
+     * nothing in the sheet giving them a ground, so Chrome drew them in its default button grey -
+     * rgb(107,107,107), two-pixel white border - on a panel made of hairlines and dark glass.
+     * That is the texture people mean by "generated": nobody chose it, it is simply what is left
+     * when a control is written and never dressed.
+     *
+     * Every gate here was blind to it. A UA-faced button still names a real field, still has
+     * something reading it, still passes its tap floor. So it is measured directly: the default
+     * face is a specific colour in a specific place, and no control in a dark application should
+     * ever be wearing it. */
+    if (/^(BUTTON|SELECT)$/.test(n.tagName) && n.offsetParent !== null) {
+      const bg = st.backgroundColor;
+      const bc = st.borderTopColor;
+      const uaGround = bg === 'rgb(107, 107, 107)' || bg === 'buttonface' || bg === 'rgb(239, 239, 239)';
+      const uaBorder = bc === 'rgb(255, 255, 255)' && parseFloat(st.borderTopWidth) >= 2;
+      if (uaGround || uaBorder) out.bare.push({ el: name(n), bg, border: `${bc} ${st.borderTopWidth}` });
+    }
     }
   }
 
@@ -195,7 +215,7 @@ function inspect([tapMin, tapSecondary, secondarySel, inlineSel]) {
 const findings = [];
 const record = (phone, surface, r, errors) => {
   const n = (r.overflow ? 1 : 0) + (r.zoomedOut ? 1 : 0) + r.offscreen.length + r.taps.length + r.clipped.length
-    + r.covered.length + errors.length;
+    + r.covered.length + r.bare.length + errors.length;
   findings.push({ phone, surface, ...r, errors });
   const bits = [];
   if (r.overflow) bits.push(`page scrolls sideways by ${r.overflow.scrollWidth - r.overflow.viewport}px`);
@@ -204,6 +224,7 @@ const record = (phone, surface, r, errors) => {
   if (r.taps.length) bits.push(`${r.taps.length} MISSED targets`);
   if (r.clipped.length) bits.push(`${r.clipped.length} clipped`);
   if (r.covered.length) bits.push(`covered at ${r.covered.map((c) => c.at).join('/')}`);
+  if (r.bare.length) bits.push(`${r.bare.length} control(s) wearing the browser's own face: ${r.bare.map((b) => b.el).slice(0, 3).join(', ')}`);
   /* Printed, never counted: these are the secondary tier sitting where it was put on purpose. */
   if (r.accepted.length) bits.push(`(${r.accepted.length} secondary at 30-39)`);
   if (errors.length) bits.push(`${errors.length} console error(s)`);
@@ -277,6 +298,20 @@ for (const phone of PHONES) {
       }
       await tile.click({ timeout: 4000 }).catch(() => {});
       await s.shot(`hub-${label.replace(/[^\w]+/g, '-').toLowerCase()}`);
+      /* AND THE VIEW'S OWN SETTINGS, which is where the last unstyled controls in this
+         application were found: the liquidation feed's event switches were bare <button>s
+         wearing Chrome's default grey. A surface reached by pressing the one control in a
+         view's header is not an obscure corner - it is the second thing anybody does in that
+         view - and nothing here had ever opened one. */
+      for (const opener of ['.fl-fbtn', '.nw-gear', '.wl-tool', '.lv-shot']) {
+        const btn = s.page.locator(opener).first();
+        if (!(await btn.count())) continue;
+        await btn.click({ timeout: 3000 }).catch(() => {});
+        await s.page.waitForTimeout(500);
+        await s.shot(`hub-${label.replace(/[^\w]+/g, '-').toLowerCase()}-settings`);
+        await s.page.keyboard.press('Escape').catch(() => {});
+        break;
+      }
       /* Every surface must be dismissible. Escape first, then a tap on the top-left corner. */
       await s.page.keyboard.press('Escape').catch(() => {});
       await s.page.waitForTimeout(200);

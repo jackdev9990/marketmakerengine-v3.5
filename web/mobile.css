@@ -1306,7 +1306,20 @@
 
   /* The view-choice page: its Back and its close were 33 and 28. */
   .newtab-close { width: var(--m-ctl); height: var(--m-ctl); }
-  .newtab-back { min-height: var(--m-ctl); padding: 0 12px; }
+  /* BACK IS THE CHEVRON, and on a phone that is all it is.
+   *
+   * The word cost ninety-two points of a 390-point header - a quarter of the row - to say what
+   * the arrow says, on a screen where the tab strip one row above is the way back anyway. It was
+   * being paid for by the strip beside it: the wire's five categories need 216 points and had
+   * 202, so "World" was cut in half at rest with nothing to say it could be scrolled to. Every
+   * view's header gets the room back, because they all wear this same button. */
+  .newtab-back {
+    min-height: var(--m-ctl);
+    min-width: var(--m-ctl);
+    padding: 0 8px;
+    justify-content: center;
+  }
+  .newtab-back > span:not(.ic) { display: none; }
 
   /* The replay transport. Five buttons at 28x24 is the control set you use while watching a bar
      print, which is exactly when you are not looking at your thumb. */
@@ -1534,6 +1547,15 @@
   .fl-price, .fl-who, .fl-time { font-size: var(--t-sm); color: var(--ink-faint); }
   .fl-price { overflow: visible; }
   .fl-row.hot .fl-price, .fl-row.whale .fl-price { color: var(--ink-dim); }
+
+  /* AND THE CLOCK IS ALWAYS PRINTED HERE.
+   *
+   * The desktop hides the stamp on a row whose minute matches the one above it - a cascade is
+   * twenty rows stamped 19:15 and a column of twenty identical numbers is a fact stated once -
+   * and gives it back on HOVER. There is no hover on a phone, so that row's time was simply not
+   * reachable: a fact the feed holds, printed nowhere, with no gesture that reveals it. Quiet
+   * rather than absent. */
+  .fl-row.same-min .fl-time { opacity: 0.45; }
 }
 
 /* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the

@@ -45,6 +45,12 @@ export interface AssetDef {
   /** Phrases that mean this name is being used in its OTHER sense. "amazon rainforest" is not a
    *  story about AMZN, and a pill saying otherwise is worse than no pill at all. */
   veto?: string[];
+  /** AN INDEX IS A LEVEL, NOT A PRICE. The dollar index reads 97.15 and the S&P reads 7,687;
+   *  printing either with a dollar sign in front of it - which is what a pill did, because every
+   *  quote here is stamped USD - states that one of them costs ninety-seven dollars. The venue
+   *  quotes exposure to these in dollars; the NUMBER on the pill is the index, so it carries no
+   *  unit at all. */
+  level?: boolean;
 }
 
 /* ------------------------------------------------------------------- crypto
@@ -189,8 +195,8 @@ const EQUITY: AssetDef[] = [
  * The index and sector perpetuals the same dex lists. A story about a chip rout or a Korean
  * selloff is about one of these, and each is a MARKET here rather than a reference index. */
 const BASKET: AssetDef[] = [
-  { sym: 'SP500', venue: 'xyz', market: 'xyz:SP500', kind: 'index', cats: ['stocks'], safe: true, names: ['s&p 500', 's&p500'] },
-  { sym: 'VIX', venue: 'xyz', market: 'xyz:VIX', kind: 'index', cats: ['stocks'], safe: true, names: ['volatility index'] },
+  { sym: 'SP500', venue: 'xyz', market: 'xyz:SP500', kind: 'index', level: true, cats: ['stocks'], safe: true, names: ['s&p 500', 's&p500'] },
+  { sym: 'VIX', venue: 'xyz', market: 'xyz:VIX', kind: 'index', level: true, cats: ['stocks'], safe: true, names: ['volatility index'] },
   { sym: 'SMH', venue: 'xyz', market: 'xyz:SMH', kind: 'etf', cats: ['stocks'], safe: true, names: ['semiconductor etf'] },
   { sym: 'MAGS', venue: 'xyz', market: 'xyz:MAGS', kind: 'etf', cats: ['stocks'], safe: true, names: ['magnificent seven'] },
   { sym: 'XLE', venue: 'xyz', market: 'xyz:XLE', kind: 'etf', cats: ['stocks'], safe: true, names: ['energy sector etf'] },
@@ -199,10 +205,10 @@ const BASKET: AssetDef[] = [
   { sym: 'EWJ', venue: 'xyz', market: 'xyz:EWJ', kind: 'etf', cats: ['stocks'], safe: true, names: ['japan etf'] },
   { sym: 'EWZ', venue: 'xyz', market: 'xyz:EWZ', kind: 'etf', cats: ['stocks'], safe: true, names: ['brazil etf'] },
   { sym: 'EWT', venue: 'xyz', market: 'xyz:EWT', kind: 'etf', cats: ['stocks'], safe: true, names: ['taiwan etf'] },
-  { sym: 'JP225', venue: 'xyz', market: 'xyz:JP225', kind: 'index', cats: ['stocks'], names: ['nikkei'] },
-  { sym: 'KR200', venue: 'xyz', market: 'xyz:KR200', kind: 'index', cats: ['stocks'], names: ['kospi'] },
-  { sym: 'NIFTY', venue: 'xyz', market: 'xyz:NIFTY', kind: 'index', cats: ['stocks'], names: ['nifty 50'] },
-  { sym: 'IBOV', venue: 'xyz', market: 'xyz:IBOV', kind: 'index', cats: ['stocks'], names: ['bovespa'] },
+  { sym: 'JP225', venue: 'xyz', market: 'xyz:JP225', kind: 'index', level: true, cats: ['stocks'], names: ['nikkei'] },
+  { sym: 'KR200', venue: 'xyz', market: 'xyz:KR200', kind: 'index', level: true, cats: ['stocks'], names: ['kospi'] },
+  { sym: 'NIFTY', venue: 'xyz', market: 'xyz:NIFTY', kind: 'index', level: true, cats: ['stocks'], names: ['nifty 50'] },
+  { sym: 'IBOV', venue: 'xyz', market: 'xyz:IBOV', kind: 'index', level: true, cats: ['stocks'], names: ['bovespa'] },
   { sym: 'SOXL', venue: 'xyz', market: 'xyz:SOXL', kind: 'etf', cats: ['stocks'], safe: true, names: ['semiconductor bull etf'] },
   { sym: 'KORU', venue: 'xyz', market: 'xyz:KORU', kind: 'etf', cats: ['stocks'], safe: true, names: ['korea bull etf'] },
   { sym: 'URNM', venue: 'xyz', market: 'xyz:URNM', kind: 'etf', cats: ['stocks'], safe: true, names: ['uranium miners etf'] },
@@ -212,7 +218,7 @@ const BASKET: AssetDef[] = [
      most of why this feed looked unfinished beside the reference: the same line has a pill there.
      Bare "nasdaq" is deliberately absent - it appears in "Nasdaq-listed" and "the Nasdaq exchange",
      which are about the venue rather than the index. */
-  { sym: 'XYZ100', venue: 'xyz', market: 'xyz:XYZ100', kind: 'index', cats: ['stocks'],
+  { sym: 'XYZ100', venue: 'xyz', market: 'xyz:XYZ100', kind: 'index', level: true, cats: ['stocks'],
     names: ['xyz 100', 'nasdaq 100', 'nasdaq-100', 'nasdaq100', 'ndx', 'nasdaq futures', 'nasdaq index'] },
 ];
 
@@ -235,7 +241,7 @@ const MACRO: AssetDef[] = [
   { sym: 'URANIUM', venue: 'xyz', market: 'xyz:URANIUM', kind: 'commodity', cats: ['macro'], names: ['uranium'] },
   { sym: 'WHEAT', venue: 'xyz', market: 'xyz:WHEAT', kind: 'commodity', cats: ['macro'], names: ['wheat'] },
   { sym: 'CORN', venue: 'xyz', market: 'xyz:CORN', kind: 'commodity', cats: ['macro'], names: ['corn'] },
-  { sym: 'DXY', venue: 'xyz', market: 'xyz:DXY', kind: 'fx', cats: ['macro'], safe: true, names: ['dollar index', 'greenback'] },
+  { sym: 'DXY', venue: 'xyz', market: 'xyz:DXY', kind: 'fx', level: true, cats: ['macro'], safe: true, names: ['dollar index', 'greenback'] },
   { sym: 'JPY', venue: 'xyz', market: 'xyz:JPY', kind: 'fx', cats: ['macro'], safe: true, names: ['yen', 'japanese yen'] },
   { sym: 'EUR', venue: 'xyz', market: 'xyz:EUR', kind: 'fx', cats: ['macro'], names: ['the euro'] },
   { sym: 'GBP', venue: 'xyz', market: 'xyz:GBP', kind: 'fx', cats: ['macro'], names: ['sterling', 'the pound'] },

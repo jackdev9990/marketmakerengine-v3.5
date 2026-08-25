@@ -2431,13 +2431,25 @@ function refreshDomLadder() {
 }
 
 async function loadOi() {
+  /* THE PANE DOES NOT COLLAPSE WHILE THE ANSWER IS STILL IN THE POST.
+   *
+   * "The indicators are going on and off. Sometimes they disappear, sometimes they reappear, like
+   * the open interest one." The pane collapses to its header when the series is empty - which is
+   * right for a venue that publishes none, and wrong for the second and a half between clearing
+   * the old symbol's series and the new one arriving. Every symbol change, every timeframe
+   * change, the pane fell to eighteen points and sprang back, and on a phone that moves the whole
+   * chart under your thumb.
+   *
+   * So "empty" and "not asked yet" stop being the same state: layout() keeps the pane at full
+   * height until this function has actually answered for the instrument on screen. */
+  S.oiAsked = false;
   S.oi = [];
   S.oiMeta = null;
-  if (!cfg('data.enableOiData')) return;
+  if (!cfg('data.enableOiData')) { S.oiAsked = true; return; }
   /* ...or a fixed-range profile showing its label, which prints an OI delta. Same reason as the
      liquidation feed: that row was printing an honest dash for a series nobody had asked to load,
      and a dash reads as "no open interest" rather than as "not fetched". */
-  if (!cfg('oi.show') && !cfg('nl.show') && !cfg('ns.show') && !frvpLabelOn()) return;
+  if (!cfg('oi.show') && !cfg('nl.show') && !cfg('ns.show') && !frvpLabelOn()) { S.oiAsked = true; return; }
 
   /* Resolve the OI series for THIS symbol's base, and prefer THIS chart's own venue. Showing
      Binance open interest under a Bybit chart is not a rounding difference - it is a different
@@ -2479,7 +2491,7 @@ async function loadOi() {
     ?? sameVenue[0]
     ?? S.oiSets.find((o) => o.venue === 'binance' && o.market === prefer && o.symbol === wantFor(prefer))
     ?? S.oiSets.find((o) => o.symbol.startsWith(base));
-  if (!set) return; // honest empty pane beats the wrong symbol's data
+  if (!set) { S.oiAsked = true; return; } // honest empty pane beats the wrong symbol's data
 
   S.oiMeta = set;
   const from = addDays(S.date, -(S.windowBack - 1));
@@ -2487,9 +2499,10 @@ async function loadOi() {
     venue: set.venue, market: set.market, symbol: set.symbol, tf: tfMinutes(), from, to: S.date,
   });
   const r = await fetch('/api/oi?' + q).then((x) => x.json()).catch(() => null);
-  if (!r?.bars) return;
+  if (!r?.bars) { S.oiAsked = true; return; }
   const byTs = new Map(r.bars.map((o) => [o.ts, o]));
   S.oi = S.bars.map((b) => byTs.get(b.timeStart) || null);
+  S.oiAsked = true;
 }
 
 
@@ -2633,7 +2646,10 @@ function layout(H) {
    * has no data is distinguishable from one that is off. Silently removing it would leave the
    * toggle lit with nothing on screen. */
   const HEADER_ONLY = 18;
-  const haveOi = S.oi.some(Boolean);
+  /* "Have I got any?" and "have I asked yet?" are different questions, and answering the first
+     while the second is still open is what made the open-interest pane collapse and spring back
+     on every symbol change - see loadOi. Until it has answered, the pane keeps its height. */
+  const haveOi = S.oi.some(Boolean) || !S.oiAsked;
   const HEIGHT = {
     vol: () => cfg('vol.height'),
     tc: () => cfg('tc.height'),
