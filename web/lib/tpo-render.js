@@ -71,7 +71,20 @@ function heatColor(t, cfg) {
   return mix(stops[seg], stops[seg + 1], local, cfg.heatInterpolation);
 }
 
-/** Fading turns a row's weight into an alpha, by the chosen algorithm. */
+/**
+ * Which period a letter stands for, inverting letterFor: A-Z then a-z.
+ *
+ * Time fading needs to know WHEN a block happened, and the letter is the only record of that on
+ * the row - the rows carry letters, not indices.
+ */
+function periodOfLetter(ch) {
+  const c = String(ch || '').charCodeAt(0);
+  if (c >= 65 && c <= 90) return c - 65;
+  if (c >= 97 && c <= 122) return 26 + (c - 97);
+  return 0;
+}
+
+/** Fading turns a weight into an alpha, by the chosen algorithm. */
 function fadeAlpha(weight, cfg) {
   if (!cfg.clusterFading) return 1;
   const t = Math.max(0, Math.min(1, weight));
@@ -356,7 +369,37 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
      can afford to lose one: below three device pixels the padding IS the block and the profile
      turns to dots. Computed here rather than with the other widths above because it needs `dpr`,
      which is not known until the lattice is set up. */
-  const padPx = dpr ? 1 / dpr : 1;
+  /* A WHOLE CSS PIXEL, not a device one.
+     
+     One device pixel is 0.67 CSS px at 1.5x and 0.5 at 2x, which on his own screen is a seam you
+     have to look for rather than the lattice his profile reads as. Side by side at the same zoom
+     that was the difference between a distribution made of blocks and a continuous wall of
+     letters: the gap has to survive being drawn, so it is sized in the unit the eye works in and
+     then snapped to the device grid like everything else. */
+  /* Time fading varies WITHIN a row - one alpha per block - so it cannot be set once per row the
+     way the other two modes are. */
+  /* The profile's row pitch in pixels, rounded to the device grid ONCE - see the note where it is
+     used. Zero when the rows are too short for the difference to matter. */
+  const pitchPx = s.rows.length > 1
+    ? Math.abs(yOf(s.rows[0].price) - yOf(s.rows[1].price))
+    : 0;
+  const uniformBh = pitchPx >= 3 ? Math.max(dpr ? 1 / dpr : 1, snap(pitchPx - (pitchPx >= 7 ? 1 : 0))) : 0;
+  const timeFade = cfg.clusterFading && cfg.fadingMode === 'Time';
+  /* The divisor is the LAST PERIOD ACTUALLY ON THE ROWS, not `s.periods.length`. Those disagree -
+     a session here reported eighteen periods while its rows carried letters out to 'v', the
+     forty-eighth - so dividing by the count clamped almost every block to full alpha and the fade
+     did nothing except at the very start of the session. Read it off the letters, which are the
+     only record the rows keep of when a block happened. */
+  let lastPeriod = 1;
+  if (timeFade) {
+    for (const row of s.rows) {
+      for (const ch of row.letters) {
+        const i = periodOfLetter(ch);
+        if (i > lastPeriod) lastPeriod = i;
+      }
+    }
+  }
+  const padPx = Math.max(1, dpr ? 1 / dpr : 1);
   /* It comes OUT OF the block, it is not added between them. Adding it would widen every row by
      (cols - 1) pixels, and a TPO row's width IS its count - two profiles are read against each
      other by length, so padding that grows the row is padding that lies about the distribution.
@@ -369,7 +412,21 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
     if (yTop + h < geom.clipTop || yTop > geom.clipBottom) continue;
 
     const cols = Math.min(r.count, maxCols);
-    const alpha = (cfg.profileOpacity / 100) * fadeAlpha(r.total / s.maxTotal, cfg);
+    /* FADING MODE WAS A DEAD CONTROL, AND THE ONE BEHAVIOUR IT HAD WAS THE WRONG ONE.
+     *
+     * The setting offers Volume, TPO count and Time, defaults to Time, and every value did the
+     * same thing: alpha from `r.total / s.maxTotal`. `total` on a TPO row is VOLUME - `count` is
+     * the TPO count - so the shipped behaviour was the Volume mode wearing the Time label, and
+     * volume swings hard from one price to the next. That is what put a zebra through every
+     * profile: alternating light and dark bands that carry no meaning and read as a rendering
+     * fault rather than as data.
+     *
+     * Time is what the reference runs and what a profile wants: the fade says WHEN, so the early
+     * periods sit back and the recent ones come forward, and the shape stays one solid object.
+     * It varies along the row rather than down the profile, so it is applied per block below. */
+    const weight = cfg.fadingMode === 'TPO count' ? r.count / Math.max(1, s.maxCount)
+      : r.total / Math.max(1, s.maxTotal);
+    const alpha = (cfg.profileOpacity / 100) * (timeFade ? 1 : fadeAlpha(weight, cfg));
     /* THE ROW SEPARATION IS A LUXURY OF TALL ROWS.
      *
      * Every block was drawn a pixel short - `yTop + 0.5, h - 1` - which is right when a row is
@@ -381,7 +438,19 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
     const blockY = yTop + inset / 2;
     const blockH = Math.max(0.75, h - inset);
     const by = snap(blockY);
-    const bh = Math.max(floorPx, snap(blockY + blockH) - by);
+    /* ONE HEIGHT FOR EVERY ROW IN THE PROFILE.
+     *
+     * Snapping each row's top AND bottom independently tiles perfectly, but it makes the heights
+     * alternate by a device pixel whenever the price-to-pixel pitch is not a whole number - which
+     * it almost never is. Empty rectangles would not show that; rectangles with a fixed-size
+     * LETTER on them do, because a letter in a ten-pixel block covers more of it than the same
+     * letter in an eleven-pixel block. The result was a zebra down every profile: alternating
+     * light and dark rows carrying no information, which is exactly the kind of artefact that
+     * makes a chart look generated.
+     *
+     * Every TPO row is the same number of ticks tall, so they should be the same number of pixels
+     * tall. The height is taken once, from the profile's own pitch, and every row gets it. */
+    const bh = uniformBh > 0 ? uniformBh : Math.max(floorPx, snap(blockY + blockH) - by);
 
     /* Blocks first, then the letters ON them.
      *
@@ -399,6 +468,10 @@ function drawSession(ctx, s, geom, cfg, font, sessionColor, nextX, colX, frameCe
            of adjacent rects leaves. */
         for (let i = 0; i < cols; i++) {
           const bx0 = x0 + i * (cellW + gap);
+          if (timeFade) {
+            ctx.globalAlpha = (cfg.profileOpacity / 100)
+              * fadeAlpha(periodOfLetter(r.letters[i]) / lastPeriod, cfg);
+          }
           ctx.fillStyle = blockColor(r, r.letters[i]);
           if (snapCells) {
             const bx = snap(bx0);
