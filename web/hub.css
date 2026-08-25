@@ -51,6 +51,11 @@
   opacity: .5;
 }
 .fav-grip:hover { opacity: 1; }
+/* IT IS ALSO THE HANDLE THE PALETTE IS DRAGGED BY, so the browser must not treat a drag on it as
+   a scroll or a page pan - see armPaletteDrag in chrome.js. `grab` says so with a mouse; a thumb
+   finds out by trying, which is how every floating palette works. */
+.rail .fav-grip { touch-action: none; cursor: grab; }
+.rail .fav-grip:active { cursor: grabbing; opacity: 1; }
 
 /* ----------------------------------------------------------- the Period sheet
  *

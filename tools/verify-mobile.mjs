@@ -185,6 +185,49 @@ async function run(label, viewport, screen) {
   /* BACK TO THE LIVE EDGE. The viewport allows a full screen of overscroll past the last bar,
      which is right - it is the room a drawing needs beyond the close - but on a phone the chart
      then reads as blank and the way back was three taps down a menu. */
+
+  /* THE FLOATING PALETTE MOVES. "You can also spawn a toolbar favourite tool set on the chart, so
+     the user can move that around" - the reference's own palette, which is what this one is
+     modelled on. It had the grip and the favourites and could not be dragged, and a palette
+     pinned to the left edge of a 390-point screen covers the left edge, which is where the oldest
+     bars are. The grip does both jobs: drag it and the palette follows, tap it and it asks which
+     tools live in it. Both are checked, because the whole trick is that they cannot be
+     confused. */
+  {
+    await page.locator('.mobilebar [data-act="draw"]').first().click({ timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    const railBox = () => page.evaluate(() => {
+      const n = document.querySelector('.rail');
+      if (!n) return null;
+      const r = n.getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top) };
+    });
+    const from = await railBox();
+    const grip = await page.locator('.fav-grip').first().boundingBox().catch(() => null);
+    if (!from || !grip) bad('the drawing palette is on screen');
+    else {
+      ok('the drawing palette is on screen');
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + grip.width / 2 + 90, grip.y + grip.height / 2 + 60, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      const to = await railBox();
+      is(!!to && (Math.abs(to.x - from.x) > 20 || Math.abs(to.y - from.y) > 20),
+        'and its grip drags it', to ? `${from.x},${from.y} -> ${to.x},${to.y}` : 'gone');
+      is(await page.locator('.tp-root, .ctxmenu, .msheet').count() === 0,
+        'a drag does not open the tool picker');
+      await page.locator('.fav-grip').first().click({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      is(await page.locator('.tp-root, .ctxmenu, .msheet, .win').count() > 0,
+        'and a tap on the same grip still does');
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(300);
+      await page.locator('.mobilebar [data-act="draw"]').first().click({ timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(300);
+    }
+  }
+
   is(await page.locator('.mb-now').isVisible() === false, 'no Now chip while the chart is following');
   await page.evaluate(async () => {
     const cv = document.getElementById('chart');

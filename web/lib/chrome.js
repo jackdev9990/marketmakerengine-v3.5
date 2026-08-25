@@ -839,6 +839,89 @@ function openCursorFly(btn, api) {
   ]);
 }
 
+/* WHERE THE FLOATING PALETTE STANDS, because on a phone it stands on the chart.
+ *
+ * "You can also spawn a toolbar favourite tool set on the chart, so the user can move that
+ * around and pick whatever drawing tool they favourite" - the reference's own palette, which he
+ * sent a picture of: a rounded bar with a grip at one end, sitting over the plot, dragged
+ * wherever the hand wants it.
+ *
+ * Ours had the grip and the favourites and could not be moved, which is the half that matters
+ * on a 390-point screen: a palette pinned to the left edge covers the left edge, and the left
+ * edge is where the oldest bars are. The grip does both jobs the reference's does - drag it and
+ * the palette follows, tap it and it asks which tools live in it - and the two cannot be
+ * confused, because a tap is a press that never travelled six points.
+ *
+ * The position is remembered per device, and clamped on every render and every rotation: a
+ * palette parked in the bottom right of a landscape phone must not be off the screen when it
+ * comes back up portrait. */
+const PALETTE_POS_KEY = 'orderflow.palette.pos.v1';
+
+function clampPalette(rail) {
+  const r = rail.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const pad = 6;
+  const x = Math.max(pad, Math.min(window.innerWidth - r.width - pad, r.left));
+  const y = Math.max(pad, Math.min(window.innerHeight - r.height - pad, r.top));
+  rail.style.left = `${Math.round(x)}px`;
+  rail.style.top = `${Math.round(y)}px`;
+  rail.style.right = 'auto';
+  rail.style.bottom = 'auto';
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+export function placePalette(rail) {
+  if (!rail || !document.documentElement.hasAttribute('data-mobile')) return;
+  const p = loadJson(PALETTE_POS_KEY, null);
+  if (!p) return;
+  rail.style.left = `${p.x}px`;
+  rail.style.top = `${p.y}px`;
+  rail.style.right = 'auto';
+  rail.style.bottom = 'auto';
+  clampPalette(rail);
+}
+
+function armPaletteDrag(grip, rail, onTap) {
+  let press = null;
+  grip.addEventListener('pointerdown', (e) => {
+    const r = rail.getBoundingClientRect();
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+    try { grip.setPointerCapture(e.pointerId); } catch { /* a mouse that has already left */ }
+  });
+  grip.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    /* Six points of slack, so a thumb that rolls slightly on the way to a tap still taps. */
+    if (!press.moved && Math.hypot(dx, dy) < 6) return;
+    press.moved = true;
+    e.preventDefault();
+    rail.style.left = `${Math.round(press.left + dx)}px`;
+    rail.style.top = `${Math.round(press.top + dy)}px`;
+    rail.style.right = 'auto';
+    rail.style.bottom = 'auto';
+  });
+  const end = (e) => {
+    if (!press || (e.pointerId != null && e.pointerId !== press.id)) return;
+    const moved = press.moved;
+    press = null;
+    if (moved) {
+      const at = clampPalette(rail);
+      if (at) saveJson(PALETTE_POS_KEY, at);
+    } else if (onTap) {
+      onTap();
+    }
+  };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+  /* A keyboard reaches the picker; dragging is a pointer act and has no keyboard equivalent
+     worth inventing. */
+  grip.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && onTap) { e.preventDefault(); onTap(); }
+  });
+}
+
+
 export function renderRail(host, api) {
   host.innerHTML = '';
   hideTip();
@@ -848,9 +931,11 @@ export function renderRail(host, api) {
   const palette = document.documentElement.hasAttribute('data-mobile');
   if (palette && api.toolPicker) {
     const grip = el('button', 'fav-grip');
-    grip.title = 'Choose which tools live here';
-    grip.addEventListener('click', (e) => { e.stopPropagation(); api.toolPicker(grip); });
+    grip.title = 'Drag to move the palette; tap to choose which tools live in it';
+    grip.setAttribute('aria-label', grip.title);
+    armPaletteDrag(grip, host, () => api.toolPicker(grip));
     host.appendChild(grip);
+    placePalette(host);
   }
 
   /* Drawing tools first, then the plugin toggles, separated by a rule - the same split the
