@@ -366,6 +366,18 @@ const BOOT_QS = new URLSearchParams(location.search);
  * rewrites the pane and re-points the frame at ?fresh=1, but the outgoing document saves its tabs
  * on the way out, so the incoming one read them straight back and the feed that had just been
  * closed returned. The url is the instruction here, not a hint for when storage is empty. */
+/* WHAT A NEW CHART OPENS ON, in MULTIPLES of the instrument's own tick rather than in dollars.
+ *
+ * A tab stores `tick` as a row height in quote currency, which is the right thing to persist and
+ * the wrong thing to default: ten dollars is a sane BTC row and nonsense on a coin that steps by
+ * a thousandth, and the toolbar reads it as "x X of the exchange tick" anyway. So a fresh tab
+ * carries a MULTIPLIER and resolves it the moment the venue's own step arrives with the first
+ * bars - which is also why it cannot simply be written into the literal.
+ *
+ * Eight, because that is what the owner runs: "by default it should be tick eight, not on
+ * override exchange" - the multiplier, against the instrument's real step, not a hand-set row. */
+const NEW_TAB_TICK_MULT = 8;
+
 let TABS = BOOT_QS.get('fresh') === '1'
   ? { tabs: [{ fresh: true, name: 'New Tab', timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true, tpoMode: false, liqMode: false }], active: 0 }
   : loadTabs({
@@ -492,18 +504,6 @@ function tabToState() {
   }
   commitView();   // whatever the tab was missing is now filled in from the settings, and written
 }
-
-/* WHAT A NEW CHART OPENS ON, in MULTIPLES of the instrument's own tick rather than in dollars.
- *
- * A tab stores `tick` as a row height in quote currency, which is the right thing to persist and
- * the wrong thing to default: ten dollars is a sane BTC row and nonsense on a coin that steps by
- * a thousandth, and the toolbar reads it as "x X of the exchange tick" anyway. So a fresh tab
- * carries a MULTIPLIER and resolves it the moment the venue's own step arrives with the first
- * bars - which is also why it cannot simply be written into the literal.
- *
- * Eight, because that is what the owner runs: "by default it should be tick eight, not on
- * override exchange" - the multiplier, against the instrument's real step, not a hand-set row. */
-const NEW_TAB_TICK_MULT = 8;
 
 /* WHAT IS SHOWN BELONGS TO THE TAB. WHAT IT LOOKS LIKE BELONGS TO THE PANEL.
  *
