@@ -31,6 +31,18 @@ if (SURFACE === 'flows' || SURFACE === 'news') {
   await tap(`.msheet-row:has-text("${SURFACE === 'flows' ? 'Liquidations feed' : 'News'}")`);
   await p.waitForTimeout(6000);
 }
+if (SURFACE === 'flowsfilter') {
+  await tap('.mtabs-add');
+  await tap('.msheet-row:has-text("Liquidations feed")');
+  await p.waitForTimeout(6000);
+  await tap('.fl-fbtn');
+}
+if (SURFACE === 'newsfilter') {
+  await tap('.mtabs-add');
+  await tap('.msheet-row:has-text("News")');
+  await p.waitForTimeout(6000);
+  await tap('.nw-fbtn, .nw-tool, .nw-filter button');
+}
 await p.screenshot({ path: OUT });
 console.log(OUT, errs.length ? `ERRORS ${errs.slice(0, 3).join(' | ')}` : 'no errors');
 await b.close();

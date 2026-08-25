@@ -14,12 +14,16 @@ await tap('.mtabs-add'); await tap('.msheet-row:has-text("Liquidations feed")');
 await p.waitForTimeout(6000); await tap('.fl-fbtn');
 console.log(await p.evaluate(() => {
   const out=[];
+  const small=[];
+  for (const n of document.querySelectorAll('.fl-panel button, .fl-panel input')) {
+    const r=n.getBoundingClientRect();
+    if (r.height < 33 || r.width < 33) small.push(`${(n.className||n.tagName)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+  }
+  out.push(`under the floor: ${small.length}  ${small.slice(0,6).join(' | ')}`);
   for (const n of document.querySelectorAll('.fl-kind')) {
     const cs=getComputedStyle(n);
-    out.push(`${n.textContent.trim().slice(0,14).padEnd(16)} on=${n.classList.contains('on')?'Y':'n'}  bg=${cs.backgroundColor}  color=${cs.color}  border=${cs.borderColor} ${cs.borderWidth}`);
+    out.push(`${n.textContent.trim().slice(0,14).padEnd(16)} on=${n.classList.contains('on')?'Y':'n'}  bg=${cs.backgroundColor}  h=${Math.round(n.getBoundingClientRect().height)}`);
   }
-  const seg=document.querySelector('.fl-segbtn');
-  if (seg) out.push('seg  '+getComputedStyle(seg).backgroundColor);
   const panel=document.querySelector('.fl-panel');
   if (panel) { const r=panel.getBoundingClientRect(); out.push(`panel ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)}  win ${innerWidth}x${innerHeight}`); }
   return out.join('\n');

@@ -1556,6 +1556,48 @@
    * reachable: a fact the feed holds, printed nowhere, with no gesture that reveals it. Quiet
    * rather than absent. */
   .fl-row.same-min .fl-time { opacity: 0.45; }
+
+  /* THE FEED'S FILTER IS A SHEET ON A PHONE, AND EVERY CONTROL IN IT IS A TARGET.
+   *
+   * Measured on an iPhone (audit:mobile, which now opens each view's own settings surface): the
+   * size segments were 41x22, the event switches 143x28, the market chips 39x24 and the "All"
+   * link 13x17. Twenty-four controls under the floor, on the one surface in this view you have
+   * to use - which is the whole of "I don't like the selectors or the settings menu... make it
+   * cleaner and more user friendly on mobile".
+   *
+   * It was also a 320-point popover hanging off a button in the corner, over the feed it
+   * filters. A phone has one place for a panel like this and every application agrees about it:
+   * the bottom, full width, with room to scroll. */
+  .fl-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: auto;
+    max-height: 78vh;
+    z-index: 60;
+    gap: 16px;
+    padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
+    border-radius: var(--r-touch) var(--r-touch) 0 0;
+    border-bottom: 0;
+    box-shadow: 0 -18px 40px -12px rgba(0, 0, 0, .55);
+  }
+  /* The scale is one control, so it grows as one: seven segments across 366 points is 52 each,
+     which is a thumb's width and reads as a ruler rather than seven small buttons. */
+  .fl-seg { height: var(--m-ctl); }
+  .fl-segbtn { font-size: var(--t-md); }
+  /* A kind is a row with a count. At 44 it is a row you can hit while walking. */
+  .fl-kind { height: 44px; font-size: var(--t-md); }
+  .fl-kinds { gap: 8px; }
+  .fl-find { height: var(--m-ctl); font-size: var(--t-input-touch); }
+  /* Chips ride in a scroller, so height is the only cost - the secondary tier, 34. */
+  .fl-chip { min-height: 34px; padding: 0 12px; }
+  .fl-chips { gap: 8px; }
+  /* "All" is a verb, not a caption: it clears the market filter, and it was thirteen points
+     wide. */
+  .fl-plink { min-height: var(--m-ctl); min-width: var(--m-ctl); justify-content: flex-end; }
+  .fl-plabel { font-size: var(--t-sm); }
 }
 
 /* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the
