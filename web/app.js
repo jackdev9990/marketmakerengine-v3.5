@@ -2120,7 +2120,14 @@ async function loadBars(extraDaysBack = 0) {
      ticks by 0.001, so the same number in this chart and in another tool drew different ladders.
      Absent (an older server, a venue with no table) leaves the configured value in charge. */
   if (r.exchangeTick > 0) S.exchangeTick = r.exchangeTick;
+  // the ladder is built from the finest grid AVAILABLE, not the one that answered
+  if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
+  if (S.finestTick > 0) setPriceDecimals(Math.max(0, -Math.floor(Math.log10(S.finestTick))));
   /* A FRESH TAB ASKED FOR A MULTIPLE, and this is the first moment it can be turned into one.
+     AFTER finestTick is read, not beside exchangeTick: the multiple is counted in stored grid
+     rows, and reading gridMult() before this response has named the grid counts in the venue's
+     step instead - eight tenths of a dollar on an instrument whose rows are dollars, which the
+     readable-tick guard then quietly raises to something else entirely.
      Cleared before it is applied, because setTickMult commits and reloads - leaving the field set
      would ask for the same thing again on the answer to that load, for ever. */
   {
@@ -2134,9 +2141,6 @@ async function loadBars(extraDaysBack = 0) {
       setTickMult(want * gridMult());
     }
   }
-  // the ladder is built from the finest grid AVAILABLE, not the one that answered
-  if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
-  if (S.finestTick > 0) setPriceDecimals(Math.max(0, -Math.floor(Math.log10(S.finestTick))));
   /* The server serves the nearest tick a grid can produce when the asked-for one divides into
      nothing. ADOPT it: keeping 1.5 in settings while drawing 1.0 rows makes every readout lie,
      and re-asks the impossible on the next load. */
