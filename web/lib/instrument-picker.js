@@ -433,6 +433,22 @@ export function openInstrumentPicker(pairs, current, handlers) {
        * So a lone quote is dealt into as many columns as the window holds, top to bottom and then
        * across, which is the order a column of names is read in. The head is drawn once and the
        * columns after it carry an invisible copy, so every list starts on the same line. */
+      /* TWO DEXES LIST THE SAME COMPANY and the row says the same word twice.
+       *
+       * A HIP-3 ticker is namespaced by its builder - `xyz:SNDK` and `io:SNDK` are two different
+       * books on two different dexes - and the row shows the ticker without the prefix, because
+       * the prefix is routing rather than identity. Which is right until both are on screen: the
+       * Stocks tab drew SNDK twice, one above the other, identical, and a list that repeats itself
+       * reads as broken software rather than as two venues.
+       *
+       * So the prefix appears exactly where it disambiguates and nowhere else - the same rule the
+       * chart's marker tags follow when names crowd: merge, do not vanish. */
+      const nameCount = new Map();
+      for (const r of rows) {
+        const n = r.v.display || r.v.symbol;
+        nameCount.set(n, (nameCount.get(n) || 0) + 1);
+      }
+
       const single = [...byCol.entries()].filter(([, l]) => l.length);
       const columns = single.length === 1 && single[0][1].length > COLUMN_ROWS
         ? deal(single[0][1], single[0][0])
@@ -472,6 +488,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
           const sym = setTicker(el('span', 'ip-sym'), shown, r.pair && r.pair.base);
           if (shown !== r.v.symbol) sym.title = r.v.symbol;
           row.appendChild(sym);
+          if (r.v.dex && nameCount.get(shown) > 1) row.appendChild(el('span', 'ip-dex', r.v.dex));
           /* The states stay - they mean different things to the hand - but the words go. An
              instant instrument says NOTHING, which is what instant looks like; one that needs a
              download shows the glyph for it; live-only dims and says why on hover. "on disk" was

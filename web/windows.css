@@ -890,6 +890,14 @@ kbd {
 /* The continuation of a column head, drawn for its height and not for its text: the label names
    the block once, and every column in the block starts on the same line. */
 .ip-colhead-echo { visibility: hidden; }
+/* The builder dex, shown only on a ticker that two of them list. It is a qualifier on the name,
+   so it is set smaller and fainter than the name and sits directly after it. */
+.ip-dex {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
+  text-transform: lowercase;
+}
 
 .ip-row {
   display: flex;
