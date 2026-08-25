@@ -11,6 +11,7 @@
 import { openWindow, closeWindow } from './window.js';
 import { makePick, showMenuAt } from './menu.js';
 import { attachTip } from './chrome.js';
+import { lucide } from './icons.js';
 import { askText, askConfirm } from './ask.js';
 import { colorField } from './color-field.js';
 import { colourChip } from './color-control.js';
@@ -621,7 +622,10 @@ function openFrvpDialog(id, onChange) {
      that way, Remove takes one back. */
   const tplBtn = el('button', 'btn ghost dd-tpl', 'Template');
   tplBtn.type = 'button';
-  tplBtn.appendChild(el('span', 'dd-tplcaret', '▾'));
+  /* The SET's caret, at the size the indicator window's Template button uses. It was a bare
+     unicode triangle - the one glyph in this dialog left at the font's mercy, and a different
+     shape from every other dropdown in the product. */
+  tplBtn.appendChild(lucide('chevronDown', 12));
   tplBtn.addEventListener('click', () => {
     const type = Tools.propsOf(id).type;
     const saved = Tools.templatesFor(type);

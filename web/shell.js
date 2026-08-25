@@ -1116,7 +1116,9 @@ const feedbackContext = () => {
   const f = paneById(focused);
   return f?.pane?.title ? { panel: f.pane.title } : {};
 };
-document.getElementById('sbFeedback')?.addEventListener('click', () => openFeedback(feedbackContext));
+const sbFeedback = document.getElementById('sbFeedback');
+sbFeedback?.prepend(lucide('chat', 13));
+sbFeedback?.addEventListener('click', () => openFeedback(feedbackContext));
 
 /* ------------------------------------------------------- status bar controls
  *

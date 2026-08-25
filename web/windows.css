@@ -2219,7 +2219,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    leaving the dialog, so it must not sit in the row of buttons that are. */
 .dd-footgap { flex: 1 1 auto; }
 .dd-tpl { display: inline-flex; align-items: center; gap: 6px; }
-.dd-tplcaret { color: var(--ink-faint); font-size: var(--t-xs); line-height: 1; }
+.dd-tpl svg { color: var(--ink-faint); }
 /* The span track on a Visibility row. Narrow, because the two numbers beside it are the reading
    and this is the handle. */
 .dd-visrange {
@@ -2729,6 +2729,9 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 14px 16px 4px;
   border-bottom: 1px solid var(--hd-border);
 }
+/* `display: grid` beats the browser's own [hidden] rule, so the row has to say it here or the
+   board keeps painting an empty one. See mountBoard in wallet-view.js. */
+.wv-mid[hidden] { display: none; }
 @media (max-width: 860px) { .wv-mid { grid-template-columns: 1fr; } }
 .wv-side-card {
   border-radius: 10px;

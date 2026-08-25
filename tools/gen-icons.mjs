@@ -69,6 +69,10 @@ const CHROME = {
   settings: 'gear-six', pencil: 'pencil-simple', trash: 'trash-simple', copy: 'copy',
   search: 'magnifying-glass', star: 'star', bell: 'bell', calendar: 'calendar-blank',
   clock: 'clock', send: 'paper-plane-tilt',
+  /* The status bar's Send feedback button, which was the ONE hand-written icon left in this
+     product: a Feather-family speech bubble drawn inline in index.html at a 2px stroke, sitting
+     in a row of hairline outlines. `chat-centered-text` because the button asks for words. */
+  chat: 'chat-centered-text',
   /* Up and down through a FLOOR, not a tray: the tray version of these two is a box with an
      arrow in it, and at 13px a box with a small arrow in it is the same picture twice. */
   upload: 'arrow-line-up', download: 'arrow-line-down',
