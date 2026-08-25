@@ -852,39 +852,6 @@ const toShell = (msg) => {
   if (inShell) window.parent.postMessage({ ...msg, panel: PANEL }, '*');
 };
 
-/* AND A CELL THAT IS NO LONGER A VIEW HEALS ITSELF ON THE WAY UP.
- *
- * The doors that hand a cell an instrument now say so (see unbare), which fixes it from the click
- * forward. It does not fix a panel that is ALREADY stuck: the layout still names a view, the frame
- * still boots bare, and bare is precisely the state with no control on screen to change it - a
- * chart with nothing at the top and nothing down the left, which is what the owner reported.
- *
- * THE EVIDENCE IS A SAVED TAB, NOT THE ONE IN MEMORY, and getting that wrong un-bares the views
- * themselves. Both cases arrive with `view=…&bare=1` on the URL - the shell copies the layout's
- * `src` into the query either way - so the query cannot tell them apart. What can: a cell that was
- * handed an instrument WROTE a tab for this panel, and a view cell that has never been anything
- * else has no tab record at all. `loadTabs` hides that difference by falling back to a default
- * BTCUSD tab, which names a symbol and carries no view - so reading TABS instead of the store
- * healed every fresh liquidation map, news feed and flow feed into a chart with a toolbar over it.
- *
- * So: a saved record, whose active tab names a symbol and no view. Anything else stays as it is. */
-if (document.body.classList.contains('bare-chart')) {
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(
-      !PANEL || PANEL === 'p1' ? 'orderflow.tabs.v2' : `orderflow.tabs.v2.${PANEL}`,
-    ) || 'null');
-  } catch {
-    /* no readable record is the same answer as no record: leave the cell as the shell made it */
-  }
-  const boot = saved && Array.isArray(saved.tabs)
-    ? saved.tabs[Math.min(saved.active ?? 0, saved.tabs.length - 1)]
-    : null;
-  if (boot && boot.symbol && !boot.view) {
-    document.body.classList.remove('bare-chart');
-    toShell({ t: 'unbare' });
-  }
-}
 
 /* PHONE and COARSE come from lib/device.js now - see the header there. Four modules had grown
  * their own copy of these two lines and they did not all ask the same question. */
@@ -10544,6 +10511,42 @@ if (PANEL) {
   const q = {};
   for (const k of ['symbol', 'venue', 'tf', 'tick', 'view', 'market', 'coin', 'tpoMode']) {
     if (QS.get(k)) q[k] = QS.get(k);
+  }
+  /* A CELL THAT IS NO LONGER A VIEW MUST STOP BEING TOLD IT IS ONE.
+   *
+   * The shell copies the layout's `src` into this query and adds `bare=1` whenever that src names
+   * a view, and it only drops the view when a frame sends `unbare`. Hand a view cell an
+   * instrument in a build that never sent that message and the layout keeps the view for ever -
+   * so every load re-applies it over the saved chart tab and strips the chrome again. That is the
+   * owner's report exactly: BTCUSD opening as a liquidation map with nothing at the top and
+   * nothing down the left, and no control on screen to change either, because the controls are
+   * what bare removes.
+   *
+   * THE EVIDENCE IS THE SAVED TAB, NOT THE ONE IN MEMORY. Both cases arrive with `view=…&bare=1`,
+   * so the query cannot tell them apart - but a cell that was handed an instrument WROTE a tab for
+   * this panel, and a view cell that has never been anything else has no record at all. loadTabs
+   * hides that by falling back to a default BTCUSD tab, which names a symbol and carries no view;
+   * reading it instead of the store un-bared every fresh map, feed and news cell into a chart with
+   * a toolbar over it. So: a SAVED record whose active tab names a symbol and no view.
+   *
+   * It says so once, here, and the shell forgets the view for good. */
+  if (q.view) {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(
+        PANEL === 'p1' ? 'orderflow.tabs.v2' : `orderflow.tabs.v2.${PANEL}`,
+      ) || 'null');
+    } catch {
+      /* no readable record is the same answer as no record: leave the cell as the shell made it */
+    }
+    const held = saved && Array.isArray(saved.tabs) && saved.tabs.length
+      ? saved.tabs[Math.min(saved.active ?? 0, saved.tabs.length - 1)]
+      : null;
+    if (held && held.symbol && !held.view) {
+      delete q.view;
+      document.body.classList.remove('bare-chart');
+      toShell({ t: 'unbare' });
+    }
   }
   if (Object.keys(q).length) {
     applySrcToTab(activeTab(), q);
