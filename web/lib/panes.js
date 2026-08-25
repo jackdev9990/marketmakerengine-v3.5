@@ -2,7 +2,7 @@
  * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
  * resized, collapsed or hidden without touching the others. */
 
-import { PALETTE, short, full, PANE_FONT, inkFor, textW, lowColor, rampColor } from './draw.js';
+import { PALETTE, short, full, PANE_FONT, inkFor, textW, lowColor, rampColor, washed } from './draw.js';
 
 /* THE DEVICE GRID.
  *
@@ -1102,11 +1102,31 @@ const fpbsLow = () => lowColor({});
  * one carries the full colour. Same function, same quantised bands, same behaviour on a light
  * theme - the strip stops being its own little colour system.
  */
+/* THE QUIET END IS A LIGHT TINT OF THE ROW'S OWN COLOUR.
+ *
+ * "The colours are too dark. They should be more to the white side - light red if it's less,
+ * deeper red if it's more, but not the dark side red if it's less." Same for green.
+ *
+ * That is the reference's own recipe and it is NOT the near-white constant this file rejected
+ * earlier: #f2f3f5 is a grey, so a quiet cell said nothing about which side it was on and a pane
+ * of them was one white band. A TINT carries the hue all the way down - a quiet sell cell is pale
+ * red, a quiet buy cell pale green, a quiet volume cell pale blue - so the row reads as one
+ * instrument at every weight and magnitude is the only thing lightness encodes.
+ *
+ * The ramp still runs through rampColor(), so the bands, the stop and the chroma lag are the
+ * product's, and the cells' ink still comes from inkFor() against the fill actually painted:
+ * dark digits on the pale end, white on the deep one. */
+const fpbsTint = (high) => (typeof high === 'string' && high[0] === '#'
+  ? washed(high, 0.74)
+  : lowColor({}));
 const fpbsHeat = (t, high, steps, stopPct) => rampColor(
-  0.06 + 0.94 * Math.max(0, Math.min(1, t)),
+  Math.max(0, Math.min(1, t)),
   steps,
   stopPct,
-  { colorHighPos: high, colorHighNeg: high, autoLowColor: true },
+  {
+    colorHighPos: high, colorHighNeg: high,
+    autoLowColor: false, colorLow: fpbsTint(high),
+  },
   1,
 );
 const mixHex = (a, b, t) => {
@@ -1178,6 +1198,11 @@ let fpbsLastT = 0;
    after every print is a figure you are always waiting on. Sixty lands inside a couple of tape
    updates and still shows the travel. */
 const FPBS_TAU = 60;
+/* "The text is a bit too bold." It was 500 - a medium - on a strip whose cells are now pale, and
+   a medium on a light ground is a heavier mark than the same weight on a dark one. Regular. The
+   width budget and the print must always name the SAME weight, or a row measures at one weight
+   and draws at another and the figures it promised would fit do not. */
+const CELL_WEIGHT = 400;
 const FPBS_REDUCED = typeof matchMedia !== 'undefined'
   && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1301,7 +1326,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
    * text of any kind fits under six pixels of bar. */
   /* CELL_FONT, not PANE_FONT: the numbers in this row are drawn at CELL_FONT, and PANE_FONT is
      larger - so a missing value printed a dash twenty per cent bigger than the digits beside it. */
-  ctx.font = `500 ${textPx}px ${PALETTE.uiNum}`;
+  ctx.font = `${CELL_WEIGHT} ${textPx}px ${PALETTE.uiNum}`;
   const dashW = ctx.measureText('–').width;
   const anyTextFits = barW - 1 >= Math.max(1, cfg.minTextWidth ?? 5);
 
@@ -1364,6 +1389,26 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       }
     }
     const mx = Math.max(maxOf(vals.filter((v) => v != null), (v) => Math.abs(v - (name === 'Time' ? vals[0] : 0))), 1);
+    /* WHAT COUNTS AS A FULL CELL - the busiest ORDINARY bar, not the busiest bar.
+     *
+     * The ramp was scaled to the maximum in view, so one 3M print set the top and three hundred
+     * ordinary bars all landed in the first band together: zoomed out, the strip was three flat
+     * pastel slabs with a couple of coloured pins in them. A scale a single outlier can flatten
+     * is not a scale, it is a report about that outlier.
+     *
+     * The ninety-fifth percentile is the busiest bar that is not exceptional, so the ordinary ones
+     * spread across the ramp and the exceptional ones sit at the top of it - clamped, and still
+     * the loudest thing in the row because nothing else reaches full colour. The printed FIGURES
+     * are untouched: this decides colour only, and a per-cent row still reads against the true
+     * maximum, which is what "per cent of the largest" means. */
+    const scaleMax = (() => {
+      const abs = [];
+      for (const v of vals) if (v != null) abs.push(Math.abs(v - (name === 'Time' ? vals[0] : 0)));
+      if (abs.length < 8) return mx;
+      abs.sort((a, b) => a - b);
+      const p = abs[Math.min(abs.length - 1, Math.floor(abs.length * 0.95))];
+      return p > 0 ? p : mx;
+    })();
     /* CAN THIS ROW PRINT ITS FIGURES? Asked ONCE, of the widest value in it.
      *
      * "It's showing partial numbers when I zoom out - all of the rest are blank. Then when I zoom
@@ -1405,7 +1450,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     let rowPx = 0;
     if (showText && anyTextFits && widestTxt) {
       for (let px = textPx; px >= 7; px--) {
-        ctx.font = `500 ${px}px ${PALETTE.uiNum}`;
+        ctx.font = `${CELL_WEIGHT} ${px}px ${PALETTE.uiNum}`;
         if (textW(ctx, widestTxt) <= barW - 3) { rowPx = px; break; }
       }
     }
@@ -1423,7 +1468,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       let best = null;
       const flush = () => {
         if (px < 0 || best == null) return;
-        const q2 = steps > 1 ? Math.round(clamp01(Math.abs(best) / mx) * stop * (steps - 1)) / (steps - 1) : clamp01(Math.abs(best) / mx);
+        const q2 = steps > 1 ? Math.round(clamp01(Math.abs(best) / scaleMax) * stop * (steps - 1)) / (steps - 1) : clamp01(Math.abs(best) / scaleMax);
         /* Nothing legible fits at this zoom, so the fill is the only signal there is: the same
            white-to-colour ramp the wide cells use, opaque, one pixel per column. */
         const high = signed ? (best >= 0 ? upCol : downCol) : upCol;
@@ -1450,7 +1495,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         // no honest value for this bar; a dash is information, an empty cell is a rendering bug
         // the same room the numbers demand, so one row is set at one size with one margin
         if (dashW <= barW - 3) {
-          ctx.font = `500 ${CELL_FONT}px ${PALETTE.uiNum}`;
+          ctx.font = `${CELL_WEIGHT} ${CELL_FONT}px ${PALETTE.uiNum}`;
           ctx.fillStyle = PALETTE.inkFaint;
           ctx.textAlign = 'center';
           ctx.fillText('–', paneSnap(barX(i), pdpr), paneSnap(y + rowH / 2 + 3, pdpr));
@@ -1467,7 +1512,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          plot, and its cell was landing in the gutter on top of the row legend - which reads as a
          phantom extra column with different numbers in it. */
       if (x >= plotW) continue;
-      const raw = Math.abs(v) / mx;
+      const raw = Math.abs(v) / scaleMax;
       const q = steps > 1 ? Math.round(clamp01(raw) * stop * (steps - 1)) / (steps - 1) : clamp01(raw);
       /* The heat table, as the reference draws it: an OPAQUE cell running near-white to the
        * row's own colour - blue for the magnitudes, buy/sell for the signed rows - with the ink
@@ -1542,7 +1587,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          it already has a gap from its neighbour - spending two more pixels on air was the
          difference between "1.2M" appearing on a phone bar and not appearing at all. */
       if (!rowPrints) continue;
-      ctx.font = `500 ${rowPx}px ${PALETTE.uiNum}`;
+      ctx.font = `${CELL_WEIGHT} ${rowPx}px ${PALETTE.uiNum}`;
       const txt =
         name === 'Time'
           ? hhmm(cfg.zone || 'UTC', v)
