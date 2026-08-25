@@ -506,6 +506,32 @@ function splitLonePane(dir) {
   setFocus(only.id);
 }
 
+/**
+ * A tab dropped on a side of the pane it is already in means SPLIT THAT PANE.
+ *
+ * The hint promised it and the drop did nothing. Dragging the only tab of a panel onto the left
+ * quarter of that same panel drew the half-width hint - the drawn promise of a split - and then
+ * ran "move this pane next to itself", which returns on `id === targetId`. Nothing moved, twice a
+ * second, which is what "I can't split the screen" looks like from the outside.
+ *
+ * The outer 28px band DID split, so whether the gesture worked came down to two pixels of aim on
+ * an invisible boundary. Inside its own pane the only sane reading of a direction is the one the
+ * hint drew: this side is mine, open something beside it.
+ *
+ * Which side is which: the pane keeps the side it was dropped on, so the newcomer takes the
+ * opposite one - the same rule splitLonePane states by building its pair in order.
+ */
+function splitOwnPane(paneId, dir) {
+  if (!paneById(paneId)) return;
+  const id = newId();
+  const away = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[dir];
+  if (!away) return;
+  layout.root = treeSplitAt(layout.root, paneId, away, { size: 0.5, id, src: { fresh: 1 } });
+  saveLayout(layout);
+  render();
+  setFocus(paneId);
+}
+
 function movePaneToEdge(id, dir) {
   layout.root = treeMoveToEdge(layout.root, id, dir);
   saveLayout(layout);
@@ -838,7 +864,9 @@ addEventListener('drop', (e) => {
     else if (moving) splitLonePane(zone.slice(5));
     else splitRoot(zone.slice(5), m.src);
   } else if (target) {
-    if (moving) movePaneTo(moving, target, zone);
+    /* Onto its OWN pane, off centre: the drop is a split, not a move to where it already is. */
+    if (moving && target === moving && zone !== 'center') splitOwnPane(target, zone);
+    else if (moving) movePaneTo(moving, target, zone);
     else splitAt(target, zone, m.src);
   } else return;
   /* The move half, without exception: "it shouldn't clone when I drag it - only when I

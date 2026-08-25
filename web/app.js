@@ -755,30 +755,35 @@ function tabDragEnd(i, e) {
   dragOutAt = null;
 }
 
-/* KEEP THE VIEW BELOW THE STRIP.
+/* THE VIEW SITS ON THE STAGE. EXACTLY THE STAGE.
  *
- * A view is hosted in `.newtab` - fixed, z-index 30, covering the whole panel - so un-hiding the
- * tab strip for a lone view drew a tab that the view then painted straight over. Measured: strip
- * at y=0 height 33, and the feed's own header also at y=0, on top of it. He was looking at a tab
- * that was there and invisible.
+ * A view is hosted in `.newtab` - fixed, z-index 30 - and where its top edge goes had three
+ * owners: this function, which set it from the TAB STRIP's height for a lone bare chart and set
+ * it to nothing otherwise; showNewTab, which measures the stage and writes the same inline
+ * property; and panel.css, whose fallback is a hard 123px from a layout that no longer exists.
+ * This ran last, cleared what showNewTab had measured, and left the fallback standing: the picker
+ * began 123px down while the stage began at 27, so a strip of live chart - the drawing rail, "no
+ * data for this day" - showed above the view, which is the hole he was looking at.
+ *
+ * So there is one rule and one owner: the view covers the stage, on every edge, measured. The
+ * stage is already the region below whatever chrome is showing, so this cannot fall out of step
+ * with a toolbar that hides itself, a strip that appears for a lone panel, or a transport bar
+ * that takes room at the foot - all of which have moved it before.
  *
  * Called from BOTH the layout message and paintTabs, because the first arrives before the panel
- * has painted a strip to measure - setting this once on the message alone found nothing there and
- * did nothing, which is exactly how it failed the first time.
- *
- * Measured rather than derived from --h-tabs: the strip is that token plus its own padding and
- * border, and a guess leaves a two-pixel sliver of tab showing, which reads as a rendering fault
- * rather than as a tab. */
+ * has painted the chrome the stage is measured against. */
 function syncViewTop() {
-  const strip = document.querySelector('.tabstrip');
-  const lone = document.body.classList.contains('lone-panel')
-    && document.body.classList.contains('bare-chart')
-    && strip && strip.getBoundingClientRect().height > 0;
-  /* Set on the HOST, not through --newtab-top. That variable is what `.newtab` is written against
-     and it has no effect here: the declaration using it never applies in this document, which cost
-     two attempts to discover. An inline top on the element cannot be argued with. */
-  const top = lone ? `${Math.round(strip.getBoundingClientRect().height)}px` : '';
-  for (const host of document.querySelectorAll('.newtab')) host.style.top = top;
+  const stage = document.querySelector('.stage');
+  const hosts = document.querySelectorAll('.newtab');
+  if (!stage || !hosts.length) return;
+  const r = stage.getBoundingClientRect();
+  if (r.height <= 0) return;   // nothing painted yet; the next call has something to measure
+  const top = `${Math.max(0, Math.round(r.top))}px`;
+  const bottom = `${Math.max(0, Math.round(innerHeight - r.bottom))}px`;
+  for (const host of hosts) {
+    host.style.top = top;
+    host.style.bottom = bottom;
+  }
 }
 
 function paintTabs() {
