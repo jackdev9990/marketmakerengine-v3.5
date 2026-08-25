@@ -4,29 +4,41 @@
  * of the hyperliquid account because you executed from this side... one to one, the looks visual
  * pixel by pixel."
  *
- * So this is a PORT, not an interpretation. The chrome - the group tab strip, the "Trading
- * accounts:" rail, the column set, the Positions / Orders tabs at the foot - is the reference's,
- * measured off a capture of the running application rather than guessed at:
+ * So this is a PORT, and every number in it was read off the running application with a pixel
+ * probe rather than remembered. The panel had to be OPENED to do that - collapsed, it is a strip,
+ * and a strip cannot settle a single one of the numbers that matter. tools/exo-open-accounts.ps1
+ * is how it was opened, photographed and put back.
  *
- *   panel ground      #1e1e1e
- *   top divider       #686868, one pixel
- *   group tab         #353535 ground, 21px tall, first tab inset 8px from the left
- *   group tab ink     #b7b7b7, and the overflow dots one step down at #949494
+ * WHAT THE CAPTURE CORRECTED, because these were all wrong on the first pass, guessed from a
+ * screenshot of the ORDERS tab:
  *
- * The columns are the reference's, in the reference's order:
+ *   THE TWO TABS HAVE DIFFERENT COLUMNS. Positions is Exchange, Account, Symbol, Entry, Size,
+ *   Size USD, PnL, Liq. Price, TP,SL, Leverage, Time. Orders is Exchange, Account, Symbol, Status,
+ *   Type, Price, Size, Size USD, TP Trigger, TP, SL Trigger, SL, Time. One column set for both is
+ *   a table that is wrong half the time.
  *
- *   Exchange | Account | Symbol | Status | Type | Price | Size | Size USD |
- *   TP Trigger | TP | SL Trigger | SL | Time
+ *   THE COLUMNS ARE FIXED AND EQUAL - 118 pixels each, with a one pixel #303030 rule between
+ *   them - not proportional tracks that stretch to the pane. The table is as wide as its columns
+ *   and the space to its right is simply empty, which is a look no proportional grid produces.
  *
- * They map onto a Hyperliquid account without stretching: a POSITION is a row whose type is Long
- * or Short and whose price is the entry, and its TP and SL columns are filled from the reduce-only
- * trigger orders resting against it - which is exactly what those columns mean on a platform that
- * brackets its positions. An ORDER is a row whose type is its order type and whose status says
- * whether it is resting or triggered.
+ *   THE GROUNDS ARE TWO, not one. #1e1e1e for the panel's own chrome - the group strip, the rail's
+ *   header, the space beside the table - and #282828 for the surfaces that carry data, the account
+ *   list and the table. Major dividers are #343434, the column rules #303030, and the splitter
+ *   along the top is #2b2b2b at rest.
  *
- * It reads from the same broker the ticket writes to, so it says the same thing in paper as it
- * does in live - and in paper the Exchange column says Paper, because a table that claims an
- * exchange it never sent an order to is the one lie this panel must not tell.
+ * Measured geometry, all client pixels off a 1936x1056 window:
+ *
+ *   splitter 1  |  group strip 28 (tab 21 tall, inset 8)  |  divider 1
+ *   left icon rail 67  |  divider 1  |  accounts rail 218  |  divider 1  |  gutter 8  |  divider 1
+ *   table: header 24, then rows; columns 118 wide; divider 1; then empty panel
+ *   divider 1  |  foot tabs 25, the selected one a #4b4b4b plate
+ *
+ * The columns map onto a Hyperliquid account without stretching, which is the whole reason this
+ * port is worth doing rather than inventing a table of our own: a POSITION already has an entry, a
+ * size, a notional, a profit, a liquidation price, a bracket and a leverage. It reads from the
+ * same broker the ticket writes to, so it says the same thing in paper as in live - and in paper
+ * the Exchange column says Paper, because a table that claims an exchange it never sent an order
+ * to is the one lie this panel must not tell.
  */
 import { fmtUsd, fmtSize, fmtPx } from './format.js';
 import { lucide } from '../icons.js';
@@ -41,23 +53,41 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-/* The reference's own column set, in its own order. `w` is a grid track: the reference sizes its
-   columns to the header words, with the numeric ones tighter than the labels. */
-const COLUMNS = [
-  { key: 'exchange', label: 'Exchange', w: '1fr' },
-  { key: 'account', label: 'Account', w: '1fr' },
-  { key: 'symbol', label: 'Symbol', w: '.8fr' },
-  { key: 'status', label: 'Status', w: '.8fr' },
-  { key: 'type', label: 'Type', w: '.8fr' },
-  { key: 'price', label: 'Price', w: '1fr', num: true },
-  { key: 'size', label: 'Size', w: '.9fr', num: true },
-  { key: 'sizeUsd', label: 'Size USD', w: '1fr', num: true },
-  { key: 'tpTrigger', label: 'TP Trigger', w: '1fr', num: true },
-  { key: 'tp', label: 'TP', w: '.8fr', num: true },
-  { key: 'slTrigger', label: 'SL Trigger', w: '1fr', num: true },
-  { key: 'sl', label: 'SL', w: '.8fr', num: true },
-  { key: 'time', label: 'Time', w: '1fr', sortable: true },
+/* The reference's own column sets, one per tab, in the reference's own order. Every column is the
+   same fixed width - see the header above - so there is no track sizing here at all. */
+const COL_W = 118;
+
+const POSITION_COLUMNS = [
+  { key: 'exchange', label: 'Exchange' },
+  { key: 'account', label: 'Account' },
+  { key: 'symbol', label: 'Symbol' },
+  { key: 'entry', label: 'Entry' },
+  { key: 'size', label: 'Size' },
+  { key: 'sizeUsd', label: 'Size USD' },
+  { key: 'pnl', label: 'PnL' },
+  { key: 'liq', label: 'Liq. Price' },
+  { key: 'tpsl', label: 'TP,SL' },
+  { key: 'leverage', label: 'Leverage' },
+  { key: 'time', label: 'Time', sortable: true },
 ];
+
+const ORDER_COLUMNS = [
+  { key: 'exchange', label: 'Exchange' },
+  { key: 'account', label: 'Account' },
+  { key: 'symbol', label: 'Symbol' },
+  { key: 'status', label: 'Status' },
+  { key: 'type', label: 'Type' },
+  { key: 'price', label: 'Price' },
+  { key: 'size', label: 'Size' },
+  { key: 'sizeUsd', label: 'Size USD' },
+  { key: 'tpTrigger', label: 'TP Trigger' },
+  { key: 'tp', label: 'TP' },
+  { key: 'slTrigger', label: 'SL Trigger' },
+  { key: 'sl', label: 'SL' },
+  { key: 'time', label: 'Time', sortable: true },
+];
+
+const columnsFor = (tab) => (tab === 'orders' ? ORDER_COLUMNS : POSITION_COLUMNS);
 
 const hhmmss = (ms) => {
   const d = new Date(Number(ms) || 0);
@@ -108,6 +138,11 @@ export function openAccounts(ctx) {
 
   const main = el('div', 'exacc-main');
 
+  /* The narrow strip the reference keeps to the left of the rail. It carries one glyph and no
+     verb; it is drawn because its absence is what makes a port look like a screenshot of a port. */
+  const icons = el('div', 'exacc-icons');
+  icons.append(lucide('wallet', 14));
+
   const side = el('aside', 'exacc-side');
   const sideHead = el('div', 'exacc-sidehead');
   sideHead.append(el('span', null, 'Trading accounts:'));
@@ -123,7 +158,7 @@ export function openAccounts(ctx) {
   const head = el('div', 'exacc-head');
   const rows = el('div', 'exacc-rows');
   table.append(head, rows);
-  main.append(side, table);
+  main.append(icons, side, el('div', 'exacc-gutter'), table);
 
   const tabs = el('div', 'exacc-tabs');
   const tabBtns = {};
@@ -163,26 +198,6 @@ export function openAccounts(ctx) {
     grip.addEventListener('pointercancel', up);
   });
 
-  /* The header is built once - the columns do not change - and the grid template is shared with
-     every row so a column cannot drift between the head and the body. */
-  const template = COLUMNS.map((c) => c.w).join(' ') + ' auto';
-  head.style.gridTemplateColumns = template;
-  root.style.setProperty('--exacc-cols', template);
-  for (const c of COLUMNS) {
-    const h = el('span', `exacc-h${c.num ? ' num' : ''}`, c.label);
-    if (c.sortable) {
-      h.classList.add('sortable');
-      h.appendChild(lucide('chevronDown', 10));
-      h.addEventListener('click', () => {
-        dock.sort = dock.sort === 'time-desc' ? 'time-asc' : 'time-desc';
-        h.classList.toggle('asc', dock.sort === 'time-asc');
-        render();
-      });
-    }
-    head.appendChild(h);
-  }
-  head.appendChild(el('span', 'exacc-h'));   // the verb column has no title, as in the reference
-
   render();
   dock.ctx.resized?.();
 }
@@ -221,13 +236,17 @@ function positionRows(state, ctx) {
     const sl = mine.find((o) => /sl|stop/i.test(o.orderType || ''))
       || mine.find((o) => (p.szi > 0 ? o.triggerPx < p.entryPx : o.triggerPx > p.entryPx));
     const px = state.marks?.[p.coin] ?? p.entryPx;
-    /* WHEN THE POSITION STARTED. The paper book records it; Hyperliquid's account feed does not
-       carry an open time at all, so it is recovered from the oldest OPENING fill still in the
-       window. An empty column reads as a broken column, and a wrong time reads as a lie, so this
-       falls back to nothing only when the fills genuinely do not reach back that far. */
+    /* WHEN THE POSITION STARTED. The paper book records it; Hyperliquid's account feed carries no
+       open time at all, so it is recovered from the oldest OPENING fill still in the window. An
+       empty column reads as a broken column, and a wrong time reads as a lie, so this falls back
+       to nothing only when the fills genuinely do not reach back that far. */
     const openedAt = p.openedAt || (state.fills || [])
       .filter((f) => f.coin === p.coin && /open/i.test(f.dir || ''))
       .reduce((oldest, f) => (oldest === 0 || f.time < oldest ? f.time : oldest), 0);
+    /* The reference puts the whole bracket in ONE column - "TP,SL" - which is the right call for a
+       table this dense: what a person checks at a glance is whether there IS an exit, and only
+       then what it is. A dash for each half that is missing says both at once. */
+    const bracket = `${tp ? fmtPx(tp.triggerPx, 2) : '-'}, ${sl ? fmtPx(sl.triggerPx, 2) : '-'}`;
     return {
       kind: 'position',
       ref: p,
@@ -236,18 +255,16 @@ function positionRows(state, ctx) {
         exchange: ctx.exchangeName(),
         account: ctx.accountName(),
         symbol: p.coin,
-        status: 'Open',
-        type: p.szi > 0 ? 'Long' : 'Short',
-        price: fmtPx(p.entryPx, 2),
-        size: fmtSize(Math.abs(p.szi), 6),
+        entry: fmtPx(p.entryPx, 2),
+        size: `${p.szi > 0 ? '' : '-'}${fmtSize(Math.abs(p.szi), 6)}`,
         sizeUsd: fmtUsd(Math.abs(p.szi) * px),
-        tpTrigger: tp ? fmtPx(tp.triggerPx, 2) : '',
-        tp: tp ? fmtSize(tp.sz, 6) : '',
-        slTrigger: sl ? fmtPx(sl.triggerPx, 2) : '',
-        sl: sl ? fmtSize(sl.sz, 6) : '',
+        pnl: fmtUsd(p.unrealizedPnl, { sign: true }),
+        liq: p.liquidationPx ? fmtPx(p.liquidationPx, 2) : '-',
+        tpsl: bracket,
+        leverage: p.leverage ? `${p.leverage.value}x ${p.leverage.type === 'isolated' ? 'iso' : 'cross'}` : '',
         time: openedAt ? hhmmss(openedAt) : '',
       },
-      tone: p.szi > 0 ? 'long' : 'short',
+      tone: { size: p.szi > 0 ? 'up' : 'down', pnl: p.unrealizedPnl >= 0 ? 'up' : 'down' },
       verb: { label: 'Close', run: () => ctx.close(p) },
     };
   });
@@ -273,7 +290,7 @@ function orderRows(state, ctx) {
       sl: '',
       time: hhmmss(o.timestamp),
     },
-    tone: o.side === 'buy' ? 'long' : 'short',
+    tone: { type: o.side === 'buy' ? 'up' : 'down' },
     verb: { label: 'Cancel', run: () => ctx.cancel(o) },
   }));
 }
@@ -282,6 +299,7 @@ function render() {
   if (!dock) return;
   const ctx = dock.ctx;
   const state = ctx.account() || {};
+  const cols = columnsFor(dock.tab);
 
   for (const [key, btn] of Object.entries(dock.tabBtns)) btn.classList.toggle('on', key === dock.tab);
   const counts = {
@@ -298,10 +316,36 @@ function render() {
   acct.append(
     el('span', 'exacc-acctname', ctx.exchangeName()),
     el('span', 'exacc-acctid', ctx.accountName()),
+    el('span', 'exacc-accteq', state.ready ? fmtUsd(state.equity) : '-'),
   );
-  const eq = el('span', 'exacc-accteq', state.ready ? fmtUsd(state.equity) : '-');
-  acct.appendChild(eq);
   dock.sideList.appendChild(acct);
+
+  /* THE HEADER IS REBUILT WITH THE TAB, because the two tabs do not share a column set. The width
+     is the column count times the reference's fixed 118, so the table ends where its columns end
+     and the panel beside it stays empty - which is what the reference does and what no
+     proportional grid can be talked into doing. */
+  /* max-content, not a computed pixel width: the tracks are fixed at the reference's 118 and the
+     verb column is whatever it needs, so the row is exactly as wide as its contents and the table
+     scrolls rather than squeezing a fixed track - which is what an explicit width let it do. */
+  const width = 'max-content';
+  const template = `repeat(${cols.length}, ${COL_W}px) auto`;
+  dock.head.style.gridTemplateColumns = template;
+  dock.head.style.width = width;
+  dock.head.textContent = '';
+  for (const c of cols) {
+    const h = el('span', 'exacc-h', c.label);
+    if (c.sortable) {
+      h.classList.add('sortable');
+      h.appendChild(lucide('chevronDown', 10));
+      h.classList.toggle('asc', dock.sort === 'time-asc');
+      h.addEventListener('click', () => {
+        dock.sort = dock.sort === 'time-desc' ? 'time-asc' : 'time-desc';
+        render();
+      });
+    }
+    dock.head.appendChild(h);
+  }
+  dock.head.appendChild(el('span', 'exacc-h exacc-hverb'));
 
   const list = dock.tab === 'positions' ? positionRows(state, ctx) : orderRows(state, ctx);
   list.sort((a, b) => (dock.sort === 'time-asc' ? a.time - b.time : b.time - a.time));
@@ -313,17 +357,20 @@ function render() {
     return;
   }
 
-  const template = dock.root.style.getPropertyValue('--exacc-cols');
   for (const r of list) {
-    const row = el('div', `exacc-row ${r.tone}${r.cells.symbol === ctx.coin() ? ' is-current' : ''}`);
+    const row = el('div', `exacc-row${r.cells.symbol === ctx.coin() ? ' is-current' : ''}`);
     row.style.gridTemplateColumns = template;
-    for (const c of COLUMNS) {
-      row.appendChild(el('span', `exacc-c${c.num ? ' num' : ''}`, r.cells[c.key] ?? ''));
+    row.style.width = width;
+    for (const c of cols) {
+      const tone = r.tone?.[c.key];
+      row.appendChild(el('span', `exacc-c${tone ? ` ${tone}` : ''}`, r.cells[c.key] ?? ''));
     }
     const verb = el('button', 'exacc-verb', r.verb.label);
     verb.disabled = !ctx.canTrade();
     verb.addEventListener('click', () => r.verb.run());
-    row.appendChild(verb);
+    const cell = el('span', 'exacc-c exacc-cverb');
+    cell.appendChild(verb);
+    row.appendChild(cell);
     dock.rows.appendChild(row);
   }
 }
