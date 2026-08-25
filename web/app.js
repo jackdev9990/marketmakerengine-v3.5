@@ -4763,9 +4763,25 @@ function draw() {
          * because a sane default matters more here than there, but it HOLDS: the rung in force
          * is kept while it still draws a row between five and twenty pixels, which is most of a
          * zoom range, and only a change big enough to leave that band re-buckets anything. */
+        /* AND IT HOLDS HARDER WHILE THE VIEW IS ACTUALLY MOVING.
+         *
+         * The band above is the right one to sit at REST - a row between five and twenty pixels
+         * is a readable profile. Applied every frame of a gesture it still re-buckets several
+         * times across a long zoom: measured on a TPO chart, one wheel gesture from 1,920 bars
+         * down to 34 moved the ladder four times - 20, 10, 4, 2 - and each move recomputes every
+         * session at a new grid and reshuffles the page under the pointer. Four jumps in one
+         * gesture is what "a bit glitchy when I zoom" is.
+         *
+         * So while the camera is in motion the tolerance widens and the rung rides it out; the
+         * moment the view settles the tight band applies again and it re-buckets once, with the
+         * hand already still. Wider, not infinite: holding a rung through an arbitrary zoom would
+         * balloon the rows instead of jumping them, which is worse because it lies about the
+         * scale rather than admitting it changed. */
         const rowPxFor = (m) => rowPxAt1 * m;
         const held = S.tpoAutoMult;
-        if (held && rowPxFor(held) >= 5 && rowPxFor(held) <= 20) {
+        const loPx = still ? 5 : 3;
+        const hiPx = still ? 20 : 40;
+        if (held && rowPxFor(held) >= loPx && rowPxFor(held) <= hiPx) {
           tpoMult = held;
         } else {
           const need = 8 / Math.max(rowPxAt1, 1e-6);
