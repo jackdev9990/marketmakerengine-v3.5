@@ -42,8 +42,12 @@ const DIR = join('data', 'logos');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/126.0.0.0 Safari/537.36';
 /* A mark is a few kilobytes. Past this it is a photograph or a page, and neither belongs in a
-   table cell - Hyperliquid carries a handful of hand-drawn SVGs well over a hundred kilobytes. */
-const MAX = 150_000;
+   table cell - Hyperliquid carries a handful of hand-drawn SVGs well over a hundred kilobytes.
+   RAISED to 400KB once the HIP-3 equities arrived: Meta's mark on that venue is a 372KB vector,
+   which is neither a photograph nor a page - it is a detailed logo - and at 150KB the only stock
+   on the list with a real mark available was drawing its initials instead. It is fetched once,
+   cached on disk and served from this origin, so the size is paid one time rather than per row. */
+const MAX = 400_000;
 /* One asset at a time with a gap between, because this runs behind a list that can ask for forty
    names at once on its first paint. A watchlist is not a reason to open forty sockets to somebody
    else's CDN. */
@@ -295,7 +299,17 @@ async function download(base: string): Promise<boolean> {
      asking it for SOXL is at best a 404 and at worst somebody else's coin of the same name filed
      over a stock's mark. The dex prefix is lower case in the venue's own path (`xyz:SOXL`). */
   const tries = dex
-    ? [`https://app.hyperliquid.xyz/coins/${encodeURIComponent(`${(dex[1] ?? '').toLowerCase()}:${dex[2] ?? ''}`)}.svg`]
+    ? [
+      `https://app.hyperliquid.xyz/coins/${encodeURIComponent(`${(dex[1] ?? '').toLowerCase()}:${dex[2] ?? ''}`)}.svg`,
+      /* A BUILDER DEX LISTING A COIN THE VENUE ALREADY DRAWS. `hyna:BNB` is BNB - same asset, same
+         mark - and the dex publishes no art of its own for it, so every crypto duplicate was a
+         grey box beside the core row's real logo.
+         THE VENUE'S OWN BARE NAME ONLY, never the coin index. That is what keeps the rule above
+         intact: asking an index for SOXL risks filing somebody's coin over a stock's mark, while
+         the venue answers its app shell for a name it does not draw - `TSLA.svg` and `AAPL.svg`
+         both come back as HTML - so a stock self-rejects here and a coin does not. */
+      `https://app.hyperliquid.xyz/coins/${encodeURIComponent(dex[2] ?? '')}.svg`,
+    ]
     : [
       `https://assets.coincap.io/assets/icons/${encodeURIComponent(coin.toLowerCase())}@2x.png`,
       `https://app.hyperliquid.xyz/coins/${encodeURIComponent(coin)}.svg`,
