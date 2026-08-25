@@ -14,7 +14,7 @@
 
 import { saveSettings, resetSettings, defaults } from './settings.js';
 import { makePick } from './menu.js';
-import { askConfirm, notice } from './ask.js';
+import { askConfirm } from './ask.js';
 import { TABS, PAGES, GROUP_TO_PAGE } from './settings-layout.js';
 import { markerActionValues, markerColorFollowers } from './settings-exo.js';
 import { colorField } from './color-field.js';
@@ -45,6 +45,50 @@ const el = (tag, cls, text) => {
 };
 
 let state = { tab: 'chart', page: 'dataSource' };
+
+/* HELP THAT IS THERE WHEN IT IS ASKED FOR, AND NOT BEFORE.
+ *
+ * Every field in this tree carries a sentence or two explaining it, and every one of them used to
+ * be printed under its own row. Fifteen controls on a page therefore meant sixty lines of prose
+ * standing between the reader and the fifteen things they came to set - so the page could not be
+ * scanned, and the owner's verdict on it was simply "the settings are confusing".
+ *
+ * The reference is unanimous and was captured rather than remembered: TradingView's chart settings
+ * are label-and-control rows with grey section heads and NOTHING else, and the one control on the
+ * page that needs explaining wears a small circled question mark that answers on hover. Exocharts'
+ * own DOM panel holds a hundred and seventy settings in the same shape. A dense settings tree is
+ * read by scanning, and prose does not scan.
+ *
+ * So the sentence moves behind a mark on the row it belongs to. Hover it and the app's own tooltip
+ * says it; press it and the sentence stays open under the row, which is the answer for a phone,
+ * where there is no hover, and for anyone comparing two of them. Nothing is lost and nothing is
+ * printed before it is wanted.
+ */
+function addHelp(row, label, name, text) {
+  if (!text) return;
+  const why = el('button', 'fld-why', '?');
+  why.type = 'button';
+  why.setAttribute('aria-label', `What "${name}" does`);
+  why.setAttribute('aria-expanded', 'false');
+  /* The app's own tooltip rather than a `title`: the browser's takes a second to appear, cannot
+     wrap a paragraph, and is styled by the operating system. */
+  attachTip(why, name, '', text);
+  let block = null;
+  why.addEventListener('click', (e) => {
+    /* A button is interactive content, so the label around it does not activate its checkbox -
+       but the settings page also arms whole rows on a phone, and that one does need telling. */
+    e.preventDefault();
+    e.stopPropagation();
+    if (!block) {
+      block = el('div', 'fld-help', text);
+      row.appendChild(block);
+    }
+    const on = block.classList.toggle('on');
+    why.classList.toggle('on', on);
+    why.setAttribute('aria-expanded', on ? 'true' : 'false');
+  });
+  label.appendChild(why);
+}
 
 /** Build one control for a `group.key` path. Returns null when the path is unknown. */
 /** A preview writes the live tree and repaints - and never saves. */
@@ -485,7 +529,7 @@ function renderFlat(items, S, commit, onJump, ctx) {
     }
     row.appendChild(label);
     row.appendChild(built.input);
-    if (built.field.help) row.appendChild(el('div', 'fld-help', built.field.help));
+    addHelp(row, label, it.shared ? it.ownLabel : it.label, built.field.help);
     body.appendChild(row);
   }
   if (items.length > 220) {
@@ -610,7 +654,7 @@ export function renderPage(page, S, commit, ctx, onAction) {
       /* The sentence that says what the row IS. On a nine-row panel of four-letter level codes it
          is the difference between a form and a lesson. */
       const help = spec.help || (built.length === 1 ? built[0].field.help : null);
-      if (help) row.appendChild(el('div', 'fld-help', help));
+      addHelp(row, multiLabel, spec.label || built[0].field.label, help);
       if (spec.tip) row.title = spec.tip;
       if (off) disableRow(built);
       body.appendChild(row);
@@ -647,7 +691,7 @@ export function renderPage(page, S, commit, ctx, onAction) {
       });
     }
     const help = (typeof spec === 'object' && spec.help) || built.field.help;
-    if (help) row.appendChild(el('div', 'fld-help', help));
+    addHelp(row, rowLabel, (typeof spec === 'object' && spec.label) || built.field.label, help);
     if (typeof spec === 'object' && spec.tip) row.title = spec.tip;
     if (off) disableRow([built]);
     body.appendChild(row);
@@ -1132,20 +1176,13 @@ function paint(api, opts = {}) {
 
   /* --- footer --- */
   const foot = el('div', 'set-foot');
-  /* A FRAMED control, not a floating character. As a ghost it was a bare question mark sitting
-     in the footer with no edge and no ground - the exact "ghost button" this file argues against
-     forty rows above, and next to a filled OK it read as a stray glyph rather than as something
-     to press. The field role gives it the hairline every other control on the row has. */
-  const help = el('button', 'btn round', '?');
-  help.title = 'What am I looking at?';
-  help.addEventListener('click', () => {
-    const t = page ? `${tabLabel} › ${page.label}` : tabLabel;
-    notice(t,
-      'Every control here writes straight into the chart - there is no Apply step, so you can '
-      + 'watch a change land while the window stays open. Drag the title bar to move this window, '
-      + 'drag any edge or the bottom-right grip to resize, and close it from the top-right X.');
-  });
-
+  /* THE FOOTER LOST ITS QUESTION MARK, and the reason is that the rows now have one.
+   *
+   * It opened a note saying there is no Apply step and that the window can be dragged and
+   * resized - true, standard, and learnt in one second by dragging the thing. With a mark on
+   * every row that needs explaining, a second `?` in the corner meaning something else entirely
+   * is the kind of small collision that makes a window feel unconsidered. The reference dialogs
+   * carry Template, Cancel and Ok, and nothing else. */
   const reset = el('button', 'btn ghost', 'Reset all to defaults');
   reset.addEventListener('click', () => {
     askConfirm('Reset all settings', 'Reset every setting back to its default?', 'Reset', true)
@@ -1160,7 +1197,7 @@ function paint(api, opts = {}) {
   const ok = el('button', 'btn primary', 'OK');
   ok.addEventListener('click', () => closeWindow(WIN_ID));
 
-  foot.append(help, reset, el('span', 'spacer'), ok);
+  foot.append(reset, el('span', 'spacer'), ok);
 
   openWindow({
     id: WIN_ID,

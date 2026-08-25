@@ -369,18 +369,75 @@
 }
 .set-page .dw-custom { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
 .set-page .fld-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   color: var(--ink-dim);
   font-size: var(--t-md);
   line-height: var(--lh-ui);
 }
 .set-page .fld:hover .fld-label { color: var(--ink); }
+/* THE SENTENCE, WHEN IT IS ASKED FOR. See addHelp: it is built the moment the mark is pressed and
+   stays under its row until it is pressed again, so a page of fifteen controls is fifteen lines
+   until somebody wants the sixteenth. */
 .set-page .fld-help {
+  display: none;
   grid-column: 1 / -1;
   margin-top: -1px;
   color: var(--ink-faint);
   font-size: var(--t-xs);
   line-height: var(--lh-text);
   max-width: 62ch;
+}
+.set-page .fld-help.on { display: block; }
+
+/* THE MARK. A circled question mark is what every dense settings window uses for this and what
+   the reader arrives already knowing - see the note in addHelp. Quiet enough to scan past: it
+   sits at ink-faint until the row is under the pointer, and it never moves or reserves a second
+   line, so a column of them cannot become a column of anything. */
+.set-page .fld-why {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-faint);
+  font: var(--w-medium) var(--t-2xs)/1 var(--ui);
+  cursor: help;
+  opacity: .55;
+}
+.set-page .fld:hover .fld-why { opacity: 1; }
+.set-page .fld-why:hover,
+.set-page .fld-why.on {
+  color: var(--ink);
+  border-color: var(--ink-faint);
+  opacity: 1;
+}
+.set-page .fld-why:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+/* A DEVICE WITH NO POINTER NEVER GETS THE HOVER STATE, so the mark would sit at half strength for
+   the whole life of the window. It is the only way to the sentence on a phone; it is not allowed
+   to be the faintest thing on the row there. */
+@media (hover: none) {
+  .set-page .fld-why { opacity: 1; }
+}
+@media (max-width: 560px) {
+  /* Fourteen points is a four-millimetre target. The circle grows a little and its REACH grows a
+     lot - eleven points of invisible margin on every side, which is the standard way to give a
+     small mark a thumb-sized target without letting it push the label around. */
+  .set-page .fld-why {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    font-size: var(--t-xs);
+  }
+  .set-page .fld-why::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+  }
 }
 /* The two or three words that say what an abbreviated label means, on the label's own line. It is
    dim and light so the code stays the thing the eye lands on when scanning the column. */
