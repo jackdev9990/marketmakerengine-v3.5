@@ -23,13 +23,22 @@ import { readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
-const PORT = Number(process.argv[2]?.match(/^\d+$/) ? process.argv[2] : 8085);
+/* A port for a local tree, or a whole origin for the live site:
+ *
+ *   node tools/verify-trade.mjs 8085
+ *   node tools/verify-trade.mjs https://liquiditycharts.xyz
+ *
+ * The second form is the one that matters after a deploy, because the thing being checked is the
+ * site people use rather than a copy of it. It is safe against production: everything it signs is
+ * Hyperliquid TESTNET, with a throwaway key generated in this process and thrown away with it. */
+const ARG = process.argv[2] || '';
+const ORIGIN = /^https?:\/\//.test(ARG) ? ARG.replace(/\/$/, '') : `http://localhost:${/^\d+$/.test(ARG) ? ARG : 8085}`;
 const SHOTS = process.argv.includes('--shots');
 const KEY = 'orderflow.settings.v7';
 /* The chart document DIRECTLY, not the shell. The shell hosts each chart in its own iframe, and
    a check that has to reach through a frame to find the thing it is checking is a check that goes
    wrong for reasons that have nothing to do with the panel. */
-const BASE = `http://localhost:${PORT}/chart.html`;
+const BASE = `${ORIGIN}/chart.html`;
 const OUTDIR = '_trade';
 
 let failed = 0;
