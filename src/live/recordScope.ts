@@ -30,16 +30,29 @@ import { fsSymbol } from '../util/symbolPath.js';
 
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 
-/* A core perp under this is a book nobody is charting. Twenty-five million a day keeps the whole
-   liquid core - about twenty markets - and drops the tail. */
-const CORE_MIN_VOL = Number(process.env.HL_TAPE_MIN_VOL ?? 25_000_000);
-/* A HIP-3 market is smaller by nature: the largest equity book on the venue turns over about half
-   a billion and the median one a few million. Two million a day is "somebody is trading this". */
-const DEX_MIN_VOL = Number(process.env.HL_TAPE_DEX_MIN_VOL ?? 2_000_000);
-/* The backstop. Not a budget - see the measurement above - but a recorder that quietly doubled its
-   own workload because a builder deployed a hundred markets overnight is not something to find out
-   about from a disk graph. */
-const MAX_MARKETS = Number(process.env.HL_TAPE_MAX ?? 80);
+/* THE FLOORS, AND WHY THEY ARE LOW.
+ *
+ * COUNTED ON THE LIVE VENUE 2026-08-25 rather than guessed at: 232 core perps and 269 HIP-3
+ * markets across ten builder dexes - xyz alone lists 116. Of the HIP-3 books, 142 traded at all
+ * in the last day, 111 did more than $100k, 68 more than a million and 58 more than two.
+ *
+ * The first pass set these at $25M core and $2M dex, which recorded 73 markets and left more than
+ * half of the equities and metals THAT ACTUALLY TRADE with no footprint - and an instrument nobody
+ * recorded opens as a candle chart, which is the thing this venue was interesting for not being.
+ * A stock turning over a few hundred thousand a day prints a few hundred times: it costs almost
+ * nothing to record and it is exactly the kind of book somebody opens the tool to look at, because
+ * no other tool shows it at all.
+ *
+ * So the floor is what separates "somebody is trading this" from "nobody is": $100k a day on a
+ * builder book, $2M on a core perp. Cost of the whole venue at these numbers, measured rather than
+ * modelled - see the note at the top of this file - is a few hundred megabytes of journal a day,
+ * against one Binance BTCUSDT tape at 275MB. */
+const CORE_MIN_VOL = Number(process.env.HL_TAPE_MIN_VOL ?? 2_000_000);
+const DEX_MIN_VOL = Number(process.env.HL_TAPE_DEX_MIN_VOL ?? 100_000);
+/* The backstop. Not a budget - it is set well above what qualifies today - but a recorder that
+   quietly doubled its own workload because a builder deployed two hundred markets overnight is not
+   something to find out about from a disk graph. */
+const MAX_MARKETS = Number(process.env.HL_TAPE_MAX ?? 250);
 /* An explicit list wins, for a box that must record one book and nothing else. Empty means ASK. */
 const EXPLICIT = String(process.env.HL_TAPE_SYMBOLS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
