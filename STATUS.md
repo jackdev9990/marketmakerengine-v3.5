@@ -59,6 +59,22 @@ at. Gates: `npm run verify:heatmap` (the pixels, including that it still asks fo
 while the chart is moving) and `verify:depth` (the journal). `Heat` on the toolbar, or
 Indicators > Order flow.
 
+**The order book.** A ladder - bid, price, ask - as a column on the right of the chart, a floating
+window, or a cell of its own; one implementation, three places to put it. It is operated the way
+every book is: you choose the SIZE OF A ROW, in dollars, from a stepper that prints the price and
+opens the same list as a dropdown - Bybit groups by 0.1 / 1 / 10 / 50 / 100, Binance from 0.01, OKX
+puts a minus and a plus around 0.1, the Exocharts DOM groups by a tick multiple. How far the column
+reaches is then simply however many rows fit, which is the answer that cannot be wrong. Auto is the
+default and is measured rather than guessed: the mean gap between the levels nearest the touch,
+times three, because Bybit quotes inverse BTCUSD to a tenth of a dollar and fills it about every
+two - a row per tick would be four empty rows in five. Fit still puts the entire published book in
+the column at once, which is the one thing an exchange book cannot do.
+
+Everything else is a menu row with a tick beside it: traded volume at price, session levels,
+cumulative depth, resting size, the tape beside the ladder, an all-exchanges book, the dust filter,
+the row height and the colour pair. The last price is a band in the ladder and the depth imbalance
+is a strip at the foot, where the reference books put them.
+
 **Interaction:** drag to pan, wheel to zoom (anchored on the cursor), drag the price axis to
 scale, double-click the axis to restore auto-scale, crosshair with price and time tags, last-price
 tag, Z / X / C / V / arrows / Home / End shortcuts.

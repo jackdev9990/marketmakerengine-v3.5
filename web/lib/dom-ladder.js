@@ -64,7 +64,7 @@ const FLASH_MS = 420;
  * column: the last price lives IN the ladder at the touch, where it means something, and the
  * imbalance lives at the foot as a single strip. Both moved. What is left is the one line a DOM
  * has always had - the price, and the spread it is trading inside. */
-const HEAD_H = 22;
+const HEAD_H = 24;
 const COLHEAD_H = 15;
 const FOOT_H = 20;
 const TAPE_ROW_H = 15;
@@ -1092,12 +1092,34 @@ export function createLadder(host, api) {
      * per cent - were answering a question the panel no longer asks: the reach was a control
      * then, and it is a consequence now. The shadowed rows past the last published level still
      * say where the book stops, in the place where it matters. */
-    ctx.font = `600 12px ${PALETTE.uiNum}`;
+    ctx.font = `600 14px ${PALETTE.uiNum}`;
     ctx.textAlign = 'left';
     const up = st.prevPrice == null || st.lastPrice == null || st.lastPrice >= st.prevPrice;
     const shown = st.lastPrice ?? mid;
-    ctx.fillStyle = st.lastPrice != null ? (up ? PALETTE.buy : PALETTE.sell) : PALETTE.ink;
-    ctx.fillText(full(shown, tickDp), snap(8), snap(HEAD_H / 2));
+    const dirCol = st.lastPrice != null ? (up ? PALETTE.buy : PALETTE.sell) : PALETTE.ink;
+    ctx.fillStyle = dirCol;
+    /* THE ARROW IS DRAWN, not typed. Every reference book puts a direction mark against the last
+       price, and every one of them is a solid triangle - a glyph would be at the mercy of whatever
+       the number face happens to carry, and the arrows in most of them are a different weight to
+       the digits beside them. Six pixels of path costs nothing and lands on the pixel grid. */
+    let px0 = 8;
+    if (st.lastPrice != null) {
+      const cy = HEAD_H / 2;
+      ctx.beginPath();
+      if (up) {
+        ctx.moveTo(snap(px0 + 3), snap(cy - 4));
+        ctx.lineTo(snap(px0 + 7), snap(cy + 2));
+        ctx.lineTo(snap(px0 - 1), snap(cy + 2));
+      } else {
+        ctx.moveTo(snap(px0 + 3), snap(cy + 4));
+        ctx.lineTo(snap(px0 + 7), snap(cy - 2));
+        ctx.lineTo(snap(px0 - 1), snap(cy - 2));
+      }
+      ctx.closePath();
+      ctx.fill();
+      px0 += 11;
+    }
+    ctx.fillText(full(shown, tickDp), snap(px0), snap(HEAD_H / 2));
     ctx.font = `10px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'right';
