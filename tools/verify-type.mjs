@@ -57,7 +57,19 @@ function exempt(lines, i) {
   return false;
 }
 
-const sheets = readdirSync(CSS_DIR).filter((f) => f.endsWith('.css'));
+/* A PORTED SHEET IS NOT AN UNFINISHED ONE.
+ *
+ * accounts.css is Exocharts' bottom dock, every number in it read off the running application
+ * with a pixel probe, and its own header says it is not themed: a port that drifts with the
+ * appearance stops being a port. Rounding its 11px to a rung would make it agree with this
+ * product and disagree with the thing it is a copy of, which is the wrong trade - the panel's
+ * whole value is that a trader who knows that application recognises this one.
+ *
+ * The bar for joining this set is the file saying, in its own header, which running product it
+ * was measured off. Nothing else gets in. */
+const PORTED = new Set(['accounts.css']);
+
+const sheets = readdirSync(CSS_DIR).filter((f) => f.endsWith('.css') && !PORTED.has(f));
 for (const f of sheets) {
   const src = readFileSync(join(CSS_DIR, f), 'utf8');
   const lines = src.split('\n');

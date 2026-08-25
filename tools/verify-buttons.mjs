@@ -58,7 +58,9 @@ const EXEMPT = [
    coarse pointer every control is rebuilt at thumb size - 40px tall, 44px wide - and a corner
    drawn for a 24px chip does not scale to that. Phone geometry is its own geometry. The other
    three rules still apply there, so a raised face cannot hide on a phone. */
-const RADIUS_EXEMPT_FILES = new Set(['mobile.css']);
+/* accounts.css joins it for a different reason: it is a pixel-probed port of Exocharts' bottom
+   dock and its tab corner is 2px because theirs is. See the note in verify-type.mjs. */
+const RADIUS_EXEMPT_FILES = new Set(['mobile.css', 'accounts.css']);
 
 let bad = 0;
 const fail = (file, line, msg) => { console.log(`  FAIL  ${file}:${line}  ${msg}`); bad++; };

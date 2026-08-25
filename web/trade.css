@@ -82,7 +82,7 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   border: 1px solid var(--line-2);
   background: transparent;
   color: var(--ink-dim);
-  font: var(--w-semi) var(--t-2xs)/16px var(--ui);
+  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
   letter-spacing: var(--tr-micro);
   text-transform: uppercase;
   cursor: pointer;
@@ -101,7 +101,7 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   height: var(--c-sm);
   padding: 0 6px;
 }
-.tp-x { font-size: 15px; line-height: 1; }
+.tp-x { font-size: var(--t-lg); line-height: 1; }
 
 /* ------------------------------------------------------------- account bar */
 
@@ -113,12 +113,7 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   flex: 0 0 auto;
 }
 .tp-stat { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.tp-statlab {
-  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
+/* .tp-statlab is a micro-label - see the one rule in style.css. */
 .tp-statval {
   font: var(--w-medium) var(--t-md)/1 var(--mono);
   color: var(--ink);
@@ -287,7 +282,7 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font: var(--w-regular) var(--t-sm)/1.35 var(--ui);
+  font: var(--w-regular) var(--t-sm)/var(--lh-ui) var(--ui);
   color: var(--ink-faint);
 }
 .tp-readval { font-family: var(--mono); font-weight: var(--w-medium); color: var(--ink-dim); }
@@ -332,14 +327,14 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
 .tp-poslev { font: var(--w-regular) var(--t-xs)/1 var(--ui); color: var(--ink-faint); margin-left: auto; }
 
 .tp-pospnl { display: flex; align-items: baseline; gap: 8px; }
-.tp-pnlval { font: var(--w-medium) var(--t-xl)/1 var(--mono); }
+.tp-pnlval { font: var(--w-medium) var(--t-xl)/1 var(--mono); letter-spacing: var(--tr-tight); }
 .tp-pnlroe { font: var(--w-medium) var(--t-sm)/1 var(--mono); }
 .tp-pospnl.up .tp-pnlval, .tp-pospnl.up .tp-pnlroe { color: var(--buy-hi); }
 .tp-pospnl.down .tp-pnlval, .tp-pospnl.down .tp-pnlroe { color: var(--sell-hi); }
 
 .tp-posfacts { display: flex; gap: 12px; flex-wrap: wrap; }
 .tp-fact { display: flex; gap: 5px; align-items: baseline; }
-.tp-factlab { font: var(--w-regular) var(--t-2xs)/1 var(--ui); color: var(--ink-faint); text-transform: uppercase; letter-spacing: var(--tr-label); }
+/* .tp-factlab is a micro-label - see the one rule in style.css. */
 .tp-factval { font: var(--w-medium) var(--t-sm)/1 var(--mono); color: var(--ink-dim); }
 
 .tp-posacts { display: flex; gap: 4px; }
@@ -366,10 +361,6 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   min-height: 24px;
 }
 .tp-row-h {
-  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
   height: 22px;
   border-bottom: 1px solid var(--line);
 }

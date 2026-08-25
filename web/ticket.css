@@ -53,8 +53,8 @@
   border-bottom: 1px solid var(--line);
 }
 .hdt-side {
-  padding: 9px 0;
-  font: var(--w-semi) var(--t-md)/20px var(--ui);
+  padding: 13px 0;
+  font: var(--w-semi) var(--t-md)/1 var(--ui);
   cursor: pointer;
   border: none;
   border-radius: var(--r) var(--r) 0 0;
@@ -147,7 +147,7 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font: var(--w-regular) var(--t-sm)/1.5 var(--ui);
+  font: var(--w-regular) var(--t-sm)/var(--lh-text) var(--ui);
   color: var(--ink-faint);
 }
 .hdt-row > span:last-child {
@@ -398,7 +398,7 @@
 }
 .hdt-cell { min-height: 32px; }
 .hdt-cell .hdt-tag { font-size: var(--t-2xs); padding: 0 8px; }
-.hdt-cell input { height: 30px; padding: 0 4px; font-size: var(--t-sm); }
+.hdt-cell input { height: var(--c-md); padding: 0 4px; font-size: var(--t-sm); }
 .hdt-cell .hdt-unit { font-size: var(--t-2xs); padding-right: 8px; }
 
 /* Risk : Reward. Shown the moment both levels exist. */
@@ -406,7 +406,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font: var(--w-regular) var(--t-sm)/1.4 var(--ui);
+  font: var(--w-regular) var(--t-sm)/var(--lh-ui) var(--ui);
   color: var(--ink-faint);
   padding-top: 6px;
   border-top: 1px solid var(--line);
@@ -460,14 +460,10 @@
   gap: 10px;
 }
 .hdt-equity { display: flex; align-items: baseline; justify-content: space-between; }
-.hdt-equity > span:first-child {
-  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
-  letter-spacing: var(--tr-label);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
+/* .hdt-equity's first span is a micro-label - see the one rule in style.css. */
 .hdt-equity > span:last-child {
   font: var(--w-medium) var(--t-xl)/1 var(--mono);
+  letter-spacing: var(--tr-tight);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
@@ -570,9 +566,9 @@
   .hdt-field input,
   .hdt-pctbox input,
   .hdt-cell input { font-size: var(--t-input-touch); }
-  .hdt-side { padding: 12px 0; }
+  .hdt-side { padding: 16px 0; }
   .hdt-levbtn,
-  .hdt-field input { height: 36px; }
+  .hdt-field input { height: var(--c-lg); }
 }
 
 /* ---------------------------------------------------------------- toasts
@@ -615,7 +611,7 @@
   background: none;
   border: none;
   color: var(--ink-faint);
-  font-size: 15px;
+  font-size: var(--t-lg);
   line-height: 1;
   padding: 0 4px;
   cursor: pointer;
