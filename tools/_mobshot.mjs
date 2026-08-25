@@ -26,6 +26,12 @@ if (SURFACE === 'indicators') await tap('.mobilebar [data-act="indicators"]');
 if (SURFACE === 'draw') await tap('.mobilebar [data-act="draw"]');
 if (SURFACE === 'period') await tap('#tfBtn');
 if (SURFACE === 'tick') await tap('#tickVal');
+if (SURFACE === 'book' || SURFACE === 'watchlist' || SURFACE === 'liqmap') {
+  await tap('.mtabs-add');
+  const label = SURFACE === 'book' ? 'Order book' : SURFACE === 'watchlist' ? 'Watchlist' : 'Liquidation map';
+  await tap(`.msheet-row:has-text("${label}")`);
+  await p.waitForTimeout(8000);
+}
 if (SURFACE === 'flows' || SURFACE === 'news') {
   await tap('.mtabs-add');
   await tap(`.msheet-row:has-text("${SURFACE === 'flows' ? 'Liquidations feed' : 'News'}")`);
