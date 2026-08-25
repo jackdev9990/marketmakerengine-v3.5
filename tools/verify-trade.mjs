@@ -277,6 +277,68 @@ check('more than the account can margin is refused', ticketChecks.overSize);
 check('a stop on the wrong side of the entry is refused', ticketChecks.badStop);
 check('reduce-only with no position is refused', ticketChecks.reduceNoPos);
 
+/* --------------------------------------------------------- the chart layer
+ * The position lines are canvas, so they are checked the way every other renderer in this repo
+ * is: against a stub context that counts what reaches the screen. A layer that silently draws
+ * nothing looks exactly like a layer that is switched off. */
+{
+  const { setLines, render, hasLines } = await import('../web/lib/trade/lines.js');
+  const stub = () => {
+    const c = {
+      ops: 0, tags: 0, alpha: 1,
+      save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, setLineDash() {},
+      moveTo() {}, lineTo() {}, closePath() {},
+      stroke() { c.ops++; },
+      fill() { c.ops++; },
+      fillRect() { c.ops++; },
+      fillText() { c.tags++; },
+      measureText: (t) => ({ width: t.length * 6 }),
+      set globalAlpha(v) { c.alpha = v; }, get globalAlpha() { return c.alpha; },
+      font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: '', textBaseline: '',
+    };
+    return c;
+  };
+  /* A price band that actually contains every level in the fixture - 95,000 to 111,000 over 500
+     pixels. Chosen rather than assumed: with a tighter band the liquidation price falls off the
+     bottom and is correctly skipped, which reads as a missing label. */
+  const geom = { plotW: 800, priceH: 500, yOf: (px) => 500 - ((px - 95_000) / 32) };
+  const palette = { bg: '#000', buy: '#0f0', sell: '#f00', sellHi: '#f55', inkFaint: '#777' };
+
+  setLines(null);
+  check('nothing is drawn when the panel has pushed nothing', !hasLines('BTCUSD'));
+
+  setLines({
+    symbol: 'BTCUSD', coin: 'BTC', dp: 1,
+    position: { szi: 0.42, entryPx: 109_800, liquidationPx: 96_120, unrealizedPnl: 600 },
+    orders: [
+      { side: 'buy', sz: 0.15, limitPx: 110_100, triggerPx: null, isTrigger: false, orderType: 'Limit' },
+      { side: 'sell', sz: 0.42, limitPx: 0, triggerPx: 105_500, isTrigger: true, orderType: 'Stop Market' },
+    ],
+  });
+  check('the layer reports itself for the market it was pushed for', hasLines('BTCUSD'));
+  check('and reports nothing for any other market', !hasLines('ETHUSD'));
+
+  const c1 = stub();
+  render(c1, geom, palette, 'mono', { symbol: 'BTCUSD', fmt: (p) => String(p) });
+  check('entry, liquidation and both orders all reach the canvas', c1.ops >= 4,
+    `only ${c1.ops} drawing operations`);
+  check('every level carries its label', c1.tags >= 4, `only ${c1.tags} labels`);
+
+  const c2 = stub();
+  render(c2, geom, palette, 'mono', { symbol: 'ETHUSD', fmt: (p) => String(p) });
+  check('a frame for a different instrument draws nothing at all', c2.ops === 0 && c2.tags === 0,
+    'levels from one market were drawn on another');
+
+  /* Off the top and bottom of the visible price band, a level must be skipped rather than drawn
+     at a clamped coordinate - a liquidation line pinned to the edge of the plot is a lie about
+     where it is. */
+  const c3 = stub();
+  render(c3, { ...geom, yOf: () => -5000 }, palette, 'mono', { symbol: 'BTCUSD', fmt: String });
+  check('a level off screen is skipped, not clamped to the edge', c3.ops === 0);
+
+  setLines(null);
+}
+
 /* -------------------------------------------------------------- the console */
 const noisy = errors.filter((e) => !/favicon|ERR_INTERNET_DISCONNECTED|Failed to load resource: the server responded with a status of 4/i.test(e));
 check('no console errors from the trade tree',

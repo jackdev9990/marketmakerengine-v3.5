@@ -28,6 +28,7 @@ import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
 import { openTradePanel, closeTradePanel, syncTradePanel, tradePanelOpen } from './lib/trade/panel.js';
+import * as TradeLines from './lib/trade/lines.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
@@ -2364,6 +2365,9 @@ function syncTradeColumn() {
     set: (path, value) => { setV(S.settings, path, value); saveSettings(S.settings); },
     /* The column takes width off the chart, so a drag has to re-measure the canvas. */
     resized: () => schedule(),
+    /* A fill moved the position, so the levels drawn on the plot are stale until the next frame.
+       Nothing else on the chart changed, so this asks for a frame rather than a reload. */
+    repaint: () => schedule(),
     closed: () => {
       setV(S.settings, 'trade.show', false);
       saveSettings(S.settings);
@@ -4470,6 +4474,17 @@ function draw() {
              it is on the scale two inches to its right - see priceText in markers.js. */
           S.priceDp)
         : null;
+      /* ON A PHONE THE NAME TAG SITS AGAINST THE AXIS, which is the one thing about these levels
+       * that changes with the screen.
+       *
+       * The left end is right on a desktop and the owner settled it there himself: the price axis
+       * and its tags are already on the right, and the left end of a level line is empty. On a
+       * 390-point phone there is no empty left end - the plot is 300 points wide, eight levels
+       * print eight name tags down the middle of it, and the chart is read through them. The
+       * reference for a phone is TradingView's own app, which prints the name hard against the
+       * scale with the price tag beside it on the scale, and that is what he sent a picture of.
+       * Per-level overrides still win: this is the chart-wide answer they resolve against. */
+      if (PHONE && mcfg) mcfg.labelSide = 'Right end';
       /* One bar per completed day, fetched once per instrument, joined to the chart's own bars at
          the live edge. Without it the month levels were the high and low of whatever the chart
          happened to have loaded - a week, on a 15m chart - and the previous week and previous
@@ -5957,6 +5972,17 @@ function draw() {
 
   drawLegend(ctx, cplW, barsW);
 
+  /* The account's own levels: the entry, the liquidation price and every resting order, on the
+     chart they were taken on. Under the alerts, because an alert is something you are still
+     deciding and a position is something you are already in - the decision goes on top. The layer
+     draws nothing unless the trade column is open AND pointed at the market on screen. */
+  if (TradeLines.hasLines(S.symbol)) {
+    TradeLines.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
+      symbol: S.symbol,
+      fmt: (pr) => full(pr, S.priceDp ?? 1),
+    });
+  }
+
   Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
     mode: cfg('alerts.mode'),
     color: cfg('alerts.color'),
@@ -7024,6 +7050,7 @@ function stopTape() {
   const el = $('tape');
   const wasVisible = !el.hidden;
   el.hidden = true;
+  document.body.style.removeProperty('--dock-tape');
   el.innerHTML = '';
   if (wasVisible) schedule();   // the canvas just grew; nothing else would repaint it
 }
@@ -7209,6 +7236,10 @@ function startTape() {
   const wasHidden = el.hidden;
   el.hidden = !wantPanel;
   el.style.width = cfg('tape.width') + 'px';
+  /* Same as the book column: the viewport buttons are anchored to the panel's right edge and
+     would otherwise sit on the tape's rows - see .tabstrip-nav. */
+  if (wantPanel) document.body.style.setProperty('--dock-tape', cfg('tape.width') + 'px');
+  else document.body.style.removeProperty('--dock-tape');
   if (wasHidden) schedule();    // the canvas just shrank
   el.innerHTML =
     '<div class="tape-head"><span>Price</span><span>Size</span><span>Time</span></div>' +
@@ -9761,6 +9792,49 @@ if (mobilebar && PHONE) {
      row is drawn empty until then rather than absent, so nothing moves when it fills. */
   { const mt = $('mtabs'); if (mt) mt.hidden = false; }
   paintTabs();
+  /* THE INSTRUMENT, THE PERIOD AND THE TICK COME DOWN TO THE THUMB.
+   *
+   * They were a second band across the top of the screen, and a phone cannot afford two: 46 for
+   * the view bar and 52 for that toolbar is 98 points of a 664-point screen before the chart gets
+   * one, which is the "bulky" report. The reference for a phone is TradingView's own app - one
+   * row at the foot, instrument and interval at its left, the verbs after them - and it is what
+   * the owner asked for, with a picture.
+   *
+   * MOVED, not copied. These are the same three controls the desktop toolbar owns, with the same
+   * ids, the same handlers and the same painting code in chrome(); a phone-only pair of chips
+   * would be a second implementation of the tick stepper and a second place for the period to go
+   * stale. Everything downstream - paintTfQuick, the readonly tick, the ladder sheet - keeps
+   * working because nothing about them changed except which row they stand in. */
+  {
+    const scroll = $('mbScroll');
+    const bar = $('bar');
+    if (scroll && bar) {
+      /* Order is the reference's: what the chart IS, then how it is drawn. */
+      for (const sel of ['.sym-group', '.tf-group', '.stepper']) {
+        const node = bar.querySelector(sel);
+        if (node) scroll.insertBefore(node, scroll.firstChild);
+      }
+      /* And in the order they were inserted, since each went to the front. */
+      const order = ['.sym-group', '.tf-group', '.stepper'];
+      for (const sel of order) {
+        const node = scroll.querySelector(sel);
+        if (node) scroll.insertBefore(node, scroll.querySelector('button[data-act="draw"]'));
+      }
+      /* The toolbar has nothing left that a phone can reach, so it stands down entirely - see
+         mobile.css. The class rather than a style, so the sheet owns the decision. */
+      document.body.classList.add('bar-at-thumb');
+      /* THE ROW OPENS AT ITS LEFT END, which is where the instrument is.
+       *
+       * The tick value is an input, and a readOnly input is still focusable: the browser scrolled
+       * it into view on the first tap anywhere near it and left the row parked with the symbol
+       * and the period off the left edge - a bar that had silently lost the two controls it
+       * exists for. It is not a field on a phone (see the readOnly note further down), so it does
+       * not take focus either, and the row is put back to its start after the first paint. */
+      const tickField = $('tickVal');
+      if (tickField) tickField.tabIndex = -1;
+      requestAnimationFrame(() => { scroll.scrollLeft = 0; });
+    }
+  }
   for (const ic of mobilebar.querySelectorAll('.mb-ic')) {
     ic.appendChild(lucide(ic.dataset.ic, 18));
   }

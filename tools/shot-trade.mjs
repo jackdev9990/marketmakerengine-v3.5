@@ -63,6 +63,14 @@ const FIXTURE = {
   agent: { address: '0x9a1f2c3d4e5f60718293a4b5c6d7e8f901a2b3c4', validUntil: Date.now() + 26 * 86_400_000 },
 };
 
+/* The live price of the market the chart opens on, so the fixture's levels land inside the band
+   the chart is drawing rather than somewhere off the top of it. */
+const lastPx = await fetch(`http://localhost:${PORT}/api/tickers`)
+  .then((r) => r.json())
+  .then((j) => Number(j?.tickers?.['bybit:inverse:BTCUSD']?.last) || 100_000)
+  .catch(() => 100_000);
+console.log(`  BTCUSD last ${lastPx}`);
+
 const browser = await chromium.launch({ executablePath: findChromium() });
 mkdirSync(OUT, { recursive: true });
 
@@ -131,7 +139,30 @@ async function shoot(name, width, height) {
   }, account);
 
   await mount(FIXTURE);
-  await page.waitForTimeout(400);
+
+  /* The chart layer too: the entry, the liquidation price and the resting orders on the plot they
+     were taken on. It is pushed the same way the panel pushes it, so what is photographed is the
+     real renderer and not a drawing of it. */
+  await page.evaluate(async (account) => {
+    const { setLines } = await import('/lib/trade/lines.js');
+    const symbol = document.getElementById('symBtn')?.textContent?.trim() || 'BTCUSD';
+    /* PRICE THE FIXTURE OFF THE MARKET THE CHART IS ACTUALLY SHOWING. A hard-coded 110,000 entry
+       lands far outside the visible band and the layer correctly draws nothing - which photographs
+       as a broken feature. The chart's own legend is painted on the canvas, so the price comes
+       from the ticker feed the caller passed in. */
+    const close = account.lastPx;
+    /* Inside the band the chart is drawing, which on a 15m bitcoin chart is a few tenths of a
+       per cent wide - a realistic spread here would put three of the four levels off screen and
+       photograph as one line. */
+    const pos = { ...account.positions[0], entryPx: close * 0.9995, liquidationPx: close * 0.9965 };
+    const orders = account.openOrders.filter((o) => o.coin === 'BTC').map((o) => (o.isTrigger
+      ? { ...o, triggerPx: close * 0.998 }
+      : { ...o, limitPx: close * 1.0025 }));
+    setLines({ symbol, coin: 'BTC', dp: 5, position: pos, orders });
+    window.dispatchEvent(new Event('resize'));
+  }, { ...FIXTURE, lastPx });
+
+  await page.waitForTimeout(900);
   await page.screenshot({ path: join(OUT, `${name}-page.png`) });
   const panel = await page.$('#tradepanel');
   if (panel) await panel.screenshot({ path: join(OUT, `${name}.png`) });

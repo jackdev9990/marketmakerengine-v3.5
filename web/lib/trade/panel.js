@@ -26,6 +26,7 @@ import { createAccount } from './account.js';
 import { assetInfo, approveAgent, listAgents } from './exchange.js';
 import { getOrCreateAgent, loadAgent, clearAgent, getAgentAddress } from './agent.js';
 import { hlCoinFor, resetSymbolMemo } from './symbol.js';
+import { setLines } from './lines.js';
 import * as wallet from './wallet.js';
 import { geoVerdict, blockedText, resetGate } from './gate.js';
 import { getNetwork, setNetwork, armMainnet, mainnetArmed, networkLabel, webBase, isTestnet } from './env.js';
@@ -124,6 +125,7 @@ export function openTradePanel(api) {
     panel.ledger?.render();
     panel.ticket?.render();
     paintAccountBar();
+    pushLines();
   }));
 
   panel.unsubs.push(wallet.onChange(() => { if (panel) onWalletChanged(); }));
@@ -133,9 +135,29 @@ export function openTradePanel(api) {
   boot();
 }
 
+/* THE CHART'S COPY of what the account is holding. Pushed rather than pulled: the draw loop runs
+ * sixty times a second and must not reach into a panel that may not exist, so the panel hands the
+ * layer a flat record whenever the account changes and the chart just draws whatever is there.
+ * The symbol travels WITH it, so a frame drawn for a different instrument renders nothing. */
+function pushLines() {
+  if (!panel) return;
+  const symbol = panel.api.symbol?.() || null;
+  if (!symbol || !panel.coin || panel.state !== 'ready') { setLines(null); return; }
+  const acct = panel.account.state;
+  setLines({
+    symbol,
+    coin: panel.coin,
+    dp: panel.asset?.szDecimals ?? 1,
+    position: acct.positions.find((p) => p.coin === panel.coin) || null,
+    orders: acct.openOrders.filter((o) => o.coin === panel.coin),
+  });
+  panel.api.repaint?.();
+}
+
 /** Close it. Safe to call when nothing is open. */
 export function closeTradePanel() {
   if (!panel) return;
+  setLines(null);
   for (const off of panel.unsubs) { try { off(); } catch { /* already gone */ } }
   panel.ticket?.destroy();
   panel.ledger?.destroy();
@@ -185,6 +207,7 @@ async function repoint() {
   paintHeader();
   panel.ticket?.sync();
   panel.ledger?.render();
+  pushLines();
 }
 
 /* --------------------------------------------------------------- the wallet */
@@ -248,6 +271,7 @@ function setState(next) {
   if (!panel || panel.state === next) return;
   panel.state = next;
   paint();
+  pushLines();
 }
 
 /* -------------------------------------------------------------- the header */
