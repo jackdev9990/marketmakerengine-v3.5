@@ -2205,12 +2205,17 @@ export const DASH_NAMES = Object.keys(DASH_PATTERNS);
 /* The colours a drawing can be set to, in one place.
  *
  * The list existed twice - once in the settings window, once in the floating bar over a selected
- * drawing - and two copies of one list can only drift. The VWAP blue leads it because an anchored
- * VWAP is drawn in it by default, and a swatch row with no swatch for a drawing's actual colour
+ * drawing - and two copies of one list can only drift. The anchored VWAP's blue leads it because that
+ * tool is drawn in it by default, and a swatch row with no swatch for a drawing's actual colour
  * marks the wrong one as current: that window opened with WHITE selected over a line that was
  * visibly blue. */
+/* THE ANCHORED VWAP'S OWN BLUE. Flat and full strength, not the session VWAP's periwinkle: that
+ * one is mixed to sit quietly under a chart, which on a line the user places by hand reads as a
+ * tint rather than as a colour. It leads the swatch row for the reason below. */
+export const AVWAP_BLUE = '#2962ff';
+
 export const SWATCHES = [
-  PALETTE.vwap, '#e6e6e8', PALETTE.inkDim, '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0',
+  AVWAP_BLUE, '#e6e6e8', PALETTE.inkDim, '#35c46f', '#e85449', '#c99a3c', '#5b8299', '#a97fd0',
   '#5fc4c0',
 ];
 

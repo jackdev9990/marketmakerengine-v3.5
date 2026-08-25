@@ -8526,6 +8526,21 @@ cv.addEventListener('wheel', (e) => {
   schedule();
 }, { passive: false });
 
+/* REMOVING A LOCKED DRAWING ASKS FIRST, from every door that can reach one - the object list's
+ * trash, the Delete key behind a row selected there, and anything else that routes through
+ * Tools.apply. The engine holds no windows, so it is handed the question; a No leaves the drawing
+ * where it was, and a Yes runs the same delete with the lock stood down for that one call. */
+Tools.setDeleteGuard((id, proceed) => {
+  askConfirm('Delete drawing', 'This drawing is locked. Remove it from the chart?', 'Delete', true)
+    .then((yes) => {
+      if (!yes) return;
+      proceed();
+      chrome();
+      schedule();
+      refreshObjectTree(() => schedule());
+    });
+});
+
 /* double click on the price axis returns to auto-scale, as every charting tool does */
 cv.addEventListener('dblclick', (e) => {
   /* A double-click finishes a variable-point drawing first; the axis reset keeps its double
@@ -8536,15 +8551,35 @@ cv.addEventListener('dblclick', (e) => {
     return;
   }
   /* Then: a drawing under the double-click opens ITS settings - the reference's own gesture,
-     asked for twice in one night. */
+     asked for twice in one night.
+
+     AND A LOCKED ONE ANSWERS THE DOUBLE CLICK TOO, by asking to be unlocked. A lock stops the
+     grab, which is what it is for; it was also stopping the hit test, so a locked drawing was
+     inert glass - double-click it and the chart did nothing at all, and the only door back was
+     remembering the object list exists. The question is the door: yes unlocks it and opens its
+     settings, which is what the double click was asking for; no leaves it exactly as it was. */
   {
     const r0 = rectOf();
     const hx = e.clientX - r0.left;
     const hy = e.clientY - r0.top;
     if (S.toolGeom && hy <= S.toolGeom.priceH) {
-      const hit = Tools.hitTest(hx, liftY ? liftY(hy, e) : hy, S.toolGeom);
+      const hy2 = liftY ? liftY(hy, e) : hy;
+      const after = () => { chrome(); syncFeeds(); syncOi(); schedule(); refreshObjectTree(() => schedule()); };
+      const hit = Tools.hitTest(hx, hy2, S.toolGeom);
       if (hit) {
-        openDrawingDialog(hit.id, () => { chrome(); syncFeeds(); syncOi(); schedule(); refreshObjectTree(() => schedule()); });
+        openDrawingDialog(hit.id, after);
+        return;
+      }
+      const held = Tools.hitTest(hx, hy2, S.toolGeom, { includeLocked: true });
+      if (held) {
+        askConfirm('Locked drawing', 'This drawing is locked. Unlock it and open its settings?', 'Unlock')
+          .then((yes) => {
+            if (!yes) return;
+            Tools.setProp(held.id, 'locked', false);
+            Tools.select(held.id);
+            after();
+            openDrawingDialog(held.id, after);
+          });
         return;
       }
     }

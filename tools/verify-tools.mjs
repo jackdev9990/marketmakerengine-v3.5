@@ -462,5 +462,50 @@ check('bar index round-trips through time and back',
   [-135, -1, 0, 7].every((n) => Tools.barIndexOfTime(Tools.timeOfBarIndex(n)) === n),
   [-135, -1, 0, 7].map((n) => Tools.barIndexOfTime(Tools.timeOfBarIndex(n))).join(','));
 
+/* ------------------------------------------------------- THE LOCK HAS A WAY OUT
+ *
+ * A lock stops the grab, and it used to stop the hit test too, which made a locked drawing inert
+ * glass: nothing on the chart answered a click on it, so the only door back was remembering the
+ * object list exists. It answers a double click now by asking to be unlocked, and it refuses to be
+ * deleted without the same question. Both are exercised here because both are one boolean away
+ * from silently going back to what they were.
+ */
+reset();
+const lk = drawShape('trend', 100, 100, 300, 200);
+Tools.apply(lk.id, 'lock');
+check('a locked drawing is still invisible to an ordinary hit test',
+  Tools.hitTest(200, 150, geom) === null, JSON.stringify(Tools.hitTest(200, 150, geom)));
+const held = Tools.hitTest(200, 150, geom, { includeLocked: true });
+check('and is found by the one that asks for it', !!held && held.id === lk.id, JSON.stringify(held));
+check('propsOf reports the lock, so a caller can ask before it acts',
+  Tools.propsOf(lk.id).locked === true, JSON.stringify(Tools.propsOf(lk.id).locked));
+
+let asked = 0;
+let proceed = null;
+Tools.setDeleteGuard((id, go) => { asked++; proceed = go; });
+Tools.select(lk.id);
+Tools.command('delete');
+check('deleting a locked drawing asks instead of deleting', asked === 1 && Tools.items().length === 1,
+  `asked ${asked}, ${Tools.items().length} left`);
+check('the Delete key is spent on the question, so Backspace cannot navigate the page away',
+  Tools.command('delete') === true, 'the key fell through');
+asked = 0;
+proceed();
+check('and saying yes removes it', Tools.items().length === 0 && asked === 0,
+  `${Tools.items().length} left, asked ${asked}`);
+
+reset();
+const free = drawShape('trend', 100, 100, 300, 200);
+Tools.select(free.id);
+Tools.command('delete');
+check('an unlocked drawing is deleted outright, because undo is the answer there',
+  Tools.items().length === 0, `${Tools.items().length} left`);
+Tools.setDeleteGuard(null);
+
+/* THE ANCHORED VWAP IS PLAIN BLUE, flat. It is a default users meet before they meet the dialog,
+   and the periwinkle it wore was the session indicator's tint rather than a colour. */
+check('the anchored VWAP defaults to plain blue',
+  Tools.defaultColorFor('avwap') === '#2962ff', Tools.defaultColorFor('avwap'));
+
 console.log(`\n${failed ? failed + ' FAILING' : 'all drawing-tool checks pass'}`);
 process.exitCode = failed ? 1 : 0;

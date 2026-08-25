@@ -21,7 +21,7 @@
  *   menuFor / apply         the right-click menu on a drawing, and its actions
  */
 
-import { PALETTE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
+import { PALETTE, AVWAP_BLUE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
 import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects, histogramLayout } from './frvp.js';
 import { snapTo, deviceRatio, crispStroke } from './draw.js';
 import { maxOf } from './extent.js';
@@ -331,7 +331,10 @@ export const canRedo = () => state.redo.length > 0;
  * blue VWAP and its settings window opened with white marked as current. A control that
  * misreports the value in force is worse than no control - you cannot tell whether clicking
  * changed anything. */
-export const defaultColorFor = (type) => (type === 'avwap' ? PALETTE.vwap : PALETTE.inkDim);
+/* THE ANCHORED VWAP IS PLAIN BLUE - draw.js's AVWAP_BLUE, which is also the swatch row's first
+ * entry, so the settings window opens with the right one marked. It wore the session indicator's
+ * periwinkle before, which is a tint rather than a colour on a line placed by hand. */
+export const defaultColorFor = (type) => (type === 'avwap' ? AVWAP_BLUE : PALETTE.inkDim);
 
 export function setActive(id) {
   state.active = id;
@@ -371,7 +374,12 @@ export function command(what) {
       state.clipboard = JSON.parse(JSON.stringify(find(state.selected)));
       return true;
     case 'paste': return onKey({ key: 'v', ctrlKey: true });
-    case 'delete': return state.selected ? apply(state.selected, 'delete') : false;
+    case 'delete': {
+      if (!state.selected) return false;
+      const sel = find(state.selected);
+      const asked = !!(sel && sel.locked && askUnlockedDelete);
+      return apply(state.selected, 'delete') || asked;
+    }
     case 'cancel': return onKey({ key: 'Escape' });
     default: return false;
   }
@@ -462,12 +470,18 @@ function dist2ToSegment(x, y, x1, y1, x2, y2) {
   return (x - cx) ** 2 + (y - cy) ** 2;
 }
 
-/** Which drawing, and which handle of it, is under the pointer. Handles win over bodies. */
-export function hitTest(x, y, g) {
+/** Which drawing, and which handle of it, is under the pointer. Handles win over bodies.
+ *
+ * `includeLocked` returns the locked ones too, flagged - the ONE caller that needs them is the
+ * double click, because "this drawing is locked" is an answer and silence is not. A lock still
+ * stops every grab, every drag and every menu; it stops meaning anything at all if the only way
+ * out of one is to remember it is there and go looking in the object list. */
+export function hitTest(x, y, g, opts = {}) {
   if (state.hidden || state.lockAll) return null;
   for (let i = state.items.length - 1; i >= 0; i--) {
     const d = state.items[i];
-    if (d.hidden || d.locked) continue; // hidden cannot be seen, locked cannot be grabbed
+    if (d.hidden) continue; // hidden cannot be seen
+    if (d.locked && !opts.includeLocked) continue; // locked cannot be grabbed
     if (!drawingVisible(d, g)) continue; // not on THIS kind of chart right now
     const pts = d.points.map((p) => px(g, p));
     if (d.type === 'avwap') applyAvwapAnchor(d, g, pts);
@@ -1070,6 +1084,9 @@ export function propsOf(id) {
   return {
     id: d.id,
     type: d.type,
+    /* State, not style - read by the callers that have to ask before they act on a locked one. */
+    locked: !!d.locked,
+    hidden: !!d.hidden,
     color: d.color || null,
     width: d.width || 2,
     dash: d.dash || 'solid',
@@ -1265,9 +1282,25 @@ export function menuFor(id) {
   ];
 }
 
-export function apply(id, action) {
+/* THE ONE QUESTION A LOCK IS ALLOWED TO ASK.
+ *
+ * Removing a locked drawing used to be silent from wherever it was reachable - the object list's
+ * trash, and the Delete key behind a row selected there. A lock is the user saying "do not let me
+ * touch this by accident", and honouring that everywhere except the one gesture that destroys the
+ * object is honouring it nowhere. The engine cannot open a window, so the shell hands it the
+ * asker; with none installed the old behaviour stands, which keeps the harnesses head-on. */
+let askUnlockedDelete = null;
+
+/** The shell installs the question: fn(id, proceed) - call proceed() on yes, nothing on no. */
+export function setDeleteGuard(fn) { askUnlockedDelete = fn; }
+
+export function apply(id, action, opts = {}) {
   const d = find(id);
   if (!d) return false;
+  if (action === 'delete' && d.locked && !opts.force && askUnlockedDelete) {
+    askUnlockedDelete(id, () => apply(id, 'delete', { force: true }));
+    return false;
+  }
   mark();
   switch (action) {
     case 'textAbove': d.labelPos = 'above'; break;
@@ -1363,7 +1396,11 @@ export function onKey(e) {
   }
 
   if ((e.key === 'Delete' || e.key === 'Backspace') && state.selected) {
-    return apply(state.selected, 'delete');
+    /* The key is SPENT either way: a locked drawing turns it into a question, and a Backspace
+       that falls through to the browser is a page navigation out of the chart. */
+    const sel = find(state.selected);
+    const asked = !!(sel && sel.locked && askUnlockedDelete);
+    return apply(state.selected, 'delete') || asked;
   }
 
   if (k === 'g' && !e.altKey) {
@@ -2222,18 +2259,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
 
       if (n > 1) {
         ctx.lineCap = d.caps === 'flat' ? 'butt' : 'round';
-        /* A CASING under the stroke. This line's whole job is to be read ACROSS a footprint -
-           over filled cluster cells and the numbers printed inside them - and on that ground a
-           bare stroke of any colour is swallowed by whichever cell it crosses. A pixel of the
-           chart's own ground either side separates the line from what it is drawn over. It is
-           not a glow: at just over half opacity it reads as air around the line rather than as a
-           second, fatter line under it. */
-        ctx.strokeStyle = PALETTE.bg;
-        ctx.globalAlpha = 0.55 * dim;
-        ctx.lineWidth = lw + 2.5;
-        trace(0);
-        ctx.stroke();
-
+        /* ONE STROKE, NOTHING UNDER IT. There was a casing here - the ground colour at 0.55, two
+           and a half pixels wider, drawn beneath the line so it would survive being read across a
+           footprint cell. It survived, and it made the line look moulded: a pale edge either side
+           of a coloured core is how a raised object is drawn, and the owner reads it as exactly
+           that. A drawing on this chart is a mark on a surface, not an object above one. The line
+           is one flat stroke in one colour; where it crosses a busy cell, the answer is the width
+           control and a colour that is not the cell's. */
         ctx.strokeStyle = lineCol;
         ctx.globalAlpha = dim;
         ctx.lineWidth = lw;
@@ -2244,17 +2276,14 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
 
       /* THE ANCHOR ITSELF. An anchored VWAP whose anchor is not drawn is a line that starts in
          the middle of the chart for a reason the chart never gives - and with two or three of
-         them up, which line began where is the entire question. A dot in the line's colour,
-         ringed in the ground so it survives landing on a cluster cell. */
+         them up, which line began where is the entire question. A flat dot in the line's own
+         colour - it had a ring of ground around it, which is the same moulded look the casing
+         under the stroke gave, on the one part of the drawing that is closest to the eye. */
       const anchorOn = i0 === 0 && xs[0] >= -8 && xs[0] <= W + 8;
       if (anchorOn) {
         ctx.globalAlpha = dim;
         ctx.beginPath();
-        ctx.arc(xs[0], ys[0], 4.2, 0, Math.PI * 2);
-        ctx.fillStyle = PALETTE.bg;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(xs[0], ys[0], 2.6, 0, Math.PI * 2);
+        ctx.arc(xs[0], ys[0], 3, 0, Math.PI * 2);
         ctx.fillStyle = lineCol;
         ctx.fill();
       }
