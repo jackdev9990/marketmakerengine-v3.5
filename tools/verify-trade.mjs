@@ -113,6 +113,10 @@ await page.evaluate((key) => {
   const saved = JSON.parse(localStorage.getItem(key) || '{}');
   saved.trade = { ...(saved.trade || {}), show: true };
   localStorage.setItem(key, JSON.stringify(saved));
+  /* THE LIVE PATH, deliberately. The panel opens in PAPER, which needs no wallet and no
+     signature - that mode has its own gate in verify:paper. What is being checked here is the
+     one that signs, so the mode is seeded to testnet before the page boots. */
+  localStorage.setItem('orderflow.trade.network.v2', 'testnet');
 }, KEY);
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForSelector('body.chart-ready', { timeout: 45_000 }).catch(() => console.log('  (chart never became ready)'));
@@ -212,11 +216,16 @@ const ticketChecks = await page.evaluate(async () => {
     ready: true, equity: 10_000, withdrawable: 10_000, marginUsed: 0,
     positions: [], openOrders: [], fills: [], marks: { BTC: 100_000 },
   };
+  const noop = async () => ({ status: 'ok', response: { data: { statuses: [] } } });
   const t = createTicket(host, {
     coin: () => 'BTC',
     asset: () => ({ szDecimals: 5, maxLeverage: 40, onlyIsolated: false, assetIndex: 0 }),
     account: () => account,
-    agent: () => ({ account: {}, address: '0x0000000000000000000000000000000000000001' }),
+    broker: () => ({
+      assetInfo: async () => ({ szDecimals: 5, maxLeverage: 40, onlyIsolated: false }),
+      setLeverage: noop,
+    }),
+    canTrade: () => true,
     mark: () => 100_000,
     chartPrice: () => 100_000,
     status: () => {},
