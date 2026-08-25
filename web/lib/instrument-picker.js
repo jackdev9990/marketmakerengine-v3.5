@@ -160,6 +160,25 @@ function inScope(pair, v) {
   return DOLLARS.has(q) || q === 'PERP';
 }
 
+/* How many rows a column carries before a lone quote is dealt across several. Four fit the
+   window at its default height; more than that and the list scrolls, which is what the split is
+   there to avoid. */
+const COLUMN_ROWS = 16;
+const MAX_COLUMNS = 4;
+
+/* Deal one long list into balanced columns, filling each top to bottom before starting the next.
+   The heads after the first are prefixed with a NUL so the renderer knows to draw them for their
+   height and not for their text - the label belongs to the block, not to each column of it. */
+function deal(list, head) {
+  const n = Math.min(MAX_COLUMNS, Math.max(1, Math.ceil(list.length / COLUMN_ROWS)));
+  const per = Math.ceil(list.length / n);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.push([i ? ` ${head}` : head, list.slice(i * per, (i + 1) * per)]);
+  }
+  return out;
+}
+
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -403,11 +422,28 @@ export function openInstrumentPicker(pairs, current, handlers) {
         (byCol.get(c) || byCol.get('Linear USDT')).push(r);
       }
 
-      for (const c of COLUMNS) {
-        const list = byCol.get(c) || [];
+      /* ONE QUOTE IS STILL FOUR COLUMNS OF NAMES.
+       *
+       * The grid is by quote, which is the right cut on a venue that lists a book three ways -
+       * and useless on one that does not. Hyperliquid margins everything in USDC, so its every
+       * tab collapsed to a single column: a hundred and nine equities in one narrow strip down
+       * the left with three quarters of the window empty beside it, scrolling for two minutes to
+       * reach the S's. A list a person scans is a list that uses the width it has.
+       *
+       * So a lone quote is dealt into as many columns as the window holds, top to bottom and then
+       * across, which is the order a column of names is read in. The head is drawn once and the
+       * columns after it carry an invisible copy, so every list starts on the same line. */
+      const single = [...byCol.entries()].filter(([, l]) => l.length);
+      const columns = single.length === 1 && single[0][1].length > COLUMN_ROWS
+        ? deal(single[0][1], single[0][0])
+        : COLUMNS.map((c) => [c, byCol.get(c) || []]);
+
+      for (const [c, list] of columns) {
         if (!list.length) continue;
         const col = el('div', 'ip-col');
-        col.appendChild(el('div', 'ip-colhead', c));
+        const head = el('div', 'ip-colhead', String(c).replace(/^ /, ''));
+        if (String(c).startsWith(' ')) head.classList.add('ip-colhead-echo');
+        col.appendChild(head);
         /* What can be opened right now belongs at the top, then the biggest book, then the
            alphabet. Turnover only exists where the venue publishes it (Hyperliquid), so on every
            other venue this falls straight through to the name and the order is unchanged. */

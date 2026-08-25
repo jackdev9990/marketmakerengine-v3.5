@@ -887,6 +887,9 @@ kbd {
 .ip-colhead {
   padding: 4px 6px 9px;
 }
+/* The continuation of a column head, drawn for its height and not for its text: the label names
+   the block once, and every column in the block starts on the same line. */
+.ip-colhead-echo { visibility: hidden; }
 
 .ip-row {
   display: flex;
