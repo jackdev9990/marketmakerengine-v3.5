@@ -13,11 +13,12 @@
  * the same set of levels at nine vertical scales, from comfortable to squashed past legibility,
  * and asserts three things at every one of them:
  *
- *   1. EVERY NAME IS STILL ACCOUNTED FOR. Drawn in full, or folded into a merged tag, or counted
- *      by a "+N". Never simply absent.
+ *   1. EVERY NAME IS STILL ACCOUNTED FOR. Never simply absent.
  *   2. EVERY GAP IN A LINE HAS A TAG IN IT. A break in a level's line must be covered by a box
  *      that was actually drawn at that height.
- *   3. NO TWO TAG BOXES OVERLAP. Merging is the answer to crowding; stacking is not.
+ *   3. NO PLATE SPELLS TWO LEVELS. Crowding is answered by moving a plate, or by letting one sit
+ *      over another - never by folding two names into one label, which was the third bug: it
+ *      kept the information and lost the thing the information is for.
  *
  *   node tools/verify-mrktags.mjs
  */
@@ -195,28 +196,36 @@ for (const span of [40000, 20000, 8000, 4000, 2000, 900, 400, 150]) {
   check(`${String(span).padStart(5)}$ of price: no line has a hole with nothing in it`,
     orphans === 0, `${orphans} orphan gap(s), e.g. ${worst}`);
 
-  /* 3. NO TWO TAGS STACK. Bordered tags report one rect each; two of them may share an edge but
-     never a region. */
-  let overlaps = 0;
-  let pair = null;
-  for (let i = 0; i < out.boxes.length; i++) {
-    for (let j = i + 1; j < out.boxes.length; j++) {
-      const a = out.boxes[i];
-      const b = out.boxes[j];
-      const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
-      const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-      if (ox > 1 && oy > 1) { overlaps++; pair = `${JSON.stringify(a)} / ${JSON.stringify(b)}`; }
+  /* 3. NO PLATE EVER SPELLS TWO LEVELS.
+     The separator is drawn as its own call, so a merge is exactly the case where the text to its
+     left and the text to its right are both NAMES. A name beside its own price is the one pairing
+     allowed - that is one level said two ways. */
+  const isPrice = (t) => /^[\d,.]+$/.test(t);
+  let merged = 0;
+  let sample = null;
+  const seps = out.texts.filter((t) => t.text.trim() === '·');
+  for (const sep of seps) {
+    const row = out.texts.filter((t) => Math.abs(t.y - sep.y) < 0.5 && t.text.trim() !== '·');
+    const left = row.filter((t) => t.x + t.w <= sep.x + 0.5).sort((a, b) => b.x - a.x)[0];
+    const right = row.filter((t) => t.x >= sep.x + sep.w - 0.5).sort((a, b) => a.x - b.x)[0];
+    if (left && right && !isPrice(left.text) && !isPrice(right.text)) {
+      merged++;
+      sample = `${left.text} . ${right.text}`;
     }
   }
-  check(`${String(span).padStart(5)}$ of price: no two tags stack on each other`,
-    overlaps === 0, `${overlaps} overlapping pair(s), e.g. ${pair}`);
+  check(`${String(span).padStart(5)}$ of price: no plate spells two levels`,
+    merged === 0, `${merged} merged plate(s), e.g. ${sample}`);
+
+  /* ...and the count says the same thing from the other side: one plate per name drawn. Fewer
+     plates than names is a merge however it was spelled; more is a plate with nothing in it. */
+  const names = out.texts.filter((t) => t.text.trim() !== '·' && !isPrice(t.text)).length;
+  check(`${String(span).padStart(5)}$ of price: one plate per level, no more and no fewer`,
+    out.boxes.length === names, `${out.boxes.length} plates for ${names} names`);
 }
 
-/* And the merge actually happens rather than the chart simply drawing fewer levels: squashed hard,
-   there are fewer boxes than names, because names are sharing them. */
-const tight = draw(150);
-check('crowded names share tags rather than each taking one',
-  tight.boxes.length < total, `${tight.boxes.length} tags for ${total} names`);
+/* AND CROWDING IS ANSWERED BY MOVING, NOT BY DELETING. Squashed past legibility the levels that
+   are still on screen each still hold a plate - the same count as the names drawn - which is the
+   claim the per-scale checks above make at every one of nine vertical scales. */
 
 /* ---------------------------------------------------------------- the number
 

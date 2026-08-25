@@ -36,7 +36,9 @@ const COLUMN_AT = 0.55;
  * line it means, and the line and the number on the scale are both still there to say where the
  * level really is. Crowd them harder than one row and the extra names drop out rather than
  * stacking into a column of near-misses. */
-const MAX_NUDGE_ROWS = 1;
+/* How far a plate looks for a row of its own before it settles for overlapping. Three rows is
+ * close enough that the leader line still reads as attached to its own price. */
+const MAX_NUDGE_ROWS = 3;
 
 /**
  * How a level's price is spelled, in one place, because the axis compares against it.
@@ -419,10 +421,10 @@ export function drawMarkers(ctx, levels, geom, cfg) {
 
   /* ------------------------------------------------------------------ layout
 
-   CROWDED NAMES MERGE. THEY DO NOT VANISH, AND THEY DO NOT LEAVE A HOLE BEHIND.
+   ONE LEVEL, ONE PLATE. THEY DO NOT MERGE, THEY DO NOT VANISH, AND THEY LEAVE NO HOLE BEHIND.
 
-   Two things were wrong with the old arrangement, and on a hard zoom - where four levels land
-   inside one tag height - they showed up together as "the markers glitch":
+   Three things have been wrong here. Each fix is still load-bearing, and the third undoes the
+   second one's overreach:
 
      - A tag that could not find a clear row was DROPPED. The line stayed, the number stayed on
        the axis, and the name was simply gone: a dashed line across the chart with nothing saying
@@ -432,19 +434,28 @@ export function drawMarkers(ctx, levels, geom, cfg) {
        behind: a dashed line with a bite taken out of the middle and no label in it. That is the
        "the dash line gets detached" report, and it was the same bug seen from the other end.
 
-   Both are fixed by the same shape. Names that land inside one row are ONE TAG - dVAH · pdHigh,
-   each name in its own colour - which is what the cluster does when its rows crowd, and for the
-   same reason: merging keeps the information, falling back throws it away. And a line is broken
-   only by a box that WAS ACTUALLY DRAWN, from that box's real rectangle after layout, so a gap in
-   a line always has a name sitting in it. */
+     - And then crowded names were MERGED into one box - pdVAH · dPOC under a single border. That
+       kept the information and lost the thing the information is for. Two levels are two prices,
+       two lines and two facts; one plate reading both is a claim that they are one, and the zoom
+       where they sit four pixels apart is exactly the zoom at which you need to know which is
+       which. His words: do not merge them so they become a single label - let them be over each
+       other if they have to.
+
+   So a group is ONE LEVEL. Its own name and its own price may share a plate, because those are
+   two ways of saying the same level; nothing else ever joins them. Where two levels want the same
+   row, the second looks for a free one - a row below, then a row above, out to three - and if
+   there is none it keeps its own height and OVERLAPS. One over another, never one instead of
+   another, and never two inside one label.
+
+   And a line is broken only by a box that WAS ACTUALLY DRAWN, from that box's real rectangle
+   after layout, so a gap in a line always has a name sitting in it. */
 
   /* One tag height plus a hairline of air, snapped once so every comparison below lands on the
      same lattice. tagHeight is a whole even number of device pixels and hair is one. */
   const step = tagHeight(cfg.fontSize, grid) + grid.hair;
 
-  /* How many names one tag will spell before it starts counting instead. Three is the width of a
-     tag that still reads as a name for a line; past that it reads as a sentence. */
-  const MAX_NAMES = 3;
+  /* A plate spells at most a level's name and its own price, so there is nothing to count past.
+     The `+N` counter existed only for the merge, and the merge is what was wrong. */
   const SEP = ' · ';
   const sepW = ctx.measureText(SEP).width;
   const muted = withAlpha(PALETTE.ink, 0.5);
@@ -464,23 +475,21 @@ export function drawMarkers(ctx, levels, geom, cfg) {
 
   const groups = [];
   for (const lane of lanes.values()) {
-    /* By height, and a level's name before its price, so a merged tag reads dVAH · 76,609.3
-       rather than the other way round. */
+    /* By height, and a level's name before its price, so a plate reads dVAH · 76,609.3 rather
+       than the other way round. */
     lane.sort((a, b) => (a.s.y - b.s.y) || ((a.t.kind === 'price') - (b.t.kind === 'price')));
-    let g = null;
+    /* KEYED ON THE LEVEL, not on the row. Whatever else lands at this height belongs to some
+       other line and gets a plate of its own. */
+    const byLevel = new Map();
     for (const e of lane) {
-      const y = grid.snap(e.s.y);
-      /* A new group when this name clears the last one by a whole row, OR when the group has
-         already grown a row tall - so a long ladder of near-misses cannot chain into one tag
-         standing a long way from half the lines it names. */
-      if (!g || y - g.lastY >= step || y - g.minY > step) {
-        g = { side: e.t.pos.side, align: e.t.pos.align, members: [], lastY: y, minY: y, maxY: y };
+      let g = byLevel.get(e.s);
+      if (!g) {
+        const y = grid.snap(e.s.y);
+        g = { side: e.t.pos.side, align: e.t.pos.align, members: [], minY: y, maxY: y };
+        byLevel.set(e.s, g);
         groups.push(g);
       }
       g.members.push(e);
-      g.lastY = y;
-      g.maxY = Math.max(g.maxY, y);
-      g.minY = Math.min(g.minY, y);
     }
   }
 
@@ -497,16 +506,6 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       const at = segs.find((x) => x.text === e.t.text);
       if (at) { at.tags.push(e.t); continue; }
       segs.push({ text: e.t.text, colour: e.t.colour, w: e.t.w, cap: e.t.cap, tags: [e.t] });
-    }
-    let extra = 0;
-    if (segs.length > MAX_NAMES) {
-      extra = segs.length - MAX_NAMES;
-      segs.length = MAX_NAMES;
-    }
-    if (extra) {
-      const text = `+${extra}`;
-      const m = ctx.measureText(text);
-      segs.push({ text, colour: muted, w: m.width, cap: m.actualBoundingBoxAscent, tags: [] });
     }
     const w = segs.reduce((a, x) => a + x.w, 0) + sepW * (segs.length - 1);
 
@@ -529,16 +528,22 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     placed.set(`${g.side}|${g.align}`, lane);
     const free = (yy) => !lane.some((v) => Math.abs(v - yy) < step);
 
-    /* Step down a row for a caption, bounded - and if no clear row is found the tag KEEPS ITS
-       OWN. A name with something behind it is a smaller loss than a name three rows from the line
-       it belongs to, and both are smaller than no name at all. */
+    /* A ROW BELOW, THEN A ROW ABOVE, AND IF THERE IS NONE, ITS OWN.
+     *
+     * Below first, because the plate hangs off the line it names and a reader scans down. If every
+     * row within reach is taken it stays on its own height and OVERLAPS whatever is there - a
+     * name with something behind it is a smaller loss than a name three rows from its own line,
+     * and both are far smaller than no name at all, or than two names sharing one plate. */
+    const ok = (yy) => free(yy) && !claimed(yy);
     let y = anchor;
-    for (let rows = 0; rows < MAX_NUDGE_ROWS && claimed(y); rows++) {
-      const next = y + step;
-      if (!free(next)) break;
-      y = next;
+    if (!ok(y)) {
+      for (let rows = 1; rows <= MAX_NUDGE_ROWS; rows++) {
+        const below = anchor + rows * step;
+        const above = anchor - rows * step;
+        if (ok(below)) { y = below; break; }
+        if (ok(above)) { y = above; break; }
+      }
     }
-    if (!free(y)) y = anchor;
     lane.push(y);
 
     /* Step past the top-left block rather than under it - the legend is painted after this. */
@@ -556,13 +561,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     });
     g.segs = segs;
     g.box = box;
-    /* One border for a merged tag: the shared colour when the names agree on one, and muted ink
-       when they do not, because a box drawn in one level's colour around three levels' names is a
-       claim about which one it belongs to. */
+    /* The level's own colour, because a plate belongs to one level now. Muted survives for the
+       one case that still can disagree: a level whose name and price carry different colours. */
     const colours = new Set(g.members.map((e) => e.t.colour));
     g.bordered = g.members.some((e) => e.t.bordered);
     g.border = colours.size === 1 ? [...colours][0] : muted;
-    g.single = segs.length === 1 && g.members.length === 1;
+    g.single = segs.length === 1;
     boxes.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
     /* Claimed, so the overlays drawn after this one do not print through it. */
     if (geom.reserved) {
@@ -654,9 +658,8 @@ export function drawMarkers(ctx, levels, geom, cfg) {
         x += sepW;
       }
       /* White text in a bordered box, coloured text in a bare one - the reference only colours the
-         glyphs when there is no border to carry the colour. A MERGED tag always colours them:
-         with three names under one border the colour is the only thing saying which line is
-         which. */
+         glyphs when there is no border to carry the colour. A plate spelling BOTH a name and a
+         price colours them either way, so the two halves stay tellable apart. */
       ctx.fillStyle = g.single && g.bordered ? PALETTE.ink : seg.colour;
       ctx.fillText(seg.text, x, baseline);
       x += seg.w;
