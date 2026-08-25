@@ -361,7 +361,12 @@ export const MENUS = {
        bar is gone, and entries no surface offered were entries that did not exist. The flat menu
        hides them when the chart runs outside the shell, where there is no grid to split. */
     { label: 'Add widget…', action: 'shell:addWidget', shellOnly: true },
-    { label: 'Split right', action: 'shell:splitRight', shellOnly: true },
+    /* Named for where THIS panel ends up, not where the new one is put - "Split right" moved the
+       panel you were looking at to the left, which is the opposite of what the words suggest to
+       everyone who has not read splitAt. Both directions are offered because half the reason to
+       split a feed is to choose which side of the screen it lives on. */
+    { label: 'Keep this on the left', action: 'shell:splitRight', shellOnly: true },
+    { label: 'Keep this on the right', action: 'shell:splitLeft', shellOnly: true },
     { label: 'Split down', action: 'shell:splitDown', shellOnly: true },
     { label: '2 x 2 grid', action: 'shell:grid2x2', shellOnly: true },
     { label: 'Close panel', action: 'shell:closePanel', shellOnly: true },

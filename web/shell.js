@@ -399,11 +399,26 @@ export function setFocus(id) {
   });
 }
 
-/** Split the focused pane, inheriting its instrument so the new panel opens somewhere useful. */
-function splitPane(dir) {
+/**
+ * Split the focused pane.
+ *
+ * A CHART inherits its instrument, so the new panel opens somewhere useful - the common reason to
+ * split one is to see the same market on another timeframe.
+ *
+ * A VIEW does not. Splitting the news feed and being handed a second identical news feed is not a
+ * thing anybody wants, and it was what "I want the news on the left and the right side blank" ran
+ * into: the menu item existed, did exactly what it said, and cloned. The new half opens undecided
+ * instead, on the view chooser - blank, and one click from being anything.
+ */
+function splitPane(dir, opts = {}) {
   const found = paneById(focused);
   if (!found) return;
-  splitAt(focused, dir === 'right' ? 'right' : 'bottom', { ...found.pane.src });
+  const src = found.pane.src || {};
+  const side = dir === 'right' ? 'right' : dir === 'left' ? 'left' : 'bottom';
+  /* A view splits into a BLANK half - whether it is a view cell (src.view) or an ordinary panel
+     whose active tab happens to be a view (viewTab, which only the panel can know). */
+  const showingView = !!src.view || !!opts.viewTab;
+  splitAt(focused, side, showingView ? { fresh: 1 } : { ...src });
 }
 
 /**
@@ -595,7 +610,7 @@ addEventListener('message', (e) => {
      "split right" splits the pane whose menu was opened. */
   if (m.t === 'shell-action' && typeof m.name === 'string') {
     if (id) setFocus(id);
-    shellApi.action(m.name);
+    shellApi.action(m.name, { viewTab: !!m.viewTab });
     return;
   }
   if (m.t === 'title' && id) {
@@ -1077,9 +1092,12 @@ const shellApi = {
   toggle: () => {},
   venues: () => [],
   openSettings: (g) => sendToFocused(`settings:${g}`),
-  action(name) {
-    if (name === 'splitRight') splitPane('right');
-    else if (name === 'splitDown') splitPane('down');
+  /* `opts` carries what only the PANEL can know about itself - today, whether the tab it is
+     showing is a view. See the note in splitPane. */
+  action(name, opts = {}) {
+    if (name === 'splitRight') splitPane('right', opts);
+    else if (name === 'splitLeft') splitPane('left', opts);
+    else if (name === 'splitDown') splitPane('down', opts);
     else if (name === 'grid2x2') gridPreset();
     else if (name === 'closePanel') removePane(focused);
     else if (name === 'addWidget') openAddWidget();
