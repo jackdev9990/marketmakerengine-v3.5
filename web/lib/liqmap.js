@@ -291,7 +291,7 @@ function paint(ctx, g, palette, font, o, map, interactive) {
      click them it will show". A value printed over a ladder is a label the reader did not ask for
      on four levels out of four hundred; the tooltip below answers for whichever one they point at.
      The reference draws none either. */
-  if (interactive && state.hot != null && state.tip) drawTip(ctx, g, palette, font, map, alpha);
+  if (interactive && state.hot != null && state.tip) drawTip(ctx, g, palette, font, map);
   /* Diagnostic, in the shape the rest of this app uses (window.__marks, window.__colEdges): where
      the bars actually landed, so a headless run can point at one instead of guessing pixels. */
   if (interactive && typeof window !== 'undefined') window.__liqBars = () => state.bars;
@@ -303,7 +303,7 @@ function paint(ctx, g, palette, font, o, map, interactive) {
  *   Price: $82,800 - $82,900
  *   Short Liquidations: $48.3M
  */
-function drawTip(ctx, g, palette, font, map, alpha) {
+function drawTip(ctx, g, palette, font, map) {
   const b = map.buckets.find((x) => x.price === state.hot);
   if (!b) return;
   const step = Number(map.bucketSize) || 0;
@@ -342,8 +342,6 @@ function drawTip(ctx, g, palette, font, map, alpha) {
   ctx.fillStyle = lines[1].ink;
   ctx.fillText(lines[1].text, x + 10, y + 30);
   ctx.restore();
-  ctx.save();
-  ctx.globalAlpha = alpha;
 }
 
 const compact = (v) => (v >= 1e9 ? `${(v / 1e9).toFixed(1)}B`

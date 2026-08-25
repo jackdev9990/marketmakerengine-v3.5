@@ -59,13 +59,18 @@ const FLASH_MS = 420;
 
 /* Copytrade is deliberately absent. It is a product of the tool this borrows its shape from, not
    a thing the venue publishes, and a tab that cannot be filled is worse than one not offered. */
+/* HIS BUILD'S OWN NAMES. `Fills` and `History` are what a developer calls the two endpoints;
+   `Trade History` and `Order History` are what the page they were ported from calls them, and the
+   difference matters on a tab strip somebody reads rather than greps. `Transfers` keeps its name -
+   his `Account Activity` covers the same ledger and two things we do not carry, and a tab that
+   promises more than it holds is worse than one named plainly. */
 const TABS = [
   ['positions', 'Positions'],
   ['balances', 'Balances'],
   ['orders', 'Open Orders'],
   ['twaps', 'TWAP'],
-  ['fills', 'Fills'],
-  ['history', 'History'],
+  ['fills', 'Trade History'],
+  ['history', 'Order History'],
   ['transfers', 'Transfers'],
 ];
 
@@ -267,8 +272,15 @@ export function renderWalletView(host, opts = {}) {
      that answers how it got here. Built once and handed an address, so switching wallets does not
      rebuild a canvas. Only the account view has one - the watchlist is many wallets and none of
      them is "the" account. */
+  /* HIS PAGE'S OWN SPLIT: a stats column of fixed width, the curve taking the rest. Ours had the
+     chart full width and the four numbers that column carries were nowhere - see WatchedWalletPage
+     in the HyperDiscipline build, which is the page this is a port of. */
+  const mid = el('div', 'wv-mid');
+  root.appendChild(mid);
+  const side = el('div', 'wv-side-card');
+  mid.appendChild(side);
   const chartHost = el('div', 'wv-chart');
-  root.appendChild(chartHost);
+  mid.appendChild(chartHost);
   const chart = createWalletChart(chartHost);
   const tabbar = el('div', 'wv-tabs');
   root.appendChild(tabbar);
@@ -630,15 +642,116 @@ export function renderWalletView(host, opts = {}) {
     /* The red badge above ten times is the reference's own threshold, sampled from Hyperdash. */
     kpis.appendChild(kpi('Leverage', usd(ntl), 'Total position value',
       { badge: `${lev.toFixed(2)}x`, red: lev >= 10 }));
-    kpis.appendChild(kpi('Unrealized PnL', usd(upnl),
-      positions.length === 1 ? 'across 1 position' : `across ${positions.length} positions`,
-      { right: true }));
+    /* THE FOURTH TILE IS THE POSITION COUNT, not the unrealised PnL. His build puts the count
+       here and the PnL in the stats column beside the curve; ours had the PnL in the tile and no
+       column at all, which is one number in the wrong place and three missing. */
+    kpis.appendChild(kpi('Positions', String(positions.length),
+      positions.length === 1 ? 'open position' : 'open positions', { right: true }));
+    paintSide(a, positions, upnl);
+  };
+
+  /* ---- the stats column, section for section from his build ----
+   *
+   *   Perp Equity        the account, then Margin Usage as a row and a bar
+   *   Direction Bias     LONG or SHORT, then Long Exposure as a row and a bar
+   *   Position Distribution   the two shares as dots, then a filled box with the notional on it
+   *   Unrealized PnL     the ROE as a row, then the money
+   */
+  const statRow = (label, value, cls) => {
+    const row = el('div', 'wv-srow');
+    row.append(el('span', 'wv-slabel', label), el('span', `wv-sval ${cls || ''}`, value));
+    return row;
+  };
+  const statBar = (pct, cls) => {
+    const track = el('div', 'wv-sbar');
+    const fill = el('i', cls);
+    fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    track.appendChild(fill);
+    return track;
+  };
+
+  const paintSide = (a, positions, upnl) => {
+    side.innerHTML = '';
+    const value = a ? a.accountValue : 0;
+    const margin = positions.reduce((t, p) => t + (num(p.marginUsed) ?? 0), 0);
+    const marginPct = value > 0 ? (margin / value) * 100 : 0;
+    let longNtl = 0;
+    let shortNtl = 0;
+    for (const p of positions) {
+      const v = Math.abs(num(p.positionValue) ?? 0);
+      if (p.szi > 0) longNtl += v; else shortNtl += v;
+    }
+    const ntl = longNtl + shortNtl;
+    const longPct = ntl > 0 ? (longNtl / ntl) * 100 : 0;
+    const shortPct = ntl > 0 ? (shortNtl / ntl) * 100 : 0;
+    const none = !positions.length;
+
+    const equity = el('div', 'wv-sect');
+    equity.append(el('div', 'wv-slab', 'Perp Equity'), el('div', 'wv-sbig', usd(value)));
+    equity.append(statRow('Margin Usage', `${marginPct.toFixed(2)}%`), statBar(marginPct, 'long'));
+    side.appendChild(equity);
+
+    const bias = el('div', 'wv-sect');
+    const shortLed = shortPct > longPct;
+    bias.appendChild(statRow('Direction Bias', none ? '—' : (shortLed ? 'SHORT' : 'LONG'),
+      none ? 'mute' : (shortLed ? 'short' : 'long')));
+    bias.appendChild(statRow('Long Exposure', none ? '—' : `${longPct.toFixed(2)}%`));
+    if (!none) bias.appendChild(statBar(longPct, shortLed ? 'short' : 'long'));
+    side.appendChild(bias);
+
+    const dist = el('div', 'wv-sect');
+    const shares = el('span', 'wv-shares');
+    if (none) shares.textContent = '—';
+    else {
+      const l = el('span', 'wv-share long');
+      l.append(el('i', null), document.createTextNode(`${longPct.toFixed(2)}%`));
+      shares.appendChild(l);
+      if (shortPct > 0) {
+        const sh = el('span', 'wv-share short');
+        sh.append(el('i', null), document.createTextNode(`${shortPct.toFixed(2)}%`));
+        shares.appendChild(sh);
+      }
+    }
+    const drow = el('div', 'wv-srow');
+    drow.append(el('span', 'wv-slabel', 'Position Distribution'), shares);
+    dist.appendChild(drow);
+    const box = el('div', 'wv-dist');
+    if (!none) {
+      const lf = el('i', 'long');
+      lf.style.width = `${longPct}%`;
+      box.appendChild(lf);
+      if (shortPct > 0) {
+        const sf = el('i', 'short');
+        sf.style.width = `${shortPct}%`;
+        box.appendChild(sf);
+      }
+    }
+    box.appendChild(el('span', `wv-distv ${longNtl >= shortNtl ? 'long' : 'short'}`,
+      none ? '—' : usd(ntl, true)));
+    dist.appendChild(box);
+    side.appendChild(dist);
+
+    const pnl = el('div', 'wv-sect');
+    const up = upnl >= 0;
+    /* The ROE reads as an arrow and a magnitude, the way his does - an unsigned percentage in red
+       beside a negative number is the reader doing the arithmetic twice. */
+    pnl.appendChild(statRow('Unrealized PnL',
+      value ? `${up ? '↑' : '↓'}${Math.abs((upnl / value) * 100).toFixed(2)}% ROE` : '—',
+      up ? 'long' : 'short'));
+    pnl.appendChild(el('div', `wv-sbig ${up ? 'long' : 'short'}`,
+      `${up ? '+' : '-'}${usd(Math.abs(upnl))}`));
+    side.appendChild(pnl);
   };
 
   const paintTabs = () => {
     tabbar.innerHTML = '';
     for (const [id, label] of TABS) {
-      const b = el('button', `wv-tab${state.view === id ? ' on' : ''}`, label);
+      /* The count rides in the label - "Positions (2)" - which is his strip's own grammar and the
+         one thing that tells a reader which rooms have anything in them before they open one. */
+      const n = id === 'positions'
+        ? (state.account?.positions || []).length
+        : (state.rows[id] || []).length;
+      const b = el('button', `wv-tab${state.view === id ? ' on' : ''}`, n ? `${label} (${n})` : label);
       b.type = 'button';
       b.addEventListener('click', () => {
         state.view = id;
