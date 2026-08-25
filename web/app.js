@@ -8396,14 +8396,7 @@ addEventListener('message', (e) => {
        arrive on the view chooser wearing the name "New Tab" - the instrument was on it and
        ignored. Only a drop carrying neither a view nor an instrument is genuinely undecided. */
     if (!m.src.view && !m.src.symbol) { t.fresh = true; t.name = 'New Tab'; }
-    /* A CELL THAT WAS ONE VIEW IS NOW A PANEL. Bare means exactly that - one view, no chrome of
-       its own - and a bare panel hides the tab strip, so a second tab arriving would be a tab
-       nobody could reach. The shell is told as well, or a reload would bring the cell back bare
-       with two tabs in it. */
-    if (document.body.classList.contains('bare-chart')) {
-      document.body.classList.remove('bare-chart');
-      toShell({ t: 'unbare' });
-    }
+    unbare();
     TABS.tabs.push(t);
     TABS.active = TABS.tabs.length - 1;
     saveTabs(TABS, PANEL);
@@ -9138,7 +9131,27 @@ function fetchIfAbsent(row) {
 /* Turn this tab into a chart of one instrument. Two doors reach it - a watchlist row and a wallet
    position's coin - and both have to leave the tab in exactly the same state, which is why this is
    a function rather than a copied block. */
+/* A CELL THAT WAS ONE VIEW IS NOW A PANEL.
+ *
+ * Bare means exactly that - one view, no chrome of its own - so the cell has no toolbar, no rail
+ * and no tab strip, and the shell boots it that way again on every reload because the layout's
+ * `src` still names a view.
+ *
+ * ONE PANEL LEFT WITHOUT A WAY BACK. Only the tab-handover path ever said this, so a cell that
+ * was the liquidation map and was then simply HANDED AN INSTRUMENT stayed bare for ever: the
+ * owner opened BTCUSD into it and got a chart with nothing at the top or down the left, still
+ * wearing the map's mode, and no control on screen to change either - because the controls are
+ * exactly what bare removes. Every door that turns a view cell into a chart has to say it.
+ *
+ * Idempotent and cheap: the class is usually absent and the message is then never sent. */
+function unbare() {
+  if (!document.body.classList.contains('bare-chart')) return;
+  document.body.classList.remove('bare-chart');
+  toShell({ t: 'unbare' });
+}
+
 function openInstrumentRow(row) {
+  unbare();
   const t = activeTab();
   delete t.fresh;
   delete t.view;
@@ -9317,6 +9330,7 @@ function openNewTabPage() {
       openInstrumentPicker(S.pairs, null, {
         onCancel: hooks && hooks.onCancel,
         onPick(row) {
+          unbare();
           const t = activeTab();
           delete t.fresh;
           delete t.view;          // it is a chart from here on, whichever row opened the page
