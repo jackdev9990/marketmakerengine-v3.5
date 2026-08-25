@@ -431,8 +431,10 @@
      the end of the row: an absolutely-positioned box outside its parent still counts toward that
      parent's scrollable width, so every settings row on a phone carried eleven points of
      invisible content past its own right edge and the sheet could be dragged sideways into
-     nothing. Rows are stacked, so the vertical reach is the one a thumb actually needs; the mark
-     is already 22 points wide and has the row's twelve-point gap beside it. */
+     nothing. Rows are stacked, so the vertical reach is the one a thumb actually needs, and it is
+     the only one taken: the mark is already 22 points wide, and a sideways reach has the label's
+     last word on one side of it and the row's own control on the other - it would take presses
+     meant for either of them. */
   .set-page .fld-why {
     position: relative;
     width: 22px;
@@ -442,7 +444,7 @@
   .set-page .fld-why::after {
     content: '';
     position: absolute;
-    inset: -11px -2px;
+    inset: -11px 0;
   }
 }
 /* The two or three words that say what an abbreviated label means, on the label's own line. It is
