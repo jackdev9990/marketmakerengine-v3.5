@@ -66,6 +66,7 @@ import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor, fetchHlPo
    that dedupes and archives. See src/news/poller.ts for why X is read through one queue. */
 import { startNews, subscribeNews, newsHealth, newsStatus, newsSourceList as newsSources } from '../news/poller.js';
 import { step, watchBootLag } from './bootLag.js';
+import { geoFor } from './geo.js';
 import { recent as newsRecent, history as newsHistory, archiveDays } from '../news/store.js';
 import { quotes as newsQuotes } from '../news/quotes.js';
 import { mark as newsMark } from '../news/marks.js';
@@ -443,6 +444,39 @@ const server = createServer((req, res) => {
           external: mb(m.external), buffers: mb(m.arrayBuffers),
         },
       });
+    }
+
+    /* ------------------------------------------------------------------ THE TRADE GATE
+     *
+     * Two endpoints, and between them they are the only thing this server does about trading.
+     * Orders themselves never come through here: the panel signs them in the browser with a
+     * trade-only agent key and posts them straight to Hyperliquid, which is what keeps this box
+     * out of the custody question entirely. What it DOES do is answer where the request is from.
+     *
+     *   GET  /api/trade/geo      the verdict, for the panel to render honestly.
+     *   POST /api/trade/session  the same verdict as a gate: 200 to go on, 451 to stop. The panel
+     *                            must clear this before it will approve an agent or send an order.
+     *
+     * They are deliberately the same computation behind two shapes rather than two checks that
+     * could drift. The POST is the one the client treats as authoritative; the GET exists so the
+     * panel can say WHY it is disabled instead of just being dead. */
+    if (url.pathname === '/api/trade/geo') {
+      return void (async () => {
+        const v = await geoFor(req);
+        res.setHeader('cache-control', 'no-store');
+        json(200, v);
+      })();
+    }
+
+    if (url.pathname === '/api/trade/session') {
+      if (req.method !== 'POST') return void json(405, { error: 'POST only' });
+      return void (async () => {
+        const v = await geoFor(req);
+        res.setHeader('cache-control', 'no-store');
+        /* 451 Unavailable For Legal Reasons, which is the honest status code for this and the one
+           the client checks for by number. */
+        json(v.allowed ? 200 : 451, v);
+      })();
     }
 
     /* The wallet inspector: one Hyperliquid account in full. Ten-second cache per address keeps

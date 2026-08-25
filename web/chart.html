@@ -41,6 +41,7 @@
 <link rel="stylesheet" href="/theme-tv.css">
 <link rel="stylesheet" href="/panel.css">
 <link rel="stylesheet" href="/watchlist.css">
+<link rel="stylesheet" href="/trade.css">
 <link rel="stylesheet" href="/news.css">
 <link rel="stylesheet" href="/period.css">
 <link rel="stylesheet" href="/touch.css">
@@ -147,6 +148,10 @@
        toggles: there is no state for it to be in until a range has been chosen. -->
   <button id="frvpBtn" class="ctl">FRVP</button>
   <button id="alertBtn" class="ctl"><span class="ic" data-ic="bell"></span><span class="lbl">Alert</span></button>
+  <!-- The door to the trade column. It sits beside Alert rather than off in the window group
+       because it is a chart verb: it acts on the instrument on screen, and what it opens is a
+       column of the workspace. Off by default and it stays that way until it is pressed. -->
+  <button id="tradeBtn" class="ctl"><span class="ic" data-ic="wallet"></span><span class="lbl">Trade</span></button>
   <button id="replayTopBtn" class="ctl"><span class="ic" data-ic="rewind"></span><span class="lbl">Replay</span></button>
 
   <span class="div"></span>

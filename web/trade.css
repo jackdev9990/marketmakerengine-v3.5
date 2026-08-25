@@ -1,0 +1,417 @@
+/* THE TRADE COLUMN'S GEOMETRY.
+ *
+ * Paint belongs to controls.css - every pressable thing in this panel wears one of the four
+ * roles and nothing here restates what a button looks like. What lives in this file is the
+ * column, the ticket's rhythm and the ledger's rows.
+ *
+ * Two rules the whole panel is built on, both of them about a surface where mistakes cost money:
+ *
+ *   ONE ACTION IS FILLED. The submit button, and nothing else on the column. A form where four
+ *   things look equally pressable is a form where the wrong one gets pressed.
+ *
+ *   SIDE IS CARRIED BY THE SUBMIT, NOT BY THE PANEL. Buy and Sell tint their own tab and the
+ *   button that commits; the rest of the column stays neutral. A whole panel that turns red
+ *   when you select sell is a panel you stop reading, and the red that matters - a loss, a short
+ *   position, a stop - has to be the only red on screen to be read at all.
+ */
+
+/* HIDDEN MEANS HIDDEN.
+ *
+ * Half the elements in this panel are laid out with `display: flex` and shown or hidden with the
+ * `hidden` attribute. A class rule setting `display` beats the user agent's `[hidden]{display:none}`
+ * on specificity, so every one of them was permanently visible: the account bar as an empty strip
+ * before a wallet was connected, and the take-profit fields sitting open under a button still
+ * offering to add them. One line, scoped to this panel, and the attribute means what it says. */
+.tradepanel [hidden] { display: none !important; }
+
+.tradepanel {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+}
+.tradepanel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tradepanel-grip {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 5px;
+  cursor: ew-resize;
+  z-index: 2;
+  background: transparent;
+  transition: background var(--t-tap) var(--ease);
+}
+.tradepanel-grip:hover,
+body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
+
+/* ------------------------------------------------------------------- header */
+
+.tp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.tp-coin {
+  font: var(--w-semi) var(--t-md)/1 var(--ui);
+  letter-spacing: var(--tr-ticker);
+  color: var(--ink);
+}
+.tp-coin.is-untradable { color: var(--ink-faint); }
+
+/* The network badge is a TAG, which is the one capsule in the control system: it labels rather
+   than acts. It does act - it is the switch - but what it says first is which exchange this
+   column is pointed at, and that has to be readable at a glance from across the room.
+   Testnet is quiet. Mainnet is not: it is the only warm-coloured chrome in the panel. */
+.tp-net {
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--r-tag);
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink-dim);
+  font: var(--w-semi) var(--t-2xs)/16px var(--ui);
+  letter-spacing: var(--tr-micro);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.tp-net:hover { color: var(--ink); border-color: var(--c-line-hover); }
+.tp-net.is-live {
+  color: #e8b23a;
+  border-color: color-mix(in srgb, #e8b23a 45%, transparent);
+}
+.tp-wallet {
+  font: var(--w-medium) var(--t-xs)/1 var(--mono);
+  color: var(--ink-dim);
+  height: var(--c-sm);
+  padding: 0 6px;
+}
+.tp-x { font-size: 15px; line-height: 1; }
+
+/* ------------------------------------------------------------- account bar */
+
+.tp-acct {
+  display: flex;
+  gap: 2px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.tp-stat { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tp-statlab {
+  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.tp-statval {
+  font: var(--w-medium) var(--t-md)/1 var(--mono);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tp-statval.up { color: var(--buy-hi); }
+.tp-statval.down { color: var(--sell-hi); }
+
+/* ------------------------------------------------------------------ status */
+
+.tp-status {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  font: var(--w-regular) var(--t-sm)/var(--lh-ui) var(--ui);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-dim);
+}
+.tp-status.is-ok { color: var(--ink); }
+.tp-status.is-pending { color: var(--ink-dim); }
+.tp-status.is-warn { color: #e8b23a; }
+.tp-status.is-error { color: var(--sell-hi); }
+
+/* --------------------------------------------------------------- the body */
+
+.tp-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A note is the panel's prose surface: the blocked message, the enable step, the "not on
+   Hyperliquid" state. Measure is capped even in a narrow column so a long line never runs the
+   full width of a stretched panel. */
+.tp-note,
+.tp-connect {
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-width: 380px;
+}
+.tp-note h3,
+.tp-connect h3 {
+  margin: 0;
+  font: var(--w-semi) var(--t-lg)/var(--lh-tight) var(--ui-display);
+  letter-spacing: var(--tr-tight);
+  color: var(--ink);
+}
+.tp-note p,
+.tp-connect p {
+  margin: 0;
+  font: var(--w-regular) var(--t-sm)/var(--lh-text) var(--ui);
+  color: var(--ink-dim);
+}
+.tp-note p.tp-dim,
+.tp-connect p.tp-dim { color: var(--ink-faint); }
+.tp-enablebtn { margin-top: 4px; align-self: flex-start; }
+
+.tp-wallets { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.tp-walletbtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+  height: var(--c-md);
+  padding: 0 10px;
+}
+.tp-walleticon { width: 16px; height: 16px; border-radius: 3px; }
+
+/* --------------------------------------------------------------- the ticket */
+
+.tp-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Buy and Sell are a two-up segment, and the SELECTED one carries its side's colour. The one
+   that is not selected is a plain field, so the pair reads as a switch with a chosen half rather
+   than as two coloured buttons waiting to be pressed. */
+.tp-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tp-side { height: var(--c-md); font-weight: var(--w-semi); }
+.tp-buy.on {
+  background: color-mix(in srgb, var(--buy) 20%, transparent);
+  border-color: color-mix(in srgb, var(--buy) 55%, transparent);
+  color: var(--buy-hi);
+}
+.tp-sell.on {
+  background: color-mix(in srgb, var(--sell) 20%, transparent);
+  border-color: color-mix(in srgb, var(--sell) 55%, transparent);
+  color: var(--sell-hi);
+}
+
+.tp-types { display: flex; gap: 4px; }
+.tp-type { height: var(--c-sm); padding: 0 12px; font-size: var(--t-sm); }
+
+/* The leverage stepper is the toolbar's welded one at the panel's height. */
+.tp-levbox { height: var(--c-md); }
+.tp-levbox .val { width: 46px; min-width: 46px; font-size: var(--t-md); }
+
+.tp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tp-lab {
+  flex: 0 0 auto;
+  width: 58px;
+  font: var(--w-regular) var(--t-sm)/1 var(--ui);
+  color: var(--ink-dim);
+}
+.tp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 8px;
+  font: var(--w-medium) var(--t-md)/1 var(--mono);
+  text-align: right;
+}
+.tp-mini { height: var(--c-md); padding: 0 8px; font-size: var(--t-xs); flex: 0 0 auto; }
+.tp-unit { min-width: 44px; }
+
+/* The browser's own spinner arrows are a second, tinier stepper beside the one we drew. */
+.tp-levval { -moz-appearance: textfield; }
+.tp-levval::-webkit-outer-spin-button,
+.tp-levval::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.tp-levmode { height: var(--c-md); padding: 0 10px; font-size: var(--t-xs); margin-left: auto; }
+
+.tp-pcts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.tp-pct { height: var(--c-sm); padding: 0; font-size: var(--t-xs); }
+
+.tp-flags { display: flex; gap: 14px; padding-top: 1px; }
+.tp-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--w-regular) var(--t-sm)/1 var(--ui);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.tp-check:hover { color: var(--ink); }
+
+.tp-bracket-toggle {
+  align-self: flex-start;
+  height: var(--c-sm);
+  padding: 0;
+  font-size: var(--t-sm);
+  color: var(--ink-dim);
+}
+.tp-brackets { display: flex; flex-direction: column; gap: 6px; }
+
+.tp-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.tp-readrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font: var(--w-regular) var(--t-sm)/1.35 var(--ui);
+  color: var(--ink-faint);
+}
+.tp-readval { font-family: var(--mono); font-weight: var(--w-medium); color: var(--ink-dim); }
+
+/* The one filled control on the surface, and it takes the SIDE's colour rather than the system's
+   primary, because the last thing the eye lands on before the click has to state which way this
+   order goes. Written as .btn.tp-submit so it out-specifies .btn.primary, which is the role it is
+   otherwise wearing - a single-class selector loses that fight and the button came out blue. */
+.btn.tp-submit {
+  height: var(--c-md);
+  font-weight: var(--w-semi);
+  background: var(--buy);
+  border-color: var(--buy);
+  color: #fff;
+}
+.btn.tp-submit:hover:not(:disabled) { background: var(--buy-hi); border-color: var(--buy-hi); }
+.btn.tp-submit.tp-sell-btn { background: var(--sell); border-color: var(--sell); }
+.btn.tp-submit.tp-sell-btn:hover:not(:disabled) { background: var(--sell-hi); border-color: var(--sell-hi); }
+/* Disabled is the shared .btn:disabled dimming - the fill stays, at less than half strength, so
+   an unarmed ticket still states which way it is pointed. */
+
+/* -------------------------------------------------------------- the ledger */
+
+.tp-ledger { display: flex; flex-direction: column; min-height: 0; }
+
+.tp-posstrip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.tp-posline { display: flex; align-items: baseline; gap: 7px; }
+.tp-poside {
+  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
+  letter-spacing: var(--tr-micro);
+}
+.tp-poside.long { color: var(--buy-hi); }
+.tp-poside.short { color: var(--sell-hi); }
+.tp-possz { font: var(--w-medium) var(--t-md)/1 var(--mono); color: var(--ink); }
+.tp-poslev { font: var(--w-regular) var(--t-xs)/1 var(--ui); color: var(--ink-faint); margin-left: auto; }
+
+.tp-pospnl { display: flex; align-items: baseline; gap: 8px; }
+.tp-pnlval { font: var(--w-medium) var(--t-xl)/1 var(--mono); }
+.tp-pnlroe { font: var(--w-medium) var(--t-sm)/1 var(--mono); }
+.tp-pospnl.up .tp-pnlval, .tp-pospnl.up .tp-pnlroe { color: var(--buy-hi); }
+.tp-pospnl.down .tp-pnlval, .tp-pospnl.down .tp-pnlroe { color: var(--sell-hi); }
+
+.tp-posfacts { display: flex; gap: 12px; flex-wrap: wrap; }
+.tp-fact { display: flex; gap: 5px; align-items: baseline; }
+.tp-factlab { font: var(--w-regular) var(--t-2xs)/1 var(--ui); color: var(--ink-faint); text-transform: uppercase; letter-spacing: var(--tr-label); }
+.tp-factval { font: var(--w-medium) var(--t-sm)/1 var(--mono); color: var(--ink-dim); }
+
+.tp-posacts { display: flex; gap: 4px; }
+.tp-close { height: var(--c-sm); padding: 0 9px; font-size: var(--t-xs); flex: 1 1 0; }
+.tp-closeall { flex: 1.4 1 0; }
+
+.tp-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tp-tab { height: 24px; padding: 0 8px; font-size: var(--t-sm); }
+.tp-tabbody { flex: 1 1 auto; min-height: 0; }
+
+.tp-table { display: flex; flex-direction: column; }
+.tp-row-h,
+.tp-row-r {
+  display: grid;
+  grid-template-columns: 1fr .9fr .9fr .9fr auto;
+  gap: 6px;
+  align-items: center;
+  padding: 0 10px;
+  min-height: 24px;
+}
+.tp-row-h {
+  font: var(--w-semi) var(--t-2xs)/1 var(--ui);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  height: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.tp-row-r {
+  font: var(--w-medium) var(--t-sm)/1 var(--mono);
+  color: var(--ink-dim);
+  border-bottom: 1px solid var(--grid);
+}
+.tp-row-r:hover { background: var(--sel); }
+/* The market the chart is on, marked by INK rather than by a plate: a highlighted row in a list
+   of five is a plate; a brighter row is a reading order. */
+.tp-row-r.is-current .tp-c { color: var(--ink); }
+.tp-c { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-c.up { color: var(--buy-hi); }
+.tp-c.down { color: var(--sell-hi); }
+.tp-c.dim { color: var(--ink-faint); }
+.tp-rowact { height: 20px; padding: 0 6px; font-size: var(--t-xs); }
+
+.tp-listbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+}
+.tp-listcount { font: var(--w-regular) var(--t-xs)/1 var(--ui); color: var(--ink-faint); margin-right: auto; }
+
+.tp-empty {
+  padding: 16px 12px;
+  font: var(--w-regular) var(--t-sm)/var(--lh-text) var(--ui);
+  color: var(--ink-faint);
+}
+
+/* --------------------------------------------------------------- the phone
+ * Same answer the book column gives: on a phone the trade column REPLACES the chart rather than
+ * standing beside it. A 280px ticket next to a 110px chart is two unusable panels. */
+@media (max-width: 640px) {
+  .tradepanel {
+    position: absolute;
+    inset: 0;
+    width: auto !important;
+    border-left: 0;
+    z-index: 30;
+  }
+  .tradepanel-grip { display: none; }
+  /* Touch targets take the full control rung rather than the dense one. */
+  .tp-pct, .tp-close, .tp-tab { height: var(--c-md); }
+  .tp-input, .tp-levval { font-size: var(--t-input-touch); }
+}

@@ -539,6 +539,17 @@ export function defaults() {
       },
     },
 
+    trade: {
+      title: 'Trading',
+      fields: {
+        show: bool('Show the trade column', false,
+          'Your own Hyperliquid account, docked to the right of the chart: the position, the '
+          + 'resting orders and a ticket. Orders are signed on this device and go straight to '
+          + 'Hyperliquid - this site never holds funds and cannot withdraw them. It opens on '
+          + 'TESTNET until you deliberately switch it, and the switch is in the panel header.'),
+      },
+    },
+
     domWin: {
       title: 'DOM & Tape',
       fields: {
@@ -551,10 +562,12 @@ export function defaults() {
         group: pick('Row size', 'Auto', GROUP_OPTIONS,
           'How much price one ladder row covers, as a multiple of the venue tick - the same '
           + 'control every order book has, and the toolbar prints the price it works out to. '
-          + 'It opens on the tick itself, one row per price the exchange actually quotes, which '
-          + 'is what every exchange book defaults to. Fit sizes the row so the whole published '
-          + 'book lands in the column at once; Chart takes the chart tick, so one ladder row is '
-          + 'one footprint row.'),
+          + 'Auto reads the spacing of the levels the venue is actually publishing and sizes a '
+          + 'row to hold a few of them, so the ladder is a column of numbers rather than a column '
+          + 'of gaps: on a book quoted every ten cents but filled every two dollars, a row per '
+          + 'tick is four empty rows in five. Fit sizes the row so the whole published book lands '
+          + 'in the column at once; Chart takes the chart tick, so one ladder row is one '
+          + 'footprint row.'),
         traded: pick('Traded volume at price', 'Off', ['Off', 'Session', '5m', '1m'],
           'Volume that has actually traded at each price, drawn behind the price column. The book '
           + 'says who is willing; this says who did - a wall nobody has traded into is a very '

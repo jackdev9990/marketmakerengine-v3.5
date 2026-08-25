@@ -27,6 +27,7 @@ import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTra
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
+import { openTradePanel, closeTradePanel, syncTradePanel, tradePanelOpen } from './lib/trade/panel.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
@@ -2170,6 +2171,7 @@ function syncFeeds() {
   if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
   if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
   if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); } else refreshDomLadder();
+  if (tradeKey() !== lastTradeKey) { lastTradeKey = tradeKey(); syncTradeColumn(); }
   syncTpoMode();   // not a feed, but it rides the same "every settings door passes here" contract
   syncLiqMode();   // and so does the liquidation map's own dress
 }
@@ -2333,6 +2335,48 @@ function syncLiqMode() {
  * column to the floating window is a teardown and a rebuild of the same thing, which is exactly
  * what this function already does for a symbol change - a second mechanism for it would be a
  * second place for the streams to leak. */
+/* THE TRADE COLUMN rides the same contract every other panel does: a key of the things that
+ * would change what it is showing, checked on the one pass all settings doors go through.
+ *
+ * The instrument is IN the key, so switching the chart from bitcoin to ether re-points the ticket
+ * rather than leaving it aimed at whatever it opened on - which on a trading surface is not a
+ * stale panel, it is an order on the wrong market. The venue is deliberately NOT in it: there is
+ * one Hyperliquid perpetual per asset whether the chart is drawing Bybit's tape or Binance's, and
+ * tearing the column down because the chart changed venue would drop the account feed for nothing.
+ */
+let lastTradeKey = '';
+const tradeKey = () => `${cfg('trade.show')}|${S.symbol}`;
+
+function syncTradeColumn() {
+  if (!cfg('trade.show')) {
+    closeTradePanel();
+    schedule();
+    return;
+  }
+  const wasOpen = tradePanelOpen();
+  openTradePanel({
+    symbol: () => S.symbol,
+    venue: () => S.venue,
+    /* The last price the CHART is showing, which is what the ticket falls back to before
+       Hyperliquid's own mark has arrived. */
+    price: () => chartLastPrice(),
+    get: (path) => cfg(path),
+    set: (path, value) => { setV(S.settings, path, value); saveSettings(S.settings); },
+    /* The column takes width off the chart, so a drag has to re-measure the canvas. */
+    resized: () => schedule(),
+    closed: () => {
+      setV(S.settings, 'trade.show', false);
+      saveSettings(S.settings);
+      lastTradeKey = tradeKey();
+      closeTradePanel();
+      paintChrome();
+      schedule();
+    },
+  });
+  if (wasOpen) syncTradePanel();
+  schedule();
+}
+
 let lastDomWinKey = '';
 const domWinKey = () => `${cfg('domWin.show')}|${cfg('domWin.dock')}|${S.venue}|${S.symbol}`;
 
@@ -6537,6 +6581,9 @@ function renderNavStrip() {
 let fitBar = () => {};
 
 function paintChrome() {
+  /* The trade column's button carries its own state, because it is a toggle rather than a verb:
+     a door you can already see through should say so. */
+  $('tradeBtn')?.classList.toggle('on', !!cfg('trade.show'));
   /* The pencil reflects whether the palette is up. It can be closed by picking the cursor as well
      as by pressing the pencil, so the button cannot own that state - it has to read it. */
   renderToggles($('toggles'), chromeApi);
@@ -9919,6 +9966,17 @@ if ($('mbNow')) {
   $('mbNow').addEventListener('click', () => $('nowBtn').click());
 }
 if ($('alertBtn')) $('alertBtn').addEventListener('click', () => alertDialog(null));
+/* The Trade button is a TOGGLE, not a door to a dialog: it opens and closes the column, and the
+   toolbar shows which state it is in, the same way every other panel toggle here does. */
+if ($('tradeBtn')) {
+  $('tradeBtn').addEventListener('click', () => {
+    setV(S.settings, 'trade.show', !cfg('trade.show'));
+    saveSettings(S.settings);
+    syncFeeds();
+    paintChrome();
+  });
+}
+
 if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
 
 /* The toolbar FITS, and only scrolls when it has run out of ways to fit.
@@ -10019,6 +10077,7 @@ for (const [id, title, key] of [
   ['indicatorsBtn', 'Indicators, metrics and order flow'],
   ['frvpBtn', 'Fixed range volume profile - drag a range on the chart'],
   ['alertBtn', 'Add an alert at the last price'],
+  ['tradeBtn', 'Trade this market on Hyperliquid'],
   ['replayTopBtn', 'Replay from the visible left edge'],
   ['undoBtn', 'Undo', 'Ctrl Z'],
   ['redoBtn', 'Redo', 'Ctrl Shift Z'],

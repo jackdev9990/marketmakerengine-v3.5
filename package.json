@@ -20,6 +20,10 @@
     "tickets": "tsx src/cli/tickets.ts",
     "backfill:oi": "tsx src/cli/backfill-oi.ts",
     "catalogue": "tsx src/cli/catalogue.ts",
+    "build:hl": "node tools/build-hl-vendor.mjs",
+    "verify:hlvendor": "node tools/build-hl-vendor.mjs --check",
+    "verify:trade": "node tools/verify-trade.mjs",
+    "shot:trade": "node tools/shot-trade.mjs",
     "audit:settings": "node tools/audit-settings.mjs",
     "verify:persist": "tsx tools/verify-persist.mjs",
     "verify:kinetics": "node tools/verify-kinetics.mjs",
@@ -154,14 +158,17 @@
     "verify:refcard": "node tools/verify-refcard.mjs"
   },
   "devDependencies": {
+    "@nktkas/hyperliquid": "^0.32.2",
+    "@phosphor-icons/core": "^2.1.1",
     "@types/node": "^22.10.2",
     "canvas": "^3.2.3",
+    "esbuild": "^0.25.12",
     "eslint": "^10.8.1",
     "globals": "^17.11.0",
-    "@phosphor-icons/core": "^2.1.1",
     "playwright-core": "^1.55.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "viem": "^2.55.19"
   },
   "dependencies": {
     "@duckdb/node-api": "^1.5.4-r.1"

@@ -83,6 +83,12 @@
 .btn,
 .chip,
 .tab,
+.tp-type,
+.tp-pct,
+.tp-side,
+.tp-mini,
+.tp-levmode,
+.tp-close,
 .tfq,
 .navbtn,
 .sb-btn,
@@ -226,6 +232,8 @@ button.sb:hover,
 .fl-step.on,
 .fl-chip.on,
 .fl-fbtn.open,
+/* the trade column's order-type switch */
+.tp-type.on,
 .ladder-bar .ctl.on {
   background: var(--sel);
   border-color: var(--c-line);
