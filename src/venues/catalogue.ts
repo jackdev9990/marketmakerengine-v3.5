@@ -552,7 +552,10 @@ async function hlInfo(body: unknown): Promise<any> {
    filed as equities because the pattern only knew the words BRENT and WTI on their own, and a
    trader looking for oil was looking at the Stocks tab. `JP225` and `KR200` are the Nikkei and
    the KOSPI 200, which are indices whatever the local naming. */
-const HL_COMMODITY = /^(GOLD|SILVER|OIL|USOIL|GAS|COPPER|PALLADIUM|PLATINUM|WHEAT|CORN|BRENT|BRENTOIL|WTI|WTIOIL|CL|NATGAS|ALUMINIUM|ALUMINUM|NICKEL|ZINC|COCOA|COFFEE|SUGAR)$/;
+/* `GAS` IS NOT NATURAL GAS. It is Neo's gas token, one of Hyperliquid's core crypto perps, and it
+   sat on the Commodities tab next to NATGAS wearing its own green coin logo - which is what a
+   three-letter pattern match looks like when it is wrong. Natural gas is spelled NATGAS here. */
+const HL_COMMODITY = /^(GOLD|SILVER|OIL|USOIL|COPPER|PALLADIUM|PLATINUM|WHEAT|CORN|BRENT|BRENTOIL|WTI|WTIOIL|CL|NATGAS|ALUMINIUM|ALUMINUM|NICKEL|ZINC|COCOA|COFFEE|SUGAR)$/;
 const HL_INDEX = /^(US500|USA500|SP500|USTECH|SMALL2000|MAG7|SEMIS|XYZ100|H100|TOTAL2|OTHERS|BTCD|US30|NAS100|DAX|NIKKEI|JP225|KR200|HK50|FTSE100|INFOTECH|ROBOT|NUCLEAR|DEFENSE|ENERGY|BIOTECH|USENERGY)$/;
 const HL_FX = /^(EUR|GBP|JPY|CHF|AUD|CAD|NZD|CNH|MXN|USDJPY|EURUSD|GBPUSD)$/;
 const HL_RATES = /^(USBOND|US10Y|US2Y|BOND)$/;
@@ -571,7 +574,7 @@ const HL_DEX_CLASS: Record<string, AssetClass> = {
   flx: 'commodity',
   hyna: 'crypto',
 };
-const HL_CRYPTO_TICKER = /^(BTC|ETH|SOL|HYPE|XRP|DOGE|BNB|LTC|ZEC|SUI|PUMP|LIT|AVAX|LINK|ADA|TRX|DOT|NEAR|APT|ARB|OP|INJ|SEI|TIA|PEPE|WIF|BONK|ENA|AAVE|CRV|LDO|XMR|LIGHTER|BASED|XPL|TOTAL2|OTHERS|BTCD)$/;
+const HL_CRYPTO_TICKER = /^(BTC|ETH|SOL|HYPE|XRP|DOGE|BNB|LTC|ZEC|SUI|PUMP|LIT|AVAX|LINK|ADA|TRX|DOT|NEAR|APT|ARB|OP|INJ|SEI|TIA|PEPE|WIF|BONK|ENA|AAVE|CRV|LDO|XMR|LIGHTER|BASED|XPL|GAS|TOTAL2|OTHERS|BTCD)$/;
 
 function hlClassOf(bare: string, dex: string): AssetClass {
   if (HL_COMMODITY.test(bare)) return 'commodity';
