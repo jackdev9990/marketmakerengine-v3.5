@@ -37,6 +37,13 @@ const announced = new Map(); // rdns -> { info, provider }
 let listening = false;
 const watchers = new Set();
 
+/* Re-entrancy guard, and it is not theoretical: a wallet answers the request event SYNCHRONOUSLY,
+   our handler notifies the watchers, a watcher reads the list, and if reading the list asked again
+   the two events call each other until the stack ends. That is exactly what happened - a blank
+   page and a wall of RangeError - the first time discovery was made lazy. An ask that arrives
+   while we are handling an answer is dropped: the answer we are handling IS the up-to-date one. */
+let asking = false;
+
 export function startDiscovery() {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   if (!listening) {
@@ -48,8 +55,12 @@ export function startDiscovery() {
       for (const fn of watchers) { try { fn(list()); } catch { /* a watcher must not break discovery */ } }
     });
   }
-  /* Asked every time: a wallet installed, unlocked or enabled since the last ask answers now. */
-  window.dispatchEvent(new Event('eip6963:requestProvider'));
+  if (asking) return;
+  asking = true;
+  /* Asked every time it is called: a wallet installed, unlocked or enabled since the last ask
+     answers now. Callers are the panel opening, a connect and a session restore - never a plain
+     read of the list. */
+  try { window.dispatchEvent(new Event('eip6963:requestProvider')); } finally { asking = false; }
 }
 
 /* The injected fallback, described the way a 6963 entry is so the UI has one shape to render.
@@ -69,7 +80,6 @@ function injectedEntry() {
 
 /** Every wallet this browser can offer, 6963 first, the injected one only if it is not a dupe. */
 export function list() {
-  startDiscovery();
   const out = [...announced.values()];
   const inj = injectedEntry();
   if (inj && !out.some((e) => e.provider === inj.provider)) out.push(inj);
@@ -78,13 +88,11 @@ export function list() {
 
 /** Call `fn` whenever a new wallet announces itself. Returns the unsubscribe. */
 export function onList(fn) {
-  startDiscovery();
   watchers.add(fn);
   return () => watchers.delete(fn);
 }
 
 function find(rdns) {
-  startDiscovery();
   if (!rdns) return null;
   if (rdns === 'injected') return injectedEntry();
   return announced.get(rdns) || null;
@@ -135,6 +143,7 @@ const forget = () => { try { localStorage.removeItem(LAST_KEY); } catch { /* not
  * click and never on load.
  */
 export async function connect(rdns) {
+  startDiscovery();
   const entry = find(rdns) || list()[0];
   if (!entry) throw new Error('trade: no wallet extension found in this browser');
   const accounts = await entry.provider.request({ method: 'eth_requestAccounts' });
@@ -161,6 +170,7 @@ export async function connect(rdns) {
  * keep the panel signed in, which is the difference between a tool and a demo.
  */
 export async function restore() {
+  startDiscovery();
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { saved = null; }
   if (!saved?.rdns) return null;

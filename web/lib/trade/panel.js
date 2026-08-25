@@ -128,6 +128,9 @@ export function openTradePanel(api) {
     pushLines();
   }));
 
+  /* Ask the browser's wallets to announce themselves NOW, so the connect list is populated by the
+     time the panel has finished painting rather than a frame after the first click. */
+  wallet.startDiscovery();
   panel.unsubs.push(wallet.onChange(() => { if (panel) onWalletChanged(); }));
   panel.unsubs.push(wallet.onList(() => { if (panel && panel.state === 'connect') paint(); }));
 
