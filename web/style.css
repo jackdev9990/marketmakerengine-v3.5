@@ -2199,6 +2199,15 @@ body.bare-chart .bar {
 }
 body.bare-chart .stage { inset: 0; }
 
+/* EXCEPT WHEN IT IS THE ONLY PANEL, where the strip is the only thing there is to take hold of.
+ *
+ * The rule above hides it because a view brings its own header and two title bars is one too many.
+ * That holds while something else is on screen. Alone, it left the feed with a header that looks
+ * like a tab, is not one, and cannot be dragged - so there was no gesture at all for "put this on
+ * the left and leave the right dark", even though the grid has known how to do that since
+ * splitLonePane landed. See the note beside `lone-panel` in app.js. */
+body.bare-chart.lone-panel .tabstrip { display: flex !important; }
+
 /* ONE CLOSE, AND ROOM FOR IT.
  *
  * A view placed in the grid drew three controls into the same corner: the shell's own x for the

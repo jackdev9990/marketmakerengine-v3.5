@@ -427,6 +427,18 @@ function tabToState() {
    * out, which loadBars reaches through syncFeeds, so a tab switch puts each tab back the way it
    * was left. Absent means "this record predates the field": it must not overwrite the setting
    * with a false, or a panel where the mode was switched on by hand loses it on the next open. */
+  /* A VIEW IS NEVER A CHART TYPE, whatever the stored record says. This is the repair half of the
+     leak described in stateToTab: records already written with a chart mode on a feed tab are in
+     people's browsers, and they must not keep turning the mode on. A view tab reads as neither
+     profile nor ladder, full stop, and the two branches below only speak for chart tabs. */
+  if (t.view) {
+    setV(S.settings, 'tpo.chartMode', false);
+    setV(S.settings, 'liqmap.chartMode', false);
+    delete t.tpoMode;
+    delete t.liqMode;
+    commitView();
+    return;
+  }
   if (t.tpoMode != null) setV(S.settings, 'tpo.chartMode', t.tpoMode === true);
   /* A MODERN RECORD THAT DOES NOT SAY TPO MEANS NOT TPO.
    *
@@ -505,8 +517,23 @@ function stateToTab() {
   t.followNow = S.followNow;
   t.timeframe = cfg('chart.timeframe');
   t.tick = cfg('chart.tickSize');
-  t.tpoMode = cfg('tpo.chartMode') === true;
-  t.liqMode = cfg('liqmap.chartMode') === true;
+  /* CHART DRESS BELONGS TO CHART TABS, and this is where it used to leak.
+   *
+   * tpoMode and liqMode are the per-tab halves of two CHART types. This function stamps the
+   * panel's current settings onto whatever tab is active - and a news feed, a watchlist or a
+   * liquidation feed is not a chart, so writing them there recorded a chart type on a tab that
+   * has none. From that one stamp the mode travelled: tabToState read it back and turned the
+   * setting ON while standing on the feed, and a new tab cloned from that record came up as a
+   * liquidation map. His report, exactly: leave the liquidation map, open the liquidation feed,
+   * ask for a new Bybit chart, get the liquidation map again.
+   *
+   * A view tab keeps whatever it already had rather than being cleaned here, because this
+   * function runs constantly and its job is to record, not to repair. The repair is in
+   * tabToState, which is the one place that decides what a tab MEANS. */
+  if (!t.view) {
+    t.tpoMode = cfg('tpo.chartMode') === true;
+    t.liqMode = cfg('liqmap.chartMode') === true;
+  }
   /* Saved beside the tick it qualifies, because a tick and "who chose it" are one fact. */
   t.userTick = S.userTick === true;
   saveTabs(TABS, PANEL);
@@ -8339,7 +8366,22 @@ addEventListener('message', (e) => {
     } catch { /* a panel that cannot read the settings keeps the palette it booted with */ }
     return;
   }
-  if (m.t === 'layout' && Number.isFinite(m.panels)) { S.shellPanels = m.panels; return; }
+  if (m.t === 'layout' && Number.isFinite(m.panels)) {
+    S.shellPanels = m.panels;
+    /* A VIEW ALONE ON SCREEN GETS ITS TAB BACK.
+     *
+     * A view cell is `bare`: no rail, no toolbar, no tab strip, because the host view provides its
+     * own header and a strip holding one tab beside it is chrome twice. That is right while there
+     * is something else on screen to grab - the other panel's strip, its own tabs - and wrong when
+     * this is the only thing there is, because then the strip was also the only handle. The feed
+     * had a header that looked like a title bar, was not a tab, and could not be dragged anywhere:
+     * "it won't let me... it should be like a tab, like when I am multiple".
+     *
+     * So the strip comes back for exactly that case, and with it the ordinary gesture - drag the
+     * tab to an edge and the screen splits, which is what splitLonePane has been waiting for. */
+    document.body.classList.toggle('lone-panel', m.panels <= 1);
+    return;
+  }
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
      here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
   if (m.t === 'tab-taken' && Number.isInteger(m.index)) { releaseDraggedTab(m.index); return; }
@@ -8792,7 +8834,9 @@ const api = {
     } else if (name === 'now') {
       $('nowBtn').click();
     } else if (name === 'newTab') {
-      TABS.tabs.push({ ...activeTab(), name: '' });
+      /* Same rule as the picker's own new-tab door: the instrument and the period come across,
+         the chart TYPE does not. */
+      TABS.tabs.push({ ...activeTab(), name: '', tpoMode: false, liqMode: false, view: undefined });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS, PANEL);
       paintTabs();
@@ -9259,7 +9303,10 @@ function openNewTabPage() {
        first and made active, so the row lands on a tab that has nothing to lose rather than
        overwriting the one the list is standing on. */
     onOpenInstrumentTab: (row) => {
-      TABS.tabs.push({ ...activeTab(), name: '', fresh: true });
+      /* Cloned for its instrument and its period, NOT for its chart type: a new tab opened while
+         the panel is on a market profile or a liquidation ladder is an ordinary chart of the
+         instrument that was asked for. */
+      TABS.tabs.push({ ...activeTab(), name: '', fresh: true, tpoMode: false, liqMode: false, view: undefined });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS, PANEL);
       openInstrumentRow(row);
