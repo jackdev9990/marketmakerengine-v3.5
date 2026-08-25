@@ -541,21 +541,49 @@ export function renderFlows(host, handlers = {}) {
     return n;
   };
 
+  /* THE SAME SWITCH THE NEWS PANEL USES, on the same kind of row.
+   *
+   * "It feels super AI generated - make the buttons clean, like others use and not AI common
+   * default selectors." What was here was the generated-settings shape exactly: every option a
+   * bordered card in a two-column grid, each with a coloured tick and a count, under a shouted
+   * uppercase heading. Three control languages in one 320px panel - a welded segment, a grid of
+   * cards, a cloud of pills - none of them the one this product already had.
+   *
+   * A kind is on or off. That is a switch, and this application has one: news-view.js draws the
+   * source list with it, and the row forwards to it so the whole line is the target. Same object
+   * here, so the two panels are one system rather than two designs. */
+  const toggle = (on, onPick, label) => {
+    const b = el('button', `nw-switch${on ? ' on' : ''}`);
+    b.type = 'button';
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.setAttribute('aria-label', label);
+    b.appendChild(el('span', 'nw-knob'));
+    b.addEventListener('click', () => onPick(!on));
+    return b;
+  };
+
+  /** One line of the panel: a name, what it is worth, and the control that changes it. */
+  const optRow = (label, note, control) => {
+    const row = el('div', 'fl-opt');
+    row.append(el('span', 'fl-optname', label));
+    if (note) row.appendChild(el('span', 'fl-optnote', note));
+    row.appendChild(control);
+    /* The row is the target, not the 34x18 switch at the end of it - the settings dialog's own
+       rule, and the reason this list works with a thumb. */
+    row.addEventListener('click', (ev) => {
+      if (ev.target.closest('.nw-switch')) return;
+      control.click();
+    });
+    return row;
+  };
+
   const paintKinds = () => {
     kindList.textContent = '';
     const counts = kindCounts();
     for (const k of KIND_ORDER) {
       const on = state.kinds.has(k);
-      const b = el('button', `fl-kind${on ? ' on' : ''}`);
-      b.type = 'button';
-      b.setAttribute('role', 'switch');
-      b.setAttribute('aria-checked', on ? 'true' : 'false');
-      /* The mark carries the kind's own ink - the ink its rows wear in the feed - so the switch
-         and the thing it switches are visibly the same object. */
-      b.appendChild(el('span', `fl-kmark k-${k}`));
-      b.appendChild(el('span', 'fl-kname', KIND_LABEL[k]));
-      b.appendChild(el('span', 'fl-kcount', counts[k] ? String(counts[k]) : ''));
-      b.addEventListener('click', () => {
+      const flip = () => {
         if (on && state.kinds.size > 1) state.kinds.delete(k);
         else state.kinds.add(k);
         try { localStorage.setItem(KINDS_KEY, JSON.stringify([...state.kinds])); } catch { /* ok */ }
@@ -563,8 +591,9 @@ export function renderFlows(host, handlers = {}) {
         paintFilterBtn();
         repaint(true);
         void fill();
-      });
-      kindList.appendChild(b);
+      };
+      kindList.appendChild(optRow(KIND_LABEL[k], counts[k] ? String(counts[k]) : '',
+        toggle(on, flip, KIND_LABEL[k])));
     }
   };
 
@@ -579,51 +608,43 @@ export function renderFlows(host, handlers = {}) {
     return state.symbols.slice().sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b));
   };
 
-  /* HOW MANY MARKETS THE PANEL SHOWS BEFORE THE SEARCH TAKES OVER.
-   *
-   * The feed watches a hundred markets and the chip rail printed every one it had seen: ninety-one
-   * buttons wrapping into fourteen rows, which is not a filter, it is a directory. They are
-   * ordered by what has actually printed, so the head of that list is where the answer is - and
-   * the box above it finds anything the head does not carry. Twenty-four is four rows at panel
-   * width, and it stops the panel being taller than the feed behind it. */
-  const COIN_CHIPS = 24;
-
   const paintCoins = () => {
     coinWrap.textContent = '';
     coinAll.textContent = state.coins.size ? 'Clear' : 'All';
     coinAll.classList.toggle('on', state.coins.size === 0);
     coinFind.hidden = state.symbols.length <= 12;
     const q = coinFind.value.trim().toUpperCase();
+    /* HOW MANY ROWS EACH MARKET IS WORTH, so the list is ordered by what is actually printing and
+       each line can say it - the same question the event switches answer. */
+    const n = new Map();
+    for (const p of state.rows) {
+      const m = marketOf(p);
+      if (m && passesExceptKind(p) && state.kinds.has(kindOf(p))) n.set(m, (n.get(m) ?? 0) + 1);
+    }
     let shown = 0;
-    let hidden = 0;
     for (const sym of marketOrder()) {
       const label = nameOf(sym);
       /* A market already chosen stays visible whatever is typed, or clearing a filter would mean
          un-typing the search that hid it first. */
       if (q && !label.toUpperCase().includes(q) && !state.coins.has(sym)) continue;
       const on = state.coins.has(sym);
-      /* Past the cap the tail is COUNTED rather than drawn - a filter that quietly stops listing
-         is a filter that looks broken when the market you want is not in it. A chosen one is
-         always drawn, whatever its rank. */
-      if (!on && !q && shown >= COIN_CHIPS) { hidden++; continue; }
-      const b = el('button', `fl-chip${on ? ' on' : ''}`, label);
-      b.type = 'button';
-      b.addEventListener('click', () => {
+      const flip = () => {
         if (on) state.coins.delete(sym); else state.coins.add(sym);
         try { localStorage.setItem(COINS_KEY, JSON.stringify([...state.coins])); } catch { /* ok */ }
         paintCoins();
         paintFilterBtn();
         repaint(true);
         void fill();
-      });
-      coinWrap.appendChild(b);
+      };
+      /* NOTHING IS CAPPED AND NOTHING IS EXPLAINED. The chips stopped at twenty-four and printed
+         a sentence about the rest - "30 quieter markets, search to find one" - which is chrome
+         apologising for a layout. A list scrolls. */
+      coinWrap.appendChild(optRow(label, n.get(sym) ? String(n.get(sym)) : '',
+        toggle(on, flip, label)));
       shown++;
     }
     if (!state.symbols.length) coinWrap.appendChild(el('div', 'fl-pnote', 'Waiting for the market list.'));
     else if (!shown) coinWrap.appendChild(el('div', 'fl-pnote', `Nothing matching "${coinFind.value.trim()}".`));
-    else if (hidden) {
-      coinWrap.appendChild(el('div', 'fl-pnote', `${hidden} quieter market${hidden === 1 ? '' : 's'} - search to find one.`));
-    }
   };
 
   coinFind.addEventListener('input', () => paintCoins());

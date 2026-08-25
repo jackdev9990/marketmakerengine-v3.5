@@ -721,8 +721,15 @@ body.view-page .bar { display: none; }
 
 .fl-prow { display: flex; flex-direction: column; gap: 8px; }
 .fl-phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+/* SENTENCE CASE, NOT A SHOUT. An uppercase letter-spaced caption is this product's TABLE-head
+   convention, and wearing it over three settings groups in a popover is what made the panel read
+   as a generated dashboard. The heads are quiet labels here, the way the wallet rail sets them. */
 .fl-plabel {
-  /* set by the micro-label rule in style.css */
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--t-sm);
+  font-weight: var(--w-regular);
+  color: var(--ink-faint);
 }
 .fl-plink {
   background: none;
@@ -772,60 +779,43 @@ body.view-page .bar { display: none; }
    its own inside a track that already has one. */
 .fl-segbtn.on { background: var(--sel); color: var(--ink); }
 
-/* A KIND IS A ROW WITH A COUNT, not a chip. The question a reader asks before switching one off
-   is how much of the feed it is, and a chip cannot answer it. Two columns, because four full-width
-   rows in a 320px panel is a list where this is a control. */
-.fl-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-/* AN ODD NUMBER OF SWITCHES LEAVES ONE ALONE in a two-column grid, and a half-width control with
-   nothing beside it reads as a layout that ran out rather than one that was set. The last one
-   takes the whole row when it would otherwise be the orphan - which is where Deposits made this
-   visible, by making five of them. */
-.fl-kind:last-child:nth-child(odd) { grid-column: 1 / -1; }
-/* AND IT HAS A FACE. These were bare <button> elements with no role and nothing in this sheet
-   giving them a ground, so every one of them rendered in the BROWSER'S default button grey -
-   rgb(107,107,107) with a two-pixel white border - on a panel made of hairlines and dark glass.
-   Seven grey slabs nobody chose. It is the exact texture the owner reads as generated, and it
-   was invisible to every gate here, because a control wearing the user-agent's face still passes
-   "names a real field" and "something reads it".
-
-   The state is the system's own latch, the one .fl-segbtn above wears: quiet ground and dim ink
-   when off, the selected ground and full-strength ink when on. The kind's colour stays on the
-   bar rather than moving to the button, because an accent per switch is seven accents. */
-.fl-kind {
+/* THE PANEL IS A LIST OF LINES, NOT A GRID OF CARDS.
+ *
+ * "Make the buttons clean, like others use and not AI common default selectors." What stood here
+ * was the generated-settings shape: each option a bordered card in a two-column grid with a
+ * coloured tick and a count inside it, under a shouted uppercase heading - three control languages
+ * in one 320px panel. Every option is a line now: name, what it is worth, and the switch this
+ * product already uses in the news panel (.nw-switch). One grammar, and it is one this app wrote
+ * before this panel existed.
+ */
+.fl-kinds { display: flex; flex-direction: column; }
+/* The markets list scrolls rather than capping itself and explaining the cap in a sentence. */
+.fl-coins {
+  display: flex;
+  flex-direction: column;
+  max-height: 232px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fl-opt {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   height: var(--c-md);
-  padding: 0 var(--c-pad-sm);
-  min-width: 0;
-  text-align: left;
-  font-size: var(--t-sm);
-  border: 1px solid var(--c-line);
+  padding: 0 4px;
   border-radius: var(--r);
-  background: transparent;
   color: var(--ink-dim);
+  font-size: var(--t-sm);
   cursor: pointer;
 }
-.fl-kind:hover { color: var(--ink); }
-.fl-kind.on { background: var(--sel); color: var(--ink); }
-/* THE ROW'S OWN MARKER, moved into the switch. Every row in the feed carries a two-pixel bar down
-   its left edge in the ink of what it is; the switch wears the same bar, so the control and the
-   thing it controls are visibly one object rather than a label that happens to match. */
-.fl-kmark { width: 2px; height: 12px; flex: 0 0 auto; background: var(--ink-faint); }
-.fl-kind.on .fl-kmark.k-liq { background: var(--sell-hi); }
-.fl-kind.on .fl-kmark.k-imminent { background: #e8b14d; }
-.fl-kind.on .fl-kmark.k-twap { background: var(--ink-dim); }
-.fl-kind.on .fl-kmark.k-deposit { background: #7c9cf5; }
-.fl-kind.on .fl-kmark.k-stake { background: #a78bfa; }
-.fl-kind.on .fl-kmark.k-close { background: var(--buy-hi); }
-.fl-kname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.fl-kcount {
-  margin-left: auto;
+.fl-opt:hover { background: var(--sel); color: var(--ink); }
+.fl-optname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-optnote {
+  flex: 0 0 auto;
   color: var(--ink-faint);
   font-size: var(--t-2xs);
   font-variant-numeric: tabular-nums;
 }
-.fl-kind.on .fl-kcount { color: var(--ink-dim); }
 
 /* The market search: the same field the news feed's search wears, because it is the same act. */
 .fl-find {
