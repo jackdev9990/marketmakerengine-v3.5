@@ -44,19 +44,25 @@ say "checking liquiditycharts.xyz actually lives on $NEW now"
 #    Five times, because a record mid-propagation answers differently on consecutive lookups, and
 #    "it pointed at the new box once" is exactly the state in which deleting the old one takes the
 #    site down for everyone still being handed the old address.
+# EVERY NAME THIS BOX ANSWERS TO, not just the apex. www is its own A record with its own cache,
+# and on the real cutover the apex moved seven minutes before www did - so a guard that asked only
+# about liquiditycharts.xyz would have cheerfully approved deleting the box that www still pointed
+# at. The certificate covers both names; both have to have moved.
 landed=""
-for _ in 1 2 3 4 5; do
-  ip=$(curl -s -o /dev/null -w "%{remote_ip}" --max-time 20 "https://liquiditycharts.xyz/" 2>/dev/null || echo "")
-  [ -n "$ip" ] && landed="$landed$ip|"
+for host in liquiditycharts.xyz www.liquiditycharts.xyz; do
+  for _ in 1 2 3; do
+    ip=$(curl -s -o /dev/null -w "%{remote_ip}" --max-time 20 "https://$host/" 2>/dev/null || echo "")
+    [ -n "$ip" ] && landed="$landed$ip|"
+  done
 done
-[ -n "$landed" ] || die "cannot reach liquiditycharts.xyz at all from here"
+[ -n "$landed" ] || die "cannot reach liquiditycharts.xyz or www at all from here"
 uniq_ips=$(echo "$landed" | tr '|' '
 ' | sort -u | grep -v '^$')
 printf '    connections landed on: %s
 ' "$(echo $uniq_ips)"
-echo "$uniq_ips" | grep -qx "$NEW" || die "liquiditycharts.xyz does not reach $NEW yet - change the A record and wait for it to settle"
+echo "$uniq_ips" | grep -qx "$NEW" || die "liquiditycharts.xyz/www do not reach $NEW yet - change both A records and wait"
 if echo "$uniq_ips" | grep -qx "$OLD"; then
-  die "some connections still land on the ATJ box - the old record has not expired everywhere"
+  die "some connections still land on the ATJ box - an old record has not expired (check www as well as the apex)"
 fi
 [ "$(echo "$uniq_ips" | wc -l)" = 1 ] || die "the name reaches more than one address; wait for it to settle"
 
