@@ -39,10 +39,13 @@ import { geoVerdict, blockedText, resetGate } from './gate.js';
 import {
   getMode, setMode, isPaper, armMainnet, mainnetArmed, modeLabel, modeBlurb, webBase, isTestnet,
 } from './env.js';
-import { fmtUsd } from './format.js';
+import { fmtUsd, fmtSize, fmtPx } from './format.js';
 import { PAPER_START_BALANCE } from './paper.js';
 import { showMenuAt } from '../menu.js';
 import { askConfirm, notice } from '../ask.js';
+import { toast, resolveToast, clearToasts, dismissToast } from './toast.js';
+import { preloadFillSound, playFillChime } from './sound.js';
+import { setPositionContext } from '../position-draw.js';
 
 const MIN_W = 260;
 const KEY_W = 'orderflow.trade.panelWidth.v1';
@@ -208,6 +211,11 @@ function mountBroker() {
   panel.brokerOff?.();
   panel.broker?.destroy?.();
   panel.broker = createBroker(panel.mode);
+  /* THE BACKLOG BASELINE IS TAKEN HERE, at mount, not at the first fill event. Taking it on the
+     first event meant the first fill of a fresh account was swallowed as though it were history -
+     no chime, no notification - and the account somebody has just started practising on is
+     exactly where the first fill matters most. */
+  panel.lastFill = fillKey((panel.broker.state.fills || [])[0]);
   panel.brokerOff = panel.broker.subscribe(() => {
     if (!panel) return;
     if (!isPaper()) refreshAgentState();
@@ -216,6 +224,7 @@ function mountBroker() {
     paintAccountBar();
     syncAccounts();
     pushLines();
+    watchFills();
   });
   startPricePump();
 }
@@ -235,11 +244,7 @@ function startPricePump() {
   panel.marksTimer = null;
   if (!isPaper()) return;
 
-  const pumpChart = () => {
-    if (!panel?.coin) return;
-    const px = Number(panel.api.price?.());
-    if (Number.isFinite(px) && px > 0) panel.broker.setPrices({ [panel.coin]: px });
-  };
+  const pumpChart = () => syncChartPrice();
   const pumpMarks = async () => {
     if (!panel) return;
     try {
@@ -263,6 +268,21 @@ function startPricePump() {
   pumpChart();
 }
 
+/**
+ * Push the chart's current price into the broker NOW.
+ *
+ * The pump runs on a timer, and between the panel opening and its first tick there was a window
+ * where the ticket armed - it reads the chart directly - while the paper book still had no price
+ * for the market and refused the order with "no live price for this market yet". A button that
+ * looks ready and then refuses is worse than a button that waits, so the ticket calls this
+ * immediately before it sends, and the window closes.
+ */
+function syncChartPrice() {
+  if (!panel?.coin) return;
+  const px = Number(panel.api.price?.());
+  if (Number.isFinite(px) && px > 0) panel.broker.setPrices?.({ [panel.coin]: px });
+}
+
 /** Can this panel actually send an order right now? */
 function canTrade() {
   if (!panel) return false;
@@ -279,6 +299,14 @@ function pushLines() {
   const symbol = panel.api.symbol?.() || null;
   if (!symbol || !panel.coin || panel.state !== 'ready') { setLines(null); return; }
   const acct = panel.broker.state;
+  /* The position drawing tool sizes against the REAL account when one is connected: its balance,
+     and the ceiling this instrument actually allows. Without a panel it falls back to their
+     tool's own 1,000 at no leverage cap, which is what a chart with no account can honestly say. */
+  setPositionContext({
+    unit: panel.coin,
+    maxLeverage: panel.asset?.maxLeverage || 0,
+    accountSize: acct.equity > 0 ? acct.equity : 0,
+  });
   setLines({
     symbol,
     coin: panel.coin,
@@ -566,18 +594,11 @@ function paint() {
   body.appendChild(acctBar);
   panel.acctBar = acctBar;
 
-  const status = el('div', 'tp-status');
-  status.hidden = true;
-  body.appendChild(status);
-  panel.statusEl = status;
-  /* A message must survive the repaint that follows the thing it is reporting on. Enabling
-     trading rebuilds this whole body one line after it says "Trading enabled", and a receipt that
-     is destroyed by its own consequence is a receipt nobody ever sees. */
-  if (panel.lastStatus && Date.now() - panel.lastStatus.at < 8000) {
-    status.textContent = panel.lastStatus.text;
-    status.className = `tp-status is-${panel.lastStatus.kind}`;
-    status.hidden = false;
-  }
+  /* Messages live in the toasts at the bottom right now rather than in a strip inside the panel
+     - see status(). It is where he has been reading these for months, and it is not the place a
+     person stops looking the moment they press a button and turn to the chart. Nothing is built
+     here any more, and the repaint that used to destroy a receipt one line after writing it
+     cannot reach a toast. */
 
   const main = el('div', 'tp-main');
   body.appendChild(main);
@@ -707,6 +728,7 @@ function ticketCtx() {
     mark: () => (panel?.coin ? panel.broker.state.marks?.[panel.coin] : NaN),
     chartPrice: () => Number(panel?.api.price?.()) || NaN,
     mode: () => getMode(),
+    syncPrice: syncChartPrice,
     /* What is being TYPED, handed to the chart so the levels appear as they are entered rather
        than only once the order exists. */
     onDraft: (d) => { panel.draft = d; pushLines(); },
@@ -728,23 +750,68 @@ function ledgerCtx() {
 
 /* ------------------------------------------------------------------ status */
 
-let statusTimer = null;
+/* THE STATUS LINE IS A TOAST, bottom right - HD's pattern, because that is where he has been
+ * reading these for months and because a strip inside the panel is the one place a person is not
+ * looking when they have just pressed a button and turned to the chart.
+ *
+ * A PENDING toast is UPDATED rather than replaced, which is HL's own idiom: "Buying $5,000 of
+ * BTC..." becomes "Bought 0.05 BTC at 109,804" on the same line, so an order is one notification
+ * instead of three. Errors stay until they are dismissed; everything else has four seconds.
+ */
+let pendingToast = null;
+
 function status(text, kind = 'ok') {
-  if (!panel?.statusEl) return;
-  panel.lastStatus = { text, kind, at: Date.now() };
-  const s = panel.statusEl;
-  s.textContent = text;
-  s.className = `tp-status is-${kind}`;
-  s.hidden = false;
-  clearTimeout(statusTimer);
-  /* An error stays until something replaces it. Anything else is a receipt, and a receipt that
-     sits there forever becomes furniture nobody reads. */
-  if (kind !== 'error') {
-    statusTimer = setTimeout(() => {
-      if (panel?.statusEl === s) s.hidden = true;
-      if (panel?.lastStatus?.text === text) panel.lastStatus = null;
-    }, 6000);
+  if (!panel) return;
+  const parent = panel.el || document.body;
+  /* 'clear' resolves a pending line that something ELSE is about to announce - the fill watcher
+     owns that sentence, and a pending toast left hanging is worse than either. */
+  if (kind === 'clear') {
+    if (pendingToast != null) { dismissToast(pendingToast); pendingToast = null; }
+    return;
   }
+  if (kind === 'pending') {
+    pendingToast = toast(text, 'pending', { parent });
+    return;
+  }
+  if (pendingToast != null) {
+    resolveToast(pendingToast, text, kind, { parent });
+    pendingToast = null;
+    return;
+  }
+  toast(text, kind, { parent });
+}
+
+/* THE FILL SOUND AND ITS NOTIFICATION. Watched on the account feed rather than raised by the
+ * sender, so it covers every way a fill can happen: an order sent from this ticket, a resting
+ * limit the tape finally reached, a stop that triggered while nobody was looking, and a
+ * liquidation. A limit coming to REST is silent - a sound that fires for everything stops meaning
+ * anything.
+ *
+ * The snapshot the feed opens with is skipped: those fills already happened, and announcing a
+ * day of them the moment the panel opens is a chime nobody asked for. */
+const fillKey = (f) => (f ? (f.hash || `${f.coin}-${f.time}-${f.px}-${f.sz}`) : null);
+
+function watchFills() {
+  const fills = panel.broker.state.fills || [];
+  const newest = fills[0];
+  if (!newest) return;
+  const key = fillKey(newest);
+  if (key === panel.lastFill) return;
+  panel.lastFill = key;
+  if (newest.snapshot) return;
+
+  const dp = panel.asset?.szDecimals ?? 2;
+  const verb = newest.dir === 'Liquidated' ? 'Liquidated'
+    : newest.side === 'buy' ? 'Bought' : 'Sold';
+  const pnl = newest.closedPnl
+    ? `  ${newest.closedPnl >= 0 ? '+' : ''}${fmtUsd(newest.closedPnl)}`
+    : '';
+  toast(
+    `${verb} ${fmtSize(Math.abs(newest.sz), dp)} ${newest.coin} at ${fmtPx(newest.px, dp)}${pnl}`,
+    newest.dir === 'Liquidated' ? 'error' : newest.closedPnl < 0 ? 'warn' : 'ok',
+    { parent: panel.el || document.body },
+  );
+  playFillChime();
 }
 
 /* ------------------------------------------------------------ the two menus */

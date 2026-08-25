@@ -738,6 +738,11 @@ export function createTicket(host, ctx) {
     const coin = ctx.coin();
     if (!coin || !ctx.canTrade()) return;
 
+    /* The book fills at the price the CHART is showing, so make sure it has that price before the
+       order rather than a moment after: this form reads the chart directly and can arm before the
+       broker's own copy has arrived. */
+    ctx.syncPrice?.();
+
     const usd = notional();
     const px = workingPrice();
     const dp = ctx.asset()?.szDecimals ?? 2;
@@ -794,7 +799,10 @@ export function createTicket(host, ctx) {
     if (bad) { ctx.status(bad.error, 'error'); return; }
     const filled = statuses.find((s) => s?.filled)?.filled;
     if (filled) {
-      ctx.status(`${isBuy ? 'Bought' : 'Sold'} ${fmtSize(Number(filled.totalSz), dp)} ${coin} at ${fmtPx(Number(filled.avgPx), dp)}`, 'ok');
+      /* The FILL is announced by the account watcher, which sees every fill however it happened -
+         this one, a resting limit the tape reached, a stop that triggered while nobody was
+         looking. Saying it here as well would put the same sentence on screen twice. */
+      ctx.status('', 'clear');
       clearSize();
       return;
     }

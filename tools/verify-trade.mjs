@@ -111,7 +111,11 @@ console.log(`\nliquiditycharts trade column - ${BASE}`);
 await page.goto(BASE, { waitUntil: 'domcontentloaded' });
 await page.evaluate((key) => {
   const saved = JSON.parse(localStorage.getItem(key) || '{}');
-  saved.trade = { ...(saved.trade || {}), show: true };
+  /* THIS GATE IS THE LIVE PATH, so it turns live trading on. The panel ships with it OFF - it is
+     a practice account and nothing else until somebody deliberately enables the modes that reach
+     an exchange - and without this the run walks into a paper ticket and waits forever for a
+     connect button that is correctly not there. */
+  saved.trade = { ...(saved.trade || {}), show: true, live: true };
   localStorage.setItem(key, JSON.stringify(saved));
   /* THE LIVE PATH, deliberately. The panel opens in PAPER, which needs no wallet and no
      signature - that mode has its own gate in verify:paper. What is being checked here is the
@@ -173,11 +177,16 @@ if (SHOTS) await page.screenshot({ path: join(OUTDIR, 'enable.png') });
 let enabled = false;
 if (enable) {
   await enable.click();
+  /* The panel says things in a TOAST at the bottom right now, not in a strip inside itself. A
+     pending toast is updated in place, so the last one standing is the outcome. */
   await page.waitForFunction(() => {
-    const s = document.querySelector('.tp-status');
-    return s && !s.hidden && s.textContent.trim().length > 0;
+    const t = [...document.querySelectorAll('.tst-msg')].pop();
+    return t && !/\.\.\.$/.test(t.textContent.trim()) && t.textContent.trim().length > 0;
   }, { timeout: 45_000 }).catch(() => {});
-  const status = ((await page.textContent('.tp-status')) || '').trim();
+  const status = await page.evaluate(() => {
+    const t = [...document.querySelectorAll('.tst-msg')].pop();
+    return t ? t.textContent.trim() : '';
+  });
   console.log(`        exchange said: ${status || '(nothing)'}`);
   enabled = /trading enabled/i.test(status);
 

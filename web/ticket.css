@@ -574,3 +574,59 @@
   .hdt-levbtn,
   .hdt-field input { height: 36px; }
 }
+
+/* ---------------------------------------------------------------- toasts
+ * HD's notification pattern - bottom right, stacked upward, a pending line updated in place
+ * rather than replaced, four seconds unless it is an error. See lib/trade/toast.js. */
+.tst-host {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1400;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  max-width: min(380px, calc(100vw - 32px));
+}
+.tst {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 8px 9px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+  border-left: 2px solid var(--ink-faint);
+  border-radius: var(--r);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  color: var(--ink);
+  font: var(--w-regular) var(--t-sm)/var(--lh-ui) var(--ui);
+  pointer-events: auto;
+  /* Enters from below and settles; leaves the same way, fast. */
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease);
+}
+.tst.is-in { opacity: 1; transform: none; }
+.tst.is-out { opacity: 0; transform: translateY(8px); transition-duration: 90ms; }
+.tst-msg { flex: 1 1 auto; min-width: 0; }
+.tst-x {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--ink-faint);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.tst-x:hover { color: var(--ink); }
+.tst-ok { border-left-color: var(--buy-hi); }
+.tst-error { border-left-color: var(--sell-hi); }
+.tst-warn { border-left-color: var(--poc); }
+.tst-pending { border-left-color: var(--accent); }
+
+@media (max-width: 640px) {
+  /* A thumb's screen has no spare bottom-right corner - the phone bar lives there. */
+  .tst-host { left: 12px; right: 12px; bottom: 72px; max-width: none; }
+}

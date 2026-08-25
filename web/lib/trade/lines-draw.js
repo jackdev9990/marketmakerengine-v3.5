@@ -6,6 +6,28 @@
  */
 import { DRAFT_KINDS, draftLevels, lineState, setHits, dragState } from './lines.js';
 
+/* THE COLOUR RULE IS HYPERDISCIPLINE'S, AND IT IS INVERTED ON PURPOSE.
+ *
+ * A LONG's lines are RED and a SHORT's are GREEN - his call, and it reads wrong for about a minute
+ * and right forever after. The reason: on a chart, green and red already mean "price went up" and
+ * "price went down". A position's lines are not about direction of price, they are about YOUR
+ * exposure, and colouring a long green doubles up the meaning of green on the one surface where
+ * the two are easiest to confuse. Inverting them makes a position's furniture legible AS
+ * furniture.
+ *
+ * And every line of one position shares that colour - entry, liquidation, take profit, stop, and
+ * any reduce-only order managing it - so a glance separates "my long" from "my short" before
+ * reading a single number.
+ *
+ * An OPENING order takes the colour of the position it would create: a buy makes a long, so it is
+ * red. A REDUCE-ONLY order takes the colour of the position it manages: a buy closes a short, so
+ * it is green.
+ */
+const dirColor = (long, palette) => (long ? palette.sell : palette.buy);
+const limitDirColor = (buy, reduceOnly, palette) => (reduceOnly
+  ? (buy ? palette.buy : palette.sell)
+  : (buy ? palette.sell : palette.buy));
+
 function line(ctx, g, y, color, width, dash) {
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
@@ -93,10 +115,10 @@ export function renderLines(ctx, g, palette, font, opts = {}) {
     const px = priceOf(id, raw);
     const y = Math.round(g.yOf(px)) + 0.5;
     if (!onScreen(y)) continue;
-    /* A stop is drawn in the loss colour whichever side it is on: what it states is "this is
-       where the trade is wrong", and that is not a buy or a sell, it is a stop. */
     const isStop = o.isTrigger && /sl|stop/i.test(o.orderType || '');
-    const col = isStop ? palette.sell : o.side === 'buy' ? palette.buy : palette.sell;
+    /* Every line of a position shares the position's colour - a trigger is reduce-only, so it
+       takes the colour of what it is managing rather than a colour of its own. */
+    const col = limitDirColor(o.side === 'buy', o.reduceOnly || o.isTrigger, palette);
     const lit = hover === id || drag?.id === id;
     ctx.globalAlpha = lit ? 1 : 0.75;
     line(ctx, g, y, col, lit ? 1.5 : 1, o.isTrigger ? [2, 3] : [8, 5]);
@@ -114,7 +136,7 @@ export function renderLines(ctx, g, palette, font, opts = {}) {
     const px = priceOf(d.id, d.price);
     const y = Math.round(g.yOf(px)) + 0.5;
     if (!onScreen(y)) continue;
-    const col = d.color === 'buy' ? palette.buy : palette.sell;
+    const col = d.color === 'buy' ? palette.sell : palette.buy;
     const lit = hover === d.id || drag?.id === d.id;
     ctx.globalAlpha = lit ? 1 : 0.85;
     line(ctx, g, y, col, lit ? 1.5 : 1, [4, 4]);
@@ -127,7 +149,7 @@ export function renderLines(ctx, g, palette, font, opts = {}) {
   if (p && Number.isFinite(p.entryPx) && p.entryPx > 0) {
     const y = Math.round(g.yOf(p.entryPx)) + 0.5;
     if (onScreen(y)) {
-      const col = p.szi > 0 ? palette.buy : palette.sell;
+      const col = dirColor(p.szi > 0, palette);
       ctx.globalAlpha = 0.9;
       line(ctx, g, y, col, 1.5, []);
       if (showLabels) tagBox(ctx, g, y, `${p.szi > 0 ? 'LONG' : 'SHORT'} ${fmt(p.entryPx)}`, palette.bg, col);
@@ -138,8 +160,11 @@ export function renderLines(ctx, g, palette, font, opts = {}) {
       const ly = Math.round(g.yOf(p.liquidationPx)) + 0.5;
       if (onScreen(ly)) {
         ctx.globalAlpha = 1;
-        line(ctx, g, ly, palette.sellHi || palette.sell, 1, [1, 3]);
-        if (showLabels) tagBox(ctx, g, ly, `LIQ ${fmt(p.liquidationPx)}`, palette.bg, palette.sellHi || palette.sell);
+        /* The liquidation line is the position's own colour too - it belongs to that position, and
+           a red line under a short would read as somebody else's. */
+        const liqCol = dirColor(p.szi > 0, palette);
+        line(ctx, g, ly, liqCol, 1, [1, 3]);
+        if (showLabels) tagBox(ctx, g, ly, `LIQ ${fmt(p.liquidationPx)}`, palette.bg, liqCol);
       }
     }
   }

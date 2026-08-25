@@ -203,6 +203,29 @@ check('size precision is derived from the price when no exchange says',
   JSON.stringify(anyMarket.dp) === JSON.stringify([5, 4, 3, 2, 1, 0]),
   `rungs were ${JSON.stringify(anyMarket.dp)}`);
 
+/* --------------------------------------------------- the fill says so, out loud
+ * A fill raises a notification at the bottom right and plays a sound. The sound cannot be asserted
+ * from here - it is Web Audio, there is nothing in the DOM to read - so what is checked is that
+ * the asset SERVES and that the notification says the right sentence. A missing mp3 is the failure
+ * that would otherwise be silent in every sense. */
+check('the fill sound is served', await page.evaluate(() => fetch('/sounds/fill.mp3').then((r) => r.status)) === 200);
+
+const fillToast = await page.evaluate(async () => {
+  const q = (sel) => document.querySelector(sel);
+  const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+  [...document.querySelectorAll('.hdt-type')].find((b) => b.textContent === 'Market')?.click();
+  set(q('.hdt-amount input'), '2000');
+  await new Promise((r) => setTimeout(r, 300));
+  q('.hdt-submit').click();
+  await new Promise((r) => setTimeout(r, 1200));
+  return [...document.querySelectorAll('.tst')].map((t) => `${t.className} :: ${t.textContent.replace('×', '')}`);
+});
+check('a fill raises exactly one notification', fillToast.length === 1,
+  `raised ${fillToast.length}: ${JSON.stringify(fillToast)}`);
+check('and it names what was bought, how much, and at what',
+  /Bought [\d.]+ BTC at [\d,]+/.test(fillToast[0] || ''), `it read "${fillToast[0]}"`);
+check('and it is not the error tone', /tst-ok/.test(fillToast[0] || ''));
+
 const noisy = errors.filter((e) => /trade|paper|hl\.js/i.test(e));
 check('no console errors from the trade tree', noisy.length === 0, noisy.slice(0, 3).join('\n        '));
 

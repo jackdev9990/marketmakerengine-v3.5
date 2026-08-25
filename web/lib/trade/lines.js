@@ -85,8 +85,10 @@ export function draftLevels() {
       label: buy ? 'BUY' : 'SELL', color: buy ? 'buy' : 'sell',
     });
   }
-  if (d.tpPx > 0) out.push({ id: 'draft:tp', price: d.tpPx, kind: 'tp', label: 'TP', color: 'buy' });
-  if (d.slPx > 0) out.push({ id: 'draft:sl', price: d.slPx, kind: 'sl', label: 'SL', color: 'sell' });
+  /* The brackets belong to the position this order would OPEN, so they wear its side rather than
+     a colour of their own - see the colour rule in lines-draw.js. */
+  if (d.tpPx > 0) out.push({ id: 'draft:tp', price: d.tpPx, kind: 'tp', label: 'TP', color: buy ? 'buy' : 'sell' });
+  if (d.slPx > 0) out.push({ id: 'draft:sl', price: d.slPx, kind: 'sl', label: 'SL', color: buy ? 'buy' : 'sell' });
   return out;
 }
 
