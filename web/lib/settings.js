@@ -520,7 +520,9 @@ export function defaults() {
     vol: {
       title: 'Volume',
       fields: {
-        show: bool('Show volume', false),
+        /* ON by default: a volume pane under the bars is what every chart this is measured
+           against opens with, and the owner asked for it by name. */
+        show: bool('Show volume', true),
         showLastValue: bool('Show last value', true),
         shortNumbers: bool('Short numbers', true),
         height: num('Pane height', 90, 40, 300, 10),

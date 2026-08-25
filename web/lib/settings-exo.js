@@ -1094,14 +1094,17 @@ function cprGroups() {
     cprSettings: {
       title: 'CPR settings',
       fields: {
-        show: bool('Show CPR', false,
-          'Off by default because the chart already carries a right-hand ' +
-          'volume profile, and two profile columns out of the box is clutter, not parity.'),
-        /* Live DOM by default. The whole point of this column in the reference terminal is that
-           it is the order book, moving; defaulting it to a traded profile made it look like a
-           second, stationary volume profile - which is exactly what an owner who uses the real
-           thing daily said it looked like. */
-        period: pick('Profile period', 'Live DOM', CPR_PERIODS,
+        /* ON by default, with CPL, because that is the chart the owner actually opens - his own
+           reference terminal runs both composite columns and a volume pane, and a new chart that
+           arrives without them is one he has to dress every time. */
+        show: bool('Show CPR', true),
+        /* THE TRADED PROFILE, NOT THE LIVE BOOK, and this is a reversal.
+           It was defaulted to Live DOM on the argument that the column exists to BE the order
+           book moving. The owner asked for "the CPR that we had before, the old one" - the
+           visible-range traded profile this shipped with. A live book is a different instrument
+           from a composite of what traded, and the one he reads is the second. Live DOM is one
+           pick away for anyone who wants the first. */
+        period: pick('Profile period', 'Visible range', CPR_PERIODS,
           'Traded-volume periods come from the chart cells; Live DOM streams the book.'),
         domBarType: pick('DOM bar type', 'DOM Single', DOM_BAR_TYPES),
         /* OFF by default: the column belongs to the chart's price axis.
@@ -1132,7 +1135,13 @@ function cprGroups() {
           'Levels further than this from the spread are dropped before binning.'),
         domShortNumbers: bool('DOM Short numbers', false, 'Applies to the CPR text in every period, DOM included.'),
         textType: pick('Text type', 'Text Single', CPR_TEXT_TYPES),
-        overrideTextColor: bool('Override Text color', false),
+        /* WHITE NUMBERS, because the column is not where the side is read.
+           The figures were tinted green and red by delta, next to candles that are already green
+           and red and clusters that are already green and red - three objects saying the same
+           thing in the same two colours, and the numbers were the least legible of them. The
+           BARS carry the side; the text carries the size. White reads at every row height and
+           against every bar colour, and one switch here turns the tinting back on. */
+        overrideTextColor: bool('Override Text color', true),
         clusterFilter: bool('Enable Cluster Filter', false),
         filterBy: pick('Filter By', 'Volume', ['Volume', 'Delta', 'Trades']),
         filterThreshold: num('Filter Threshold (USD)', 0, 0, 1e9, 100),
@@ -1176,7 +1185,11 @@ function cprGroups() {
         backgroundColor: color('Background colour', '#10151d'),
         themeOverride: bool('Theme override', true, 'Let the chart theme own the CPR background.'),
         flipSide: bool('Flip side', true),
-        width: num('Indicator width', 50, 10, 400, 5),
+        /* NINETY, the width the CPL already takes. At fifty the column was too narrow for the
+           figures it prints, so they ran out of their own gutter and over the candles beside it -
+           "make it more to the left side and not inside of the candles". Drag the seam to change
+           it; this is only where a chart starts. */
+        width: num('Indicator width', 90, 10, 400, 5),
       },
     },
   };
@@ -1197,7 +1210,7 @@ function cplGroup() {
     cpl: {
       title: 'CPL (composite profile left)',
       fields: {
-        show: bool('Show CPL', false),
+        show: bool('Show CPL', true),        // with CPR - see the note on cprSettings.show
         period: pick('CPL period', 'Day', ['Visible range', 'Day', 'Week', 'Month']),
         periodsBack: num('Periods back', 1, 0, 60, 1,
           '0 is the period in progress; 1 is the one before it, which is the usual reference.'),
