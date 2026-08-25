@@ -24,24 +24,33 @@
  */
 const LAST_KEY = 'orderflow.trade.lastWallet.v1';
 
-/* Providers announce asynchronously, so the list is built once at module load and kept - a page
-   that asks at click time and waits 50ms for the answer feels broken on the click. */
+/* Providers announce asynchronously, so the list is built as soon as anything asks for it and
+   kept - a page that asks at click time and waits 50ms for the answer feels broken on the click.
+ *
+ * NOT at module load, though. Announcing means dispatching a window event, and this module is
+ * imported by a graph the deploy boot-checks under node with a minimal DOM - where doing DOM work
+ * on import is an import that throws. It is also simply wrong: a chart nobody is trading from
+ * should not be interrogating the browser's wallets. Discovery starts the first time somebody
+ * asks who is here, and the request event is re-dispatched then, which is exactly what the
+ * protocol is for - every wallet answers again. */
 const announced = new Map(); // rdns -> { info, provider }
 let listening = false;
 const watchers = new Set();
 
-function startDiscovery() {
-  if (listening || typeof window === 'undefined') return;
-  listening = true;
-  window.addEventListener('eip6963:announceProvider', (ev) => {
-    const detail = ev?.detail;
-    if (!detail?.info?.rdns || !detail.provider) return;
-    announced.set(detail.info.rdns, { info: detail.info, provider: detail.provider });
-    for (const fn of watchers) { try { fn(list()); } catch { /* a watcher must not break discovery */ } }
-  });
+export function startDiscovery() {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  if (!listening) {
+    listening = true;
+    window.addEventListener('eip6963:announceProvider', (ev) => {
+      const detail = ev?.detail;
+      if (!detail?.info?.rdns || !detail.provider) return;
+      announced.set(detail.info.rdns, { info: detail.info, provider: detail.provider });
+      for (const fn of watchers) { try { fn(list()); } catch { /* a watcher must not break discovery */ } }
+    });
+  }
+  /* Asked every time: a wallet installed, unlocked or enabled since the last ask answers now. */
   window.dispatchEvent(new Event('eip6963:requestProvider'));
 }
-startDiscovery();
 
 /* The injected fallback, described the way a 6963 entry is so the UI has one shape to render.
    Named for what it is rather than guessed at: a page that calls every injected provider
@@ -60,6 +69,7 @@ function injectedEntry() {
 
 /** Every wallet this browser can offer, 6963 first, the injected one only if it is not a dupe. */
 export function list() {
+  startDiscovery();
   const out = [...announced.values()];
   const inj = injectedEntry();
   if (inj && !out.some((e) => e.provider === inj.provider)) out.push(inj);
@@ -68,11 +78,13 @@ export function list() {
 
 /** Call `fn` whenever a new wallet announces itself. Returns the unsubscribe. */
 export function onList(fn) {
+  startDiscovery();
   watchers.add(fn);
   return () => watchers.delete(fn);
 }
 
 function find(rdns) {
+  startDiscovery();
   if (!rdns) return null;
   if (rdns === 'injected') return injectedEntry();
   return announced.get(rdns) || null;

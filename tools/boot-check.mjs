@@ -13,7 +13,16 @@ const noop = () => {};
 function stubEl(tag = 'div') {
   const node = {
     tagName: String(tag).toUpperCase(),
-    style: new Proxy({}, { get: () => '', set: () => true }),
+    /* A style declaration answers '' for any property it does not carry - which is why this is a
+       proxy - but setProperty and removeProperty are METHODS on it, and returning '' for those
+       fails code that is perfectly correct in a browser. That is the false alarm this file's own
+       header warns about: it stood the deploy down over `document.body.style.removeProperty`. */
+    style: new Proxy({}, {
+      get: (_t, k) => (k === 'setProperty' || k === 'removeProperty' || k === 'getPropertyValue'
+        ? noop
+        : ''),
+      set: () => true,
+    }),
     dataset: {},
     className: '',
     textContent: '',
