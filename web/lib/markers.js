@@ -36,9 +36,14 @@ const COLUMN_AT = 0.55;
  * line it means, and the line and the number on the scale are both still there to say where the
  * level really is. Crowd them harder than one row and the extra names drop out rather than
  * stacking into a column of near-misses. */
-/* How far a plate looks for a row of its own before it settles for overlapping. Three rows is
- * close enough that the leader line still reads as attached to its own price. */
-const MAX_NUDGE_ROWS = 3;
+/* How far a plate looks for a row of its own before it settles for overlapping.
+ *
+ * Three was not enough. Switch every period and every level on and squash the axis and a dozen
+ * levels want the same handful of rows; the search ran out and the last few landed on top of each
+ * other, half-hidden - which is the thing overlapping was supposed to be the LAST resort for. Six
+ * rows either way is twelve candidates, and a plate that far out is still plainly attached to its
+ * own price by its leader line. Past that it really is a pile, and a pile is honest. */
+const MAX_NUDGE_ROWS = 6;
 
 /**
  * How a level's price is spelled, in one place, because the axis compares against it.

@@ -1,5 +1,6 @@
 /* The auto-marker tags at three vertical scales, so the crowded case is actually looked at.
- *   node tools/_mrktagshot.mjs        (needs npm run serve)
+ *   node tools/_mrktagshot.mjs [origin]      (defaults to localhost:8080; needs npm run serve)
+ *   node tools/_mrktagshot.mjs https://liquiditycharts.xyz
  */
 import { chromium } from 'playwright-core';
 import { readdirSync, existsSync, mkdirSync } from 'node:fs';
@@ -33,7 +34,10 @@ await page.addInitScript(() => {
   }
   localStorage.setItem('orderflow.settings.v7', JSON.stringify(flat));
 });
-await page.goto('http://localhost:8080/chart.html?panel=p1', { waitUntil: 'domcontentloaded' });
+/* Production by default is wrong here - the squash drags need a chart that is already loaded -
+   but the origin has to be reachable, because he reviews on the main domain. */
+const ORIGIN = process.argv[2] ?? process.env.LC_ORIGIN ?? 'http://localhost:8080';
+await page.goto(`${ORIGIN}/chart.html?panel=p1`, { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(9000);
 await page.screenshot({ path: '_mrktag/1-all-levels.png' });
 
