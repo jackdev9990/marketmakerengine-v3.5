@@ -235,7 +235,21 @@ if ! cmp -s deploy/liquiditycharts-runtime.conf /etc/systemd/system/liquiditycha
   reload=1
   echo "runtime override updated"
 fi
+# THE NIGHTLY HYPERLIQUID CANDLE BACKFILL, installed the same way and for the same reason the
+# archive catch-up is: a market listed next week records its tape from the moment it is declared
+# and has nothing behind it until this runs. Enabled here rather than by hand, so a rebuilt box
+# comes back with its history job rather than without it. The unit is a oneshot; enabling the
+# TIMER is what schedules it, and `systemctl enable --now` on a timer starts the clock without
+# running the job at deploy time.
+for u in liquiditycharts-hlcandles.service liquiditycharts-hlcandles.timer; do
+  if ! cmp -s "deploy/\$u" "/etc/systemd/system/\$u"; then
+    cp "deploy/\$u" "/etc/systemd/system/\$u"
+    reload=1
+    echo "\$u updated"
+  fi
+done
 if [ "\$reload" = "1" ]; then systemctl daemon-reload; fi
+systemctl enable --now liquiditycharts-hlcandles.timer >/dev/null 2>&1 || true
 systemctl restart liquiditycharts
 
 # Rule 8, learned 2026-08-24 after two outages in one night: A RESTART THAT COMES BACK IS NOT A
