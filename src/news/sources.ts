@@ -51,8 +51,13 @@ export const SOURCES: Source[] = [
     home: 'https://www.bloomberg.com', cats: ['macro'], every: 60 },
   { id: 'bloomberg-tech', name: 'Bloomberg Technology', display: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/technology/news.rss',
     home: 'https://www.bloomberg.com', cats: ['stocks'], every: 120 },
-  { id: 'cnbc', name: 'CNBC', kind: 'rss', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html',
-    home: 'https://www.cnbc.com', cats: ['stocks'], every: 45 },
+  /* CNBC's own feed answers 403 from this box and 200 from a home connection, with any user agent -
+     an IP block on the range, not a rejection of us. It served the old box for months; that one was
+     at Vultr and this one is at Hetzner, whose ranges Akamai blocks widely. Nothing about the feed
+     changed, so this takes the route Reuters and AP already take for the same class of refusal. */
+  { id: 'cnbc', name: 'CNBC', kind: 'gnews', url: gnews('cnbc.com'),
+    home: 'https://www.cnbc.com', cats: ['stocks'], every: 45,
+    note: 'The CNBC feed refuses this server address. This is their copy through Google News.' },
   { id: 'reuters', name: 'Reuters', kind: 'gnews', url: gnews('reuters.com'),
     home: 'https://www.reuters.com', cats: ['world'], every: 60,
     note: 'Reuters retired its public RSS. This is their copy through Google News, which is the only free route that answers.' },
