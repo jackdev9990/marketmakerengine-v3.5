@@ -441,8 +441,12 @@ export function renderNews(host, handlers = {}) {
     const px = pill.querySelector('.nw-pill-px.od');
     if (px) {
       /* The unit is the instrument's own. A yen pill saying $158.94 would be wrong by a factor of
-         a hundred and fifty, and a reader would believe it. */
-      const unit = q.ccy && q.ccy !== 'USD' ? '' : '$';
+         a hundred and fifty, and a reader would believe it - and an INDEX has no unit at all: the
+         dollar index reads 97.15 and the S&P reads 7,687, so a pill printing $7,687 says the
+         index costs seven thousand dollars. The server answers this per instrument (see `level`
+         in assets.ts); the dollar is only for what is actually quoted in dollars, rather than for
+         everything that failed to name a currency. */
+      const unit = q.ccy === 'USD' ? '$' : '';
       px.classList.remove('dim');
       setNumber(px, `${unit}${pillPrice(q.last)}`, dir);
       if (dir) {
@@ -1467,33 +1471,84 @@ export function renderNews(host, handlers = {}) {
   document.addEventListener('keydown', state.onKey);
 
   /* ---------------------------------------------------------------- the wire */
-  const src = new EventSource(`/api/news?limit=${SEED}`);
-  state.src = src;
-  src.addEventListener('sources', (ev) => {
-    let list = [];
-    try { list = JSON.parse(ev.data); } catch { return; }
-    for (const s of list) state.sources.set(s.id, s);
-    const on = list.filter((s) => s.polled).length;
-    status.textContent = `${on} sources`;
-    dot.classList.add('on');
-    paintSettings();
-    repaint();
-  });
   /* THE FIRST BATCH IS THE SEED, NOT NEWS. The stream opens by writing the last hundred and fifty
      stories down the same channel it later writes arrivals on, and treating those as arrivals
      flashed the whole screen as new the moment a panel opened - fifty highlighted rows announcing
-     headlines from four hours ago. Everything after the first message is genuinely live. */
+     headlines from four hours ago. Everything after the first message is genuinely live.
+
+     Per CONNECTION, not per mount: a stream that is reopened seeds itself again, and a reconnect
+     that slid a hundred and fifty rows in one at a time would be the same bug by another road. */
   let seeded = false;
-  src.onmessage = (ev) => {
-    let batch;
-    try { batch = JSON.parse(ev.data); } catch { return; }
-    add(batch, { live: seeded });
-    seeded = true;
+  function wireStream(es) {
+    es.addEventListener('sources', (ev) => {
+      let list = [];
+      try { list = JSON.parse(ev.data); } catch { return; }
+      for (const s of list) state.sources.set(s.id, s);
+      const on = list.filter((s) => s.polled).length;
+      status.textContent = `${on} sources`;
+      dot.classList.add('on');
+      paintSettings();
+      repaint();
+    });
+    es.onmessage = (ev) => {
+      let batch;
+      try { batch = JSON.parse(ev.data); } catch { return; }
+      add(batch, { live: seeded });
+      seeded = true;
+    };
+    es.onerror = () => {
+      status.textContent = 'reconnecting';
+      dot.classList.remove('on');
+    };
+  }
+  function openStream() {
+    seeded = false;
+    const es = new EventSource(`/api/news?limit=${SEED}`);
+    state.src = es;
+    wireStream(es);
+  }
+  openStream();
+
+  /* COMING BACK TO A FEED THAT WAS LEFT OPEN.
+   *
+   * "I don't see the SpaceX one that just came out - I only see the fifteen minute old one."
+   *
+   * A phone suspends a tab it is not showing, and a suspended EventSource does not always die
+   * loudly: the socket is frozen rather than closed, `onerror` never fires, `readyState` still
+   * reads OPEN, and the page goes on believing it is connected while nothing arrives. Whatever was
+   * filed meanwhile is simply missing, and the feed looks like the wires went quiet.
+   *
+   * So the moment this page is looked at again it stops trusting the connection and asks. The
+   * archive's newest page is one request, and `add` is keyed by id, so anything already held is
+   * ignored and only the gap lands - as a BACKFILL rather than as live arrivals, because a quarter
+   * of an hour of news sliding in with the arrival animation is not new, it is a catch-up wearing
+   * the clothes of one.
+   *
+   * The stream is reopened only when it has genuinely closed. One that is merely stale recovers on
+   * its own once the tab is awake, and closing a healthy one would throw away its seed and ask for
+   * a hundred and fifty rows to learn nothing. */
+  const catchUp = async () => {
+    if (document.visibilityState !== 'visible') return;
+    if (state.src && state.src.readyState === EventSource.CLOSED) {
+      openStream();          // a fresh stream seeds itself, which is the same catch-up by another road
+      return;
+    }
+    try {
+      const q = new URLSearchParams({ limit: String(PAGE) });
+      if (state.cats.size) q.set('cats', [...state.cats].join(','));
+      if (state.sym) q.set('syms', state.sym);
+      if (state.tradeable) q.set('tradeable', '1');
+      if (state.q) q.set('q', state.q);
+      const res = await fetch(`/api/news/history?${q}`);
+      const j = await res.json();
+      const got = Array.isArray(j.news) ? j.news : [];
+      if (got.length) add(got, { live: false });
+    } catch { /* offline, or the box is restarting - the stream says so itself */ }
   };
-  src.onerror = () => {
-    status.textContent = 'reconnecting';
-    dot.classList.remove('on');
-  };
+  state.onVis = () => { if (document.visibilityState === 'visible') void catchUp(); };
+  document.addEventListener('visibilitychange', state.onVis);
+  /* A desktop window that was behind another one is the same problem without the suspension. */
+  addEventListener('focus', state.onVis);
 
   /* The health line behind the source list. Read once on open and then only while the panel is
      visible, because it is the answer to "is this source dead" and nobody asks that continuously. */
@@ -1541,6 +1596,8 @@ export function renderNews(host, handlers = {}) {
       clearTimeout(searchTimer);
       document.removeEventListener('pointerdown', state.onDoc, true);
       document.removeEventListener('keydown', state.onKey);
+      document.removeEventListener('visibilitychange', state.onVis);
+      removeEventListener('focus', state.onVis);
       root.remove();
     },
   };
