@@ -2080,12 +2080,15 @@ body.panel { position: relative; }
   gap: 0;
   padding: 0;
 }
+/* SIZED TO THE AXIS GUTTER, which is 24px. "They're like micro" - they were: a 13px glyph in a
+   21x18 box, half of it hanging off the axis. A 16px glyph in a 26x22 box sits inside the gutter
+   with a pixel to spare, and 22px of height is a hit target a pointer finds on the first go. */
 .navbtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 21px;
-  height: 18px;
+  width: 26px;
+  height: 22px;
   border: 0;
   background: transparent;
   color: var(--ink-dim);

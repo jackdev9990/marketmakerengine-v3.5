@@ -190,7 +190,17 @@ const axisWidth = () => {
   const want = cfg('grid.priceAxisWidth') || 74;
   return innerWidth < 520 ? Math.min(want, 60) : want;
 };
-const TIME_H = 20;
+/* THE TIME AXIS IS THE NAVIGATION CLUSTER'S FLOOR.
+ *
+ * "Those icons in the bottom right corner are very small - they're like micro. If you make the
+ * time strip bigger they would also become bigger."
+ *
+ * Exactly right, and it is why they were small: the cluster tucks into the axis gutter so it
+ * stops standing on the axis numbers, so the gutter's height IS the ceiling on the button. At
+ * twenty a 13px glyph was all that fit. Twenty-four gives the buttons a 16px glyph and their own
+ * hit box, costs the plot four pixels once, and the axis label is drawn from this number's own
+ * middle so it re-centres itself. */
+const TIME_H = 24;
 
 const S = {
   settings: loadSettings(),
@@ -6454,7 +6464,7 @@ function renderNavStrip() {
     const b = document.createElement('button');
     b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
     b.type = 'button';
-    b.appendChild(lucide(NAV_ICON[n.id] || 'cross', 13));
+    b.appendChild(lucide(NAV_ICON[n.id] || 'cross', 16));
     attachTip(b, n.id === 'mode' ? wheelModeTitle() : n.title.replace(/\s*\([^)]*\)$/, ''), n.key || '');
     b.addEventListener('click', () => navAction(n.id));
     host.appendChild(b);
