@@ -98,5 +98,26 @@ if (!/source: pick\('Levels from', 'Liquidations', \['Liquidations', 'Resting st
   fail('the Liquidations / Resting stops / Both picker is gone');
 } else ok('one control chooses what the ladder is built from');
 
+/* THE LADDER MUST NOT MOVE ON ITS OWN.
+ *
+ * "It changes size frequently, randomly, without me doing anything - from thick to small", and
+ * "it jumps up and down in size when I zoom". Both were geometry that depended on what else
+ * happened to be DRAWN: the height took half the gap to the nearest visible neighbour, so a level
+ * appearing on the 20s refresh re-sized its neighbours, and the width was scaled against the
+ * largest bucket ON SCREEN, so panning one big level out of view widened every other bar. A bar's
+ * height is now its own price band and the width denominator comes off the whole map. */
+if (/const barH = Math.max\(1, stepPx\)/.test(overlay) && !/rows\[i - 1\]\.y|HALF_MAX/.test(overlay)) {
+  ok('a bar is its own price band, not its distance to a neighbour');
+} else fail('a bar height depends on its neighbours again - it will move when they do');
+if (/function scaleOf\(map\)/.test(overlay) && !/if \(total > peak\) peak = total/.test(overlay)) {
+  ok('widths are scaled against the whole map, not the visible peak');
+} else fail('the widths are scaled against what is on screen - the ladder will breathe as you pan');
+/* AND IT SAYS NOTHING. Every number on this overlay has been removed at his word - first the
+   notionals printed on the largest bars, then the off-screen edge chips ("$1.4M -17.9%"). What a
+   level holds is what the hover readout answers. */
+if (!/drawEdges/.test(overlay) && (overlay.match(/fillText\(/g) || []).length <= 2) {
+  ok('the overlay draws no text of its own outside the hover readout');
+} else fail('the overlay is printing text on the chart again');
+
 console.log(bad ? `\n${bad} liquidation-map invariant(s) broken` : '\nthe liquidation map is the chart, and stays it');
 process.exit(bad ? 1 : 0);

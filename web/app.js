@@ -5969,7 +5969,13 @@ function draw() {
      is going, not a reading of what already traded. */
   if (cfg('liqmap.show')) {
     const src = cfg('liqmap.source');
-    const geom = { yOf, plotW: barsW, priceH: L.price.h, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi };
+    /* THE LADDER GOES TO THE AXIS, not to where the candles stop. `barsW` subtracts the live
+       edge's breathing room - up to forty per cent of the plot - which is right for bars and wrong
+       for a price ladder: it left a gap between the levels and the scale they are read against.
+       The right-hand columns are still subtracted, because a profile docked there is a real
+       object; the edge pad is not. */
+    const ladderW = plotW - profW - cprW - cplW;
+    const geom = { yOf, plotW: ladderW, priceH: L.price.h, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi };
     const opts = {
       width: cfg('liqmap.width'),
       opacity: cfg('liqmap.opacity'),

@@ -886,7 +886,10 @@ export function defaults() {
         /* A SKELETON, not a wall. These levels are context for where price might go, drawn
            behind everything that already happened, and at full strength they compete with the
            thing they are context for. Thirty-five reads as a filter laid over the chart. */
-        opacity: num('Opacity', 35, 5, 100, 5),
+        /* Was 35, and at 35 the fill landed near a fifth of the ink: his read was "too dark of a
+           colour on the candles". The ladder is still context rather than a wall - it sits under
+           everything that actually traded - but it has to be legible against the ground first. */
+        opacity: num('Opacity', 55, 5, 100, 5),
         /* A FLOOR, because a ladder is not a tape: at zero, BTC's map draws a bar for every
            account that ever opened a position, and a $1,200 level is a line the eye has to step
            over to reach the ones that move price. Sixty thousand is his own number - "not, like,

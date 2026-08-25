@@ -168,6 +168,16 @@ export function renderStops(ctx, g, palette, font, o = {}) {
   paint(ctx, g, palette, font, o, stopsAsMap(), false);
 }
 
+/** The map's 98th-percentile bucket, computed once per payload - the stable width denominator. */
+let scaleCache = null;
+function scaleOf(map) {
+  if (scaleCache && scaleCache.map === map) return scaleCache.v;
+  const totals = map.buckets.map((b) => b.longNotional + b.shortNotional).sort((a, b) => a - b);
+  const v = totals.length ? Math.max(1, totals[Math.floor(totals.length * 0.98)] ?? totals.at(-1)) : 1;
+  scaleCache = { map, v };
+  return v;
+}
+
 function paint(ctx, g, palette, font, o, map, interactive) {
   if (!map || !map.buckets || !map.buckets.length) return;
 
@@ -180,64 +190,57 @@ function paint(ctx, g, palette, font, o, map, interactive) {
    * A single whale parked forty per cent away flattens every bar near price into nothing if the
    * scale is global - and the levels near price are the entire point. Off-screen size is not
    * information the chart is being asked for. */
-  let peak = 0;
   const visible = [];
   for (const b of map.buckets) {
     const total = b.longNotional + b.shortNotional;
     if (total < minUsd) continue;
     if (b.price < g.priceLo || b.price > g.priceHi) continue;
     visible.push(b);
-    if (total > peak) peak = total;
   }
+  /* THE WIDTHS ARE SCALED AGAINST THE WHOLE MAP, NOT AGAINST WHAT IS ON SCREEN.
+   *
+   * Scaling to the largest VISIBLE bucket meant every bar re-sized whenever the biggest one
+   * scrolled off the top or bottom - the ladder breathed in and out as you panned, which is the
+   * other half of "it jumps around when I zoom". The denominator is the map's own 98th percentile
+   * so it changes only when the sweep does, and the percentile rather than the maximum so one
+   * whale parked forty per cent away cannot flatten every level near price. Anything above it is
+   * simply full width. */
+  const peak = scaleOf(map);
   if (interactive) {
     state.drew = visible.length;
     state.total = map.buckets.length;
   }
 
-  /* WHAT IS JUST OFF THE TOP AND BOTTOM.
-   *
-   * Liquidation levels sit five to sixty per cent from price; a chart showing a two-per-cent band
-   * contains none of them, and the overlay's honest answer was an empty column and a legend
-   * reading "none in view of 196". True, and useless - the reason to put this on a chart is to
-   * know what is waiting, and "nothing here" is not the same as "nothing".
-   *
-   * BEFORE the early return, deliberately: nothing in view is precisely when this is the only
-   * thing worth drawing, and behind the return it could never once have run. */
-  drawEdges(ctx, g, map, palette, font, o, minUsd);
+  /* NO TEXT ON THIS OVERLAY AT ALL. A chip naming the nearest wall off the top and bottom -
+     "$1.4M -17.9%" - stood at the edge of the plot, and his read of it was the same as of the
+     numbers that used to sit on the bars: "it's not supposed to say any text". The ladder is a
+     picture of where the walls are; what one says is what the hover readout is for. */
 
   if (!visible.length || peak <= 0) return;
 
-  /* THE BAR HEIGHTS ARE THE PRICE EACH LEVEL OWNS, not a row height.
+  /* A BAR IS EXACTLY THE PRICE IT OWNS, AND NOTHING ELSE DECIDES ITS HEIGHT.
    *
-   * This was `clamp(1, 10, plotH / max(12, n) * 0.8)` - a number tuned until it looked acceptable
-   * at one zoom, with a gap left under every bar. Both halves of that were wrong. A bucket covers
-   * a REAL band of price (the server rounds every liquidation price to a step of about half a per
-   * cent of the mark), so that band in pixels is the honest height; and levels should TILE, with
-   * no invented gaps between neighbours and no overlap inventing walls that are not there.
+   * "It changes size frequently, randomly, without me doing anything - from thick to small." Three
+   * rules were fighting over the height: the bucket's own band, half the gap to its nearest drawn
+   * neighbour, and a flat pixel cap. The middle one is why it moved on its own - the nearest
+   * neighbour is whichever level happens to be DRAWN, so a level appearing or dropping out on the
+   * twenty-second refresh, or a pan bringing one into view, silently re-sized the bars around it.
    *
-   * His own build's rule, from LiqOverlay.jsx: each level owns from the midpoint of the gap above
-   * it to the midpoint of the gap below, capped so a lone level in a sparse ladder is a price
-   * rather than a slab. The bucket's own height is the other ceiling - without it two levels forty
-   * pixels apart each claim twenty pixels of empty price. */
-  /* A lone level in a sparse ladder still owns a real band; this only stops one with no neighbour
-     from claiming half the pane. Was 30 - a sixty-pixel slab - which is most of what read as
-     "the candles are too thick" next to the reference's hairlines. */
-  const HALF_MAX = 10;
+   * The buckets are a uniform ladder now ($100 on BTC), so they tile by construction: the band in
+   * pixels is the whole answer, it scales smoothly with any zoom, and nothing outside the bar can
+   * change it. One pixel is the floor, because a bar that rounds to nothing is a level that is not
+   * on the chart. */
   const stepPx = Number(map.bucketSize) > 0
     ? Math.abs(g.yOf(g.priceLo) - g.yOf(g.priceLo + Number(map.bucketSize)))
-    : 0;
-  const ownHalf = stepPx > 0 ? stepPx / 2 : HALF_MAX;
+    : 3;
+  const barH = Math.max(1, stepPx);
   const rows = visible
     .map((b) => ({ b, y: g.yOf(b.price), total: b.longNotional + b.shortNotional }))
     .filter((r) => Number.isFinite(r.y))
     .sort((a, b) => a.y - b.y);
-  for (let i = 0; i < rows.length; i++) {
-    const up = i > 0 ? rows[i].y - rows[i - 1].y : Infinity;
-    const dn = i < rows.length - 1 ? rows[i + 1].y - rows[i].y : Infinity;
-    const upH = Math.min(Number.isFinite(up) ? up / 2 : HALF_MAX, ownHalf, HALF_MAX);
-    const dnH = Math.min(Number.isFinite(dn) ? dn / 2 : HALF_MAX, ownHalf, HALF_MAX);
-    rows[i].top = rows[i].y - upH;
-    rows[i].h = Math.max(2, upH + dnH);
+  for (const r of rows) {
+    r.top = r.y - barH / 2;
+    r.h = barH;
   }
 
   ctx.save();
@@ -245,7 +248,7 @@ function paint(ctx, g, palette, font, o, map, interactive) {
   if (interactive) state.bars = [];
   for (const r of rows) {
     const b = r.b;
-    const w = Math.max(6, (r.total / peak) * maxW);
+    const w = Math.max(6, Math.min(1, r.total / peak) * maxW);
     const x0 = g.plotW - w;
     /* Which side dominates decides the colour, and a bucket is almost always one-sided: a price
        is either below the longs or above the shorts, rarely both. */
@@ -267,7 +270,7 @@ function paint(ctx, g, palette, font, o, map, interactive) {
     if (rad) ctx.arcTo(x0, r.top + r.h, x0 + rad, r.top + r.h, rad);
     ctx.lineTo(g.plotW, r.top + r.h);
     ctx.closePath();
-    ctx.globalAlpha = alpha * (lit ? 0.9 : 0.62);
+    ctx.globalAlpha = alpha * (lit ? 1 : 0.9);
     ctx.fillStyle = ink;
     ctx.fill();
     /* A one-pixel rim a shade brighter, drawn INSIDE the shape. A flat fill with no edge lets a
@@ -276,7 +279,7 @@ function paint(ctx, g, palette, font, o, map, interactive) {
     if (r.h >= 3) {
       ctx.save();
       ctx.clip();
-      ctx.globalAlpha = alpha * (lit ? 1 : 0.92);
+      ctx.globalAlpha = alpha;
       ctx.strokeStyle = ink;
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -348,58 +351,6 @@ const compact = (v) => (v >= 1e9 ? `${(v / 1e9).toFixed(1)}B`
   : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M`
   : `${Math.round(v / 1e3)}k`);
 
-/**
- * Name the nearest cluster above the top of the pane and below the bottom, with its distance.
- * Drawn only when there IS something out there - an edge chip on an empty market would be noise.
- */
-function drawEdges(ctx, g, map, palette, font, o, minUsd) {
-  const mark = Number(map.mark);
-  let above = null;
-  let below = null;
-  for (const b of map.buckets) {
-    const total = b.longNotional + b.shortNotional;
-    if (total < minUsd) continue;
-    if (b.price > g.priceHi) { if (!above || b.price < above.price) above = { price: b.price, total }; }
-    else if (b.price < g.priceLo) { if (!below || b.price > below.price) below = { price: b.price, total }; }
-  }
-  if (!above && !below) return;
-
-  ctx.save();
-  ctx.font = `10px ${font}`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  const draw = (side, y, up) => {
-    if (!side) return;
-    const pct = Number.isFinite(mark) && mark > 0 ? ((side.price - mark) / mark) * 100 : null;
-    const txt = pct == null
-      ? `${up ? '▲' : '▼'} $${compact(side.total)}`
-      : `${up ? '▲' : '▼'} $${compact(side.total)}  ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
-    const w = ctx.measureText(txt).width + 12;
-    const x = g.plotW - 4;
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = palette.bg;
-    ctx.fillRect(x - w, y - 8, w, 16);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = up ? (o.shortColor || palette.buy) : (o.longColor || palette.sell);
-    ctx.fillText(txt, x - 6, y);
-  };
-  /* Pinned just inside the pane so they read as edges of THIS view rather than as levels. The
-     lower one sits further in than the upper: the price pane's bottom runs to the time axis, and
-     at ten pixels the chip printed across the hour labels. */
-  draw(above, 12, true);
-  draw(below, g.priceH - 26, false);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.restore();
-}
-
-/**
- * The level under a pointer, if any - the click side of "click a bar and see whose it is".
- * The hit band is the bar's row plus two pixels of grace, from the bar's left edge to the wall.
- */
-/* Set from app.js as the pointer moves and as a level window opens. Kept here rather than passed
-   per frame because the renderer is the only thing that needs them and they change far more often
-   than a frame's worth of options. */
 export const setHot = (price, x = null, y = null) => {
   state.hot = price;
   /* Where to draw the tip. Null when the pointer left the ladder, so a stale box cannot outlive
