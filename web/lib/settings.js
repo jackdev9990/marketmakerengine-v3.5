@@ -167,7 +167,20 @@ export function fpbsRowDefaults(type = 'Volume', over = {}) {
     on: true,
     type,
     source: (FPBS_SOURCES[type] || [{ id: '' }])[0].id,
-    cvdType: 'Full data',
+    /* VISIBLE RANGE, which is what the renderer's own comment has argued for all along while the
+       default shipped the opposite.
+       
+       CVD is a running total from the start of the archive: on BTCUSD it sits around -27,300,000
+       and moves by a few thousand a bar. Printed in a strip that wide, every one of two hundred
+       and seventy cells reads "-27.30M" - the same six characters, bar after bar, while the number
+       underneath is different every time, and the variation is five orders of magnitude below the
+       digits being shown. The heat is just as dead: every value is within a hair of the maximum,
+       so the whole row paints one flat band.
+       
+       Rebasing on the first bar in view prints the CHANGE since the left edge, which is the only
+       part of a cumulative total a per-bar strip can carry. Session and Full data are still there
+       for anyone who wants the absolute figure. */
+    cvdType: 'Visible range',
     bgUp: type === 'Volume' ? '#3452d8' : '#7ed3a0',
     bgDown: '#f08080',
     steps: 20,
@@ -1377,6 +1390,11 @@ const PATCHES = [
      height while its number changes with it reads as the chart making things up. The control
      survives for anyone who wants the reach. */
   { id: 'cluster-numbers-per-tick-2026-08-25', drop: { chart: ['clusterMergeText', 'clusterAutoMerge', 'directionCandleWidth'] } },
+  /* The FPBS row records are a saved JSON blob, so a new default inside one of them reaches
+     nobody without dropping the blob. It is rebuilt from FPBS_DEFAULT_ROWS on the next load;
+     rows added or reordered by hand are the cost, and the alternative is a CVD row that prints
+     the same six characters two hundred and seventy times for everyone who ever opened it. */
+  { id: 'fpbs-cvd-visible-range-2026-08-25', drop: { fpbs: ['rowSpec'] } },
   {
     id: 'cluster-white-numbers-2026-08-24',
     drop: {

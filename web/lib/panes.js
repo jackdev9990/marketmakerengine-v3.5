@@ -1354,11 +1354,28 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       }
       return out;
     })();
-    ctx.font = `500 ${textPx}px ${PALETTE.uiNum}`;
-    /* Three pixels of margin: at one, "35M" and "13M" in adjacent cells fused into "35M13M" - a
-       number that exists nowhere. */
-    const rowPrints = showText && anyTextFits && widestTxt
-      && textW(ctx, widestTxt) <= barW - 3;
+    /* THE ROW SHRINKS ITS TYPE BEFORE IT GIVES UP ITS FIGURES.
+     *
+     * Rows do not hold numbers of the same length. A rebased CVD prints "-1.56M" where a volume
+     * row beside it prints "33k", so one fixed size across the strip means the long row goes
+     * silent while its neighbours are still printing - which is the ragged, half-populated
+     * texture the whole pass exists to remove, just moved from cells to rows.
+     *
+     * So each row takes the largest size that fits ITS widest value, down to seven pixels. In
+     * practice most rows land on the same size and the strip is typographically one thing; the
+     * one row carrying millions sets its own, which is honest - it has more to say per cell.
+     * Below the floor the row is a heat strip, a state it already had.
+     *
+     * Three pixels of margin: at one, "35M" and "13M" in adjacent cells fused into "35M13M" - a
+     * number that exists nowhere. */
+    let rowPx = 0;
+    if (showText && anyTextFits && widestTxt) {
+      for (let px = textPx; px >= 7; px--) {
+        ctx.font = `500 ${px}px ${PALETTE.uiNum}`;
+        if (textW(ctx, widestTxt) <= barW - 3) { rowPx = px; break; }
+      }
+    }
+    const rowPrints = rowPx > 0;
     const y = pane.y + ri * rowH;
     const signed = SIGNED.has(name);
 
@@ -1463,7 +1480,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          it already has a gap from its neighbour - spending two more pixels on air was the
          difference between "1.2M" appearing on a phone bar and not appearing at all. */
       if (!rowPrints) continue;
-      ctx.font = `500 ${textPx}px ${PALETTE.uiNum}`;
+      ctx.font = `500 ${rowPx}px ${PALETTE.uiNum}`;
       const txt =
         name === 'Time'
           ? hhmm(cfg.zone || 'UTC', v)
