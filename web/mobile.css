@@ -65,6 +65,12 @@
 
   /* ------------------------------------------------------------ top chrome */
 
+  /* THE TOOLBAR STANDS DOWN ON A PHONE. Everything it carried that a phone reaches for is on the
+     thumb bar now - the instrument, the period and the tick are the same elements, moved - and
+     everything else has a door in a sheet. Two bands of chrome above the chart is what "bulky"
+     meant; this is the whole of the saving, 52 of 664 points. */
+  body.bar-at-thumb > header.bar { display: none; }
+
   /* ONE row: the instrument, the period, the tick, the theme and the way in to everything else.
      The desktop header's second and third rows - cluster and text cyclers, the indicator chips,
      the date, replay - all have doors in a sheet. A toolbar that wraps to three rows IS the
@@ -569,18 +575,52 @@
   .mobilebar { --mb-pad: 8px; --mb-btn: 40px; }
   .mobilebar {
     gap: 2px;
-    padding: var(--mb-pad) 10px calc(var(--mb-pad) + env(safe-area-inset-bottom));
-    /* Spread, not packed: with the two duplicated text buttons gone there are five icons on a
-       390pt strip, and pushing them all to the left leaves two thirds of the thumb's own row
-       empty while every target stays 40 points wide. */
-    justify-content: space-around;
+    padding: var(--mb-pad) 0 calc(var(--mb-pad) + env(safe-area-inset-bottom));
+    /* A ROW THAT SCROLLS, AND AN END THAT DOES NOT.
+     *
+     * The bar carries the instrument, the period, the tick and five verbs now - more than a
+     * 390-point phone fits, and the reference's own answer is to scroll it. The navigation
+     * cluster is the exception: undo and full screen are reached without looking, and a row
+     * that can scroll can scroll them out of the world, so they sit against the right edge on
+     * the bar's own glass with the rest passing underneath. */
+    justify-content: flex-start;
+    align-items: center;
+  }
+  .mb-scroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 4px 0 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mb-scroll::-webkit-scrollbar { display: none; }
+  /* NO SNAPPING. A proximity snap looks tidy in a mock and lies about where the row is: the
+     browser settles on the nearest control, which on a first paint parked the instrument half
+     off the left edge - a bar that had quietly lost the control it exists for. A strip of
+     controls is not a carousel. */
+  .mb-scroll > * { flex: 0 0 auto; }
+  .mb-end {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    padding: 0 6px 0 4px;
+    /* The glass under it is the bar's, so what scrolls past goes UNDER these rather than
+       through them; the hairline says where the row ends. */
+    background: linear-gradient(to right, transparent, var(--bg) 14px);
+    box-shadow: -10px 0 12px -8px color-mix(in srgb, var(--bg) 90%, transparent);
   }
   .mobilebar button {
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 44px;
+    min-width: 42px;
     height: 40px;
     padding: 0 8px;
     border: 0;
@@ -604,9 +644,78 @@
     white-space: nowrap;
   }
   .mobilebar button:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-  .mb-ic { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; color: var(--ink); }
-  .mb-div { flex: 1 1 auto; }
-  .mobilebar [data-act="undo"] .mb-ic, .mobilebar [data-act="full"] .mb-ic { color: var(--ink-dim); }
+
+  /* THE THREE THAT MOVED, wearing this row's face rather than the toolbar's.
+   *
+   * Same elements, same ids, same handlers - see the note in app.js. What changes is the seat:
+   * the height this row uses, its corner, and a ground quiet enough that eight controls in a
+   * line do not read as eight buttons.
+   *
+   * WRITTEN `:root[data-mobile]` FOR A REASON. The rules these have to beat are the old phone
+   * toolbar's, and those are written that way too - `:root[data-mobile] .stepper .ctl.tiny` is
+   * five specificity points and a plain `.mobilebar .stepper .ctl.tiny` is four, so the plain
+   * version silently lost and the row kept a stepper this block had already deleted. Anything
+   * here that contradicts the toolbar block above must out-rank it, not merely follow it. */
+  :root[data-mobile] .mobilebar .sym-group,
+  :root[data-mobile] .mobilebar .tf-group,
+  :root[data-mobile] .mobilebar .stepper {
+    flex: 0 0 auto;
+    width: auto;
+    height: 40px;
+    align-items: stretch;
+    border-radius: var(--r-touch);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    overflow: hidden;
+  }
+  :root[data-mobile] .mobilebar .sym-group .ctl,
+  :root[data-mobile] .mobilebar .tf-group .ctl,
+  :root[data-mobile] .mobilebar .stepper .ctl {
+    height: 40px;
+    min-height: 40px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font: var(--w-semi) var(--t-lg) var(--ui);
+  }
+  /* The venue rides inside the instrument on the desktop; on a phone it is the fact you are
+     least likely to be checking and the first thing worth the room. It is on the symbol sheet. */
+  :root[data-mobile] .mobilebar #venueBtn { display: none; }
+  :root[data-mobile] .mobilebar #symBtn {
+    flex: 0 0 auto;
+    padding: 0 12px;
+    max-width: 34vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :root[data-mobile] .mobilebar .tf-group .tf-quick { display: none; }
+  :root[data-mobile] .mobilebar #tfBtn { min-width: 52px; justify-content: center; padding: 0 10px; }
+
+  /* THE TICK IS ONE CHIP, NOT A STEPPER, on a phone.
+   *
+   * The minus and plus are seventy points of a 390-point row for one step each, and the ladder
+   * they step through is already a sheet: every legal rung, at thumb size, one tap away - which
+   * is the better control here anyway, because most numbers between two rungs are not legal (see
+   * the readOnly note in app.js). Losing them buys the four verbs their place on the row. The
+   * word stays: a bare "100" beside a period is a number with no unit. */
+  :root[data-mobile] .mobilebar .stepper .ctl.tiny { display: none; }
+  :root[data-mobile] .mobilebar .stepper .cap {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0 0 10px;
+    color: var(--ink-dim);
+    font: var(--w-med) var(--t-md) var(--ui);
+  }
+  :root[data-mobile] .mobilebar .stepper .cap .lbl { display: none; }
+  :root[data-mobile] .mobilebar .stepper .val {
+    width: 48px;
+    height: 40px;
+    border: 0;
+    background: transparent;
+    text-align: center;
+    font: var(--w-semi) var(--t-lg) var(--ui);
+    color: var(--ink);
+  }
 
   /* the stage keeps clear of the bar: 8 + 40 + 8, the same arithmetic the bar itself uses */
   .stage { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }

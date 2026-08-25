@@ -1,39 +1,39 @@
-/* Measure the phone chrome: every control in the top bars, with its box. */
-import { chromium } from 'playwright-core';
+/* WHAT THE PHONE ACTUALLY SPENDS ITS SCREEN ON.
+ *
+ * "It looks bulky" is a budget: how many of the 844 points a phone has go to chrome before the
+ * chart gets one, and how much of the 390 across go to the price scale and to labels parked on
+ * the plot. Printed as a table so a change can be argued with.
+ *
+ *   node tools/_mobmeasure.mjs [surface]
+ */
+import { chromium, devices } from 'playwright-core';
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-function findChromium() {
-  const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
-  for (const d of readdirSync(root).filter((x) => /^chromium-\d+$/.test(x))
-    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))) {
-    for (const sub of readdirSync(join(root, d))) {
-      if (!sub.startsWith('chrome-')) continue;
-      const exe = join(root, d, sub, 'chrome.exe');
-      if (existsSync(exe)) return exe;
-    }
-  }
-  throw new Error('no chromium');
-}
-const W = Number(process.argv[2] || 390);
+function findChromium(){const root=join(process.env.LOCALAPPDATA??'','ms-playwright');
+const dirs=readdirSync(root).filter(d=>/^chromium-\d+$/.test(d)).sort((a,b)=>Number(b.split('-')[1])-Number(a.split('-')[1]));
+for(const d of dirs)for(const sub of readdirSync(join(root,d))){if(!sub.startsWith('chrome-'))continue;const e=join(root,d,sub,'chrome.exe');if(existsSync(e))return e;}throw new Error('no chromium');}
 const b = await chromium.launch({ executablePath: findChromium() });
-const ctx = await b.newContext({ viewport: { width: W, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-const page = await ctx.newPage();
-await page.goto('http://localhost:8080/chart.html', { waitUntil: 'domcontentloaded' });
-await page.waitForTimeout(6000);
-const rows = await page.evaluate(() => {
-  const out = [];
-  for (const sel of ['#mtabs', '#mtabs .mtab', '#mtabs .mtabs-add', 'header.bar', 'header.bar > *', '.stepper > *', '.stage']) {
-    for (const n of document.querySelectorAll(sel)) {
-      const r = n.getBoundingClientRect();
-      const st = getComputedStyle(n);
-      if (st.display === 'none') continue;
-      out.push({ sel, el: n.id ? '#' + n.id : n.className || n.tagName,
-        x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) });
-    }
+const ctx = await b.newContext({ ...devices['iPhone 13'], isMobile: true, hasTouch: true });
+const p = await ctx.newPage();
+await p.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
+await p.waitForTimeout(14000);
+const out = await p.evaluate(() => {
+  const f = document.querySelector('iframe[src*="chart.html"]');
+  const d = f ? f.contentDocument : document;
+  const box = (sel) => {
+    const n = d.querySelector(sel);
+    if (!n) return null;
+    const r = n.getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.top) };
+  };
+  const win = { w: innerWidth, h: innerHeight, dpr: devicePixelRatio };
+  const rows = {};
+  for (const sel of ['.tabstrip', '.mtabs', 'header.bar', '.stage', 'main', '#chart', '.mobilebar', '.statusbar']) {
+    rows[sel] = box(sel);
   }
-  out.push({ sel: 'DOC', el: 'scrollWidth', x: 0, y: 0, w: document.documentElement.scrollWidth, h: 0 });
-  out.push({ sel: 'BAR', el: 'scrollWidth', x: 0, y: 0, w: document.querySelector('header.bar').scrollWidth, h: 0 });
-  return out;
+  const cv = d.getElementById('chart');
+  const axis = d.defaultView.__colEdges ? d.defaultView.__colEdges : null;
+  return { win, rows, axis, canvas: cv ? { w: cv.clientWidth, h: cv.clientHeight } : null };
 });
-for (const r of rows) console.log(String(r.sel).padEnd(20), String(r.el).slice(0, 30).padEnd(32), `x${r.x} y${r.y} ${r.w}x${r.h}`);
+console.log(JSON.stringify(out, null, 1));
 await b.close();

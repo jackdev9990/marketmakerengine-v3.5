@@ -12,6 +12,30 @@
  * auto-zooms the page into any focused input smaller than that, and the "settings zoomed my
  * whole chart in" report is that behaviour, not a bug of ours. */
 @media (pointer: coarse) {
+  /* A FINGER DRAWS ON THE CHART. IT DOES NOT SELECT THE PAGE.
+   *
+   * "When I run my finger across the chart, it starts copying things like text on the screen."
+   * A drag on a canvas is a pan to us and a text selection to the browser: it reaches past the
+   * canvas, takes the toolbar labels and the legend with it, paints them blue and puts a Copy
+   * bubble over the chart. Nothing on this application is a document - every string on it is a
+   * label on a control - so on a touch device the whole page opts out, and the handful of places
+   * where a value is worth copying opt back in below.
+   *
+   * The callout goes with it: a long press on a chart is the hold-to-read gesture, and iOS was
+   * answering it with a share sheet. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* What a thumb is still allowed to take: what you type, and the numbers worth sending to
+     somebody. A wallet address in a row, a price in the status bar, the tape. */
+  input, textarea, [contenteditable],
+  .tape-rows, .wl-row, .sb b, .stat b, .fl-row, .nw-row, .set-info {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   .ctl, .btn, .toggles button, .rail button { min-height: 30px; }
   .win-btn { width: 42px; height: 38px; }
 

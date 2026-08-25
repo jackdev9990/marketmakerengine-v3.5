@@ -258,18 +258,43 @@
      two widest. What a thumb needs down here is what a thumb DOES - draw, add an indicator, open
      the hub, undo, go full screen - each with a real target instead of a sliver. Every label
      names its action for a screen reader, because an icon-only bar is a guess without one. -->
+<!--
+  THE CHART'S ONE CONTROL ROW, at the thumb.
+
+  It used to be the second of two: a toolbar across the top carrying the instrument, the period,
+  the tick and the theme, and this strip underneath carrying the verbs. Two bands, 98 points of a
+  664-point screen, before the chart got a pixel - and the top one had already started clipping
+  ("BTCU"), because every control added to it takes room from the symbol.
+
+  The reference for a phone is TradingView's own app, which the owner sent: ONE row at the foot,
+  instrument and interval at its left, the verbs after them, and the navigation cluster at the
+  right end. The row SCROLLS - his word, and his circle round the right-hand end of it - so the
+  set can grow without anything being pushed off the edge mid-word.
+
+  The instrument, the period and the tick are not copies: the real controls are MOVED here on a
+  phone, so there is one implementation of each and everything that paints them keeps working.
+  See the mobilebar block in app.js.
+-->
 <nav class="mobilebar" id="mobilebar" hidden aria-label="Chart tools">
-  <button data-act="draw" aria-label="Drawing tools"><span class="mb-ic" data-ic="pencil"></span></button>
-  <!-- HOW EACH BAR IS DRAWN, in one door. Cluster type, cluster text and candle type are three
-       of the four decisions an order-flow reader actually changes - the fourth is the tick, which
-       is in the toolbar - and all three had come off the phone toolbar for room. Two taps down the
-       hub is the wrong depth for a control you touch as often as the timeframe. -->
-  <button data-act="style" aria-label="Chart style"><span class="mb-ic" data-ic="layers"></span></button>
-  <button data-act="indicators" aria-label="Indicators"><span class="mb-ic" data-ic="studies"></span></button>
-  <button data-act="more" aria-label="Chart tools"><span class="mb-ic" data-ic="ellipsis"></span></button>
-  <span class="mb-div"></span>
-  <button data-act="undo" aria-label="Undo"><span class="mb-ic" data-ic="undo"></span></button>
-  <button data-act="full" aria-label="Full screen"><span class="mb-ic" data-ic="maximize"></span></button>
+  <div class="mb-scroll" id="mbScroll">
+    <!-- #symBtn, #tfBtn and the tick stepper are moved in here at boot, ahead of these. -->
+    <button data-act="draw" aria-label="Drawing tools"><span class="mb-ic" data-ic="pencil"></span></button>
+    <!-- HOW EACH BAR IS DRAWN, in one door. Cluster type, cluster text and candle type are three
+         of the four decisions an order-flow reader actually changes - the fourth is the tick,
+         which is now on this same row - and all three had come off the phone toolbar for room.
+         Two taps down the hub is the wrong depth for a control you touch as often as the
+         timeframe. -->
+    <button data-act="style" aria-label="Chart style"><span class="mb-ic" data-ic="layers"></span></button>
+    <button data-act="indicators" aria-label="Indicators"><span class="mb-ic" data-ic="studies"></span></button>
+    <button data-act="more" aria-label="Chart tools"><span class="mb-ic" data-ic="ellipsis"></span></button>
+  </div>
+  <!-- PINNED, not scrolled off. Undo and full screen are the two verbs you reach for without
+       looking, and a row that can scroll can scroll them out of the world. They sit against the
+       right edge over the bar's own glass, which is where his circle is. -->
+  <div class="mb-end">
+    <button data-act="undo" aria-label="Undo"><span class="mb-ic" data-ic="undo"></span></button>
+    <button data-act="full" aria-label="Full screen"><span class="mb-ic" data-ic="maximize"></span></button>
+  </div>
 </nav>
 
 <!-- BACK TO THE LIVE EDGE, and only when you have left it.

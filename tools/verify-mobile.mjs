@@ -68,6 +68,7 @@ function survey() {
     tickVal: box('#tickVal'),
     tickUp: box('#tickUp'),
     theme: box('#themeBtn'),
+    bar: box('header.bar'),
     more: box('#moreBtn'),
     barMore: box('.mobilebar [data-act="more"]'),
     barStyle: box('.mobilebar [data-act="style"]'),
@@ -111,16 +112,29 @@ async function run(label, viewport, screen) {
   is(s.scaled <= 1, 'the browser has not scaled the page down to fit it', `layout ${s.vw} on a ${s.vw - s.scaled} screen`);
   is(s.barOverflow <= 1, 'the toolbar fits without scrolling', `${s.barOverflow}px over`);
 
-  /* THE FOUR CONTROLS A CHART IS DRIVEN BY, each a real target. Every one of these was missing
-     from the phone at some point and each absence was reported as a separate complaint. */
+  /* THE CONTROLS A CHART IS DRIVEN BY, each a real target, and all of them on ONE row now.
+   *
+   * They used to be a toolbar across the top with the verbs on a second bar at the foot: 98
+   * points of a 664-point screen spent on chrome before the chart got one, and the top row had
+   * started clipping the instrument as controls were added to it. The reference for a phone is
+   * TradingView's own app, which the owner sent - one row at the foot, instrument and interval
+   * at its left, the verbs after them, and it SCROLLS. So the same three controls are moved
+   * there (same elements, same ids) and the toolbar stands down.
+   *
+   * The tick is a chip rather than a stepper here: the minus and plus were seventy points of a
+   * 390-point row for one step each, and the ladder they stepped through is a sheet one tap
+   * below - which is checked further down, and is the better control on a phone because most
+   * numbers between two rungs are not legal. */
   const target = viewport.height <= 500 ? 34 : 40;
   const big = (b, n) => is(b && b.w >= target - 1 && b.h >= target - 1, n,
     b ? `${b.w}x${b.h}, want ${target}` : 'not drawn');
   big(s.sym, 'the instrument is on the bar');
   big(s.period, 'the period is on the bar and names itself');
-  big(s.tickDown, 'the tick steps down');
-  big(s.tickUp, 'the tick steps up');
-  big(s.theme, 'the theme is one tap from the chart');
+  big(s.tickVal, 'the tick is on the bar and names itself');
+  is(!s.tickDown && !s.tickUp, 'and it is one chip, not a stepper eating the row',
+    `${s.tickDown ? 'minus ' : ''}${s.tickUp ? 'plus' : ''} still drawn`);
+  is(!s.bar || s.bar.h === 0, 'the top toolbar has stood down entirely',
+    s.bar ? `${s.bar.h}px still there` : '');
   is(!s.more, 'the toolbar does not carry a third door to the menu');
   is(s.tickReadonly, 'the tick value opens the ladder rather than a keypad');
 
@@ -152,6 +166,14 @@ async function run(label, viewport, screen) {
     const up = await page.locator('.msheet, .ctxmenu.sheet').count();
     if (!up) { bad(`${name} opens`); continue; }
     ok(`${name} opens`);
+    /* THE THEME IS STILL FINDABLE. It had a button on the phone toolbar because "they can't
+       change the theme, or don't know where" was a real report; the toolbar is gone, so the
+       claim has to be made about the surface that answers it now. Two taps, both of them
+       obvious ones, is what the reference does with it too. */
+    if (name === 'the hub') {
+      is(await page.locator('.msheet-row', { hasText: /^Theme/ }).count() > 0,
+        'and the theme is a row in it');
+    }
     /* A TAP NEAR THE TOP OF THE SCREEN, which is what a thumb does to dismiss a sheet - not a
        click on the centre of the backdrop, which is behind the sheet and would be testing
        whether Playwright can click through an element rather than whether the sheet closes. */
