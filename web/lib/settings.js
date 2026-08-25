@@ -550,6 +550,12 @@ export function defaults() {
           + 'stop levels, and the time - with Positions and Orders as its two tabs. It reads the '
           + 'same account the ticket writes to, so it says the same thing whether you are '
           + 'practising or trading.'),
+        live: bool('Allow live trading (real money)', false,
+          'OFF means this panel is a PRACTICE account and nothing else: the Testnet and Mainnet '
+          + 'modes are not offered, no wallet is asked for, no key is stored and nothing can '
+          + 'reach an exchange. Turn it on only when you have placed one small order yourself '
+          + 'and watched it land where the panel said it would. Live order routing has never '
+          + 'filled an order from this build.'),
         show: bool('Show the trade column', false,
           'Your own Hyperliquid account, docked to the right of the chart: the position, the '
           + 'resting orders and a ticket. Orders are signed on this device and go straight to '

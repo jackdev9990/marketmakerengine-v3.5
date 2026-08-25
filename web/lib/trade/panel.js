@@ -350,6 +350,15 @@ export async function tradePanelMoveOrder(oid, price) {
 /* ------------------------------------------------------------------- boot */
 
 async function boot() {
+  /* A STORED LIVE MODE MUST NOT SURVIVE THE SWITCH BEING TURNED OFF. Somebody who tried testnet,
+     then turned live trading off, must come back to a practice account rather than to a connect
+     button they can no longer get past. */
+  if (!isPaper() && panel.api.get?.('trade.live') !== true) {
+    setMode('paper');
+    panel.mode = 'paper';
+    mountBroker();
+  }
+
   /* PAPER SKIPS ALL OF IT. No region check, because nothing is being routed anywhere; no wallet,
      because there is nothing to sign; no agent, because there is no exchange. It is ready the
      moment the coin resolves, which is the entire point of it existing. */
@@ -744,6 +753,27 @@ function status(text, kind = 'ok') {
  * that has to be pressed twice to find out where it landed is the wrong control for a thing that
  * decides whether an order costs money. */
 async function switchMode() {
+  /* LIVE TRADING IS OFF UNTIL IT IS TURNED ON, and this is the switch that decides whether the
+   * other two modes are even offered.
+   *
+   * The reason is not caution for its own sake: the signing tier under this panel has never
+   * filled an order. It has been proven as far as "Hyperliquid accepted a correctly signed agent
+   * approval and refused it because the account had no deposit" - which proves the signature, not
+   * the fill. Until somebody has placed one small order and watched it land where the panel said
+   * it would, offering Mainnet to a stranger is offering them an unexercised money path.
+   *
+   * With it off the panel is a practice account and nothing else: no wallet is asked for, no key
+   * is stored, nothing reaches an exchange. Settings > Trading > Allow live trading. */
+  if (panel.api.get?.('trade.live') !== true) {
+    await notice(
+      'Practice only',
+      'This panel is a practice account: it fills against the live tape with a balance that lives '
+      + 'in this browser, and nothing is routed to an exchange. '
+      + 'Live trading on Hyperliquid is built but has never filled an order, so it stays switched '
+      + 'off until it has. Settings > Trading turns it on.',
+    );
+    return;
+  }
   const rows = [
     { mode: 'paper', label: 'Paper', note: 'Practice balance in this browser' },
     { mode: 'testnet', label: 'Testnet', note: 'Real signing, play money' },
