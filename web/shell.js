@@ -518,7 +518,39 @@ function gridPreset() {
 }
 
 function removePane(id) {
-  if (!paneById(id) || panes().length === 1) return; // never leave an empty shell
+  const found = paneById(id);
+  if (!found) return;
+
+  /* CLOSING THE LAST PANE EMPTIES IT RATHER THAN REFUSING.
+   *
+   * This used to return silently when there was one pane left, on the reasoning that the shell
+   * must never be empty - which is true, and was the wrong conclusion. The x is still DRAWN on
+   * that pane and still says Close, so the control existed, was titled, and did nothing: "won't
+   * let me click close icon in top right corner when I have single news feed tab open". A button
+   * that is drawn and inert is worse than one that is absent, because the reader concludes the
+   * application is broken rather than that the action is unavailable.
+   *
+   * So the last pane loses its VIEW instead of losing itself. The panel stays - the shell is never
+   * empty, which is what the old rule was protecting - and comes back on the view chooser, which
+   * is what "close this" means when there is nothing behind it. It is the same answer app.js
+   * already gives for the last TAB in a strip, so the two doors agree.
+   *
+   * Its stored tabs go with it, or the pane would be handed the chooser and immediately restore
+   * the view that was just closed. */
+  if (panes().length === 1) {
+    found.pane.src = { fresh: 1 };
+    try { localStorage.removeItem(`orderflow.tabs.v2.${id}`); } catch { /* private mode */ }
+    saveLayout(layout);
+    /* AND THE FRAME IS RE-POINTED BY HAND, which render() deliberately will not do: a cell's src
+       is read once when the cell is created, and that is the whole reason rearranging the grid
+       does not reload anybody's chart. Closing a view is the one case where the reload IS the
+       point - without this the layout said `fresh` while the panel went on showing the feed that
+       had just been closed. */
+    const f = frames.get(id);
+    if (f) f.src = panelSrc(found.pane);
+    render();
+    return;
+  }
   // the panel's own tab strip goes with it, or a reused id would wake up wearing old tabs
   if (id !== 'p1') { try { localStorage.removeItem(`orderflow.tabs.v2.${id}`); } catch { /* private mode */ } }
   layout.root = treeRemovePane(layout.root, id);

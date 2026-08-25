@@ -1247,8 +1247,37 @@ export function renderNews(host, handlers = {}) {
        because the desk is plumbing; `name` is what the SETTINGS list says, where they are three
        feeds a reader switches separately. Using display here printed "Bloomberg" three times with
        the same logo and no way to tell which was which. */
-    const sorted = [...state.sources.values()]
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    /* ONE ROW PER PUBLISHER, NOT ONE PER FEED.
+     *
+     * "Why are there three Bloomberg in the settings? Make it one." Bloomberg publishes markets,
+     * economics and technology as three RSS feeds and this listed all three, because they ARE
+     * three things the poller reads. That is a fact about our plumbing. To a reader they are one
+     * newspaper, and three rows with the same name and the same logo is a list that looks broken
+     * before it looks configurable - the same doubled-label problem as a panel titled twice.
+     *
+     * Grouped by `display`, which the registry already carries for exactly this distinction, and
+     * the switch drives every feed in the group. Nothing is lost: all three still poll, and
+     * turning Bloomberg off turns off all of Bloomberg, which is what pressing it means. The
+     * separate feeds remain separate everywhere it matters - they are polled, rate-limited and
+     * reported on individually. */
+    const groups = new Map();
+    for (const s of state.sources.values()) {
+      const key = s.display || s.name;
+      const g = groups.get(key);
+      if (g) g.push(s); else groups.set(key, [s]);
+    }
+    const sorted = [...groups.entries()]
+      .map(([label, feeds]) => ({
+        label,
+        feeds,
+        /* A publisher counts as readable if ANY of its feeds is, and as ON unless every one of
+           them has been switched off - so a half-muted group still reads as on, which is true. */
+        polled: feeds.some((f) => f.polled),
+        id: feeds[0].id,
+        mark: feeds.find((f) => f.mark)?.mark,
+        note: feeds.find((f) => f.note)?.note,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
 
     /* THE ONES THIS INSTALL DOES NOT POLL GO BEHIND A LINE.
      *
@@ -1270,25 +1299,28 @@ export function renderNews(host, handlers = {}) {
       const mark = el('span', 'nw-srcmark');
       if (s.mark) {
         const img = el('img');
-        img.src = `/api/news/mark/${s.id}`;
+        img.src = `/api/news/mark/${s.markId}`;
         img.alt = '';
         img.width = 18;
         img.height = 18;
         img.loading = 'lazy';
-        img.addEventListener('error', () => img.replaceWith(el('span', 'nw-mono sm', monogram(s.name))), { once: true });
+        img.addEventListener('error', () => img.replaceWith(el('span', 'nw-mono sm', monogram(s.label))), { once: true });
         mark.appendChild(img);
       } else {
-        mark.appendChild(el('span', 'nw-mono sm', monogram(s.name)));
+        mark.appendChild(el('span', 'nw-mono sm', monogram(s.label)));
       }
       row.appendChild(mark);
 
       const name = el('div', 'nw-srcname');
-      name.appendChild(el('span', 'nw-srctitle', s.name));
+      name.appendChild(el('span', 'nw-srctitle', s.label));
       /* THE HEALTH IS STILL PRINTED, because a source that is failing or frozen looks exactly like
          a quiet news day from the outside, and a reader who cannot tell those apart stops trusting
          the other forty. It sits UNDER the name now rather than beside it, where it cannot be
          mistaken for the switch's label. */
-      const h = state.health.get(s.id);
+      /* The worst health in the group. Bloomberg is three feeds behind one row, and a row that
+         reported only the first one would say nothing while a desk was failing. */
+      const hs = s.feeds.map((f) => state.health.get(f.id)).filter(Boolean);
+      const h = hs.find((x) => x.err) || hs.sort((a, b) => (a.newest ?? 0) - (b.newest ?? 0))[0];
       if (!s.polled) {
         const why = el('span', 'nw-srcwhy', 'not polled by this install');
         if (s.note) why.title = s.note;
@@ -1305,13 +1337,16 @@ export function renderNews(host, handlers = {}) {
       /* A source the install is not polling has nothing to switch: showing a live control over a
          source that cannot produce a row is the same lie in the other direction. */
       if (s.polled) {
-        const on = !state.muted.has(s.id);
+        /* ON unless every feed behind it is off, so a group half-muted by an older build still
+           reads as on - which is true, since it is still filing. */
+        const live = s.feeds.filter((f) => f.polled);
+        const on = live.some((f) => !state.muted.has(f.id));
         const sw = toggle(on, (v) => {
-          if (v) state.muted.delete(s.id); else state.muted.add(s.id);
+          for (const f of live) { if (v) state.muted.delete(f.id); else state.muted.add(f.id); }
           write(K.muted, [...state.muted]);
           paintSettings();
           refilter();
-        }, s.name);
+        }, s.label);
         row.appendChild(sw);
         /* THE ROW IS THE TARGET, not the 34x18 switch at the end of it.
          *

@@ -267,7 +267,19 @@ const TPO_MODE_TF = '30m';
    hundred: twenty profiles across 390 points is a nineteen-pixel slot each, which is a row of
    smudges rather than twenty distributions. Five is a working week, and the pinch that gets you
    the month is one gesture. */
-const TPO_MODE_PROFILES = PHONE ? 5 : 20;
+/* HOW WIDE A PROFILE HAS TO BE TO BE ONE, measured off the reference rather than picked.
+ *
+ * Its own TPO screenshot is 1,190 points across and carries four profiles - about three hundred
+ * points each - and that is what a market profile looks like when it is being read: a shape with
+ * a value area you can see the width of, not a smudge. This build opened on twenty of them,
+ * which on a desktop is eighty points each: twenty-five tiny mosaics scattered over an empty
+ * canvas, and no amount of colour work makes that read as a chart.
+ *
+ * So the count is not a constant - the WIDTH is, and the count follows the pane. A narrow split
+ * cell gets three, a wide monitor gets six, and each one is legible in both. */
+const TPO_PROFILE_PX = 300;
+const TPO_MODE_PROFILES_MIN = 3;
+const TPO_MODE_PROFILES_MAX = 12;
 
 /* And how far OUT it may be zoomed, as a viewport ceiling rather than the global one. The wheel
    stopped dead two notches out of the opening view because ZOOM.max is 1,500 bars and twenty
@@ -343,19 +355,23 @@ const BOOT_QS = new URLSearchParams(location.search);
  * half of a split somebody just made. Dragging the news feed to the edge produced a feed beside a
  * bitcoin chart nobody asked for. `?fresh=1` is set only by splitLonePane in shell.js, so this
  * changes nothing else. */
-let TABS = loadTabs(
-  BOOT_QS.get('fresh') === '1'
-    ? { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false }
-    : {
+/* `fresh` REPLACES the stored tabs rather than standing in for them.
+ *
+ * It was passed as loadTabs' fallback, which only applies when a panel has nothing saved - and the
+ * two cases that set it are exactly the cases where something IS saved. Closing the only view
+ * rewrites the pane and re-points the frame at ?fresh=1, but the outgoing document saves its tabs
+ * on the way out, so the incoming one read them straight back and the feed that had just been
+ * closed returned. The url is the instruction here, not a hint for when storage is empty. */
+let TABS = BOOT_QS.get('fresh') === '1'
+  ? { tabs: [{ fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true, tpoMode: false, liqMode: false }], active: 0 }
+  : loadTabs({
       venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
       timeframe: '15m', tick: 10, date: null, name: '',
       /* Stated rather than left out: `tpo.chartMode` is one flag in a settings tree the whole
          panel shares, so a workspace opening on its default chart would otherwise come up wearing
          whatever mode the last profile tab switched on. */
       tpoMode: false, liqMode: false,
-    },
-  BOOT_QS.get('panel') || null,
-);
+    }, BOOT_QS.get('panel') || null);
 migrateTpoTabs(TABS);
 migrateLiqTabs(TABS);
 
@@ -938,6 +954,20 @@ try {
   }
 } catch { /* private mode: the defaults simply stay */ }
 
+/* And the ink OUTSIDE the value area follows its ground. That block is the reference install's
+   blue now rather than a mid grey, and the near-black chosen for the grey reads at 3.45:1 on it -
+   under the 4.5 a small character needs. Only the exact value this shipped with moves. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tpoOutsideInk')) {
+    if (v(S.settings, 'tpoBlocks.letterOutsideVaColor') === '#1b1f28'
+      || v(S.settings, 'tpoBlocks.letterOutsideVaColor') === '#cfd6e2') {
+      setV(S.settings, 'tpoBlocks.letterOutsideVaColor', '#ffffff');
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.tpoOutsideInk', '1');
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* The TPO letters take ink chosen for the block they are printed on: they shipped as the block
    colours themselves, which at the zoom where letters appear is a character the same colour as
    its own background. Only the exact old pair moves. */
@@ -946,7 +976,7 @@ try {
     if (v(S.settings, 'tpoBlocks.letterVaColor') === '#7aa2f7'
       && v(S.settings, 'tpoBlocks.letterOutsideVaColor') === '#4d5666') {
       setV(S.settings, 'tpoBlocks.letterVaColor', '#10141f');
-      setV(S.settings, 'tpoBlocks.letterOutsideVaColor', '#1b1f28');
+      setV(S.settings, 'tpoBlocks.letterOutsideVaColor', '#ffffff');
       saveSettings(S.settings);
     }
     localStorage.setItem('orderflow.migrated.tpoLetterInk', '1');
@@ -2107,7 +2137,10 @@ async function loadBars(extraDaysBack = 0) {
     applyZoomCeiling();
     if (cfg('tpo.chartMode')) {
       const perSession = Math.max(1, Math.round(1440 / tfMinutes()));
-      S.vp.count = Math.max(ZOOM.min, Math.min(maxCount(S.vp), perSession * TPO_MODE_PROFILES));
+      const room = cv.clientWidth || 0;
+      const profiles = Math.max(TPO_MODE_PROFILES_MIN,
+        Math.min(TPO_MODE_PROFILES_MAX, Math.round(room / TPO_PROFILE_PX) || TPO_MODE_PROFILES_MIN));
+      S.vp.count = Math.max(ZOOM.min, Math.min(maxCount(S.vp), perSession * profiles));
     }
     /* AND A LIQUIDATION TAB OPENS ON A FORTNIGHT, for the mirror of that reason: the ladder is
        read against where price has been while it was being built, and forty bars of it is a
