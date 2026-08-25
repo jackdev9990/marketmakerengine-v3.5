@@ -459,6 +459,28 @@ function movePaneTo(id, targetId, zone) {
   setFocus(id);
 }
 
+/**
+ * The one-pane case of an edge drop: give the chart the side it was dropped on and open a fresh
+ * panel beside it.
+ *
+ * Nothing is moved and nothing reloads - the existing pane keeps its node, its id and its frame,
+ * so the chart on it does not blink and a feed that has been collecting all afternoon keeps every
+ * row. Only the tree above it changes, from a single pane to a pair.
+ */
+function splitLonePane(dir) {
+  const only = panes()[0];
+  if (!only) return;
+  const id = newId();
+  const fresh = { size: 0.5, id };
+  const axis = dir === 'left' || dir === 'right' ? 'x' : 'y';
+  const mine = { ...only, size: 0.5 };
+  const kids = dir === 'left' || dir === 'top' ? [mine, fresh] : [fresh, mine];
+  layout.root = { size: 1, axis, kids };
+  saveLayout(layout);
+  render();
+  setFocus(only.id);
+}
+
 function movePaneToEdge(id, dir) {
   layout.root = treeMoveToEdge(layout.root, id, dir);
   saveLayout(layout);
@@ -744,7 +766,19 @@ addEventListener('drop', (e) => {
     return;
   }
   if (zone.startsWith('edge:')) {
-    if (moving) movePaneToEdge(moving, zone.slice(5));
+    /* MOVING THE ONLY PANE TO AN EDGE IS A NO-OP, and it read as the drag being broken.
+     *
+     * A lone tab in a lone panel counts as `single`, so the drop asked the grid to move that pane
+     * to the left - and with nothing to move it PAST, the pane came back full width and the
+     * screen looked untouched. "There's no way for me to make it half screen... I should be able
+     * to move it to the left side even though I don't have two charts or more."
+     *
+     * With one pane on screen there is nothing to rearrange, so an edge drop means SPLIT: the
+     * chart takes the side it was dropped on and a fresh panel opens beside it on the view-choice
+     * page. That is what dragging a tab to the edge does with two panes already, and it is what
+     * it should have done with one. */
+    if (moving && panes().length > 1) movePaneToEdge(moving, zone.slice(5));
+    else if (moving) splitLonePane(zone.slice(5));
     else splitRoot(zone.slice(5), m.src);
   } else if (target) {
     if (moving) movePaneTo(moving, target, zone);
