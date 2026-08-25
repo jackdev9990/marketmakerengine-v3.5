@@ -2208,6 +2208,17 @@ body.bare-chart .stage { inset: 0; }
  * splitLonePane landed. See the note beside `lone-panel` in app.js. */
 body.bare-chart.lone-panel .tabstrip { display: flex !important; }
 
+/* AND THE VIEW STARTS BELOW IT. `.newtab` is fixed and covers the panel, which is right when the
+   strip is hidden and wrong the moment it is not: the view painted straight over the tab, so the
+   one handle for dragging this panel anywhere was present and invisible.
+ *
+ * The height is DERIVED, not guessed, and not measured in script - a bare view mounts at boot,
+ * before the layout message that adds `lone-panel` has arrived, so anything that measured the
+ * strip on the way past read zero and set nothing. The strip is its own construction: 3px of
+ * padding top and bottom, a 1px bottom border, and a tab of --h-tabs minus 4. That is --h-tabs
+ * plus 3, exactly, and it cannot fall out of step because the same token drives both. */
+body.bare-chart.lone-panel .newtab { top: calc(var(--h-tabs) + 3px); }
+
 /* ONE CLOSE, AND ROOM FOR IT.
  *
  * A view placed in the grid drew three controls into the same corner: the shell's own x for the

@@ -137,6 +137,21 @@ export function showNewTab(handlers, initial) {
   }
   else started = step1(handlers);
   document.body.appendChild(host);
+  /* BELOW THE TAB STRIP, WHEN THERE IS ONE.
+   *
+   * This host is fixed and covers the whole panel, which is right when the strip is hidden - the
+   * usual case for a bare view cell. A lone view now keeps its strip, so without this the view
+   * paints straight over the tab: measured at strip y=0 height 33 with the feed's own header also
+   * at y=0. The tab was there and invisible, which is worse than absent, because the one handle
+   * for dragging the panel anywhere looked like it did not exist.
+   *
+   * Here rather than in app.js because this is where the host is CREATED: setting it from the
+   * layout message or from paintTabs both ran before this element existed and silently did
+   * nothing. Measured rather than derived from --h-tabs, since the strip is that token plus its
+   * own padding and border and a guess leaves a sliver of tab showing. */
+  const strip = document.querySelector('.tabstrip');
+  const stripH = strip ? Math.round(strip.getBoundingClientRect().height) : 0;
+  if (stripH > 0) host.style.top = `${stripH}px`;
   /* AFTER THE STEP HAS FINISHED, because most of them are now async: the view module is fetched
      on demand, so the header this arms did not exist yet when the step returned. Armed on the
      promise instead - which for the synchronous chooser page is one microtask later and
