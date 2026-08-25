@@ -1086,7 +1086,16 @@ export function renderStatus(ids, api) {
 export function renderStatusBar(fields) {
   for (const [id, value] of Object.entries(fields)) {
     const n = document.getElementById(id);
-    if (n) n.innerHTML = value;
+    if (!n) continue;
+    /* A field is either a string, or a string WITH STATE - `{ html, on }` - for the chips that
+       are toggles rather than readouts. A chip whose panel has nothing to say is HIDDEN rather
+       than emptied: an empty button is still a button, and a gap in the bar that can be clicked
+       is worse than no chip at all. */
+    const html = value && typeof value === 'object' ? value.html : value;
+    if (html === null || html === undefined || html === '') { n.hidden = true; continue; }
+    n.hidden = false;
+    n.innerHTML = html;
+    if (value && typeof value === 'object') n.classList.toggle('on', !!value.on);
   }
 }
 

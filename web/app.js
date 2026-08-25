@@ -6603,6 +6603,9 @@ function statusFields() {
      which is the kind of detail a trained eye reads as generated. */
   const CHEV = '<span class="sb-chev"></span>';
   const barLabel = periodLabel();
+  /* Either door onto a profile counts: the dedicated TPO chart, or the TPO overlay switched on
+     over candles. The layer toggles belong to the profile, not to the mode that opened it. */
+  const tpoDrawn = cfg('tpo.chartMode') === true || cfg('tpo.show') === true;
   return {
     sbSession: `Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`,
     sbVolume: `Volume <b>${vol ? short(vol) : '--'}</b>`,
@@ -6616,6 +6619,15 @@ function statusFields() {
        gap disagrees on every rung while both are right. The dollar figure was already in the
        tooltip; a number you have to hover for is a number nobody checks. */
     sbTick: `Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> · <b>${esc(barLabel)}</b>`,
+    /* THE PROFILE'S LAYERS, reported only while a profile is on screen.
+       `on` rides alongside the label so the bar can show which of the three are live without the
+       chart having to send a second message or the shell having to read the settings tree. An
+       empty string means "this chart has no profile", and the chip hides. */
+    ...(tpoDrawn ? {
+      sbSingle: { html: 'Single P.', on: cfg('tpoSingle.show') === true },
+      sbIb: { html: 'Initial B.', on: cfg('tpoIb.show') === true },
+      sbVp: { html: 'Volume P.', on: cfg('tpoVp.show') === true },
+    } : { sbSingle: '', sbIb: '', sbVp: '' }),
     sbZone: `<b>${esc(cfg('data.chartTimezone') || 'UTC')}</b>${CHEV}`,
     sbTz: `UTC <b>${clock}</b>`,
   };

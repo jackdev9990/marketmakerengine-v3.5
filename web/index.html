@@ -82,6 +82,16 @@
     title="Traded volume for the day on screen. Click for DBars / CVD settings.">Volume</button>
   <button class="sb" id="sbTrades" type="button"
     title="Trades for the day on screen. Click for Footprint Bar Statistics settings.">Trades</button>
+  <!-- THE PROFILE'S LAYERS, where the reference terminal keeps them: three toggles in the status
+       bar rather than three trips into a settings tree. They appear only on a chart that is
+       drawing a profile - a toggle for a layer nothing is showing is a control that does nothing,
+       and the bar is short enough that an inert chip in it is noticed. -->
+  <button class="sb sb-toggle" id="sbSingle" type="button" hidden
+    title="Single prints - rows one TPO wide. Click to show or hide them."></button>
+  <button class="sb sb-toggle" id="sbIb" type="button" hidden
+    title="Initial balance - the range of the session's first candles. Click to show or hide."></button>
+  <button class="sb sb-toggle" id="sbVp" type="button" hidden
+    title="Volume profile beside the TPO profile. Click to show or hide."></button>
   <button class="sb" id="sbTick" type="button"
     title="Tick multiplier and bar period. Click to open Select Period."></button>
   <button class="sb" id="sbZone" type="button"

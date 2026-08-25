@@ -1103,6 +1103,13 @@ const zoneMenu = (btn) => {
 wireChip('sbZone', zoneMenu);
 wireChip('sbTz', zoneMenu);
 wireChip('sbTick', () => sendToFocused('period'));
+/* The layer toggles. The shell reads the CURRENT value out of the same stored tree the chip was
+   drawn from and sends the opposite, which is the pattern every other chip here uses - the panel
+   owns the settings and the shell only ever asks it to change one. */
+const wireLayer = (id, path) => wireChip(id, () => sendSet(path, !currentSetting(path)));
+wireLayer('sbSingle', 'tpoSingle.show');
+wireLayer('sbIb', 'tpoIb.show');
+wireLayer('sbVp', 'tpoVp.show');
 wireChip('sbVolume', () => sendToFocused('settings:dbars'));
 wireChip('sbTrades', () => sendToFocused('settings:fpbs'));
 

@@ -822,6 +822,12 @@ input[type="number"] {
 .sb-btn:hover { color: var(--ink); }
 .sb-btn svg { width: 11px; height: 11px; }
 .sb b { color: var(--ink-dim); font-weight: var(--w-medium); }
+/* A TOGGLE IN THE BAR READS AS ON THE WAY THE INDICATOR STRIP DOES: the label brightens to the
+   full ink and takes a rule under it. No pill, no dot, no colour - the bar is the quietest row on
+   the screen and a lit chip in it would be the loudest thing in the window. */
+.sb-toggle { color: var(--ink-faint); border-bottom: 1px solid transparent; padding-bottom: 1px; }
+.sb-toggle:hover { color: var(--ink-dim); }
+.sb-toggle.on { color: var(--ink); border-bottom-color: var(--line-2); }
 .sb.dim { color: #39424e; }
 /* The readouts are BUTTONS: same type and colour as the labels they replaced, plus a hover lift
    and a chevron on the two that open dropdowns - the reference's own status bar grammar. */
