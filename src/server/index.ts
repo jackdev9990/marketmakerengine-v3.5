@@ -23,6 +23,7 @@ import { recorderLockStatus, recorderLockFile } from '../live/recorderLock.js';
 import { instrumentTick, warmInstrumentTicks } from '../venues/instrumentTick.js';
 import { journalDir } from '../live/tapeJournal.js';
 import { parseTapeCsv } from '../ingest/importTape.js';
+import { symbolFromPath } from '../util/symbolPath.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { subscribeBybitBook, bybitBookStatus } from '../live/bybitBook.js';
 import { subscribeHlBook, hlBookStatus } from '../live/hlBook.js';
@@ -65,6 +66,7 @@ import { subscribeBook, coinFromSymbol, fetchHlCandles, hlIntervalFor, fetchHlPo
    that dedupes and archives. See src/news/poller.ts for why X is read through one queue. */
 import { startNews, subscribeNews, newsHealth, newsStatus, newsSourceList as newsSources } from '../news/poller.js';
 import { step, watchBootLag } from './bootLag.js';
+import { geoFor } from './geo.js';
 import { recent as newsRecent, history as newsHistory, archiveDays } from '../news/store.js';
 import { quotes as newsQuotes } from '../news/quotes.js';
 import { mark as newsMark } from '../news/marks.js';
@@ -131,9 +133,10 @@ function scanDatasets(): Dataset[] {
     for (const venue of readdirSync(BARS_ROOT)) {
       const vDir = join(BARS_ROOT, venue);
       if (!statSync(vDir).isDirectory()) continue;
-      for (const symbol of readdirSync(vDir)) {
-        const sDir = join(vDir, symbol);
+      for (const dirName of readdirSync(vDir)) {
+        const sDir = join(vDir, dirName);
         if (!statSync(sDir).isDirectory()) continue;
+        const symbol = symbolFromPath(dirName);
         for (const dsName of readdirSync(sDir)) {
           const parsed = parseDatasetDir(dsName);
           if (!parsed) continue;
@@ -225,7 +228,9 @@ function storedSymbols(venue: string): string[] {
   const dir = join('data', 'bars', venue);
   if (!existsSync(dir)) return [];
   try {
-    return readdirSync(dir).filter((s) => statSync(join(dir, s)).isDirectory());
+    return readdirSync(dir)
+      .filter((s) => statSync(join(dir, s)).isDirectory())
+      .map(symbolFromPath);
   } catch {
     return [];
   }
@@ -439,6 +444,39 @@ const server = createServer((req, res) => {
           external: mb(m.external), buffers: mb(m.arrayBuffers),
         },
       });
+    }
+
+    /* ------------------------------------------------------------------ THE TRADE GATE
+     *
+     * Two endpoints, and between them they are the only thing this server does about trading.
+     * Orders themselves never come through here: the panel signs them in the browser with a
+     * trade-only agent key and posts them straight to Hyperliquid, which is what keeps this box
+     * out of the custody question entirely. What it DOES do is answer where the request is from.
+     *
+     *   GET  /api/trade/geo      the verdict, for the panel to render honestly.
+     *   POST /api/trade/session  the same verdict as a gate: 200 to go on, 451 to stop. The panel
+     *                            must clear this before it will approve an agent or send an order.
+     *
+     * They are deliberately the same computation behind two shapes rather than two checks that
+     * could drift. The POST is the one the client treats as authoritative; the GET exists so the
+     * panel can say WHY it is disabled instead of just being dead. */
+    if (url.pathname === '/api/trade/geo') {
+      return void (async () => {
+        const v = await geoFor(req);
+        res.setHeader('cache-control', 'no-store');
+        json(200, v);
+      })();
+    }
+
+    if (url.pathname === '/api/trade/session') {
+      if (req.method !== 'POST') return void json(405, { error: 'POST only' });
+      return void (async () => {
+        const v = await geoFor(req);
+        res.setHeader('cache-control', 'no-store');
+        /* 451 Unavailable For Legal Reasons, which is the honest status code for this and the one
+           the client checks for by number. */
+        json(v.allowed ? 200 : 451, v);
+      })();
     }
 
     /* The wallet inspector: one Hyperliquid account in full. Ten-second cache per address keeps
@@ -1661,14 +1699,28 @@ const server = createServer((req, res) => {
       }
       if (!to) return json(400, { error: 'from/to required as YYYY-MM-DD' });
 
-      /* HYPERLIQUID: candles, and honest about being only candles.
+      /* HYPERLIQUID: CANDLES ARE THE FALLBACK NOW, not the answer.
        *
-       * This is where the equities, indices and metals live - the HIP-3 dexes list them beside
-       * the perps - and the venue publishes OHLCV and nothing finer. A bar therefore arrives with
-       * NO CELLS, so the clusters, imbalances, value area and POC have nothing to compute from,
-       * and the response says `footprint: false` so the chart can state that rather than draw an
-       * invented ladder. Everything that reads bars rather than cells works normally. */
-      if (venue === 'hyperliquid') {
+       * This venue publishes no bulk archive and no historical trades endpoint, so for a long time
+       * the only thing that could be served here was `candleSnapshot` - OHLCV, no side split, no
+       * cells - and the response said `footprint: false` so the chart could state that rather than
+       * draw an invented ladder. That is still exactly what happens for an instrument nobody has
+       * recorded: an honest candle chart, available instantly, for all 320 listings.
+       *
+       * What changed is that the venue's live tape is now recorded (live/feeds.ts, and
+       * live/recordScope.ts for which markets), so the biggest perps and the HIP-3 books - the
+       * equities, the metals, the indices - have real prints on disk and answer through the
+       * ordinary warehouse path below with a real footprint. Which is the whole point: nowhere
+       * else publishes orderflow on Tesla or on gold.
+       *
+       * A dataset with days on disk therefore takes the normal path, and everything else falls
+       * through to here. `dates.length` rather than the folder's existence, because the folder is
+       * created empty at the moment a market is declared and stays that way until the first fold -
+       * about fifteen minutes - and serving nothing at all during that window would turn opening a
+       * new instrument into an empty chart. */
+      const hlRecorded = venue === 'hyperliquid' && scanDatasets()
+        .some((d) => d.venue === 'hyperliquid' && d.symbol === symbol && d.dates.length > 0);
+      if (venue === 'hyperliquid' && !hlRecorded) {
         if (barType !== 'time') return json(400, { error: 'hyperliquid serves time bars only' });
         const startMs = Date.parse(`${from}T00:00:00Z`);
         const endMs = Date.parse(`${to}T00:00:00Z`) + 86_400_000;
@@ -2064,7 +2116,15 @@ const server = createServer((req, res) => {
         /* The instrument's OWN price step, so the client's Tick control means twenty ticks when it
            says x20 rather than twenty tenths of a dollar on an instrument that steps by a cent.
            Null while the venue table is still warming; the client keeps its configured value. */
-        exchangeTick: instrumentTick(ds.venue, symbol),
+        /* HYPERLIQUID HAS NO FIXED STEP to publish - its price carries five significant figures,
+           so the increment changes with the price - which is why the venue table has no entry for
+           it and the client used to fall back to its configured 0.10. On an instrument stored on a
+           $1 grid that made "x1" claim a dime and put the whole tick ladder an order of magnitude
+           out. The grid a symbol is stored on IS the venue's step at the price it was declared at
+           (live/recordScope.ts computes it from the venue's own rule), so that is the honest
+           answer here. */
+        exchangeTick: instrumentTick(ds.venue, symbol)
+          ?? (ds.venue === 'hyperliquid' && finest > 0 ? finest : null),
         venue: ds.venue,
         tick,
         tfMinutes: tfMs / 60_000,

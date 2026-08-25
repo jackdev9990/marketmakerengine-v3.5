@@ -17,16 +17,20 @@
  * accepted - refusing it would drop real trades to guard against a duplicate that may not exist,
  * and the official archive overwrites the whole day within about 24 hours either way.
  */
-import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, stat, unlink } from 'node:fs/promises';
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
+import { fsSymbol } from '../util/symbolPath.js';
 import type { Trade } from '../types.js';
 
 const JOURNAL_ROOT = join('data', 'journal');
 /* Thirty days, up from four: the journal stopped being only a healing buffer for the 1m
  * warehouse the day seconds timeframes started folding from it - it is now the seconds archive,
  * and its depth is exactly how far back a seconds chart can go. ~10-25MB per symbol-day. */
-const RETENTION_DAYS = 30;
+const RETENTION_DAYS = Number(process.env.JOURNAL_RETENTION_DAYS ?? 30);
+/* A ceiling in BYTES as well as in days - see the memo on sweepJournal for why the day count on
+   its own stopped being a limit once there were more than a couple of tapes. Gigabytes; 0 is off. */
+const MAX_BYTES = Number(process.env.JOURNAL_MAX_GB ?? 0) * 1e9;
 const FLUSH_MS = 2000;
 const SEEN_MAX = 60_000;
 
@@ -470,7 +474,7 @@ export function journalTrade(t: Trade, execId?: string): void {
   const key = `${t.venue}|${t.symbol}|${day}`;
   let b = buffers.get(key);
   if (!b) {
-    const dir = join(JOURNAL_ROOT, t.venue, t.symbol);
+    const dir = journalDir(t.venue, t.symbol);
     b = { dir, file: join(dir, `${day}.csv`), lines: [], writing: Promise.resolve() };
     buffers.set(key, b);
     /* A new day's buffer means yesterday's is done growing; keep the map from accumulating one
@@ -493,17 +497,17 @@ export async function flushJournal(): Promise<void> {
 
 /** Journal files for one venue+symbol, newest last. */
 export function journalDir(venue: string, symbol: string): string {
-  return join(JOURNAL_ROOT, venue, symbol);
+  return join(JOURNAL_ROOT, venue, fsSymbol(symbol));
 }
 
-/** Delete journal days older than the retention window. The archive owns them by then. */
-export async function sweepJournal(): Promise<void> {
-  const cutoff = utcDay(Date.now() - RETENTION_DAYS * 86_400_000);
+/** Every journal day file on disk, with its day, its size and where it lives. */
+async function journalFiles(): Promise<Array<{ day: string; path: string; bytes: number }>> {
+  const out: Array<{ day: string; path: string; bytes: number }> = [];
   let venues: string[] = [];
   try {
     venues = await readdir(JOURNAL_ROOT);
   } catch {
-    return; // no journal yet
+    return out; // no journal yet
   }
   for (const venue of venues) {
     let symbols: string[] = [];
@@ -520,15 +524,78 @@ export async function sweepJournal(): Promise<void> {
         continue;
       }
       for (const f of files) {
-        const day = f.replace(/\.csv$/, '');
-        if (day < cutoff) {
-          try {
-            await unlink(join(JOURNAL_ROOT, venue, symbol, f));
-          } catch {
-            /* a locked or vanished file is tomorrow's sweep's problem */
-          }
+        if (!f.endsWith('.csv')) continue;
+        const path = join(JOURNAL_ROOT, venue, symbol, f);
+        let bytes = 0;
+        try {
+          bytes = (await stat(path)).size;
+        } catch {
+          continue; // vanished between the listing and the question
         }
+        out.push({ day: f.slice(0, -4), path, bytes });
       }
     }
+  }
+  return out;
+}
+
+/**
+ * Delete journal days older than the retention window, and then - if a byte budget is set - the
+ * oldest days still standing until the whole journal fits inside it.
+ *
+ * THE DAY COUNT ALONE IS NOT A LIMIT, and that only became visible when the tapes multiplied.
+ * Thirty days is a promise about how far a seconds chart can look back; it says nothing about
+ * disk, because the bytes are the day count times however many datasets happen to be recorded.
+ * Two tapes at thirty days is a few gigabytes. The fifteen running on 2026-08-25 write about
+ * 1.9 GB a day between them, which is 57 GB at thirty days on a disk with 65 free - already a
+ * full disk in a month, before a single Hyperliquid market was added to it.
+ *
+ * A full disk is not a degraded chart. It is a journal that cannot be appended to, a fold that
+ * cannot write a day file, and a service that fails in whichever of those two ways happens first.
+ * So the budget is the real limit and the day count is the ceiling under it: when both are set,
+ * whichever bites first wins, and what gets dropped is always the OLDEST day across every dataset
+ * rather than a whole instrument. A seconds chart then reaches back as far as the disk allows and
+ * says so, which is a better failure than a site that stops answering at four in the morning.
+ *
+ * Off by default (0), because a byte budget that is wrong in the small direction silently shortens
+ * history, and the right number is a property of the machine rather than of this file.
+ */
+export async function sweepJournal(): Promise<void> {
+  const cutoff = utcDay(Date.now() - RETENTION_DAYS * 86_400_000);
+  const files = await journalFiles();
+  const kept: typeof files = [];
+  for (const f of files) {
+    if (f.day < cutoff) {
+      try {
+        await unlink(f.path);
+      } catch {
+        /* a locked or vanished file is tomorrow's sweep's problem */
+      }
+    } else {
+      kept.push(f);
+    }
+  }
+
+  if (!MAX_BYTES) return;
+  let total = kept.reduce((n, f) => n + f.bytes, 0);
+  if (total <= MAX_BYTES) return;
+  /* Oldest first, and TODAY is never a candidate: it is being appended to right now and the fold
+     reads it every fifteen minutes. */
+  const today = utcDay(Date.now());
+  const candidates = kept.filter((f) => f.day < today).sort((a, b) => (a.day < b.day ? -1 : 1));
+  let dropped = 0;
+  for (const f of candidates) {
+    if (total <= MAX_BYTES) break;
+    try {
+      await unlink(f.path);
+      total -= f.bytes;
+      dropped++;
+    } catch {
+      /* leave it for the next sweep rather than spinning on it */
+    }
+  }
+  if (dropped) {
+    console.warn(`[journal] over budget: dropped ${dropped} of the oldest day files, `
+      + `now ${(total / 1e9).toFixed(1)}GB of ${(MAX_BYTES / 1e9).toFixed(1)}GB`);
   }
 }

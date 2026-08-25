@@ -50,8 +50,12 @@ export interface FeedSpec {
   /** The venue id the warehouse, the journal and the catalogue know this feed by. */
   venue: string;
   wsUrl: string;
-  /** The subscribe frame for these symbols, or null when the URL already names the streams. */
-  subscribeFrame(symbols: string[], id: number): string | null;
+  /* The subscribe frame for these symbols, or null when the URL already names the streams.
+   *
+   * An ARRAY where the venue has no way to name more than one stream per frame: Hyperliquid's
+   * `subscribe` method takes a single `subscription` object, so twenty markets is twenty frames.
+   * Returning them together keeps that a property of the venue rather than of the socket loop. */
+  subscribeFrame(symbols: string[], id: number): string | string[] | null;
   /** One message to zero or more prints. Acknowledgements and heartbeats return nothing. */
   parse(data: string): RawPrint[];
   /** The venue's recent-trades REST tape, OLDEST FIRST. */
@@ -166,10 +170,10 @@ export function createTapeFeed(feed: FeedSpec): TapeFeed {
      event listener is caught by nothing: it reaches process.nextTick and takes the process down.
      That failure mode killed this server twice on 2026-08-23 from another module, so every send
      in here goes through one guarded call. */
-  function send(ws: WebSocket, frame: string | null): boolean {
+  function send(ws: WebSocket, frame: string | string[] | null): boolean {
     if (frame === null) return true;
     try {
-      ws.send(frame);
+      for (const one of Array.isArray(frame) ? frame : [frame]) ws.send(one);
       return true;
     } catch {
       return false;

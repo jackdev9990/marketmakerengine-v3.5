@@ -236,9 +236,107 @@ const coinbaseSpec: FeedSpec = {
   },
 };
 
+/* --------------------------------------------------------------- Hyperliquid */
+
+/* THE ONLY VENUE HERE WHOSE ORDERFLOW NOBODY ELSE SELLS.
+ *
+ * Hyperliquid publishes no bulk trade archive and no historical trades endpoint, so this file's
+ * usual arrangement - live tape in front, official day files healing it behind - has no behind.
+ * The chart used to say so honestly: /api/bars served Hyperliquid as OHLCV candles with
+ * `footprint: false`, because the venue's `candleSnapshot` is all there is to serve from, and a
+ * candle has no side split to build a cluster out of.
+ *
+ * What it DOES publish is every fill, live, on a public websocket - including the HIP-3 builder
+ * dexes, which is where the equities, the metals and the indices trade. Recorded from now on, that
+ * is a footprint of Tesla and gold that exists nowhere else, because the venues that list those
+ * instruments the ordinary way do not hand out their tape.
+ *
+ * The cost of it was measured before it was written, over ninety seconds on the live socket:
+ * sixteen markets - the six biggest perps and ten HIP-3 names - came to 47 prints a second and
+ * 185 MB of journal a day, BTC included. One Binance BTCUSDT tape costs more than all of them.
+ *
+ * THREE THINGS THIS VENUE DOES DIFFERENTLY, all of them load-bearing:
+ *
+ *   1. ONE SUBSCRIPTION PER MARKET. `subscribe` takes a single `subscription` object, so a socket
+ *      watching twenty coins sends twenty frames. Hence the array return.
+ *   2. THE AGGRESSOR IS NAMED, not inferred from a maker flag. `side` is "B" when the buyer
+ *      crossed and "A" when the seller did - established in live/hlLiq.ts against the venue's own
+ *      `crossed` flag over nine samples on both sides, not read off a docs page. Every other feed
+ *      in this file reports the PASSIVE side and has to be inverted; this one must NOT be, and
+ *      inverting it would leave volume exactly right while turning delta, CVD and every imbalance
+ *      upside down.
+ *   3. THE SEED IS TEN PRINTS. `recentTrades` answers with ten trades, newest first - not the
+ *      thousand every other venue here gives - so a restart leaves a real seam in the tape rather
+ *      than a healed one, and no archive will ever come along to fill it. Ten is still worth
+ *      asking for: it gives a fresh room a price to draw before the first live fill lands.
+ */
+function hyperliquidParse(data: string): RawPrint[] {
+  let msg: { channel?: string; data?: unknown };
+  try {
+    msg = JSON.parse(data) as typeof msg;
+  } catch {
+    return [];
+  }
+  if (msg.channel !== 'trades' || !Array.isArray(msg.data)) return [];
+  const out: RawPrint[] = [];
+  for (const t of msg.data as Array<Record<string, unknown>>) {
+    const p = hyperliquidPrint(t);
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+/** One `trades` row - the same shape on the websocket and on `recentTrades`. */
+function hyperliquidPrint(t: Record<string, unknown>): RawPrint | null {
+  const price = parseFloat(String(t.px));
+  const size = parseFloat(String(t.sz));
+  const ts = Number(t.time);
+  const symbol = String(t.coin ?? '');
+  if (!(price > 0) || !(size > 0) || !Number.isFinite(ts) || !symbol) return null;
+  return {
+    ts,
+    price,
+    size,
+    side: t.side === 'B' ? 'buy' : 'sell',
+    symbol,
+    /* `tid` is the venue's fill id and is a NUMBER large enough to lose precision as one - it is
+       past 9e14 already. Stringified from whatever JSON.parse made of it, which is what the
+       journal dedupes on and what a day file carries. */
+    ...(t.tid != null ? { id: String(t.tid) } : {}),
+  };
+}
+
+const hyperliquidSpec: FeedSpec = {
+  venue: 'hyperliquid',
+  wsUrl: 'wss://api.hyperliquid.xyz/ws',
+  subscribeFrame: (symbols) => symbols.map((coin) =>
+    JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin } })),
+  parse: hyperliquidParse,
+  async seed(symbol) {
+    const res = await politeFetch('https://api.hyperliquid.xyz/info', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'recentTrades', coin: symbol }),
+    });
+    if (!res) return [];
+    const list = await res.json() as Array<Record<string, unknown>> | null;
+    if (!Array.isArray(list)) return [];
+    const out: RawPrint[] = [];
+    /* Newest first; reversed so the accumulator sees time moving forward. */
+    for (let i = list.length - 1; i >= 0; i--) {
+      const p = hyperliquidPrint(list[i]!);
+      if (p) out.push(p);
+    }
+    return out;
+  },
+  /* The venue closes a socket that has said nothing for sixty seconds, and a HIP-3 book can be
+     quiet for longer than that in the middle of the night. */
+  heartbeat: { everyMs: 30_000, frame: JSON.stringify({ method: 'ping' }) },
+};
+
 /* ------------------------------------------------------------------- registry */
 
-const SPECS: FeedSpec[] = [binanceUmSpec, binanceSpotSpec, bybitSpotSpec, coinbaseSpec];
+const SPECS: FeedSpec[] = [binanceUmSpec, binanceSpotSpec, bybitSpotSpec, coinbaseSpec, hyperliquidSpec];
 
 const built = new Map<string, TapeFeed>();
 for (const spec of SPECS) built.set(spec.venue, createTapeFeed(spec));

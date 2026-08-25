@@ -18,6 +18,7 @@
 import { readFileSync, readdirSync, existsSync, openSync, readSync, closeSync, fstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
+import { fsSymbol } from '../util/symbolPath.js';
 import { loadManifest, writeDayBars, datasetDir, type DatasetKey } from '../store/warehouse.js';
 import type { FootprintBar, Trade } from '../types.js';
 
@@ -26,7 +27,7 @@ const tfMsOf = (label: string): number =>
 
 /** Every grid a symbol has on disk, so a 15m chart and a 1m chart agree about today. */
 export function datasetKeysFor(venue: string, symbol: string): DatasetKey[] {
-  const symbolDir = join('data', 'bars', venue, symbol);
+  const symbolDir = join('data', 'bars', venue, fsSymbol(symbol));
   if (!existsSync(symbolDir)) return [];
   return readdirSync(symbolDir)
     .map((d) => /^t([\d.]+)_(\d+[mh])$/.exec(d))

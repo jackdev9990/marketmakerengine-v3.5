@@ -21,6 +21,8 @@ import { recordDepth, setDepthRecording, sweepDepthJournal } from './depthJourna
 import { parseTapeCsv, parseTapeCsvChunked, importTrades, journalOffsetFor, tailWindow } from '../ingest/importTape.js';
 import { startIntegrity } from './integrity.js';
 import { acquireRecorderLock, releaseRecorderLock, recorderLockStatus } from './recorderLock.js';
+import { hyperliquidSeeds, ensureGrid } from './recordScope.js';
+import { symbolFromPath } from '../util/symbolPath.js';
 
 const IMPORT_EVERY_MS = 15 * 60_000;
 /* How often a process that is not the recorder asks again. Comfortably shorter than the lock's
@@ -45,7 +47,7 @@ function recordedSymbols(venue: string): string[] {
   const dir = join('data', 'bars', venue);
   if (!existsSync(dir)) return [];
   try {
-    return readdirSync(dir).filter((s) => existsSync(join(dir, s)));
+    return readdirSync(dir).filter((s) => existsSync(join(dir, s))).map(symbolFromPath);
   } catch {
     return [];
   }
@@ -217,8 +219,34 @@ export function foldTodaySync(venue: string, symbol: string): void {
   importTrades(venue, symbol, parseTapeCsv(file, venue, symbol, offset), from);
 }
 
+/* DECLARED DATASETS, for the venues that publish nothing to download.
+ *
+ * recordedPairs() reads what is on disk, and what is on disk arrives because an archive was
+ * downloaded into it. Hyperliquid has no archive, so the folder it would be adopted from never
+ * appears - and until it does, the one venue whose HIP-3 books put equities and metals on a
+ * public tape records nothing at all.
+ *
+ * So the venue is asked what is worth recording (live/recordScope.ts) and the empty grid is
+ * created ahead of the tape. From there it is an ordinary dataset: the same socket loop, the same
+ * journal, the same fifteen-minute fold, adopted by the same sweep that picks up a backfill.
+ *
+ * Deliberately not awaited by the caller. The four archive venues must start recording on time
+ * whatever Hyperliquid's API is doing, and adopt() runs every fifteen minutes anyway - so a slow
+ * answer here costs a few minutes of one venue's tape rather than the boot of all five. */
+function seedDeclaredDatasets(): void {
+  if (process.env.HL_TAPE === '0') return;
+  void hyperliquidSeeds().then((seeds) => {
+    const made = seeds.filter(ensureGrid);
+    if (made.length) {
+      console.log(`[recorder] declared ${made.length} hyperliquid datasets: `
+        + made.map((s) => `${s.symbol}@${s.tick}`).join(', '));
+    }
+  }).catch((e) => console.warn(`[recorder] hyperliquid seeding failed: ${(e as Error).message}`));
+}
+
 /** Start recording every stored symbol and keep the warehouse topped up. */
 export function startRecorder(port: number | null = null): void {
+  seedDeclaredDatasets();
   const pairs = recordedPairs();
   if (!pairs.length) {
     console.log('[recorder] no local datasets - nothing to record');

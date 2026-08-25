@@ -103,7 +103,13 @@ export class HttpGaveUp extends Error {
 }
 
 export interface PoliteOptions {
-  method?: 'GET' | 'HEAD';
+  /* POST is here for ONE reason and it is not a write. Hyperliquid's whole read API is a single
+     POST endpoint - `info`, with the question in the body - so a venue that publishes candles,
+     metadata and recent trades cannot be asked anything at all through a GET. Retrying it is safe
+     precisely because nothing behind it changes state; the day a real write needs this, it wants
+     its own path rather than this one's backoff. */
+  method?: 'GET' | 'HEAD' | 'POST';
+  body?: string;
   headers?: Record<string, string>;
   /** total attempts before throwing HttpGaveUp */
   attempts?: number;
@@ -118,7 +124,7 @@ export interface PoliteOptions {
  * Throws {@link HttpGaveUp} when retries are exhausted - never silently reports absence.
  */
 export async function politeFetch(url: string, opts: PoliteOptions = {}): Promise<Response | null> {
-  const { method = 'GET', headers, attempts = 6, absentOn = [404], signal } = opts;
+  const { method = 'GET', body, headers, attempts = 6, absentOn = [404], signal } = opts;
   const q = queueFor(url);
   let lastStatus = 0;
 
@@ -126,7 +132,7 @@ export async function politeFetch(url: string, opts: PoliteOptions = {}): Promis
     await q.acquire();
     let res: Response;
     try {
-      res = await fetch(url, { method, headers, signal });
+      res = await fetch(url, { method, headers, signal, ...(body != null ? { body } : {}) });
     } catch (e) {
       q.release();
       if (signal?.aborted) throw e;

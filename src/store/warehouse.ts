@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync, renameSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fsSymbol } from '../util/symbolPath.js';
 import type { FootprintBar } from '../types.js';
 
 /**
@@ -39,7 +40,7 @@ const tfLabel = (ms: number): string =>
   ms % 3_600_000 === 0 ? `${ms / 3_600_000}h` : `${ms / 60_000}m`;
 
 export const datasetDir = (k: DatasetKey, root = 'data'): string =>
-  join(root, 'bars', k.venue, k.symbol, `t${k.tickSize}_${tfLabel(k.tfMs)}`);
+  join(root, 'bars', k.venue, fsSymbol(k.symbol), `t${k.tickSize}_${tfLabel(k.tfMs)}`);
 
 const manifestPath = (k: DatasetKey, root = 'data'): string =>
   join(datasetDir(k, root), '_manifest.json');

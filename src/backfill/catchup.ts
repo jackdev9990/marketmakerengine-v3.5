@@ -13,6 +13,7 @@ import { readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { backfillRange, VENUES } from './run.js';
 import { loadManifest, saveManifest } from '../store/warehouse.js';
+import { symbolFromPath } from '../util/symbolPath.js';
 
 const BARS_ROOT = join('data', 'bars');
 
@@ -36,8 +37,9 @@ export function listGrids(): Grid[] {
     if (!VENUES[venueId]) continue; // only grids we know how to fetch
     const vDir = join(BARS_ROOT, venueId);
     if (!statSync(vDir).isDirectory()) continue;
-    for (const symbol of readdirSync(vDir)) {
-      const sDir = join(vDir, symbol);
+    for (const dirName of readdirSync(vDir)) {
+      const symbol = symbolFromPath(dirName);
+      const sDir = join(vDir, dirName);
       if (!statSync(sDir).isDirectory()) continue;
       for (const gridName of readdirSync(sDir)) {
         const m = /^t([0-9.]+)_(\d+)([mh])$/.exec(gridName);

@@ -29,6 +29,7 @@ import { appendFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
+import { fsSymbol } from '../util/symbolPath.js';
 import { subscribeBybitBook, type BookSnapshot } from './bybitBook.js';
 
 const ROOT = join('data', 'depth');
@@ -73,7 +74,7 @@ export function niceStep(raw: number): number {
 }
 
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-const dirFor = (venue: string, symbol: string): string => join(ROOT, venue, symbol);
+const dirFor = (venue: string, symbol: string): string => join(ROOT, venue, fsSymbol(symbol));
 const fileFor = (venue: string, symbol: string, day: string): string =>
   join(dirFor(venue, symbol), `${day}.csv`);
 

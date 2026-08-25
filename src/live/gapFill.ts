@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import type { FootprintBar } from '../types.js';
 import { datasetKeysFor, readDayFile } from '../ingest/importTape.js';
 import { writeDayBars, loadManifest, type DatasetKey } from '../store/warehouse.js';
+import { symbolFromPath } from '../util/symbolPath.js';
 
 const MINUTE = 60_000;
 
@@ -242,7 +243,7 @@ export async function fillGaps(venue: string, symbol: string, date: string): Pro
 function recorded(venue: string): string[] {
   const root = join('data', 'bars', venue);
   if (!existsSync(root)) return [];
-  return readdirSync(root);
+  return readdirSync(root).map(symbolFromPath);
 }
 
 /**
