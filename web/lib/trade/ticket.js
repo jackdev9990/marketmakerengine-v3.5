@@ -22,7 +22,6 @@
  *   where it was, because the next thing that happens is a correction, not a re-entry.
  */
 import { fmtUsd, fmtSize, fmtPx, makeCloid } from './format.js';
-import { placeMarketOrder, placeLimitOrder, setLeverage, assetInfo } from './exchange.js';
 import { askConfirm } from '../ask.js';
 
 const el = (tag, cls, text) => {
@@ -45,6 +44,9 @@ const MIN_NOTIONAL = 10;
  *   agent()         the decrypted agent handle, or null
  *   mark()          the current mark price for the coin
  *   chartPrice()    the last price the CHART is showing, as a fallback before marks arrive
+ *   broker()        the thing that fills orders - Hyperliquid, or the paper account. One shape
+ *                   either way, which is the point: there is exactly one order form in this
+ *                   product and what changes is who fills it.
  *   status(text,kind) print a line in the panel's status strip
  */
 export function createTicket(host, ctx) {
@@ -295,13 +297,11 @@ export function createTicket(host, ctx) {
   let levTimer = null;
   function commitLeverage() {
     render();
-    const agent = ctx.agent();
-    if (!agent) return;
+    if (!ctx.canTrade()) return;
     clearTimeout(levTimer);
     levTimer = setTimeout(async () => {
       try {
-        await setLeverage({
-          agentAccount: agent.account,
+        await ctx.broker().setLeverage({
           coin: ctx.coin(),
           leverage: leverage(),
           isCross: levMode.textContent === 'Cross',
@@ -357,7 +357,7 @@ export function createTicket(host, ctx) {
   /** Why the button is off, in words, or null when it is on. */
   function blockingReason(usd, px) {
     if (!ctx.coin()) return 'This instrument is not listed on Hyperliquid';
-    if (!ctx.agent()) return 'Enable trading first';
+    if (!ctx.canTrade()) return 'Enable trading first';
     if (!ctx.account()?.ready) return 'Waiting for the account';
     if (type === 'limit' && !(Number.isFinite(px) && px > 0)) return 'Enter a limit price';
     if (!(usd > 0)) return 'Enter a size';
@@ -395,8 +395,7 @@ export function createTicket(host, ctx) {
     lastSubmit = Date.now();
 
     const coin = ctx.coin();
-    const agent = ctx.agent();
-    if (!coin || !agent) return;
+    if (!coin || !ctx.canTrade()) return;
 
     const usd = notional();
     const px = workingPrice();
@@ -427,10 +426,11 @@ export function createTicket(host, ctx) {
     const sizeArg = unit === 'coin' ? { size: num(szInput.value) } : { sizeUsd: usd };
 
     try {
+      const broker = ctx.broker();
       const res = type === 'market'
-        ? await placeMarketOrder({ agentAccount: agent.account, coin, isBuy, reduceOnly, tpPx: tp, slPx: sl, cloid, ...sizeArg })
-        : await placeLimitOrder({
-          agentAccount: agent.account, coin, isBuy, limitPx: px, reduceOnly,
+        ? await broker.placeMarket({ coin, isBuy, reduceOnly, tpPx: tp, slPx: sl, cloid, ...sizeArg })
+        : await broker.placeLimit({
+          coin, isBuy, limitPx: px, reduceOnly,
           tif: postBox.checked ? 'Alo' : 'Gtc', tpPx: tp, slPx: sl, cloid, ...sizeArg,
         });
       reportResult(res, { isBuy, coin, dp });
@@ -485,7 +485,7 @@ export function createTicket(host, ctx) {
         levMode.textContent = pos.leverage.type === 'isolated' ? 'Isolated' : 'Cross';
       }
       try {
-        const a = await assetInfo(coin);
+        const a = await ctx.broker().assetInfo(coin);
         if (a.onlyIsolated) levMode.textContent = 'Isolated';
         if (leverage() > a.maxLeverage) levVal.value = String(a.maxLeverage);
       } catch { /* the panel already says the market is not tradable */ }

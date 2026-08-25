@@ -15,18 +15,35 @@
  * exported, imported and shared between workspaces, and which exchange somebody's real money
  * goes to is not a thing that should ride along inside a chart layout.
  */
-const KEY_NET = 'orderflow.trade.network.v1';
+const KEY_NET = 'orderflow.trade.network.v2';
 const KEY_ACK = 'orderflow.trade.mainnetAck.v1';
 
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode: session only */ } };
 
-/** 'testnet' | 'mainnet'. Anything unrecognised - including a cleared store - reads as testnet. */
-export function getNetwork() {
-  return read(KEY_NET) === 'mainnet' ? 'mainnet' : 'testnet';
+/**
+ * THREE MODES, and the panel is only ever in one:
+ *
+ *   paper     a balance in this browser, filled against the live tape. No wallet, no exchange
+ *             account, nothing to deposit. This is the DEFAULT, because it is the only one
+ *             somebody can be trading in ten seconds after finding this site.
+ *   testnet   real Hyperliquid signing, play money.
+ *   mainnet   real Hyperliquid signing, real money, and it has to be asked for.
+ *
+ * Anything unrecognised - including a cleared store - reads as paper.
+ */
+export function getMode() {
+  const v = read(KEY_NET);
+  return v === 'mainnet' || v === 'testnet' ? v : 'paper';
 }
 
-export const isTestnet = () => getNetwork() !== 'mainnet';
+export const isPaper = () => getMode() === 'paper';
+
+/** Which Hyperliquid the SIGNING tier points at. Paper never reaches it; testnet is the default. */
+export const isTestnet = () => getMode() !== 'mainnet';
+
+/** Kept for callers that only care which network the live path uses. */
+export const getNetwork = () => (getMode() === 'mainnet' ? 'mainnet' : 'testnet');
 
 /** Record that a specific master wallet accepted the real-money warning. */
 export function armMainnet(masterAddress) {
@@ -47,10 +64,11 @@ export function mainnetArmed(masterAddress) {
  * Choose the network. Testnet is always allowed. Mainnet requires the connected wallet to have
  * accepted the warning first - a caller that has not shown it gets an exception, not an order.
  */
-export function setNetwork(net, masterAddress) {
-  if (net !== 'mainnet') { write(KEY_NET, 'testnet'); return 'testnet'; }
+export function setMode(mode, masterAddress) {
+  if (mode === 'paper') { write(KEY_NET, 'paper'); return 'paper'; }
+  if (mode === 'testnet') { write(KEY_NET, 'testnet'); return 'testnet'; }
   if (!mainnetArmed(masterAddress)) {
-    throw new Error('setNetwork: mainnet needs an explicit acknowledgement from this wallet first');
+    throw new Error('setMode: mainnet needs an explicit acknowledgement from this wallet first');
   }
   write(KEY_NET, 'mainnet');
   return 'mainnet';
@@ -67,4 +85,13 @@ export const webBase = () => (isTestnet()
   : 'https://app.hyperliquid.xyz');
 
 /** The word to print in the panel header. Short, because it sits in a badge. */
-export const networkLabel = () => (isTestnet() ? 'Testnet' : 'Mainnet');
+export const modeLabel = () => ({ paper: 'Paper', testnet: 'Testnet', mainnet: 'Mainnet' }[getMode()]);
+
+/** One line under the badge saying what the mode actually means. */
+export const modeBlurb = () => ({
+  paper: 'A practice balance in this browser, filled against the live tape. No wallet needed.',
+  testnet: "Hyperliquid's test network. Real signing, play money.",
+  mainnet: 'Real orders with real money on Hyperliquid.',
+}[getMode()]);
+
+export const networkLabel = modeLabel;

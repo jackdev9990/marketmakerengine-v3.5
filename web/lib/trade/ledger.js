@@ -9,8 +9,7 @@
  * no long-press, no confirmation for a cancel - cancelling a resting order is not destructive and
  * a dialog in front of it is the reason people miss the fill.
  */
-import { fmtUsd, fmtSize, fmtPx, fmtPct, makeCloid } from './format.js';
-import { cancelOrder, cancelOrders, closePosition } from './exchange.js';
+import { fmtUsd, fmtSize, fmtPx, fmtPct } from './format.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -27,7 +26,7 @@ const timeOf = (ms) => {
 
 /**
  * @param {HTMLElement} host
- * @param {object} ctx  coin(), account(), agent(), asset(), status(), onPickPrice(px)
+ * @param {object} ctx  coin(), account(), broker(), canTrade(), asset(), status(), onPickPrice(px)
  */
 export function createLedger(host, ctx) {
   const root = el('div', 'tp-ledger');
@@ -48,13 +47,10 @@ export function createLedger(host, ctx) {
 
   /* --------------------------------------------------------------- actions */
   async function doClose(pos, fraction) {
-    const agent = ctx.agent();
-    if (!agent) return;
+    if (!ctx.canTrade()) return;
     ctx.status(`Closing ${fraction === 1 ? 'all of' : `${Math.round(fraction * 100)}% of`} ${pos.coin}...`, 'pending');
     try {
-      const res = await closePosition({
-        agentAccount: agent.account, coin: pos.coin, positionSize: pos.szi, fraction, cloid: makeCloid(),
-      });
+      const res = await ctx.broker().close({ coin: pos.coin, positionSize: pos.szi, fraction });
       const bad = (res?.response?.data?.statuses || []).find((s) => s?.error);
       ctx.status(bad ? bad.error : `Closed ${pos.coin}`, bad ? 'error' : 'ok');
     } catch (err) {
@@ -63,10 +59,9 @@ export function createLedger(host, ctx) {
   }
 
   async function doCancel(order) {
-    const agent = ctx.agent();
-    if (!agent) return;
+    if (!ctx.canTrade()) return;
     try {
-      const res = await cancelOrder({ agentAccount: agent.account, coin: order.coin, oid: order.oid });
+      const res = await ctx.broker().cancel({ coin: order.coin, oid: order.oid });
       const bad = (res?.response?.data?.statuses || []).find((s) => typeof s === 'object' && s?.error);
       ctx.status(bad ? bad.error : 'Order cancelled', bad ? 'error' : 'ok');
     } catch (err) {
@@ -75,10 +70,9 @@ export function createLedger(host, ctx) {
   }
 
   async function doCancelAll(orders) {
-    const agent = ctx.agent();
-    if (!agent || !orders.length) return;
+    if (!ctx.canTrade() || !orders.length) return;
     try {
-      await cancelOrders({ agentAccount: agent.account, orders });
+      await ctx.broker().cancelMany({ orders });
       ctx.status(`Cancelled ${orders.length} order${orders.length === 1 ? '' : 's'}`, 'ok');
     } catch (err) {
       ctx.status(err?.message || 'Cancel failed', 'error');

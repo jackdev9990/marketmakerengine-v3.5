@@ -6,12 +6,18 @@
  * not something you consult and dismiss, and a window that covers the chart you are trading off
  * is worse than no window.
  *
- * FOUR STATES, and the panel is only ever in one of them:
+ * THREE MODES - paper, testnet, mainnet - and FOUR STATES. Paper is the default and it reaches
+ * `ready` immediately: no wallet, no signature, no exchange account, a balance in this browser
+ * filled against the live tape. The two live modes walk the states:
  *
  *   blocked    the region check said no. Nothing else renders; the charts carry on as normal.
  *   connect    no wallet. A list of the wallets this browser actually has, and nothing else.
  *   enable     a wallet, but no agent approved on this network. One button, one signature.
  *   ready      the ticket, the position and the ledger.
+ *
+ * The SAME ticket and the SAME ledger drive all three, through a broker that either signs and
+ * posts to Hyperliquid or keeps the balance here. A paper mode built as a separate screen would
+ * drift from the live one within a week, and then the practice stops being practice.
  *
  * The state machine is deliberately explicit rather than a pile of hidden elements: a trading
  * surface that shows a live-looking form while it is not actually connected is how somebody
@@ -22,15 +28,19 @@
  */
 import { createTicket } from './ticket.js';
 import { createLedger } from './ledger.js';
-import { createAccount } from './account.js';
+import { createBroker } from './broker.js';
 import { assetInfo, approveAgent, listAgents } from './exchange.js';
 import { getOrCreateAgent, loadAgent, clearAgent, getAgentAddress } from './agent.js';
 import { hlCoinFor, resetSymbolMemo } from './symbol.js';
 import { setLines } from './lines.js';
 import * as wallet from './wallet.js';
 import { geoVerdict, blockedText, resetGate } from './gate.js';
-import { getNetwork, setNetwork, armMainnet, mainnetArmed, networkLabel, webBase, isTestnet } from './env.js';
+import {
+  getMode, setMode, isPaper, armMainnet, mainnetArmed, modeLabel, modeBlurb, webBase, isTestnet,
+} from './env.js';
 import { fmtUsd } from './format.js';
+import { PAPER_START_BALANCE } from './paper.js';
+import { showMenuAt } from '../menu.js';
 import { askConfirm, notice } from '../ask.js';
 
 const MIN_W = 260;
@@ -77,7 +87,8 @@ export function openTradePanel(api) {
 
   panel = {
     el: root, handle, body, api,
-    account: createAccount(),
+    mode: getMode(),
+    broker: null,
     coin: null,
     asset: null,
     agent: null,
@@ -87,8 +98,10 @@ export function openTradePanel(api) {
     ticket: null,
     ledger: null,
     unsubs: [],
+    marksTimer: null,
     width: 0,
   };
+  mountBroker();
 
   let stored = NaN;
   try { stored = Number(localStorage.getItem(KEY_W)); } catch { /* private mode: the default */ }
@@ -117,25 +130,83 @@ export function openTradePanel(api) {
   onViewportResize = () => { if (panel) applyWidth(panel.el.getBoundingClientRect().width); };
   addEventListener('resize', onViewportResize);
 
-  /* The account feed drives everything below the header, so one subscription re-renders the
-     whole lower half rather than each piece polling for itself. */
-  panel.unsubs.push(panel.account.subscribe(() => {
-    if (!panel) return;
-    refreshAgentState();
-    panel.ledger?.render();
-    panel.ticket?.render();
-    paintAccountBar();
-    pushLines();
-  }));
-
   /* Ask the browser's wallets to announce themselves NOW, so the connect list is populated by the
-     time the panel has finished painting rather than a frame after the first click. */
-  wallet.startDiscovery();
+     time the panel has finished painting rather than a frame after the first click. Skipped in
+     paper, which has no use for a wallet at all. */
+  if (!isPaper()) wallet.startDiscovery();
   panel.unsubs.push(wallet.onChange(() => { if (panel) onWalletChanged(); }));
   panel.unsubs.push(wallet.onList(() => { if (panel && panel.state === 'connect') paint(); }));
 
   paint();
   boot();
+}
+
+/* THE BROKER for the current mode, and the one subscription that redraws everything below the
+ * header when the account changes. Re-mounted when the mode changes, because paper and live are
+ * different accounts and nothing about one should survive into the other. */
+function mountBroker() {
+  panel.brokerOff?.();
+  panel.broker?.destroy?.();
+  panel.broker = createBroker(panel.mode);
+  panel.brokerOff = panel.broker.subscribe(() => {
+    if (!panel) return;
+    if (!isPaper()) refreshAgentState();
+    panel.ledger?.render();
+    panel.ticket?.render();
+    paintAccountBar();
+    pushLines();
+  });
+  startPricePump();
+}
+
+/* PAPER NEEDS PRICES AND HAS NO ACCOUNT FEED TO GET THEM FROM.
+ *
+ * Two sources, and neither costs a new connection to the exchange:
+ *   - the CHART's own last print for the market on screen, which is the tape this site already
+ *     streams. It is the right price to fill against precisely because it is the one the person
+ *     is looking at: a fill lands where the cluster says it landed.
+ *   - this box's cached mark list for every other coin, so a position in a market the chart is
+ *     not showing still prices. Polled slowly; it is a readout, not a fill.
+ *
+ * The live modes get all of this on the account feed already, so the pump is a no-op there. */
+function startPricePump() {
+  clearInterval(panel.marksTimer);
+  panel.marksTimer = null;
+  if (!isPaper()) return;
+
+  const pumpChart = () => {
+    if (!panel?.coin) return;
+    const px = Number(panel.api.price?.());
+    if (Number.isFinite(px) && px > 0) panel.broker.setPrices({ [panel.coin]: px });
+  };
+  const pumpMarks = async () => {
+    if (!panel) return;
+    try {
+      const res = await fetch('/api/hl/marks', { cache: 'no-store' });
+      if (!res.ok) return;
+      const j = await res.json();
+      if (!panel || !j?.marks) return;
+      /* The chart's own price wins for the coin on screen - it is fresher than a ten second
+         cache, and it is what the person can see. */
+      const marks = { ...j.marks };
+      if (panel.coin) delete marks[panel.coin];
+      panel.broker.setPrices(marks);
+    } catch { /* the panel keeps the prices it has */ }
+  };
+
+  pumpMarks();
+  panel.marksTimer = setInterval(() => { pumpMarks(); }, 15_000);
+  /* The chart price is pushed on every frame the chart draws, which is what `repaint` already
+     signals - but a quiet market draws no frames, so a slow tick backs it up. */
+  panel.chartTimer = setInterval(pumpChart, 1000);
+  pumpChart();
+}
+
+/** Can this panel actually send an order right now? */
+function canTrade() {
+  if (!panel) return false;
+  if (isPaper()) return true;
+  return !!panel.agent && panel.state === 'ready';
 }
 
 /* THE CHART'S COPY of what the account is holding. Pushed rather than pulled: the draw loop runs
@@ -146,7 +217,7 @@ function pushLines() {
   if (!panel) return;
   const symbol = panel.api.symbol?.() || null;
   if (!symbol || !panel.coin || panel.state !== 'ready') { setLines(null); return; }
-  const acct = panel.account.state;
+  const acct = panel.broker.state;
   setLines({
     symbol,
     coin: panel.coin,
@@ -164,7 +235,7 @@ export function closeTradePanel() {
   for (const off of panel.unsubs) { try { off(); } catch { /* already gone */ } }
   panel.ticket?.destroy();
   panel.ledger?.destroy();
-  panel.account.detach();
+  panel.broker?.destroy?.();
   panel.el.remove();
   if (onViewportResize) { removeEventListener('resize', onViewportResize); onViewportResize = null; }
   panel = null;
@@ -181,6 +252,17 @@ export function tradePanelSetPrice(px) { panel?.ticket?.setPrice(px); }
 /* ------------------------------------------------------------------- boot */
 
 async function boot() {
+  /* PAPER SKIPS ALL OF IT. No region check, because nothing is being routed anywhere; no wallet,
+     because there is nothing to sign; no agent, because there is no exchange. It is ready the
+     moment the coin resolves, which is the entire point of it existing. */
+  if (isPaper()) {
+    panel.state = 'ready';
+    await repoint();
+    if (!panel) return;
+    paint();
+    return;
+  }
+
   /* The verdict first: a blocked region should never see a connect button, let alone a form. */
   panel.verdict = await geoVerdict();
   if (!panel) return;
@@ -205,6 +287,9 @@ async function repoint() {
   panel.asset = null;
   if (coin) {
     try { panel.asset = await assetInfo(coin); } catch { panel.asset = null; }
+    /* The paper book needs the asset's own precision and maximum leverage: without them a size
+       rounds to the wrong lot and the liquidation price is computed against a guess. */
+    if (panel.asset) panel.broker.setMeta?.(coin, panel.asset);
   }
   if (!panel) return;
   paintHeader();
@@ -221,14 +306,15 @@ async function onWalletChanged() {
     panel.agent = null;
     panel.agentAddress = null;
     panel.approvedAt = 0;
-    await panel.account.detach();
+    await panel.broker.detach?.();
     panel.state = 'connect';
     paint();
     return;
   }
   panel.agentAddress = await getAgentAddress(session.address).catch(() => null);
   panel.agent = await loadAgent(session.address).catch(() => null);
-  await panel.account.attach(session.address);
+  panel.broker.setAgent?.(panel.agent);
+  await panel.broker.attach?.(session.address);
   refreshAgentState();
   paint();
 }
@@ -244,7 +330,7 @@ function refreshAgentState() {
   if (!panel) return;
   const session = wallet.connected();
   if (!session || !panel.agentAddress) { setState(session ? 'enable' : 'connect'); return; }
-  const acct = panel.account.state;
+  const acct = panel.broker.state;
   const mine = panel.agentAddress.toLowerCase();
   const reported = acct.agent?.address?.toLowerCase() || null;
   const live = reported === mine && (!acct.agent.validUntil || acct.agent.validUntil > Date.now());
@@ -286,18 +372,28 @@ function paintHeader() {
   coinEl.textContent = panel.coin || symbol;
   coinEl.classList.toggle('is-untradable', !panel.coin);
   coinEl.title = panel.coin
-    ? `Trading ${panel.coin} perpetual on Hyperliquid`
+    ? `${isPaper() ? 'Practising on' : 'Trading'} the ${panel.coin} perpetual`
     : `${symbol} is not listed as a Hyperliquid perpetual`;
-  netEl.textContent = networkLabel();
-  netEl.classList.toggle('is-live', !isTestnet());
+  netEl.textContent = modeLabel();
+  netEl.title = modeBlurb();
+  netEl.classList.toggle('is-live', getMode() === 'mainnet');
+  netEl.classList.toggle('is-paper', isPaper());
   const session = wallet.connected();
-  walletEl.textContent = session ? wallet.shortAddress(session.address) : '';
-  walletEl.hidden = !session;
+  if (isPaper()) {
+    /* In paper the same slot carries the practice balance's own verb: start again. */
+    walletEl.textContent = 'Reset';
+    walletEl.title = 'Start the practice account over';
+    walletEl.hidden = false;
+  } else {
+    walletEl.textContent = session ? wallet.shortAddress(session.address) : '';
+    walletEl.title = 'Wallet and agent';
+    walletEl.hidden = !session;
+  }
 }
 
 function paintAccountBar() {
   if (!panel?.acctBar) return;
-  const a = panel.account.state;
+  const a = panel.broker.state;
   const bar = panel.acctBar;
   bar.textContent = '';
   if (panel.state !== 'ready') { bar.hidden = true; return; }
@@ -331,11 +427,11 @@ function paint() {
   const head = el('header', 'tp-head');
   const coinEl = el('span', 'tp-coin');
   const netEl = el('button', 'tag tp-net');
-  netEl.title = 'Switch between Hyperliquid testnet and mainnet';
-  netEl.addEventListener('click', switchNetwork);
+  netEl.title = 'Paper, testnet or mainnet';
+  netEl.addEventListener('click', switchMode);
   const walletEl = el('button', 'ctl tp-wallet');
   walletEl.title = 'Wallet and agent';
-  walletEl.addEventListener('click', openWalletMenu);
+  walletEl.addEventListener('click', () => (isPaper() ? resetPaper() : openWalletMenu()));
   const close = el('button', 'ctl icon tp-x', '×');
   close.title = 'Close the trade column';
   close.addEventListener('click', () => panel.api.closed?.());
@@ -422,7 +518,7 @@ function paintEnable(host) {
   box.append(el('p', 'tp-dim',
     'The key can place and cancel orders on your account. Hyperliquid does not let it withdraw or move funds - only your wallet can do that. It expires in 30 days, and you can revoke it any time on Hyperliquid.'));
 
-  const go = el('button', 'btn primary tp-enablebtn', `Enable trading on ${networkLabel()}`);
+  const go = el('button', 'btn primary tp-enablebtn', `Enable trading on ${modeLabel()}`);
   go.addEventListener('click', async () => {
     go.disabled = true;
     const label = go.textContent;
@@ -436,6 +532,7 @@ function paintEnable(host) {
       });
       panel.agent = agent;
       panel.agentAddress = agent.address;
+      panel.broker.setAgent?.(agent);
       panel.approvedAt = Date.now();
       status('Trading enabled', 'ok');
       setState('ready');
@@ -482,9 +579,10 @@ function ticketCtx() {
   return {
     coin: () => panel?.coin || null,
     asset: () => panel?.asset || null,
-    account: () => panel?.account.state || null,
-    agent: () => panel?.agent || null,
-    mark: () => (panel?.coin ? panel.account.state.marks?.[panel.coin] : NaN),
+    account: () => panel?.broker.state || null,
+    broker: () => panel?.broker,
+    canTrade,
+    mark: () => (panel?.coin ? panel.broker.state.marks?.[panel.coin] : NaN),
     chartPrice: () => Number(panel?.api.price?.()) || NaN,
     status,
   };
@@ -494,8 +592,9 @@ function ledgerCtx() {
   return {
     coin: () => panel?.coin || null,
     asset: () => panel?.asset || null,
-    account: () => panel?.account.state || null,
-    agent: () => panel?.agent || null,
+    account: () => panel?.broker.state || null,
+    broker: () => panel?.broker,
+    canTrade,
     status,
     onPickPrice: (px) => panel?.ticket?.setPrice(px),
   };
@@ -524,52 +623,111 @@ function status(text, kind = 'ok') {
 
 /* ------------------------------------------------------------ the two menus */
 
-async function switchNetwork() {
-  const session = wallet.connected();
-  if (!isTestnet()) {
-    setNetwork('testnet');
-    await afterNetworkChange();
-    status('Back on testnet', 'ok');
-    return;
-  }
-  if (!session) {
-    await notice('Connect first', 'Connect the wallet you want to trade with before switching to mainnet - the confirmation is recorded against that wallet.');
-    return;
-  }
-  if (!mainnetArmed(session.address)) {
-    const ok = await askConfirm(
-      'Trade with real money',
-      `Mainnet orders are placed with real funds from ${wallet.shortAddress(session.address)} and cannot be undone. Place one small order first and confirm it lands where you expect.`,
-      'Use mainnet',
-      true,
-    );
-    if (!ok) return;
-    armMainnet(session.address);
-  }
-  setNetwork('mainnet', session.address);
-  await afterNetworkChange();
-  status('Mainnet. Orders are real from here.', 'warn');
+/* THE MODE SWITCH. Three choices in one small menu rather than a badge that cycles: a control
+ * that has to be pressed twice to find out where it landed is the wrong control for a thing that
+ * decides whether an order costs money. */
+async function switchMode() {
+  const rows = [
+    { mode: 'paper', label: 'Paper', note: 'Practice balance in this browser' },
+    { mode: 'testnet', label: 'Testnet', note: 'Real signing, play money' },
+    { mode: 'mainnet', label: 'Mainnet', note: 'Real money on Hyperliquid' },
+  ];
+  const at = panel.head.netEl.getBoundingClientRect();
+  showMenuAt(
+    { x: at.left, y: at.bottom + 4, minW: 190 },
+    rows.map((r) => ({ label: `${r.label} - ${r.note}`, checked: getMode() === r.mode, action: r.mode })),
+    (mode) => void chooseMode(mode),
+  );
 }
 
-async function afterNetworkChange() {
+async function chooseMode(next) {
+  if (!panel || next === getMode()) return;
+
+  if (next === 'mainnet') {
+    const session = wallet.connected();
+    if (!session) {
+      await notice(
+        'Connect first',
+        'Connect the wallet you want to trade with before switching to mainnet - the confirmation is recorded against that wallet.',
+      );
+      return;
+    }
+    if (!mainnetArmed(session.address)) {
+      const ok = await askConfirm(
+        'Trade with real money',
+        `Mainnet orders are placed with real funds from ${wallet.shortAddress(session.address)} and cannot be undone. `
+        + 'Place one small order first and confirm it lands where you expect.',
+        'Use mainnet',
+        true,
+      );
+      if (!ok) return;
+      armMainnet(session.address);
+    }
+    setMode('mainnet', session.address);
+  } else {
+    setMode(next);
+  }
+
+  panel.mode = getMode();
+  await afterModeChange();
+  status(
+    panel.mode === 'mainnet' ? 'Mainnet. Orders are real from here.'
+      : panel.mode === 'testnet' ? 'Testnet. Real signing, play money.'
+        : 'Paper. Practising against the live tape, nothing is routed anywhere.',
+    panel.mode === 'mainnet' ? 'warn' : 'ok',
+  );
+}
+
+async function afterModeChange() {
   resetSymbolMemo();
   resetGate();
   panel.agent = null;
   panel.agentAddress = null;
   panel.approvedAt = 0;
-  await panel.account.detach();
+  /* A new mode is a new account: the old broker's feed, its positions and its chart lines all go
+     with it rather than lingering under a different balance. */
+  setLines(null);
+  await panel.broker.detach?.();
+  mountBroker();
+
+  if (isPaper()) {
+    panel.state = 'ready';
+    await repoint();
+    if (!panel) return;
+    paint();
+    return;
+  }
+
   panel.verdict = await geoVerdict({ fresh: true });
   if (!panel) return;
   if (!panel.verdict?.allowed) { panel.state = 'blocked'; paint(); return; }
   await repoint();
+  if (!panel) return;
+  if (!wallet.connected()) await wallet.restore().catch(() => null);
   await onWalletChanged();
+}
+
+/** In paper the header's right-hand button starts the practice account over. */
+async function resetPaper() {
+  const s = panel.broker.summary?.();
+  const ok = await askConfirm(
+    'Start the practice account over',
+    `This wipes the paper balance back to ${fmtUsd(PAPER_START_BALANCE)} and forgets every position, order and fill.`
+    + (s ? ` It is at ${fmtUsd(s.equity)} now, ${fmtUsd(s.pnl, { sign: true })} over ${s.trades} fill${s.trades === 1 ? '' : 's'}.` : ''),
+    'Start over',
+    true,
+  );
+  if (!ok || !panel) return;
+  panel.broker.reset();
+  setLines(null);
+  status(`Practice account reset to ${fmtUsd(PAPER_START_BALANCE)}`, 'ok');
 }
 
 async function openWalletMenu() {
   const session = wallet.connected();
   if (!session) return;
   const agentAddr = panel.agentAddress;
-  const validUntil = panel.account.state.agent?.validUntil;
+  const validUntil = panel.broker.state.agent?.validUntil;
   const lines = [
     `Wallet ${wallet.shortAddress(session.address)} via ${session.name}.`,
     agentAddr ? `Trade key ${wallet.shortAddress(agentAddr)}${validUntil ? `, valid until ${new Date(validUntil).toISOString().slice(0, 10)}` : ''}.` : 'No trade key on this device yet.',

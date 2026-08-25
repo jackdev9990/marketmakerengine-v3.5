@@ -92,6 +92,9 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   color: #e8b23a;
   border-color: color-mix(in srgb, #e8b23a 45%, transparent);
 }
+/* Paper is the default and the safe one, so it does not shout: the WORD is the signal, and the
+   only badge that gets a colour is the one where an order costs money. */
+.tp-net.is-paper { color: var(--ink-dim); }
 .tp-wallet {
   font: var(--w-medium) var(--t-xs)/1 var(--mono);
   color: var(--ink-dim);
