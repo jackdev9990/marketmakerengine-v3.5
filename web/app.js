@@ -60,7 +60,7 @@ import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js'
 import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js';
-import { loadTabs, saveTabs, renderTabs, startRename } from './lib/tabs.js';
+import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, INDICATORS, RAIL, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
@@ -2969,7 +2969,7 @@ function legendHeadLines() {
   const title = [
     { s: S.symbol || '', c: I, w: 600, pri: 1 },
     { s: periodLabel(), c: F, pri: 2 },
-    { s: S.venue || '', c: F, pri: 3 },
+    { s: venueLabel(S.venue), c: F, pri: 3 },
   ].filter((x) => x.s);
 
   const ohlc = [];
@@ -4077,7 +4077,16 @@ function draw() {
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
     ctx.setLineDash(gridDash);
-    for (const t of tt) {
+  /* AND NO TWO OF THEM ARE PRINTED ON TOP OF EACH OTHER.
+   *
+   * The nudge above pushes a label that would hang off an edge back inside, which is right - and
+   * on a phone, where the axis carries three or four labels and the last one is always in that
+   * margin, it pushed the final label straight onto its neighbour: "12:0013:00" under the chart,
+   * two times fused into one string. A label that cannot be placed without landing on the one
+   * before it is dropped; the gridline it belongs to is still drawn, which is what the gridline
+   * is for. */
+  let lastRight = -Infinity;
+  for (const t of tt) {
       /* The SAME x the candles use - the bar's own anchor, CPL gutter and sub-bar pan included.
          This pass had a private `i * bw`, which parted company with the pane grid below (which
          did include them) whenever the gutter was open or a drag held a fraction of a bar: one
@@ -5739,6 +5748,8 @@ function draw() {
     if (lx - half < cplW + 2) lx = cplW + 2 + half;
     if (lx + half > cplW + barsW - 2) lx = cplW + barsW - 2 - half;
     if (gapXs.some((gx) => Math.abs(gx - lx) < half + 9)) continue;
+    if (lx - half < lastRight + 6) continue;
+    lastRight = lx + half;
     /* The row of times under the chart, on the grid like the prices up the side of it. */
     ctx.fillText(label, tGrid.snap(lx), tGrid.snap(L.timeY + 14));
   }
@@ -6771,7 +6782,7 @@ function chrome() {
      on every repaint to learn a fact the string already carries is work for nothing. ticker.js
      falls back to its own tail list, which is right for every name this venue set contains. */
   setTicker($('symBtn'), S.symbol);
-  $('venueBtn').textContent = `${S.venue}${S.market ? ' · ' + S.market : ''}`;
+  $('venueBtn').textContent = `${venueLabel(S.venue)}${S.market ? ' · ' + S.market : ''}`;
   /* When a non-time bar type is running, the timeframe is not what decides a bar - saying "15m"
    * there would be a lie. Show the type and its threshold instead. */
   paintTfQuick();

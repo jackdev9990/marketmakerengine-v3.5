@@ -31,9 +31,30 @@ export function saveTabs(state, panel) {
   localStorage.setItem(keyFor(panel), JSON.stringify({ tabs: state.tabs, active: state.active }));
 }
 
+/* A VENUE HAS A NAME, and the id is not it.
+ *
+ * This was a chain of string replacements that knew about Bybit and about Binance, so every venue
+ * added since wore its own slug in the tab strip: `hyperliquid` beside `Bybit`, `coinbase` beside
+ * `Binance USDT-M`. It reads as a placeholder somebody forgot to finish, which on a tab strip -
+ * the most-looked-at strip of text in the application - is the whole impression.
+ *
+ * The names are the ones the instrument picker uses, so a venue is called the same thing where it
+ * is chosen and where it is shown. An id with no entry falls back to itself rather than to a
+ * guess: a slug is a worse label than a name and a better one than the wrong name. */
+const VENUE_LABEL = {
+  bybit: 'Bybit',
+  'bybit-spot': 'Bybit Spot',
+  'binance-um': 'Binance USDT-M',
+  'binance-cm': 'Binance COIN-M',
+  'binance-spot': 'Binance Spot',
+  coinbase: 'Coinbase',
+  hyperliquid: 'Hyperliquid',
+};
+
+export const venueLabel = (id) => VENUE_LABEL[id] || id || '';
+
 export function tabLabel(t) {
-  const venue = t.venue === 'bybit' ? 'Bybit' : t.venue.replace('binance-', 'Binance ').replace('spot', 'Spot');
-  return t.name || `${t.timeframe} ${t.symbol} ${venue}`;
+  return t.name || `${t.timeframe} ${t.symbol} ${venueLabel(t.venue)}`;
 }
 
 /**
