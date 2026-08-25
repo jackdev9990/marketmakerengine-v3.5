@@ -67,6 +67,64 @@ for (const id of ALL_GROUPS) {
   try { openSettingsDialog(id, api); ok++; }
   catch (e) { console.error(`  settings group ${id}: THREW ${e.message}`); bad++; }
 }
+/* AND THE PAGE STAYS SCANNABLE.
+ *
+ * Every field in the tree carries an explanation, and for a long time every one of them printed
+ * under its own row - fifteen controls, sixty lines of prose, a page nobody could scan. The
+ * sentence lives behind a mark on the row now (see addHelp), and the failure mode of that change
+ * is silent: a future row that appends its help straight into the page looks perfectly fine in a
+ * diff and undoes the whole thing one row at a time.
+ *
+ * So the shape is asserted rather than remembered. A freshly rendered page holds NO help block at
+ * all - the block is built the moment the mark is pressed and not before - and any page carrying a
+ * field with help carries the mark that reaches it.
+ */
+const { renderPage } = await import('../web/lib/settings-dialog.js');
+const { PAGES: LAYOUT_PAGES } = await import('../web/lib/settings-layout.js');
+
+const walkNodes = (n, out = []) => {
+  out.push(n);
+  for (const c of n.children || []) walkNodes(c, out);
+  return out;
+};
+const hasClass = (n, c) => String(n.className || '').split(' ').includes(c);
+/* What the layout says this page can explain: a plain path, a path row, or a multi-control row
+   with its own sentence. Deliberately coarse - it answers "is there anything to explain here",
+   which is the question the mark answers too. */
+const fieldOf = (path) => {
+  const [g, k] = String(path).split('.');
+  return (settings[g] || { fields: {} }).fields[k];
+};
+const pageExplains = (page) => (page.rows || []).some((spec) => {
+  if (typeof spec === 'string') return !!(fieldOf(spec) || {}).help;
+  if (!spec || typeof spec !== 'object') return false;
+  if (spec.help) return true;
+  if (spec.path) return !!(fieldOf(spec.path) || {}).help;
+  if (Array.isArray(spec.row) && spec.row.length === 1) return !!(fieldOf(spec.row[0]) || {}).help;
+  return false;
+});
+
+let printed = 0;
+let unreachable = [];
+for (const pages of Object.values(LAYOUT_PAGES)) {
+  for (const page of pages) {
+    let built;
+    try { built = renderPage(page, settings, noop, api, noop); }
+    catch (e) { console.error(`  settings page ${page.id}: THREW ${e.message}`); bad++; continue; }
+    const nodes = walkNodes(built);
+    printed += nodes.filter((n) => hasClass(n, 'fld-help')).length;
+    if (pageExplains(page) && !nodes.some((n) => hasClass(n, 'fld-why'))) unreachable.push(page.id);
+  }
+}
+if (printed) {
+  console.error(`  ${printed} help paragraph(s) printed before anyone asked - they belong behind the row's mark`);
+  bad++;
+}
+if (unreachable.length) {
+  console.error(`  pages whose help has no mark to reach it: ${unreachable.join(', ')}`);
+  bad++;
+}
+
 /* EVERY registered indicator window, discovered rather than listed - the hand-kept list here
    missed vol/tc/cs the day they were added, which is exactly the drift this file's own header
    warns about. */
