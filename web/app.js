@@ -859,12 +859,27 @@ const toShell = (msg) => {
  * still boots bare, and bare is precisely the state with no control on screen to change it - a
  * chart with nothing at the top and nothing down the left, which is what the owner reported.
  *
- * The tab record is the evidence and it is unambiguous. A view cell's tab carries `view`; a chart
- * tab carries a SYMBOL and no view. Bare plus a symbol plus no view is a cell that was handed an
- * instrument by a build that forgot to tell the shell, so it says it now, once, on boot. A real
- * view cell is untouched because its tab still names its view. */
+ * THE EVIDENCE IS A SAVED TAB, NOT THE ONE IN MEMORY, and getting that wrong un-bares the views
+ * themselves. Both cases arrive with `view=…&bare=1` on the URL - the shell copies the layout's
+ * `src` into the query either way - so the query cannot tell them apart. What can: a cell that was
+ * handed an instrument WROTE a tab for this panel, and a view cell that has never been anything
+ * else has no tab record at all. `loadTabs` hides that difference by falling back to a default
+ * BTCUSD tab, which names a symbol and carries no view - so reading TABS instead of the store
+ * healed every fresh liquidation map, news feed and flow feed into a chart with a toolbar over it.
+ *
+ * So: a saved record, whose active tab names a symbol and no view. Anything else stays as it is. */
 if (document.body.classList.contains('bare-chart')) {
-  const boot = TABS.tabs[TABS.active] ?? TABS.tabs[0];
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(
+      !PANEL || PANEL === 'p1' ? 'orderflow.tabs.v2' : `orderflow.tabs.v2.${PANEL}`,
+    ) || 'null');
+  } catch {
+    /* no readable record is the same answer as no record: leave the cell as the shell made it */
+  }
+  const boot = saved && Array.isArray(saved.tabs)
+    ? saved.tabs[Math.min(saved.active ?? 0, saved.tabs.length - 1)]
+    : null;
   if (boot && boot.symbol && !boot.view) {
     document.body.classList.remove('bare-chart');
     toShell({ t: 'unbare' });
