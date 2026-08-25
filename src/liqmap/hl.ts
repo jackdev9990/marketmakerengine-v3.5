@@ -69,7 +69,9 @@ function tag(init: RequestInit, background: boolean): RequestInit {
   return { ...init, headers };
 }
 
-async function hlFetch(url: string, init: RequestInit, tries = 3, background = false): Promise<Response | null> {
+/* Exported because the desk-deposit watcher (src/live/hlDeposits.ts) reads the same venue through
+   the same cooldown: two callers with two retry policies is how a box gets itself rate-limited. */
+export async function hlFetch(url: string, init: RequestInit, tries = 3, background = false): Promise<Response | null> {
   /* Already refused: yield the whole request rather than joining the queue that caused it. */
   if (hlRateLimited()) return null;
   for (let i = 0; i < tries; i++) {

@@ -63,6 +63,7 @@ import { startHlTwap, noteTwapSlice, noteTwapOrder, hlTwapStatus, type TwapStart
 /* THE ONE EVENT IN THE REFERENCE CHANNEL THAT IS NOT ABOUT A POSITION: a desk arriving with
    money. It comes off Hyperliquid's global transaction stream, which costs nothing from the /info
    budget this box spends on the map sweep. See hlChain.ts. */
+import { startHlDeposits, hlDepositsStatus } from './hlDeposits.js';
 import { startHlChain, hlChainStatus, type ChainDeposit } from './hlChain.js';
 import { startHlStake, hlStakeStatus, type StakeEvent } from './hlStake.js';
 /* THE COUNTER ON THE FIREHOSE. Every public trade this file already receives is also five minutes
@@ -513,6 +514,9 @@ export const hlLiqStatus = () => ({
   fillsWs: hlFillsWsStatus(),
   twap: hlTwapStatus(),
   chain: hlChainStatus(),
+  /* The desk watchlist: how many addresses, how many rows it has published, and whether the
+     venue is refusing it. A quiet day and a broken watcher look identical without these. */
+  desks: hlDepositsStatus(),
   /* Staking is rare enough - about one and a half rows a day - that a broken watcher and a quiet
      week look identical from outside for a long time. `actions` climbing with `belowFloor` is the
      shape of a working one on a normal day; `actions` flat for a week says the stream stopped
@@ -1483,6 +1487,11 @@ export async function startHlLiq(coinLimit = Number(process.env.HL_LIQ_COINS ?? 
   /* Straight to the ring, like a TWAP: a deposit is one event with a hash of its own and needs
      none of collect()'s machinery, which exists to glue the many fills of one forced close. */
   startHlChain((d: ChainDeposit) => push({ ...d }), noteTwapOrder);
+  /* AND THE DESKS, whose deposits the bridge cannot see: most of the reference's deposit rows
+     never touch Arbitrum, and the wallets they land in hold nothing afterwards. See hlDeposits.ts
+     for the two readings that were wrong before this one. Straight to the ring like a bridge row -
+     one event, none of collect()'s burst machinery. */
+  startHlDeposits((d) => push({ ...d } as HlLiquidation));
   /* Staking rows. NOT off the chain stream - that is a one-in-two-thousand sample and a staking
      action would never land in it; the watcher reads the leaderboard's staking BALANCES instead,
      which is why it is handed the same address list the deposit filter uses. Straight to the ring
