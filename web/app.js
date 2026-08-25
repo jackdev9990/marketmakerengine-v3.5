@@ -38,6 +38,8 @@ import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
 import { optOf as frvpOpt } from './lib/frvp.js';
+import { setPositionContext } from './lib/position-draw.js';
+import { assetOf, tickerParts } from './lib/ticker.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
 import * as TF from './lib/timefmt.js';
@@ -4198,6 +4200,9 @@ function draw() {
   toolGeom.tickSize = cfg('chart.tickSize');
   toolGeom.priceDecimals = S.finestTick > 0
     ? Math.max(0, Math.min(8, -Math.floor(Math.log10(S.finestTick)))) : 1;
+  /* Which asset a quantity is counted in. The position tool prints sizes in it, and the name has
+     to be the instrument's own - "0.412 BTC", never a bare number the reader has to place. */
+  setPositionContext({ unit: assetOf(tickerParts(S.symbol)[0]) });
   /* Open interest and liquidations, for the fixed-range profile's info label - the reference
    * measure tool prints OI Delta and both rekt totals, and a label that quietly dropped them
    * would be a shorter answer to the same question rather than an honest one.
@@ -6983,8 +6988,18 @@ function statusFields() {
       sbIb: { html: 'Initial B.', on: cfg('tpoIb.show') === true },
       sbVp: { html: 'Volume P.', on: cfg('tpoVp.show') === true },
     } : { sbSingle: '', sbIb: '', sbVp: '' }),
-    sbZone: chartOnly(`<b>${esc(cfg('data.chartTimezone') || 'UTC')}</b>${CHEV}`),
-    sbTz: `UTC <b>${clock}</b>`,
+    /* ONE CONTROL, not two that say UTC thirty pixels apart.
+     *
+     * The bar carried a Chart View Timezone chip reading "UTC v" and, immediately after it, a
+     * clock reading "UTC 22:14:24". Two buttons, the same word twice, and - the part that made it
+     * a fault rather than a repetition - the SAME menu behind both of them. The clock already
+     * names the zone it is counting in, so it is the control; the chip was a second door to a
+     * room you were already standing in.
+     *
+     * Off a chart there is no chart timezone to set, so what is left is the plain window clock. */
+    sbTz: onChart
+      ? `<b>${clock}</b> ${esc(cfg('data.chartTimezone') || 'UTC')}${CHEV}`
+      : `<b>${clock}</b> UTC`,
   };
 }
 

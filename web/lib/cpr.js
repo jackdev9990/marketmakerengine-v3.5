@@ -64,6 +64,47 @@ export function drawCpr(ctx, profile, geom, cfg) {
   const inVa = (p) => Number.isFinite(profile.vah) && p <= profile.vah && p >= profile.val;
   const threshold = cfg.clusterFilter ? cfg.filterThreshold : 0;
   const valueOf = (r) => (cfg.filterBy === 'Delta' ? Math.abs(r.delta) : cfg.filterBy === 'Trades' ? r.trades : r.total);
+  const labelOf = (r) => {
+    const val = cfg.textType === 'Text Split' ? r.delta : r.total;
+    return cfg.domShortNumbers ? short(val) : full(val, 0);
+  };
+
+  /* THE NUMBERS GET THEIR OWN COLUMN, and the bars get what is left.
+   *
+   * Both used to be measured from the same edge: a bar grew out of the gutter's origin and the
+   * row's value was printed AT that origin, which is the one x every single bar covers. So the
+   * longest rows - the ones worth reading - drew straight through their own digits, and the
+   * column read as a rendering fault rather than as a profile. The label strip is reserved out of
+   * the gutter first, once, at the end away from the bars; nothing overlaps and the values line up
+   * as a column of right-aligned numbers.
+   *
+   * ONE SIZE for the whole column. The size was derived per row from that row's height, so a
+   * clipped row at either edge printed a size or two smaller than its neighbours - a ragged column
+   * of numbers, which is the same fault the cluster grid was fixed for. */
+  const gauge = profile.rows.find((r) => {
+    const y = yOf(r.price + rowTick);
+    return y >= geom.clipTop && y <= geom.clipBottom;
+  }) || profile.rows[0];
+  const rowSpan = Math.abs(yOf(gauge.price) - yOf(gauge.price + rowTick));
+  const textOn = cfg.textType !== 'None' && rowSpan >= 8;
+  const textPx = Math.max(7, Math.min(10, Math.floor(rowSpan) - 2));
+  let labelW = 0;
+  if (textOn) {
+    ctx.font = `${textPx}px ${font}`;
+    for (const r of profile.rows) {
+      if (threshold && valueOf(r) < threshold) continue;
+      const y = yOf(r.price + rowTick);
+      if (y + rowSpan < geom.clipTop || y > geom.clipBottom) continue;
+      labelW = Math.max(labelW, ctx.measureText(labelOf(r)).width);
+    }
+    /* Never more than half the gutter: a wide number must not squeeze the bars out of existence,
+       and past that point the profile has stopped being a profile. */
+    labelW = Math.min(gutterW * 0.5, Math.ceil(labelW) + 6);
+  }
+  /* Which END the numbers stand at: the one the bars grow AWAY from. */
+  const barSpan = Math.max(2, gutterW - 2 - labelW);
+  const barOrigin = cfg.flipSide ? gutterX + gutterW : gutterX + labelW;
+  const textX = cfg.flipSide ? gutterX + labelW - 4 : gutterX + gutterW - 2;
 
   for (const r of profile.rows) {
     if (threshold && valueOf(r) < threshold) continue;
@@ -80,8 +121,8 @@ export function drawCpr(ctx, profile, geom, cfg) {
     const hClipped = Math.min(geom.clipBottom, yTop + h) - yClipped;
     if (hClipped <= 0) continue;
 
-    const w = Math.max(cOne, cSnap((r.total / profile.maxTotal) * (gutterW - 2)));
-    const x = cSnap(cfg.flipSide ? gutterX + gutterW - w : gutterX);
+    const w = Math.max(cOne, cSnap((r.total / profile.maxTotal) * barSpan));
+    const x = cSnap(cfg.flipSide ? barOrigin - w : barOrigin);
     const isPoc = r.price === profile.poc;
 
     /* THE SAME LATTICE the cluster grid uses, and the same opaque fill.
@@ -122,18 +163,15 @@ export function drawCpr(ctx, profile, geom, cfg) {
     }
     ctx.globalAlpha = 1;
 
-    if (cfg.textType !== 'None' && h >= 8) {
-      const val = cfg.textType === 'Text Split' ? r.delta : r.total;
-      const label = cfg.domShortNumbers ? short(val) : full(val, 0);
-      ctx.font = `${Math.max(7, Math.min(10, h - 2))}px ${font}`;
+    if (textOn) {
+      ctx.font = `${textPx}px ${font}`;
       ctx.fillStyle = !cfg.filterTextColor ? PALETTE.inkDim
         : cfg.textType === 'Text Split'
           ? (r.delta >= 0 ? cfg.textColorDeltaPos : cfg.textColorDeltaNeg)
           : cfg.textColorVolume;
       if (cfg.overrideTextColor) ctx.fillStyle = cfg.textColorVolume;
-      ctx.textAlign = cfg.flipSide ? 'right' : 'left';
-      ctx.fillText(label, cSnap(cfg.flipSide ? gutterX + gutterW - 2 : gutterX + 2),
-        cSnap(yTop + h - Math.max(0, (h - 8) / 2)));
+      ctx.textAlign = 'right';
+      ctx.fillText(labelOf(r), cSnap(textX), cSnap(yTop + h - Math.max(0, (h - 8) / 2)));
       ctx.textAlign = 'left';
     }
   }
@@ -154,7 +192,9 @@ export function drawCpr(ctx, profile, geom, cfg) {
   }
 
   if (cfg.showOhlcCandle && profile.ohlc) {
-    const cx = cfg.flipSide ? gutterX + 6 : gutterX + gutterW - 6;
+    /* The gutter's OUTER edge, which is the end the bars grow out of - the opposite end is the
+       reserved label column, and a candle standing in it would be back on top of the numbers. */
+    const cx = cfg.flipSide ? gutterX + gutterW - 6 : gutterX + 6;
     const o = profile.ohlc;
     ctx.strokeStyle = PALETTE.inkDim;
     ctx.lineWidth = 1;

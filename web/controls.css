@@ -205,6 +205,32 @@ button.sb:hover,
   color: var(--ink);
 }
 
+/* -------------------------------------------------- the field role, INSIDE THE FURNITURE
+ *
+ * A hairline around a transparent body is right for a field on a surface you are reading: the
+ * frame is the quietest way to say "there is a control here" when there is room to be quiet.
+ *
+ * In a toolbar there is no room. Three outlined boxes in a row - instrument, period, tick - draw
+ * six vertical hairlines across the densest 300 pixels in the window, and the eye reads six edges
+ * before it reads three values. Every desktop terminal answers this the same way and it is the
+ * opposite of the surface answer: the cell gets a GROUND one step off the band and no frame at
+ * all. One edge each instead of two, and the value is what you see first.
+ *
+ * Scoped to the bands, deliberately. The same group in a dialog keeps its hairline, because there
+ * it is being read. */
+.bar .sym-group,
+.bar .tf-group,
+.bar .stepper {
+  background: var(--panel-2);
+  border-color: transparent;
+}
+.bar .sym-group:hover,
+.bar .tf-group:hover,
+.bar .stepper:hover {
+  background: var(--panel-3);
+  border-color: transparent;
+}
+
 /* A welded group is one field with zones inside it, not a row of fields: its children give up
    their own body and keep only their type and their ink. */
 .sym-group > *,

@@ -26,7 +26,12 @@
 
 :root[data-appearance='tv'] {
   --r: 4px;
-  --r-sm: 3px;
+  /* THE TIGHT CORNER, one value. This was 3px while the window furniture rounds at 2 - see "THE
+     WINDOW FURNITURE IS NOT A PAGE" in style.css - which put two nearly-identical small radii in
+     one appearance. A pair of corners a pixel apart is not a distinction anybody can see and is
+     exactly the drift the control system's ONE RADIUS rule exists to stop, so the small corner
+     and the chrome corner are the same corner. */
+  --r-sm: 2px;
   --r-surface: 6px;
   /* THE THEME TUNES THE TOKEN; THE SURFACE USES IT. This appearance had written its own shadow
      twice - a window at .5 over 48px and a menu at .45 over 32px - which is two answers to "a
@@ -55,8 +60,14 @@
   --t-2xl: 24px;
   --t-3xl: 29px;
   --h-menu: 26px;
-  --h-bar: 38px;
-  --h-status: 22px;
+  /* THE BANDS DO NOT TAKE THE EXTRA RUNG. Everything else in this appearance does - it is a port
+     of a roomier chrome and the type carries that deliberately - but the window furniture is
+     glanced at rather than read, and at 38px this toolbar was the reason the top of the window
+     read as a web page. See "THE WINDOW FURNITURE IS NOT A PAGE" in style.css, which re-points
+     the control tokens inside a band; these are the bands those controls stand in. */
+  --h-tabs: 26px;
+  --h-bar: 30px;
+  --h-status: 20px;
   --accent: #2962ff;
   --accent-hover: #1e53e5;
   /* The blue-black ground, stated here as the stylesheet fallback. The chrome-theme machinery
@@ -219,7 +230,7 @@
 }
 
 /* The dividers are real rules between GROUPS, nothing between members of a group. */
-:root[data-appearance='tv'] .bar .div { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+:root[data-appearance='tv'] .bar .div { width: 1px; height: 14px; background: var(--line); margin: 0 4px; }
 
 /* ------------------------------------------------------------------ the rail */
 
@@ -231,7 +242,10 @@
 
 :root[data-appearance='tv'] .tabs {
   background: var(--bg);
-  padding: 4px 6px;
+  /* The strip is the tab plus its seat, and nothing else: eight pixels of padding around a 24px
+     pill made a 33px band to switch between two names in. Two and the pill's own 22 come to the
+     token above it, which is the point of having a token. */
+  padding: 2px 5px;
   gap: 2px;
 }
 /* ONE rule at the foot, not three. The canvas already draws its own hairline over the time axis,
@@ -242,12 +256,17 @@
 :root[data-appearance='tv'] .tab {
   color: var(--ink-dim);
   border: 0;
-  height: 24px;
+  /* FROM THE TOKEN, not from a number beside it. This said 24 while --h-tabs said 30 and the base
+     sheet sized the same pill at --h-tabs minus 4 - so the strip's height and the height of the
+     thing in it were two independent facts, and moving the band left the pill where it was. */
+  height: calc(var(--h-tabs) - 4px);
 }
 :root[data-appearance='tv'] .tab:hover { color: var(--ink); }
+/* NO WELL INSIDE A WELL - see the note on .tab-tf in style.css. The period qualifies the tab's
+   name; it is not a second object sitting on the first one. */
 :root[data-appearance='tv'] .tab-tf {
-  background: var(--track);
-  color: var(--ink-dim);
+  background: transparent;
+  color: var(--ink-faint);
 }
 :root[data-appearance='tv'] .tab.on .tab-tf { color: var(--ink); }
 

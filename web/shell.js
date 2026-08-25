@@ -1150,7 +1150,6 @@ const zoneMenu = (btn) => {
   chipMenu(btn, ZONES.map((z) => ({ label: z, action: z, checked: z === cur })),
     (z) => sendSet('data.chartTimezone', z));
 };
-wireChip('sbZone', zoneMenu);
 wireChip('sbTz', zoneMenu);
 wireChip('sbTick', () => sendToFocused('period'));
 /* The layer toggles. The shell reads the CURRENT value out of the same stored tree the chip was

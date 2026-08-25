@@ -94,10 +94,10 @@
     title="Volume profile beside the TPO profile. Click to show or hide."></button>
   <button class="sb" id="sbTick" type="button"
     title="Tick multiplier and bar period. Click to open Select Period."></button>
-  <button class="sb" id="sbZone" type="button"
-    title="Chart View Timezone. Note: this option is for the visual time axis only, it does not affect candle start or session calculations."></button>
+  <!-- The clock IS the timezone control. It stood beside a separate "UTC v" chip that opened the
+       same menu - two buttons, the same word twice, thirty pixels apart. See the note in app.js. -->
   <button class="sb" id="sbTz" type="button"
-    title="UTC clock. Click to change the chart view timezone.">UTC</button>
+    title="Chart view timezone. This sets the visual time axis only - it does not affect candle start or session calculations."></button>
   <!-- Feedback and the build stamp sit LEFT of the spacer: the bottom-right corner belongs to
        the chart's navigation cluster now, and nothing else stands under it. -->
   <button class="sb-btn" id="sbFeedback" type="button" title="Report a bug or ask for something">

@@ -604,10 +604,10 @@ export function applyChromeTheme(name) {
  * whole pixels and a computed ramp lands on 10.5 and 12.25.
  */
 const UI_SCALES = {
-  Compact: { xxs: 8, xs: 9, sm: 10, md: 11, lg: 13, xl: 15, xxl: 20, xxxl: 24, ctl: 24, bar: 34 },
-  Default: { xxs: 9, xs: 10, sm: 11, md: 12, lg: 14, xl: 17, xxl: 22, xxxl: 27, ctl: 26, bar: 38 },
-  Large: { xxs: 10, xs: 11, sm: 12.5, md: 13.5, lg: 16, xl: 19, xxl: 25, xxxl: 31, ctl: 30, bar: 42 },
-  Larger: { xxs: 11, xs: 12, sm: 14, md: 15, lg: 17, xl: 21, xxl: 28, xxxl: 34, ctl: 34, bar: 48 },
+  Compact: { xxs: 8, xs: 9, sm: 10, md: 11, lg: 13, xl: 15, xxl: 20, xxxl: 24, ctl: 20, bar: 26, tabs: 22, status: 18 },
+  Default: { xxs: 9, xs: 10, sm: 11, md: 12, lg: 14, xl: 17, xxl: 22, xxxl: 27, ctl: 22, bar: 30, tabs: 26, status: 20 },
+  Large: { xxs: 10, xs: 11, sm: 12.5, md: 13.5, lg: 16, xl: 19, xxl: 25, xxxl: 31, ctl: 26, bar: 34, tabs: 29, status: 22 },
+  Larger: { xxs: 11, xs: 12, sm: 14, md: 15, lg: 17, xl: 21, xxl: 28, xxxl: 34, ctl: 30, bar: 40, tabs: 34, status: 26 },
 };
 
 /* The faces on offer under Interface font. Plex is the product's own and the default; the rest
@@ -636,9 +636,24 @@ export function applyUiType(scaleName, fontName) {
     '--t-2xl': `${s.xxl}px`,
     '--t-3xl': `${s.xxxl}px`,
     '--h-ctl': `${s.ctl}px`,
+    /* EACH BAND IS ITS OWN NUMBER.
+     *
+     * The strip and the status bar were derived from the toolbar - 66% of it and 55% of it - and a
+     * ratio is the wrong relationship between them: a tab strip holds one row of names, a toolbar
+     * holds controls with padding above and below them, and a status bar holds a line of text.
+     * They are three different jobs, and the arithmetic tying them together is why lowering the
+     * toolbar to a terminal's height would have dragged the other two below legibility with it.
+     * Stated, one per band, per scale.
+     *
+     * These are written INLINE on the root element, so once this module has run the table is the
+     * last word on every band in the window - it outranks the stylesheets and both appearance
+     * sheets. What the sheets still own is the FIRST FRAME, before any of this has loaded, so the
+     * tokens there and the Default row here have to agree or a fresh install resizes its own
+     * chrome a beat after it appears. They are in style.css (--h-tabs/--h-bar/--h-status) and in
+     * theme-tv.css beside them. */
     '--h-bar': `${s.bar}px`,
-    '--h-tabs': `${Math.round(s.bar * 0.66)}px`,
-    '--h-status': `${Math.round(s.bar * 0.55)}px`,
+    '--h-tabs': `${s.tabs}px`,
+    '--h-status': `${s.status}px`,
     '--ui': f,
     '--ui-display': f,
   };

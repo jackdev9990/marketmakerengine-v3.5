@@ -320,8 +320,12 @@
      primary navigation reading as a caption strip above the real interface. Thirty gives the pill
      26 and the row a presence proportionate to what it does, which is switch what you are looking
      at. theme-familiar keeps its own 23 - that one is Exocharts' measurement, not ours. */
-  --h-tabs: 30px;
-  --h-bar: 32px;
+  --h-tabs: 26px;
+  --h-bar: 30px;
+  /* These three, and the pair in theme-tv.css, paint the FIRST FRAME only: applyUiType in
+     appearance.js writes the same names inline on the root element as soon as it loads, and an
+     inline property outranks any sheet. Keep them equal to that table's Default row - when they
+     drift, a fresh install shows one chrome and then resizes it. */
   /* Control height, so the interface scale can move it with the type rather than leaving 26px
      buttons around 15px text. */
   --h-ctl: 28px;
@@ -391,6 +395,14 @@ input {
 .im-cathead,
 .set-ac-cap,
 .dd-head,
+/* The trade column's own four: the stat captions along the account bar, the facts under a
+   position, the head over a table of orders, and the word over the ticket's equity. They were
+   four near-copies of this rule at 9px where it says 10 - which is the "almost consistent" that
+   reads as unfinished from across the room. */
+.tp-statlab,
+.tp-factlab,
+.tp-row-h,
+.hdt-equity > span:first-child,
 /* The head over each group in the web directory. */
 .wd-head,
 /* The word that labels a cascade summary in the liquidation feed. */
@@ -948,10 +960,14 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
    the thing that differs between two tabs on the same instrument, which is the common case. */
 .tab-tf {
   flex: 0 0 auto;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--track);
-  color: var(--ink-dim);
+  padding: 0 4px;
+  /* NO WELL. This was a filled, rounded chip sitting inside a filled, rounded tab - a pill inside
+     a pill, which is two statements of "this is an object" about one object, and the single
+     loudest thing in the strip. The period is a QUALIFIER on the tab's name; it reads as one in
+     weight and ink, the way the venue does inside the instrument cell. */
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-faint);
   font-size: var(--t-xs);
   /* Semibold and micro-tracked, which is the chip treatment rather than the value one: at 10px
      on a wash a period has to survive being read from across a desk, and medium does not. The
@@ -1036,12 +1052,46 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 .bar-scroll.left { left: 0; box-shadow: 8px 0 8px -4px var(--bg); }
 .bar-scroll.right { right: 0; box-shadow: -8px 0 8px -4px var(--bg); }
 
+/* ================================================== THE WINDOW FURNITURE IS NOT A PAGE
+ *
+ * The strip, the toolbar and the status bar are not content. They are the frame around it, and a
+ * frame is read by GLANCING - you look for the tick field, you do not read the toolbar. Every
+ * other surface in this product is read properly, which is why the control system's default
+ * control is 28px of 12px type: that is the right size for a thing a person stops at.
+ *
+ * The furniture had been built at that same size, and one rung LARGER again in the shipping
+ * appearance, because it was ported from a web application's chrome. Measured against the desktop
+ * terminal this product is judged next to: their tab strip is 23px, their toolbar 22, their type
+ * 11, their controls 20 - four bands of chrome in 96 pixels. Ours spent 68 on two. Per band we
+ * were half again as tall and a fifth larger in type, and that difference - not any one control -
+ * is the whole of why the top of the window reads as a web page wrapped around a chart while the
+ * chart itself reads as a terminal.
+ *
+ * So the furniture gets its own rung of the SAME system rather than a set of hand-tuned pixels:
+ * the three tokens the control system already keys off are re-pointed here, once, and every
+ * control inside a band follows without being named. A dialog is still read properly and still
+ * gets 28px - the scale changes where the reading changes.
+ *
+ * The corner comes with it. Seven pixels of radius on a toolbar cell is a web app's rounding; a
+ * terminal squares them. Two is ours - not their zero, and not a capsule.
+ */
+.tabstrip,
+.bar,
+.statusbar {
+  --h-ctl: 22px;
+  --c-sm: 22px;
+  --c-md: 22px;
+  --t-sm: 11px;
+  --t-md: 11px;
+  --r: 2px;
+}
+
 .bar {
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: var(--h-bar, 38px);
-  padding: 0 7px;
+  gap: 3px;
+  height: var(--h-bar, 30px);
+  padding: 0 6px;
   background: var(--panel);
   overflow-x: auto;
   scrollbar-width: none;
@@ -1185,7 +1235,7 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 }
 
 
-.div { width: 1px; height: 16px; background: var(--line); opacity: .6; flex: 0 0 auto; margin: 0 6px; }
+.div { width: 1px; height: 14px; background: var(--line); opacity: .6; flex: 0 0 auto; margin: 0 5px; }
 .spacer { flex: 1 1 auto; }
 
 /* The window verbs hold the right edge while the chart controls scroll under them. Opaque, so
