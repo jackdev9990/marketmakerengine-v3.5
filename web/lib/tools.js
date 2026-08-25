@@ -21,10 +21,11 @@
  *   menuFor / apply         the right-click menu on a drawing, and its actions
  */
 
-import { PALETTE, AVWAP_BLUE, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
+import { PALETTE, AVWAP_BLUE, full, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
 import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects, histogramLayout } from './frvp.js';
 import { snapTo, deviceRatio, crispStroke } from './draw.js';
 import { maxOf } from './extent.js';
+import { drawPosition } from './position-draw.js';
 import { splitOpacity, withOpacity } from './color-picker.js';
 
 const LS_PREFIX = 'orderflow.drawings.';
@@ -1797,6 +1798,19 @@ function pill(ctx, x, y, text, bg, fg, align = 'l', font = null, dpr = 0) {
   return w;
 }
 
+/* A PRICE PRINTED BY A DRAWING IS THE SAME PRICE THE AXIS PRINTS.
+ *
+ * Every label in this layer said `toFixed(1)`, so a level tag read 78382.3 while the axis two
+ * inches to its right read 78,382.3 and the marker layer beside it read 78,382 - three spellings
+ * of one number on one screen. That is the whole of what "almost consistent" means: nothing is
+ * wrong, and the screen reads as unfinished.
+ *
+ * One decimal count, the chart's own, and the grouped formatter every other layer already uses.
+ * A DISTANCE takes the same treatment - a $1,234 move is a thousand two hundred, not 1234.0.
+ */
+const priceText = (v, g) => full(v, Number.isFinite(g && g.priceDecimals) ? g.priceDecimals : 1);
+const moveText = (v, g) => (v >= 0 ? '+' : '-') + priceText(Math.abs(v), g);
+
 function arrowHead(ctx, fromX, fromY, toX, toY) {
   const a = Math.atan2(toY - fromY, toX - fromX);
   const s = 7;
@@ -1871,7 +1885,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(W, y);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (d.priceLabel !== false) pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r', null, DPR);
+      if (d.priceLabel !== false) pill(ctx, W - 2, y, priceText(d.points[0].price, g), col, null, 'r', null, DPR);
       lineLabel(ctx, d, (x0 + W) / 2, y, col, DPR);
       break;
     }
@@ -1968,7 +1982,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         : null;
 
       const lines = [
-        `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`,
+        `${moveText(dp, g)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`,
         `${nBars != null ? nBars + ' bars, ' : ''}${span}`,
       ];
       ctx.font = `600 11px ${PALETTE.ui}`;
@@ -2043,59 +2057,13 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       /* A real long/short tool: THREE anchors - entry, target, stop - so the ratio is measured
        * rather than assumed. It previously derived the stop as half the target distance and then
        * printed "R:R 2.0" unconditionally, which is not a simplification but a number that cannot
-       * be wrong because it was never computed. The third handle is draggable like the others. */
-      const entry = d.points[0].price;
-      const target = d.points[1].price;
-      const stop = d.points[2] ? d.points[2].price : entry - (target - entry) / 2;
-      const long = target >= entry;
-
-      const x = Math.min(pts[0].x, pts[1].x);
-      const w = Math.max(30, Math.abs(pts[1].x - pts[0].x));
-      const yE = g.yOf(entry);
-      const yT = g.yOf(target);
-      const yS = g.yOf(stop);
-
-      /* The reference's position tool: two outlined, quietly filled zones - profit and risk -
-         sharing the entry line, the labels seated in the middle of each zone's far edge. Thin
-         outlines and a light wash are what separate "instrument" from "painted blocks". */
-      const profitCol = PALETTE.buy;
-      const riskCol = PALETTE.sell;
-      const zone = (yA, yB, col) => {
-        const top = Math.min(yA, yB);
-        const h = Math.abs(yB - yA);
-        ctx.globalAlpha = A(0.11);
-        ctx.fillStyle = col;
-        ctx.fillRect(x, top, w, h);
-        ctx.globalAlpha = A(0.75);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(Math.round(x) + 0.5, Math.round(top) + 0.5, Math.round(w), Math.round(h));
-      };
-      zone(yE, yT, profitCol);
-      zone(yE, yS, riskCol);
-      ctx.globalAlpha = A();
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, Math.round(yE) + 0.5);
-      ctx.lineTo(x + w, Math.round(yE) + 0.5);
-      ctx.stroke();
-
-      const risk = Math.abs(entry - stop);
-      const reward = Math.abs(target - entry);
-      const rr = risk > 0 ? (reward / risk) : 0;
-      const pct = entry ? (reward / entry) * 100 : 0;
-
-      /* Labels the reference's way: the target on the profit edge, the stop on the risk edge,
-         the ratio at the entry - each centred on its own line, one quiet face. */
-      const pctS = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
-      const tPct = entry ? ((target - entry) / entry) * 100 : 0;
-      const sPct = entry ? ((stop - entry) / entry) * 100 : 0;
-      const labelFont = `500 10px ${PALETTE.uiNum || PALETTE.ui}`;
-      pill(ctx, x + w / 2, yT, `Target: ${target.toFixed(1)} (${pctS(tPct)})`, profitCol, '#ffffff', 'c', labelFont, DPR);
-      pill(ctx, x + w / 2, yS, `Stop: ${stop.toFixed(1)} (${pctS(sPct)})`, riskCol, '#ffffff', 'c', labelFont, DPR);
-      pill(ctx, x + w / 2, yE, `${long ? 'Long' : 'Short'} ${entry.toFixed(1)}   Risk/Reward ${rr.toFixed(2)}`,
-        PALETTE.panel2, PALETTE.ink, 'c', labelFont, DPR);
+       * be wrong because it was never computed. The third handle is draggable like the others.
+       *
+       * Everything the instrument says - the size the account can take, what each outcome does to
+       * the balance, whether the margin carries it - is position.js, and everything it draws is
+       * position-draw.js. The owner's read of the old one was "very cheap, it doesn't show a lot
+       * of info", against a screenshot of theirs; both files were measured off that tool. */
+      drawPosition(ctx, d, g, { alpha: A, dpr: DPR, pts, selected, hovered });
       break;
     }
     case 'fib': {
@@ -2138,7 +2106,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
         ctx.lineTo(x2, y);
         ctx.stroke();
         ctx.globalAlpha = A(1);
-        pill(ctx, x1 + 4, y, `${(lv * 100).toFixed(1)}  ${price.toFixed(1)}`,
+        pill(ctx, x1 + 4, y, `${(lv * 100).toFixed(1)}  ${priceText(price, g)}`,
           PALETTE.panel2, edge ? PALETTE.ink : PALETTE.inkDim, 'l', null, DPR);
       }
       break;
@@ -2471,7 +2439,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.fill();
       const dp = d.points[1].price - d.points[0].price;
       const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
-      const label = `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+      const label = `${moveText(dp, g)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
       pill(ctx, cxm, (ya + yb) / 2, label, col, null, 'c', null, DPR);
       break;
     }
@@ -2524,7 +2492,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const src = g.allBars || g.bars || [];
       const nBars = src.length ? Math.abs(barIndexAt(src, d.points[1].t) - barIndexAt(src, d.points[0].t)) : 0;
       pill(ctx, (xa + xb) / 2, ya - 12,
-        `${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ·  ${nBars} bars`, col, null, 'c', null, DPR);
+        `${moveText(dp, g)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ·  ${nBars} bars`, col, null, 'c', null, DPR);
       break;
     }
     case 'arc': {
@@ -2713,7 +2681,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
       const nb = g.tfMs ? Math.round(Math.abs(d.points[1].t - d.points[0].t) / g.tfMs) : null;
       const ang = Math.round(Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI);
-      const parts = [`${dp >= 0 ? '+' : ''}${dp.toFixed(1)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`];
+      const parts = [`${moveText(dp, g)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`];
       if (nb != null) parts.push(`${nb} bars`);
       parts.push(`${ang}°`);
       pill(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2 - 10, parts.join('  '), PALETTE.panel2, PALETTE.ink, 'l', null, DPR);
@@ -2752,7 +2720,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       ctx.lineTo(W, py0);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (d.priceLabel !== false) pill(ctx, W - 2, py0, d.points[0].price.toFixed(1), col, null, 'r', null, DPR);
+      if (d.priceLabel !== false) pill(ctx, W - 2, py0, priceText(d.points[0].price, g), col, null, 'r', null, DPR);
       break;
     }
     case 'pchannel':

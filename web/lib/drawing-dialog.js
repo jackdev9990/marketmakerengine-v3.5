@@ -10,10 +10,13 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { makePick, showMenuAt } from './menu.js';
+import { attachTip } from './chrome.js';
 import { askText, askConfirm } from './ask.js';
 import { colorField } from './color-field.js';
 import { colourChip } from './color-control.js';
 import * as Tools from './tools.js';
+import { POSITION_DEFAULTS } from './position.js';
+import { optOf as posOpt, positionContext } from './position-draw.js';
 import { DASH_NAMES, SWATCHES } from './draw.js';
 import { stamp, displayZone } from './timefmt.js';
 import {
@@ -54,6 +57,21 @@ const row = (label, control) => {
   r.appendChild(zone);
   return r;
 };
+
+/* THE SENTENCE LIVES BEHIND A MARK, never in a paragraph under the control: a row is a label and
+ * a control, and a settings page that explains itself line by line is one nobody reads. Same
+ * circled `?` and same tooltip the settings window uses - see addHelp in settings-dialog.js. */
+function why(r, name, text) {
+  if (!text) return r;
+  const label = r.querySelector('.dd-label');
+  if (!label) return r;
+  const b = el('button', 'fld-why', '?');
+  b.type = 'button';
+  b.setAttribute('aria-label', `What "${name}" does`);
+  attachTip(b, name, '', text);
+  label.appendChild(b);
+  return r;
+}
 
 /** A segmented control: one face, zones inside, exactly the stepper's recipe. */
 function seg(options, value, onPick) {
@@ -675,13 +693,63 @@ export function openDrawingDialog(id, onChange = () => {}) {
   const page = el('div', 'dd-page');
   body.append(tabsRow, page);
 
+  const isPosition = props.type === 'position';
   const tabs = [
+    ...(isPosition ? [{ key: 'inputs', label: 'Inputs' }] : []),
     { key: 'style', label: 'Style' },
     ...(LINE_FAMILY.has(props.type) || props.type === 'text' ? [{ key: 'text', label: 'Text' }] : []),
     { key: 'coords', label: 'Coordinates' },
     { key: 'vis', label: 'Visibility' },
   ];
-  let active = 'style';
+  let active = isPosition ? 'inputs' : 'style';
+
+  /* THE POSITION TOOL'S OWN NUMBERS.
+   *
+   * Their tool asks for four - the account, the share of it at risk, the lot and the leverage -
+   * and every label on the chart falls out of those. A setting equal to its default is deleted
+   * rather than stored, so a drawing carries only what was actually chosen. */
+  const posKey = (k) => 'pos' + k[0].toUpperCase() + k.slice(1);
+  const posSet = (k, v) => apply({ [posKey(k)]: v === POSITION_DEFAULTS[k] ? null : v });
+  const posGet = (k) => posOpt(Tools.propsOf(id), k);
+  const paintInputs = () => {
+    page.innerHTML = '';
+    const live = positionContext();
+    const following = Tools.propsOf(id)[posKey('accountSize')] == null && live.accountSize > 0;
+    page.appendChild(why(row('Account size', numField(
+      Math.round(following ? live.accountSize : posGet('accountSize')), 0, 1e12,
+      (v) => posSet('accountSize', v),
+    )), 'Account size', following
+      ? 'Following the connected account. Type a number to size against something else.'
+      : 'What the position is sized against. It follows the connected account until you type one.'));
+    page.appendChild(why(
+      row('Risk', numField(posGet('risk'), 0, 1e12, (v) => posSet('risk', v))),
+      'Risk', 'How much of the account the stop is allowed to take. The quantity follows from it.',
+    ));
+    page.appendChild(row('Risk in', seg([
+      { value: 'percents', label: '%' },
+      { value: 'money', label: '$' },
+    ], posGet('riskMode'), (v) => posSet('riskMode', v))));
+    page.appendChild(why(
+      row('Leverage', numField(posGet('leverage'), 0, 1000, (v) => posSet('leverage', v))),
+      'Leverage', live.maxLeverage > 0
+        ? `The ceiling on the size the margin can carry. 0 follows the instrument, which allows ${live.maxLeverage}x.`
+        : 'The ceiling on the size the margin can carry. 0 leaves the size to the risk alone.',
+    ));
+    page.appendChild(why(
+      row('Lot size', numField(posGet('lotSize'), 1e-9, 1e9, (v) => posSet('lotSize', v))),
+      'Lot size', 'Units per contract. 1 for a book that trades the asset itself.',
+    ));
+
+    page.appendChild(el('div', 'dd-head', 'Labels'));
+    const flag = (label, k) => page.appendChild(row(label, checkbox(posGet(k), (on) => posSet(k, on))));
+    flag('Price', 'showPrice');
+    flag('Percent', 'showPercent');
+    flag('Profit and loss', 'showAmount');
+    flag('Balance after', 'showPL');
+    flag('Quantity', 'showQty');
+    flag('Risk/reward', 'showRR');
+    flag('Compact', 'compact');
+  };
 
   const paintStyle = () => {
     page.innerHTML = '';
@@ -804,6 +872,7 @@ export function openDrawingDialog(id, onChange = () => {}) {
   };
 
   const paints = {
+    inputs: paintInputs,
     style: paintStyle,
     text: paintText,
     coords: paintCoords,
@@ -823,7 +892,7 @@ export function openDrawingDialog(id, onChange = () => {}) {
     }
   };
   paintTabs();
-  paintStyle();
+  paints[active]();
 
   const foot = el('div', 'dd-foot');
   const cancel = el('button', 'btn ghost', 'Cancel');

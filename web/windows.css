@@ -950,8 +950,8 @@ kbd {
 /* The builder dex, shown only on a ticker that two of them list. It is a qualifier on the name,
    so it is set smaller and fainter than the name and sits directly after it. */
 .ip-dex {
-  font-size: 10px;
-  letter-spacing: 0.04em;
+  font-size: var(--t-xs);
+  letter-spacing: var(--tr-micro);
   color: var(--ink-faint);
   text-transform: lowercase;
 }
@@ -2137,6 +2137,24 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .dd-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .dd-row { display: flex; align-items: center; gap: 10px; }
 .dd-label { flex: 0 0 112px; white-space: nowrap; color: var(--ink-dim); font: var(--t-md) var(--ui); }
+/* The same circled mark the settings window hangs a sentence on, on the same terms: it never
+   reserves a line, and it sits back until the row is under the pointer. */
+.dd-label .fld-why {
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-faint);
+  font: var(--w-medium) var(--t-2xs)/1 var(--ui);
+  cursor: help;
+  opacity: .55;
+}
+.dd-row:hover .dd-label .fld-why { opacity: 1; }
+.dd-label .fld-why:hover { color: var(--ink); border-color: var(--ink-faint); opacity: 1; }
+.dd-label .fld-why:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .dd-zone { display: inline-flex; align-items: center; gap: 6px; }
 .dd-swatches { display: inline-flex; gap: 5px; }
 .dd-swatch { width: 18px; height: 18px; border: 1px solid var(--line-2); border-radius: 4px; cursor: pointer; }
