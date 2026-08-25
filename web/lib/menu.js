@@ -291,7 +291,12 @@ export function showMenuAt(at, entries, onPick) {
     if (at.minW) m.style.minWidth = at.minW + 'px'; // a dropdown sits flush with its trigger
     const r = m.getBoundingClientRect();
     m.style.left = Math.min(at.x, innerWidth - r.width - 8) + 'px';
-    m.style.top = Math.min(at.y, innerHeight - r.height - 8) + 'px';
+    /* `above` is the trigger's TOP, for a control that lives at the foot of the window - the
+       replay transport is the first. Dropping downward there and letting the clamp rescue it
+       lands the menu ON the bar that opened it, hiding the row you are choosing from. */
+    m.style.top = at.above != null
+      ? Math.max(8, at.above - r.height - 4) + 'px'
+      : Math.min(at.y, innerHeight - r.height - 8) + 'px';
   }
   openEl = m;
   /* WHAT IS ALREADY CHOSEN, ON SCREEN. A cluster menu is thirteen rows and the sheet opens at the

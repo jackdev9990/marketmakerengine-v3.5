@@ -13,7 +13,7 @@
 
 import { stamp, displayZone } from './timefmt.js';
 import { lucide } from './icons.js';
-import { makePick } from './menu.js';
+import { showMenuAt } from './menu.js';
 import { attachTip } from './chrome.js';
 
 const el = (tag, cls, text) => {
@@ -26,20 +26,22 @@ const el = (tag, cls, text) => {
 /* Every speed on the ladder, labelled the way it would be said. */
 const label = (s) => (s < 1 ? `${s}x` : `${Math.round(s)}x`);
 
-/* What the multiple costs in wall-clock seconds, which is the half of it a number alone cannot
-   say: 1x on an hourly chart is an hour a bar and looks stopped, and the reader deserves to be
-   told that rather than left to decide the transport is broken. Under a second a bar, it reads
-   the other way round - bars a second - because that is how fast tape is counted. */
+/* What a multiple COSTS in wall-clock time on the timeframe in hand - the half of it a number
+   alone cannot say, since 1x on an hourly chart is an hour a bar and looks stopped.
+ *
+ * This used to stand beside the picker as its own grey caption, which is the shape of a control
+ * that was never designed: a second readout explaining the first. It belongs on the rows of the
+ * menu, where it is read at the moment it is being chosen and costs the bar nothing. */
+/* One decimal only where it says something: 3s a bar, not 3.0s a bar. A trailing zero on a round
+   number is the tell of a number that was formatted rather than read. */
+const num = (n) => (Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1));
 const rate = (spb) => {
   if (!Number.isFinite(spb) || spb <= 0) return '';
-  if (spb < 1) {
-    const bps = 1 / spb;
-    return `${bps >= 10 ? Math.round(bps) : bps.toFixed(1)} bars/s`;
-  }
-  if (spb < 60) return `${spb >= 10 ? Math.round(spb) : spb.toFixed(1)}s / bar`;
-  if (spb < 3600) return `${Math.round(spb / 60)}m / bar`;
-  if (spb < 86_400) return `${(spb / 3600).toFixed(spb % 3600 ? 1 : 0)}h / bar`;
-  return `${(spb / 86_400).toFixed(1)}d / bar`;
+  if (spb < 1) return `${num(1 / spb)} bars/s`;
+  if (spb < 60) return `${num(spb)}s a bar`;
+  if (spb < 3600) return `${num(spb / 60)}m a bar`;
+  if (spb < 86_400) return `${num(spb / 3600)}h a bar`;
+  return `${num(spb / 86_400)}d a bar`;
 };
 
 // the chart's display zone, so the transport does not contradict the axis under it
@@ -70,17 +72,33 @@ export function createReplayBar(Replay, read) {
   const play = btn('rb-play', 'Play / pause', 'play');
   const fwd = btn('', 'Step forward one bar', 'chevronRight');
   const toEnd = btn('', 'Forward to the newest bar', 'skipForward');
-  const stopBtn = btn('rb-stop', 'Leave replay', 'x', 'Exit');
+  /* The glyph alone. A word beside its own icon - "Exit x" - is the giveaway of a bar that was
+     assembled rather than drawn; every player anyone uses closes on the mark by itself. */
+  const stopBtn = btn('rb-stop', 'Leave replay', 'x');
 
-  const speed = makePick(
-    Replay.SPEEDS.map((s) => ({ id: String(s), label: label(s) })),
-    String(Replay.speed()),
-    (v) => Replay.setSpeed(Number(v), total()),
-    'rb-speed',
-  );
-  /* The rate the speed works out to on THIS timeframe, beside the multiple that caused it. */
-  const rateOut = el('span', 'rb-rate');
-  attachTip(rateOut, 'How long one bar takes at this speed', '', null, false);
+  /* The speed control is a verb in a row of verbs, so it is drawn as one: the multiple, a caret,
+     no box. The shared pick draws a bordered field, which is right in a settings dialog and wrong
+     as the single outlined object in a bar of bare glyphs - that box was most of why this strip
+     read as assembled. The menu it opens is the product's own, and its rows carry what each
+     multiple means on this timeframe. */
+  const speed = el('button', 'rb-btn rb-speed');
+  speed.type = 'button';
+  const speedVal = el('span', 'rb-speed-val');
+  speed.append(speedVal, lucide('chevronDown', 11));
+  attachTip(speed, 'Playback speed', '', null, false);
+  speed.addEventListener('click', () => {
+    const r = speed.getBoundingClientRect();
+    const barSec = Replay.barSeconds();
+    showMenuAt(
+      { x: r.left, above: r.top, minW: 168 },
+      Replay.SPEEDS.map((v) => ({
+        label: `${label(v)}<span class="rb-menu-rate">${rate(barSec / v)}</span>`,
+        action: String(v),
+        checked: v === Replay.speed(),
+      })),
+      (id) => Replay.setSpeed(Number(id), total()),
+    );
+  });
 
   /* The scrubber is DRAWN - a track, a fill and a thumb - not a native range: the operating
      system's slider is the one control on this bar that could never match the rest. Pointer
@@ -106,7 +124,7 @@ export function createReplayBar(Replay, read) {
   const pos = el('span', 'rb-pos');
 
   bar.append(toStart, back, play, fwd, toEnd,
-    el('span', 'rb-sep'), speed, rateOut,
+    el('span', 'rb-sep'), speed,
     scrub, pos,
     el('span', 'rb-sep'), stopBtn);
 
@@ -150,6 +168,30 @@ export function createReplayBar(Replay, read) {
     else if (e.key === 'ArrowRight') { e.preventDefault(); Replay.step(1, total()); }
   });
 
+  /* WHERE THE PLAYHEAD ACTUALLY IS, bars and the fraction of the next one the clock has counted.
+   *
+   * The cursor is a whole number and steps once a bar; at any speed slower than a bar a second -
+   * every honest speed on an hourly chart - that leaves the entire transport frozen between
+   * steps, which is indistinguishable from a replay that is not running. The fraction is what
+   * moves in the meantime. */
+  const playhead = () => {
+    const n = read().bars.length;
+    if (n < 2) return 0;
+    return Math.max(0, Math.min(1, (Replay.cursor() - 1 + Replay.subBar()) / (n - 1)));
+  };
+
+  /* And it is painted on the frame clock rather than on the tick, because between two bars there
+     is no tick to paint on. Only the scrubber moves here - the chart is not redrawn for a
+     fraction of a bar it is not being shown - so this costs one style write a frame while
+     playing, and nothing at all when it is not. */
+  let raf = 0;
+  const creep = () => {
+    raf = 0;
+    if (!Replay.isOn() || !Replay.isPlaying()) return;
+    if (!scrubbing) paintScrub(playhead());
+    raf = requestAnimationFrame(creep);
+  };
+
   /** Repaint the bar from engine state. Called on every replay tick. */
   function sync() {
     const on = Replay.isOn();
@@ -163,11 +205,17 @@ export function createReplayBar(Replay, read) {
     play.replaceChildren(lucide(Replay.isPlaying() ? 'pause' : 'play', 13));
     play.classList.toggle('on', Replay.isPlaying());
     // the pick shows the live speed even when it was changed by keyboard shortcut
-    { const v = speed.querySelector('.fld-pick-val'); if (v) v.textContent = label(Replay.speed()); }
-    rateOut.textContent = rate(Replay.secondsPerBar());
-    if (!scrubbing) paintScrub(Replay.progress());
+    speedVal.textContent = label(Replay.speed());
+    if (!scrubbing) paintScrub(playhead());
     const b = bars[i - 1];
-    pos.textContent = b ? `${i} / ${bars.length}   ${stampAt(b.timeStart)}` : `${i} / ${bars.length}`;
+    /* The TIME first and the count after it, one step quieter: the bar he is standing on is the
+       fact, and 2205 is the window's size. They used to run together in one grey line of the same
+       weight, which reads as a debug print rather than a position. */
+    pos.replaceChildren(
+      el('b', 'rb-at', b ? stampAt(b.timeStart) : ''),
+      el('span', 'rb-of', `${i} / ${bars.length}`),
+    );
+    if (Replay.isPlaying() && !raf) raf = requestAnimationFrame(creep);
   }
 
   return { el: bar, sync };

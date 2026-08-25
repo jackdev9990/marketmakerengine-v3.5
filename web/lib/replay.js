@@ -73,6 +73,16 @@ export function setBarSeconds(sec) {
 }
 export const cursor = () => state.index;
 export const total = () => state.total;
+/**
+ * How far into the NEXT bar the clock has got, 0..1.
+ *
+ * At any speed slower than a bar a second - which is every honest speed on an hourly chart - the
+ * cursor stands still between steps, and a transport whose every part is frozen is one nobody
+ * believes is running. This is the part that moves: the scrubber creeps, and playing looks like
+ * playing even when the next bar is an hour out.
+ */
+export const subBar = () => (state.playing ? Math.max(0, Math.min(1, state.carry)) : 0);
+
 /** How far through the run, 0..1 - for a scrubber that knows where it is. */
 export const progress = () => (state.total > 1 ? (state.index - 1) / (state.total - 1) : 0);
 
@@ -124,6 +134,14 @@ export function play(totalBars) {
   state.playing = true;
   state.carry = 0;
   state.last = now();
+  /* THE PRESS HAS TO LAND IMMEDIATELY.
+   *
+   * This started the timer and said nothing, so the transport did not repaint until the first bar
+   * arrived - a second and a half at the shipped speed, an hour at 1x. Press play, and for that
+   * whole time the button still reads play and nothing on the bar moves: the control looks
+   * broken, you press it again, and now you have paused a replay you never saw start. A transport
+   * that does not answer the press is not a transport. */
+  state.onTick();
   state.timer = setInterval(() => {
     /* The REAL elapsed time since the last tick, not the interval we asked for. A timer that
        claims 40ms delivers 45 or 60 under load and every one of those milliseconds would be a

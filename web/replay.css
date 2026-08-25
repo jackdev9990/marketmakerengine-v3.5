@@ -32,11 +32,11 @@
 }
 .rb-btn svg { fill: none; }
 
-/* Play is the one control that reports as well as acts, so it carries the state - and it latches
-   the way every latch in the product does. */
+/* Play is the one control that reports as well as acts - and the GLYPH is the report: it is a
+   pause bar while it plays. It also carried a filled chip behind it, which is a latch drawn twice
+   and made the one lit rectangle in a bar of bare marks. */
 .rb-play { color: var(--ink); }
 .rb-play svg { fill: currentColor; }
-.rb-play.on { background: var(--sel); }
 
 .rb-stop { color: var(--ink-dim); }
 .rb-stop:hover { color: var(--sell-hi); border-color: var(--sell); }
@@ -58,16 +58,19 @@
   background: var(--panel-2);
 }
 
-/* What the multiple works out to on this timeframe, one step back in ink from the control it
-   explains - a caption, not a second control. Monospaced and fixed-width so it does not shove the
-   scrubber sideways as the wording changes. */
-.rb-rate {
-  flex: 0 0 auto;
-  min-width: 64px;
-  margin-left: 6px;
+/* The speed sits in the row as a verb, not as a field: the multiple, a caret, no box. Mono for
+   the number so 5000x and 60x do not shift the scrubber beside them as the speed changes. */
+.rb-speed { gap: 3px; padding-right: 4px; }
+.rb-speed-val { font: var(--t-xs) var(--mono); color: var(--ink); }
+.rb-speed .ic { color: var(--ink-faint); }
+
+/* And its menu says what each multiple costs on the timeframe in hand - the caption that used to
+   stand in the bar, moved to where it is read at the moment it is chosen. */
+.ctxmenu .rb-menu-rate {
+  float: right;
+  margin-left: 18px;
   color: var(--ink-faint);
   font: var(--t-xs) var(--mono);
-  white-space: nowrap;
 }
 
 /* The scrubber takes the slack, because it is the control that wants room: a wider track is
@@ -112,16 +115,18 @@
 .rb-scrub:focus { outline: none; }
 .rb-scrub:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--focus); }
 
-/* Monospaced, because it is a counter that changes many times a second and a proportional font
-   makes it jitter sideways while it counts. */
+/* WHERE THE CURSOR IS. Monospaced, because it counts many times a second and a proportional font
+   makes it jitter sideways while it does. The time is the fact and takes the ink; the window size
+   is context and stands behind it. One grey run of both was a debug print, not a readout. */
 .rb-pos {
   flex: 0 0 auto;
-  min-width: 150px;
-  color: var(--ink-faint);
-  font: var(--t-xs) var(--mono);
+  min-width: 156px;
   text-align: right;
-  white-space: pre;
+  white-space: nowrap;
+  font: var(--t-xs) var(--mono);
 }
+.rb-at { color: var(--ink); font-weight: 500; }
+.rb-of { margin-left: 10px; color: var(--ink-faint); }
 
 /* While replay's transport is up, the corner cluster steps above it instead of sitting on its
    readout and Exit. */
