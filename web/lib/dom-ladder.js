@@ -1627,9 +1627,14 @@ export function createLadder(host, api) {
       const y = snap(top + i * TAPE_ROW_H);
       const rh = snap(top + (i + 1) * TAPE_ROW_H) - y;
       const col = t.side === 'buy' ? PALETTE.buy : PALETTE.sell;
+      /* THE BAR GROWS FROM THE NUMBER IT MEASURES. It used to start at the strip's left edge,
+         which is where the CLOCK is - so a big print lit up its own timestamp and the size it was
+         actually about sat past the end of the bar. Anchored to the right instead, under the size
+         column, it reads as the length of that number and leaves the time and the price on clean
+         ground. */
       const w = snap(Math.min(tapeW - 2, Math.round((conv(t.size, t.price) / ref) * (tapeW - 2))));
       ctx.fillStyle = withAlpha(col, conv(t.size, t.price) >= ref ? 0.22 : 0.1);
-      ctx.fillRect(snap(x0) + (snap(1) || 1), y, Math.max(1, w), rh - (snap(1) || 1));
+      ctx.fillRect(snap(x0 + tapeW) - Math.max(1, w), y, Math.max(1, w), rh - (snap(1) || 1));
       if (timeX != null) {
         ctx.fillStyle = PALETTE.inkFaint;
         ctx.textAlign = 'left';
