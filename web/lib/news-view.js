@@ -1306,12 +1306,25 @@ export function renderNews(host, handlers = {}) {
          source that cannot produce a row is the same lie in the other direction. */
       if (s.polled) {
         const on = !state.muted.has(s.id);
-        row.appendChild(toggle(on, (v) => {
+        const sw = toggle(on, (v) => {
           if (v) state.muted.delete(s.id); else state.muted.add(s.id);
           write(K.muted, [...state.muted]);
           paintSettings();
           refilter();
-        }, s.name));
+        }, s.name);
+        row.appendChild(sw);
+        /* THE ROW IS THE TARGET, not the 34x18 switch at the end of it.
+         *
+         * On a phone that switch is eighteen points tall - less than half the floor - and it is
+         * one of twenty in a list somebody is trying to mute a source from while walking. The
+         * pattern is the settings dialog's own: the row forwards to its control, so the whole
+         * line including the name and the health note is pressable, and the switch stays exactly
+         * where it was for anyone aiming at it. */
+        row.classList.add('opens');
+        row.addEventListener('click', (ev) => {
+          if (ev.target.closest('.nw-switch')) return;   // it pressed itself
+          sw.click();
+        });
       } else {
         row.appendChild(el('span', 'nw-srcoff', 'off'));
       }

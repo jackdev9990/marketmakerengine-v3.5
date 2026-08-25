@@ -63,7 +63,7 @@ const TAP_MIN = 40;
 const TAP_SECONDARY = 34;
 /* The secondary tier, by selector. Kept here rather than inferred, because "is this chrome or is
    this a chip in a strip" is a judgement about the design and not something a rect can answer. */
-const SECONDARY = '.nw-chip, .lv-tf, .lv-shot, .lv-market, .ladder-segbtn, .ladder-step .ctl, .wl-tool, .wl-listname, .wl-more, .ot-btn, .ip-pill, body.view-page .ctl';
+const SECONDARY = '.nw-chip, .fl-chip, .lv-tf, .lv-shot, .lv-market, .ladder-segbtn, .ladder-step .ctl, .wl-tool, .wl-listname, .wl-more, .ot-btn, .ip-pill, body.view-page .ctl';
 /* The inline tier: not reported at all, because the row behind them is the target. */
 /* A CHECKBOX WHOSE ROW PRESSES IT is inline by construction, and the two here are checked rather
    than assumed: settings-dialog.js gives a phone row a click handler that forwards to its box
@@ -75,7 +75,10 @@ const SECONDARY = '.nw-chip, .lv-tf, .lv-shot, .lv-market, .ladder-segbtn, .ladd
    `:first-child` on the multi row is not decoration: its label is pointed at its FIRST control
    and only when that control is the checkbox, so a second checkbox further along the row has
    nothing pressing it and is still reported. */
-const INLINE = '.nw-pill, .ip-star, .mtab-x, .fl-away, .wv-copy, .im-star, .fld > input[type="checkbox"], .fld-multi > input[type="checkbox"]:first-child, .al-chan input[type="checkbox"]';
+/* `.nw-switch` joins them: the wire's source rows forward a press to their switch - see the note
+   in news-view.js - so the ROW is the target and the 46-point switch inside it is the affordance,
+   exactly like the settings dialog's checkboxes below. */
+const INLINE = '.nw-switch, .nw-pill, .ip-star, .mtab-x, .fl-away, .wv-copy, .im-star, .fld > input[type="checkbox"], .fld-multi > input[type="checkbox"]:first-child, .al-chan input[type="checkbox"]';
 
 function findChromium() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;

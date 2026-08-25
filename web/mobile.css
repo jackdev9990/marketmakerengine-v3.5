@@ -1598,6 +1598,27 @@
      wide. */
   .fl-plink { min-height: var(--m-ctl); min-width: var(--m-ctl); justify-content: flex-end; }
   .fl-plabel { font-size: var(--t-sm); }
+
+  /* THE SIZE SCALE'S SEGMENTS ARE FORTY, NOT THIRTY-EIGHT. The track is 40 and it carries a
+     hairline, so its members came out two short of the floor - which is the kind of miss that is
+     invisible to read and certain to be measured. */
+  .fl-seg { height: calc(var(--m-ctl) + 2px); }
+
+  /* ------------------------------------------------ the wire's own settings
+
+     Measured with the feed's: the source switches were 34x18 - less than half the floor, twenty
+     of them in a list - the segments 24 tall, and the links 17. A panel of controls nobody can
+     hit is the same fault as one nobody styled, and it is the other half of "I don't like the
+     selectors or the settings menu". */
+  .nw-switch { width: 46px; height: 28px; }
+  .nw-knob { width: 22px; height: 22px; }
+  .nw-switch.on .nw-knob { transform: translateX(18px); }
+  /* The row forwards to the switch (see news-view.js), so the target is the whole line. Forty
+     four, which is what the rest of this application's list rows stand at. */
+  .nw-srcrow { padding: 9px 2px; min-height: 44px; }
+  .nw-seg { height: calc(var(--m-ctl) + 2px); }
+  .nw-segbtn { font-size: var(--t-md); padding: 0 12px; }
+  .nw-plink, .nw-srcmore { min-height: var(--m-ctl); display: inline-flex; align-items: center; }
 }
 
 /* The Liquidation Map view on a phone: the canvas IS the product; the wallet board and the
