@@ -534,8 +534,14 @@ async function hlInfo(body: unknown): Promise<any> {
    signal there is - so this is a best-effort labelling that fails toward 'crypto' rather than
    inventing certainty. Wrong on a handful is fine; the label is a filter, not a fact anyone
    trades on. */
-const HL_COMMODITY = /^(GOLD|SILVER|OIL|USOIL|GAS|COPPER|PALLADIUM|PLATINUM|WHEAT|CORN|BRENT|WTI|NATGAS)$/;
-const HL_INDEX = /^(US500|USA500|SP500|USTECH|SMALL2000|MAG7|SEMIS|XYZ100|H100|TOTAL2|OTHERS|BTCD|US30|NAS100|DAX|NIKKEI|INFOTECH|ROBOT|NUCLEAR|DEFENSE|ENERGY|BIOTECH|USENERGY)$/;
+/* MEASURED AGAINST THE LIVE UNIVERSE on 2026-08-25 rather than imagined: every ticker the dexes
+   actually list was read back out of the catalogue and the ones sitting in the wrong tab were
+   named. `CL` is the floor code for light sweet crude and `BRENTOIL` says what it is - both were
+   filed as equities because the pattern only knew the words BRENT and WTI on their own, and a
+   trader looking for oil was looking at the Stocks tab. `JP225` and `KR200` are the Nikkei and
+   the KOSPI 200, which are indices whatever the local naming. */
+const HL_COMMODITY = /^(GOLD|SILVER|OIL|USOIL|GAS|COPPER|PALLADIUM|PLATINUM|WHEAT|CORN|BRENT|BRENTOIL|WTI|WTIOIL|CL|NATGAS|ALUMINIUM|ALUMINUM|NICKEL|ZINC|COCOA|COFFEE|SUGAR)$/;
+const HL_INDEX = /^(US500|USA500|SP500|USTECH|SMALL2000|MAG7|SEMIS|XYZ100|H100|TOTAL2|OTHERS|BTCD|US30|NAS100|DAX|NIKKEI|JP225|KR200|HK50|FTSE100|INFOTECH|ROBOT|NUCLEAR|DEFENSE|ENERGY|BIOTECH|USENERGY)$/;
 const HL_FX = /^(EUR|GBP|JPY|CHF|AUD|CAD|NZD|CNH|MXN|USDJPY|EURUSD|GBPUSD)$/;
 const HL_RATES = /^(USBOND|US10Y|US2Y|BOND)$/;
 
