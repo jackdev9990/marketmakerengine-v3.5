@@ -16,13 +16,9 @@
  * together. So the floors below are set to catch everything that actually trades rather than to
  * ration a scarce resource; the cap exists for the day a builder deploys four hundred markets.
  *
- * WHAT IS DELIBERATELY LEFT OUT: a builder dex listing a coin the core book already lists -
- * `hyna:BTC` beside `BTC`. It is a genuinely different book with genuinely different orderflow,
- * and it turns over four million dollars a day against the core book's seven billion. Somebody who
- * wants it can open it; nobody needs it recorded for ever. A dex ticker the core universe does NOT
- * list is the opposite case - xyz:TSLA, xyz:GOLD, xyz:SP500 - and those are the whole point: a
- * footprint of Tesla and of gold that exists nowhere else, because the venues that list those
- * instruments the ordinary way do not hand out their tape.
+ * WHY THE HIP-3 SIDE IS THE POINT: xyz:TSLA, xyz:GOLD, xyz:SP500 - a footprint of Tesla and of
+ * gold that exists nowhere else, because the venues that list those instruments the ordinary way
+ * do not hand out their tape.
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,29 +26,40 @@ import { fsSymbol } from '../util/symbolPath.js';
 
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
 
-/* THE FLOORS, AND WHY THEY ARE LOW.
+/* THE FLOOR IS "DOES IT TRADE AT ALL", and nothing above that.
  *
  * COUNTED ON THE LIVE VENUE 2026-08-25 rather than guessed at: 232 core perps and 269 HIP-3
- * markets across ten builder dexes - xyz alone lists 116. Of the HIP-3 books, 142 traded at all
- * in the last day, 111 did more than $100k, 68 more than a million and 58 more than two.
+ * markets across ten builder dexes - xyz alone lists 116. Of the HIP-3 books, 142 printed
+ * something in the last day; the other 127 printed nothing at all.
  *
- * The first pass set these at $25M core and $2M dex, which recorded 73 markets and left more than
- * half of the equities and metals THAT ACTUALLY TRADE with no footprint - and an instrument nobody
- * recorded opens as a candle chart, which is the thing this venue was interesting for not being.
- * A stock turning over a few hundred thousand a day prints a few hundred times: it costs almost
- * nothing to record and it is exactly the kind of book somebody opens the tool to look at, because
- * no other tool shows it at all.
+ * Two earlier passes set money floors - $25M/$2M, then $2M/$100k - and both were wrong in the same
+ * direction. A stock turning over fifty thousand dollars a day prints a few dozen times: it costs
+ * a websocket subscription and a few kilobytes, and it is precisely the book somebody opens this
+ * tool to look at, because NO OTHER TOOL SHOWS IT. Rationing that to save bytes on a box at 11% of
+ * its disk was saving the wrong thing. His call, in his words: "I want to add all the Hyperliquid
+ * stocks and commodities and crypto pairs."
  *
- * So the floor is what separates "somebody is trading this" from "nobody is": $100k a day on a
- * builder book, $2M on a core perp. Cost of the whole venue at these numbers, measured rather than
- * modelled - see the note at the top of this file - is a few hundred megabytes of journal a day,
- * against one Binance BTCUSDT tape at 275MB. */
-const CORE_MIN_VOL = Number(process.env.HL_TAPE_MIN_VOL ?? 2_000_000);
-const DEX_MIN_VOL = Number(process.env.HL_TAPE_DEX_MIN_VOL ?? 100_000);
-/* The backstop. Not a budget - it is set well above what qualifies today - but a recorder that
-   quietly doubled its own workload because a builder deployed two hundred markets overnight is not
-   something to find out about from a disk graph. */
-const MAX_MARKETS = Number(process.env.HL_TAPE_MAX ?? 250);
+ * So the only floor left is zero turnover, and it is not a budget - it is that a market with no
+ * trades has no tape to record. Those are dropped from the catalogue too, so they are not in the
+ * picker either; an instrument that opens an empty chart is worse than one that is absent.
+ *
+ * A DEX'S COPY OF A CORE COIN IS NOW KEPT AS WELL - `hyna:BTC` beside `BTC`. It was excluded as a
+ * duplicate, and it is not one: different book, different builder, different orderflow, and the
+ * picker tells them apart by their dex. "All" means all.
+ *
+ * WHAT IT COSTS. Measured on the live socket: sixteen markets including BTC came to 47 prints a
+ * second and 185MB of journal a day, and the seventy-three-market install ran at 290MB. Everything
+ * added past that point is in the tail - the whole venue is a few hundred megabytes a day, against
+ * 275MB for one Binance BTCUSDT tape. The subscriptions are the other resource, and Hyperliquid
+ * allows a thousand per IP; this asks for about three hundred and twenty. */
+const CORE_MIN_VOL = Number(process.env.HL_TAPE_MIN_VOL ?? 0);
+const DEX_MIN_VOL = Number(process.env.HL_TAPE_DEX_MIN_VOL ?? 0);
+/* Set above the whole venue (501 markets today) so it never silently trims what he asked for, and
+   low enough to be a real backstop the day a builder deploys a thousand. */
+const MAX_MARKETS = Number(process.env.HL_TAPE_MAX ?? 700);
+/* A market with no turnover has no tape. Not a budget - there is nothing to record. */
+const MIN_TRADED = 1;
+
 /* An explicit list wins, for a box that must record one book and nothing else. Empty means ASK. */
 const EXPLICIT = String(process.env.HL_TAPE_SYMBOLS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -148,7 +155,6 @@ export async function hyperliquidSeeds(): Promise<RecordSeed[]> {
     return [];
   }
 
-  const coreTickers = new Set(core.map((m) => m.symbol));
   const dexMarkets: HlMarket[] = [];
   try {
     for (const dex of await dexNames()) {
@@ -170,12 +176,8 @@ export async function hyperliquidSeeds(): Promise<RecordSeed[]> {
   }
 
   const keep = [
-    ...core.filter((m) => m.vol >= CORE_MIN_VOL),
-    ...dexMarkets.filter((m) => {
-      if (m.vol < DEX_MIN_VOL) return false;
-      const bare = m.symbol.includes(':') ? m.symbol.slice(m.symbol.indexOf(':') + 1) : m.symbol;
-      return !coreTickers.has(bare);         // a dex's copy of a core coin is not worth a tape
-    }),
+    ...core.filter((m) => m.vol >= Math.max(CORE_MIN_VOL, MIN_TRADED)),
+    ...dexMarkets.filter((m) => m.vol >= Math.max(DEX_MIN_VOL, MIN_TRADED)),
   ];
   /* Ranked so the cap, if it ever bites, drops the smallest book rather than an arbitrary one. */
   keep.sort((a, b) => b.vol - a.vol);
