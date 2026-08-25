@@ -471,7 +471,17 @@ function splitLonePane(dir) {
   const only = panes()[0];
   if (!only) return;
   const id = newId();
-  const fresh = { size: 0.5, id };
+  /* `fresh` so the new half opens on the view chooser rather than on a chart.
+   *
+   * This function's own comment already promised "a fresh panel opens beside it on the view-choice
+   * page" and it did not: a pane with no src loads chart.html with no parameters, and that falls
+   * back to BTCUSD on Bybit. So dragging the news feed to the left edge gave you a feed and a
+   * bitcoin chart you never asked for. The owner's words for what he wanted on the other side were
+   * "just dark, black, nothing" - and the chooser is that, plus a way to decide.
+   *
+   * Only here. Splitting a pane that already has a neighbour inherits the instrument on purpose,
+   * so the new panel opens somewhere useful; that case is not undecided, this one is. */
+  const fresh = { size: 0.5, id, src: { fresh: 1 } };
   const axis = dir === 'left' || dir === 'right' ? 'x' : 'y';
   const mine = { ...only, size: 0.5 };
   const kids = dir === 'left' || dir === 'top' ? [mine, fresh] : [fresh, mine];

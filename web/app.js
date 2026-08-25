@@ -70,7 +70,7 @@ import * as FB from './lib/fallbacks.js';
 import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import {
-  openLiqmapPanel, openLiqLevel, openLiqDock, closeLiqDock, paintLiqDock, liqDockOpen,
+  openLiqmapPanel, openLiqDock, closeLiqDock, paintLiqDock, liqDockOpen,
 } from './lib/liqmap-panel.js';
 import { registerChartOpener, registerWalletOpener } from './lib/wallet-window.js';
 
@@ -332,10 +332,24 @@ function migrateLiqTabs(state) {
   return state;
 }
 
-let TABS = loadTabs({
-  venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
-  timeframe: '15m', tick: 10, date: null, name: '',
-}, new URLSearchParams(location.search).get('panel') || null); // PANEL is declared further down
+/* PANEL is declared further down, so this reads the query itself rather than waiting for it. */
+const BOOT_QS = new URLSearchParams(location.search);
+/* A PANEL THE GRID JUST OPENED HAS NOT CHOSEN ANYTHING YET.
+ *
+ * The fallback below is what a panel shows when it has no saved tabs, and it was unconditionally a
+ * BTCUSD chart - which is right for the first panel of a fresh install and wrong for the empty
+ * half of a split somebody just made. Dragging the news feed to the edge produced a feed beside a
+ * bitcoin chart nobody asked for. `?fresh=1` is set only by splitLonePane in shell.js, so this
+ * changes nothing else. */
+let TABS = loadTabs(
+  BOOT_QS.get('fresh') === '1'
+    ? { fresh: true, name: 'New Tab', timeframe: '15m', tick: 10, followNow: true }
+    : {
+      venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp',
+      timeframe: '15m', tick: 10, date: null, name: '',
+    },
+  BOOT_QS.get('panel') || null,
+);
 migrateTpoTabs(TABS);
 migrateLiqTabs(TABS);
 
@@ -7480,10 +7494,15 @@ cv.addEventListener('pointerdown', (e) => {
       && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH) {
     const lvl = LiqMap.levelAt(x, yInPlot);
     if (lvl) {
-      /* The level whose window is open stays lit, so it is findable again once the window has been
-         dragged aside - his build did the same, in the same gold. */
+      /* STRAIGHT TO THE WALLET. "There shouldn't be a menu like this when I click a candle - it
+         should only take you directly to the wallet tracker so you see its position."
+         A window listing one account, with a paragraph under it explaining which way a long
+         liquidates, was a stop on the way to the only thing the click was ever asking for. The
+         largest account at the level is the one it opens; the level stays lit so it is findable
+         when the tracker is closed again. */
       LiqMap.setSelected(lvl.price);
-      openLiqLevel(lvl);
+      const who = LiqMap.positionsAt(lvl.price)[0];
+      if (who?.address) openWallet(who.address);
       return;
     }
   }
