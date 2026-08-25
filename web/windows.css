@@ -2497,7 +2497,11 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .wv-tab:hover { background: rgba(255, 255, 255, 0.05); color: var(--hd-text); }
 .wv-tab.on { background: rgba(255, 255, 255, 0.09); color: #fff; }
 
+/* The body is a ROW of one table, except on the activity room, where the venue's sub-tab strip
+   sits above it - so it stacks when a strip is present rather than putting the strip beside the
+   table it belongs to. */
 .wv-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; }
+.wv-body:has(.wv-subs) { flex-direction: column; }
 .wv-table { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .wv-msg { padding: 24px 16px; font-size: var(--t-md); color: var(--hd-muted); }
 /* The grid is wider than most windows, so it scrolls itself rather than the page. */
