@@ -471,7 +471,7 @@ export function defaults() {
            never renders it; the FPBS window owns it. */
         rowSpec: { kind: 'json', label: 'Rows', value: FPBS_DEFAULT_ROWS() },
         minTextWidth: num('Min width to show text', 5, 1, 40, 1),
-        textAlign: pick('Text align', 'Right', ['Left', 'Center', 'Right']),
+        textAlign: pick('Text align', 'Center', ['Left', 'Center', 'Right']),
         showLabel: bool('Show indicator label', true),
         showLabelBg: bool('Show indicator label background', true),
         /* Global override - the reference's page: one switch that wins over every row. */
@@ -548,11 +548,13 @@ export function defaults() {
         dock: pick('Where it lives', 'Right panel', ['Right panel', 'Floating window'],
           'The panel docks to the right of the chart and its left edge drags to resize. The '
           + 'window floats over it. Same ladder either way.'),
-        group: pick('Row size', 'Fit', GROUP_OPTIONS,
+        group: pick('Row size', 'Auto', GROUP_OPTIONS,
           'How much price one ladder row covers, as a multiple of the venue tick - the same '
           + 'control every order book has, and the toolbar prints the price it works out to. '
-          + 'Fit sizes it so the whole book the venue publishes lands in the column at once; '
-          + 'Chart takes the chart tick, so one ladder row is one footprint row.'),
+          + 'It opens on the tick itself, one row per price the exchange actually quotes, which '
+          + 'is what every exchange book defaults to. Fit sizes the row so the whole published '
+          + 'book lands in the column at once; Chart takes the chart tick, so one ladder row is '
+          + 'one footprint row.'),
         traded: pick('Traded volume at price', 'Off', ['Off', 'Session', '5m', '1m'],
           'Volume that has actually traded at each price, drawn behind the price column. The book '
           + 'says who is willing; this says who did - a wall nobody has traded into is a very '

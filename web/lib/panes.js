@@ -1119,13 +1119,33 @@ const fpbsLow = () => lowColor({});
 const fpbsTint = (high) => (typeof high === 'string' && high[0] === '#'
   ? washed(high, 0.74)
   : lowColor({}));
+/* THE RAMP IS ONE COLOUR AT TWO DEPTHS, AND THE INK IS ALWAYS WHITE.
+ *
+ * The tint version of this - pale red through to full red - obeyed "more to the white side" and
+ * broke the next rule with it: a cell pale enough to be pastel can only carry DARK digits, and
+ * "make the text white" is not a request the pale end can answer. Contrast decides it: white on
+ * the base red is 3.5:1, on the base green 3.0, on the volume blue 6.3 - all of them readable -
+ * and every step deeper only improves. White on a pastel is 1.9, which is not text.
+ *
+ * So the light end of a row is the colour ITSELF and the deep end is that colour taken down
+ * nearly half. Less is light red, more is deep red, nothing is dark at the quiet end, and one ink
+ * serves every cell in the strip - which is also what stops a row reading as two different rows
+ * where the fills happen to cross a contrast threshold. */
+const deepen = (hex, amt) => {
+  if (typeof hex !== 'string' || hex[0] !== '#' || hex.length !== 7) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  const d = (c) => Math.round(c * (1 - amt));
+  return `rgb(${d((n >> 16) & 255)}, ${d((n >> 8) & 255)}, ${d(n & 255)})`;
+};
+/* Every figure on a heat cell, at every depth. */
+const CELL_INK = '#ffffff';
 const fpbsHeat = (t, high, steps, stopPct) => rampColor(
   Math.max(0, Math.min(1, t)),
   steps,
   stopPct,
   {
-    colorHighPos: high, colorHighNeg: high,
-    autoLowColor: false, colorLow: fpbsTint(high),
+    colorHighPos: deepen(high, 0.7), colorHighNeg: deepen(high, 0.7),
+    autoLowColor: false, colorLow: high,
   },
   1,
 );
@@ -1203,6 +1223,18 @@ const FPBS_TAU = 60;
    width budget and the print must always name the SAME weight, or a row measures at one weight
    and draws at another and the figures it promised would fit do not. */
 const CELL_WEIGHT = 400;
+/* WHERE A FIGURE SITS IN ITS CELL.
+ *
+ * "It's kinda not centered in them." It was not: the baseline was the row's middle plus a fixed
+ * three pixels, a number that is only right for one font size. Rows size their own type - seven
+ * pixels up to eleven, and a row carrying millions picks a different size from the row beside it
+ * - so the same +3 dropped a small figure low in its cell and pushed a large one high, and two
+ * neighbouring rows sat on visibly different lines.
+ *
+ * A cap-height seat instead: half the cap above the middle, which is what centring a figure means
+ * when the glyphs are all digits and none of them descend. Snapped, like every other glyph in
+ * this file - a baseline half a device pixel off is a blurred row of numbers. */
+const cellBaseline = (y, rowH, px, dpr) => paneSnap(y + rowH / 2 + px * 0.355, dpr);
 const FPBS_REDUCED = typeof matchMedia !== 'undefined'
   && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1468,7 +1500,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       let best = null;
       const flush = () => {
         if (px < 0 || best == null) return;
-        const q2 = steps > 1 ? Math.round(clamp01(Math.abs(best) / scaleMax) * stop * (steps - 1)) / (steps - 1) : clamp01(Math.abs(best) / scaleMax);
+        const q2r = heatShape(Math.abs(best) / scaleMax);
+        const q2 = steps > 1 ? Math.round(q2r * stop * (steps - 1)) / (steps - 1) : q2r;
         /* Nothing legible fits at this zoom, so the fill is the only signal there is: the same
            white-to-colour ramp the wide cells use, opaque, one pixel per column. */
         const high = signed ? (best >= 0 ? upCol : downCol) : upCol;
@@ -1498,7 +1531,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
           ctx.font = `${CELL_WEIGHT} ${CELL_FONT}px ${PALETTE.uiNum}`;
           ctx.fillStyle = PALETTE.inkFaint;
           ctx.textAlign = 'center';
-          ctx.fillText('–', paneSnap(barX(i), pdpr), paneSnap(y + rowH / 2 + 3, pdpr));
+          ctx.fillText('–', paneSnap(barX(i), pdpr), cellBaseline(y, rowH, CELL_FONT, pdpr));
         }
         continue;
       }
@@ -1512,8 +1545,8 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          plot, and its cell was landing in the gutter on top of the row legend - which reads as a
          phantom extra column with different numbers in it. */
       if (x >= plotW) continue;
-      const raw = Math.abs(v) / scaleMax;
-      const q = steps > 1 ? Math.round(clamp01(raw) * stop * (steps - 1)) / (steps - 1) : clamp01(raw);
+      const raw = heatShape(Math.abs(v) / scaleMax);
+      const q = steps > 1 ? Math.round(raw * stop * (steps - 1)) / (steps - 1) : raw;
       /* The heat table, as the reference draws it: an OPAQUE cell running near-white to the
        * row's own colour - blue for the magnitudes, buy/sell for the signed rows - with the ink
        * flipped per cell. The extremes row prints as bare graded figures instead, and the
@@ -1529,7 +1562,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       } else {
         const high = signed ? (v >= 0 ? upCol : downCol) : upCol;
         cellFill = fpbsHeat(inverse ? 1 - q : q, high, steps, (row.stopPct ?? cfg.colorGradeStopPct ?? 90));
-        textInk = inkFor({ color: cellFill, alpha: 1 });
+        textInk = CELL_INK;
       }
       /* The cluster filter, the reference's: a reading under the threshold can lose its ground,
          wear a border, or change its ink - each a separate switch on the row. */
@@ -1606,10 +1639,10 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         /* The figure wears whatever the cell decided above: contrast ink on a heat fill, the
            graded side colour on a bare row, quiet ink on a reference row. */
         ctx.fillStyle = textInk;
-        const al = cfg.textAlign || 'Right';
+        const al = cfg.textAlign || 'Center';
         ctx.textAlign = al === 'Left' ? 'left' : al === 'Right' ? 'right' : 'center';
-        const tx = al === 'Left' ? x + 2 : al === 'Right' ? x + barW - 2 : barX(i);
-        ctx.fillText(show, paneSnap(tx, pdpr), paneSnap(y + rowH / 2 + 3, pdpr));
+        const tx = al === 'Left' ? x + 3 : al === 'Right' ? x + barW - 3 : (cx0 + cx1) / 2;
+        ctx.fillText(show, paneSnap(tx, pdpr), cellBaseline(y, rowH, rowPx, pdpr));
       }
       ctx.globalAlpha = 1;
     }
@@ -1663,6 +1696,15 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
 }
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+/* HOW A SHARE OF THE SCALE BECOMES A DEPTH.
+ *
+ * Straight through, it does not: volume per bar is a skewed distribution, so scaling a row by any
+ * sensible maximum leaves most of its cells in the first two bands and the row comes out as one
+ * flat colour with a few dark cells in it. The eye reads depth, not arithmetic - the same reason
+ * every heatmap in this product bends its scale - so the share is raised to a power under one,
+ * which lifts the ordinary bars into the middle of the ramp and leaves the top for the ones that
+ * earn it. */
+const heatShape = (raw) => Math.pow(clamp01(raw), 0.45);
 
 /* ------------------------------------------------------- big trades pane */
 

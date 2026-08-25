@@ -894,6 +894,18 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* The statistics strip centres its figures now - "it's kinda not centered in them". Only the
+   exact old shipped value moves; a side anyone chose themselves is theirs. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.fpbsCenter')) {
+    if (v(S.settings, 'fpbs.textAlign') === 'Right') {
+      setV(S.settings, 'fpbs.textAlign', 'Center');
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.fpbsCenter', '1');
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* The profile opacity ships at full strength, as the reference install runs it. Anyone still
    carrying the old shipped 50 is moved; a number anyone typed themselves is left alone, because
    only the exact old default is touched. */
