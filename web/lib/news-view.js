@@ -683,8 +683,10 @@ export function renderNews(host, handlers = {}) {
     symBar.appendChild(chip);
     const q = state.quotes.get(state.sym);
     if (q) {
+      /* The same rule the pill uses: a dollar for what is quoted in dollars, and nothing for an
+         index level. See writeQuote. */
       const t = tone(q.changePct);
-      symBar.appendChild(el('span', `nw-sympx ${t}`, `${q.ccy && q.ccy !== 'USD' ? '' : '$'}${pillPrice(q.last)} ${pct(q.changePct)}`));
+      symBar.appendChild(el('span', `nw-sympx ${t}`, `${q.ccy === 'USD' ? '$' : ''}${pillPrice(q.last)} ${pct(q.changePct)}`));
     }
     if (handlers.onSymbol && state.rows.some((r) => r.assets.some((a) => a.sym === state.sym && a.kind === 'crypto'))) {
       const open = el('button', 'nw-symopen', 'Open chart');

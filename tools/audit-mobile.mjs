@@ -303,7 +303,7 @@ for (const phone of PHONES) {
          wearing Chrome's default grey. A surface reached by pressing the one control in a
          view's header is not an obscure corner - it is the second thing anybody does in that
          view - and nothing here had ever opened one. */
-      for (const opener of ['.fl-fbtn', '.nw-gear', '.wl-tool', '.lv-shot']) {
+      for (const opener of ['.fl-fbtn', '.nw-tool:last-child', '.wl-tool', '.lv-shot', '.ladder-segbtn ~ .ctl']) {
         const btn = s.page.locator(opener).first();
         if (!(await btn.count())) continue;
         await btn.click({ timeout: 3000 }).catch(() => {});
