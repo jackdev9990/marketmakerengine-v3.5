@@ -1,4 +1,40 @@
-# liquiditycharts.xyz - where things stand, 2026-08-23 (watchlist / wallet / cursors lane)
+# liquiditycharts.xyz - where things stand, 2026-08-28 (design pass lane)
+
+## 08-28 - THE DESIGN PASS STARTS WHERE THE NOTES SAID: measured, not eyeballed
+
+His ask, again: "cleaner design of everything, it looks too AI - I would like the design like
+Hyperdash". This round took the four surfaces the 08-22 note named - new-tab menu, watchlist,
+book panel, Add Widget drawer - and did the one thing that makes such a pass honest first:
+VERIFY:POLISH NOW OPENS THEM. Four scenes were added (newtab / watchlist / book / drawer - the
+drawer by posting the shell-action the File menu routes), and the audit now PINS ONE APPEARANCE
+PER SCENE, because pages in a context share localStorage and the shell writes the attribute on
+boot while a directly-opened chart page does not - so a run could count TV's rungs against
+base's as if the product disagreed with itself. Budgets were recalibrated for what that pin
+exposes and WHY each number moved is written next to it: radius 8 (the band corner is a
+documented deliberate corner), fontFamily 3 (the base look's mono for digits - TV folds it away).
+
+What the audit then caught, all on the drawer, all fixed:
+
+- THE DRAWER STOPPED FLOATING. A 24px-blur shadow under a sheet anchored to the screen edge is
+  the "card hovering over a page" read - the single most common generated-interface tell. The
+  hairline holds it; windows float and keep their elevation.
+- THE CARDS' 8px CORNER WAS A LITERAL. Now var(--r-surface), so an appearance that squares the
+  product off squares the cards too, and one that softens it softens them - the exact lesson
+  --r-sm was created to teach. The skeletons' 5px and 1px followed it home (r-sm / the control
+  corner).
+- THE CLOSE GLYPH STOOD AT ITS OWN RUNG. --t-xl for one x, when every window's close control
+  is at the head rung; a drawer closing larger than its windows is a rung nobody asked for.
+- THE TOOLTIP HAD A PRIVATE SHADOW RECIPE. var(--elev-pop) now - a tooltip floats the way a
+  menu floats. Chrome carried six shadow recipes; it carries three.
+- TWO STRAGGLERS FROM OTHER LANES, fixed to unblock gates they were failing at HEAD: the replay
+  readout's literal 500 weight (--w-medium) and the period spinner's private 8px (--t-2xs).
+
+Gates at close: verify:polish "every budget holds" over 9 scenes; verify:css, verify:type,
+verify:undef, audit:layout ("every view fits at every width"), verify:watchlist all green.
+NOTE ON A FLAKE: verify:watchlist's "24h line" failed 0/5 twice mid-session and passed 5/5 five
+times around it with an unchanged tree - it is upstream-timing dependent (sparks fetch venue
+data). Re-run before believing it; do not "fix" the watchlist for its sake.
+
 
 ## SHIPPED AND LIVE 08-23 (prod 6bfb09c + a242124)
 

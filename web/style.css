@@ -2211,7 +2211,9 @@ body.panel { position: relative; }
   background: var(--panel-2);
   border: 1px solid var(--line-2);
   border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px rgba(0, 0, 0, .4);
+  /* The pop elevation, from the token rather than by hand: a tooltip floats the way a menu
+     floats, and a private second shadow recipe here was one of the six the chrome carried. */
+  box-shadow: var(--elev-pop);
   color: var(--ink);
   font: var(--t-sm) var(--ui);
   line-height: var(--lh-ui);

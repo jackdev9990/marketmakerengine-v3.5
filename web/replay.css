@@ -125,7 +125,7 @@
   white-space: nowrap;
   font: var(--t-xs) var(--mono);
 }
-.rb-at { color: var(--ink); font-weight: 500; }
+.rb-at { color: var(--ink); font-weight: var(--w-medium); }
 .rb-of { margin-left: 10px; color: var(--ink-faint); }
 
 /* While replay's transport is up, the corner cluster steps above it instead of sitting on its

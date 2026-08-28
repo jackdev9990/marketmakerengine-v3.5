@@ -1456,14 +1456,18 @@ body.view-page .bar { display: none; }
   position: fixed; top: 0; right: 0; bottom: 0; width: 412px; z-index: 60;
   display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--line);
-  box-shadow: -8px 0 24px rgba(0, 0, 0, .35);
+  /* NO FLOAT. A sheet anchored to the screen's edge is held by that edge and its hairline; a
+     24px-blur shadow under it is the "card hovering over a page" read, which is the most common
+     single tell of a generated interface. Windows float and keep their elevation; this does not. */
 }
 .aw-head { display: flex; align-items: baseline; padding: 16px 16px 2px; }
 .aw-title { margin: 0; flex: 1 1 auto; font: var(--w-semi) var(--t-lg) var(--ui); color: var(--ink); letter-spacing: var(--tr-tight); }
 .aw-x {
   /* type-exempt: a close glyph rather than a word - it takes no tracking, and the size is the
-     mark's own rather than a heading's. */
-  background: none; border: 0; color: var(--ink-faint); font-size: var(--t-xl); cursor: pointer;
+     mark's own rather than a heading's. It stands at the window-head rung: every close control
+     in the product is the same mark at the same size, and one drawer closing larger than its
+     windows is a rung nobody asked for. */
+  background: none; border: 0; color: var(--ink-faint); font-size: var(--t-lg); cursor: pointer;
   line-height: 1; padding: 0 2px; align-self: flex-start;
 }
 .aw-x:hover { color: var(--ink); }
@@ -1550,7 +1554,7 @@ body.view-page .bar { display: none; }
 .aw-card {
   display: flex; flex-direction: column; gap: 9px; text-align: left;
   padding: 11px 11px 12px; background: var(--panel-2);
-  border: 1px solid var(--line); border-radius: 8px;
+  border: 1px solid var(--line); border-radius: var(--r-surface);
   color: var(--ink); cursor: pointer;
   transition: border-color var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
 }
@@ -1569,7 +1573,7 @@ body.view-page .bar { display: none; }
 .aw-desc { color: var(--ink-dim); font: var(--t-sm) var(--ui); line-height: var(--lh-ui); }
 /* The preview sits on the panel's own ground rather than on the card's, so the card reads as a
    frame around a picture instead of as two flat rectangles. */
-.aw-skel { display: flex; gap: 3px; height: 50px; padding: 5px; border-radius: 5px; background: var(--bg); }
+.aw-skel { display: flex; gap: 3px; height: 50px; padding: 5px; border-radius: var(--r-sm); background: var(--bg); }
 .aw-skel i { display: block; background: var(--line-2); border-radius: 2px; flex: 1 1 0; }
 .aw-skel-chart { align-items: flex-end; }
 .aw-skel-chart i:nth-child(1) { height: 40%; } .aw-skel-chart i:nth-child(2) { height: 70%; }
@@ -1590,7 +1594,7 @@ body.view-page .bar { display: none; }
   gap: 2px; height: 5px; flex: 0 0 auto; background: none;
 }
 .aw-skel-book u, .aw-skel-book s {
-  display: block; height: 100%; border-radius: 1px; text-decoration: none;
+  display: block; height: 100%; border-radius: 2px; text-decoration: none;
 }
 .aw-skel-book u { flex: 0 0 auto; background: var(--line-2); }
 .aw-skel-book s { flex: 0 0 auto; background: var(--line-2); }
@@ -1613,7 +1617,7 @@ body.view-page .bar { display: none; }
   background: var(--line-2); flex: 0 0 auto; margin-right: 4px;
 }
 .aw-skel-watch u, .aw-skel-watch s {
-  display: block; height: 100%; border-radius: 1px; background: var(--line-2); text-decoration: none;
+  display: block; height: 100%; border-radius: 2px; background: var(--line-2); text-decoration: none;
 }
 .aw-skel-watch u { width: 30%; }
 .aw-skel-watch s { width: 22%; }
@@ -1628,7 +1632,7 @@ body.view-page .bar { display: none; }
   height: 8px; flex: 0 0 auto; background: none;
 }
 .aw-skel-news u, .aw-skel-news s {
-  display: block; border-radius: 1px; background: var(--line-2); text-decoration: none;
+  display: block; border-radius: 2px; background: var(--line-2); text-decoration: none;
 }
 .aw-skel-news u { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
 .aw-skel-news s { height: 4px; width: 70%; }

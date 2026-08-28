@@ -39,10 +39,13 @@ const VERBOSE = process.env.VERBOSE === '1';
 
 /* What the system says it has. Anything outside these is the finding. */
 const BUDGET = {
-  /* --r, --r-sm, --r-surface, the tag capsule, a circle, and the two segmented ends that round
-     only one side. A budget is not a target: it is the number above which the answer stops being
-     a system and starts being an accident. */
-  radius: 7,
+  /* --r, --r-sm, --r-surface, the tag capsule, a circle, the two segmented ends that round only
+     one side, and the BAND CORNER: the tab strip / toolbar / status strip pin their own control
+     radius inside themselves - "THE WINDOW FURNITURE IS NOT A PAGE" in style.css - so the base
+     look carries one more corner than a floating-surface count expects. A budget is not a
+     target: it is the number above which the answer stops being a system and starts being an
+     accident. */
+  radius: 8,
   /* The system's three heights, the text field, and the two list rows a menu and a settings row
      legitimately take. */
   height: 6,
@@ -50,7 +53,10 @@ const BUDGET = {
      rule lists three properties. */
   duration: 3,
   fontSize: 7,
-  fontFamily: 2,
+  /* The UI face, the icon face (nav glyphs resolve to the host's Arial), and the mono the BASE
+     look sets digits and tick fields in - the TV look folds that third one away by setting its
+     whole chrome in one face, which is why this budget read 2 before the audit pinned a look. */
+  fontFamily: 3,
   /* pop, window, the accent underline, the scroll fade, a focus ring. */
   shadow: 5,
 };
@@ -61,6 +67,24 @@ const SCENES = [
   { name: 'settings', act: async (p) => { await p.click('#settingsBtn'); } },
   { name: 'indicators', act: async (p) => { await p.click('#indicatorsBtn'); } },
   { name: 'timeframes', act: async (p) => { await p.click('#tfBtn'); } },
+  /* The design-pass surfaces: the new-tab menu and the two views it opens live in the chart
+     document; the Add Widget drawer lives in the SHELL document, so that scene loads the root
+     and opens it the way the File menu does - by posting the shell-action the menu routes. */
+  { name: 'newtab', act: async (p) => { await p.locator('.tab-add').first().click({ timeout: 8000 }); } },
+  { name: 'watchlist', act: async (p) => {
+    await p.locator('.tab-add').first().click({ timeout: 8000 });
+    await p.waitForTimeout(700);
+    await p.locator('.newtab-mrow').filter({ hasText: 'Watchlist' }).first().click({ timeout: 8000 });
+  } },
+  { name: 'book', act: async (p) => {
+    await p.locator('.tab-add').first().click({ timeout: 8000 });
+    await p.waitForTimeout(700);
+    await p.locator('.newtab-mrow').filter({ hasText: 'Order book' }).first().click({ timeout: 8000 });
+  } },
+  { name: 'drawer', url: '/', act: async (p) => {
+    await p.evaluate(() => window.postMessage({ t: 'shell-action', name: 'addWidget' }, '*'));
+    await p.waitForSelector('.aw', { timeout: 8000 });
+  } },
 ];
 
 /** Runs in the page: everything visible, with the values that are supposed to be systematic. */
@@ -176,12 +200,24 @@ const errs = [];
 for (const scene of SCENES) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   page.on('pageerror', (e) => errs.push(`${scene.name}: ${e}`));
-  await page.goto(`${HOST}/chart.html?panel=p1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(scene.url ? `${HOST}${scene.url}` : `${HOST}/chart.html?panel=p1`, { waitUntil: 'domcontentloaded' });
+  /* ONE APPEARMENT PER AUDIT. Pages in a context share localStorage, and the shell writes the
+     appearance attribute on boot while a chart page opened directly does not - so which theme a
+     scene rendered depended on which scenes ran before it, and one run counted TV's type rungs
+     (13/15/18) against base's (12/14/17) as if the product disagreed with itself. The audit
+     measures the base look and pins it; an appearance-aware sweep can run it again per theme. */
+  await page.evaluate(() => {
+    try { localStorage.removeItem('orderflow.appearance.attr'); } catch { /* private mode */ }
+    document.documentElement.removeAttribute('data-appearance');
+  });
   await page.waitForTimeout(11_000);
   if (scene.act) {
     try { await scene.act(page); await page.waitForTimeout(900); }
     catch (e) { errs.push(`${scene.name}: ${e.message}`); }
   }
+  /* The chart app and the shell may apply the DEFAULT appearance themselves while the scene
+     settles; re-pin before reading so the count is of one look, not of whichever wrote last. */
+  await page.evaluate(() => document.documentElement.removeAttribute('data-appearance'));
   for (const r of await page.evaluate(COLLECT)) rows.push({ ...r, scene: scene.name });
   await page.close();
 }

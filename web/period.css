@@ -201,8 +201,10 @@
   border: 0;
   background: var(--panel-2);
   color: var(--ink-dim);
-  /* type-exempt: the caret drawn in a 10px spin button - glyph sizing, not type. */
-  font-size: 8px;
+  /* type-exempt: the caret drawn in a spin button - glyph sizing, not type - but at the scale's
+     own micro rung rather than a private 8px, so the rung the interface chooses is the one the
+     caret follows. */
+  font-size: var(--t-2xs);
   line-height: 1;
   cursor: pointer;
 }
