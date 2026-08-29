@@ -1,3 +1,66 @@
+# liquiditycharts.xyz - where things stand, 2026-08-29 (exocharts parity lane)
+
+## 08-29 - THE PARITY PASS: bid-ask ladder, ladder profile voice, chained opens, and the audit that proved the tape
+
+His asks, all shipped and live (commit 8e584d8):
+
+- BID-ASK TEXT IS THE LADDER. Two UNSIGNED columns - sell right-aligned, buy left-aligned,
+  zeros PRINT ("5k 0", never "-5k only") - digits a rung bigger (cap 13), columns spread off
+  the gutter. The old hide-zero blanking is now an explicit opt-in (hideZeroCells === true).
+- IMBALANCE PLATES ARE THE SIDE. Solid green/red across the half-cell in BOTH Bid-Ask and
+  Imbalance modes (was a black plate in Imbalance only), digits on the plate dark (#0e1116)
+  - the reference's black-figure-on-green-cell, in light and dark themes.
+- THE CANDLE MOVED TO THE LEFT GUTTER at ladder widths: the split-slot layout threshold
+  dropped 90px -> 52px, because his 15m/10-tick ladder runs ~60-80px slots and the reference
+  still stands its candle at the left edge there. Below 52px the centred-slim fallback stands.
+- DELTA LADDER PROFILE KEEPS ITS OWN VOICE: one SIGNED WHITE delta per row, centred, even
+  when the text mode is Bid-Ask (ladderWhite in drawClusterText). Without that rule the two
+  cluster modes rendered the same picture. Font budget counts the sign.
+- MEASURE TOOL HONOURS ITS DIALOG. The wash/arrows/card hardcoded blue-up red-down and fixed
+  alphas; they take d.color and d.opacity now (defaults only when none was set).
+- ZOOM FLOOR 8 -> 2 bars (ZOOM.min), so he can zoom into a single ladder. 1 breaks the bar math.
+- TIME-BAR OPENS ARE CHAINED (data.timeCandleOpensWithPrevClose default TRUE + one-time
+  migration `orderflow.migrated.chainOpens`). Reason, measured: diffed every 15m bar of the
+  day against Bybit's own klines - closes and volumes agreed TO THE CONTRACT on all 61 bars,
+  and the only field that ever disagreed was the open, because the venue publishes each bar
+  opening at the previous close and we printed the first trade. 14:30 close 77875.7 ==
+  Bybit 14:45 open. A number the exchange itself would not print is not ours to print.
+- TEXT MIGRATION `orderflow.migrated.exoText`: Delta/None text -> Bid-Ask, once.
+
+## THE AUDIT TOOLS THIS BUILT (reusable)
+
+- Raw-journal ladder audit: node script summing data/journal/bybit/BTCUSD/<day>.csv
+  (ts,sSide,sizeUSD,price,id) into 15m x $1 rows - POC rows and deltas printed without the
+  chart in the middle. Journal volume matched Bybit kline volume to the contract.
+- 15m OHLC diff vs /v5/market/kline (inverse): the table that proved opens-chained.
+- Playwright shot harness runs on the OWNER'S WINDOWS PC (chromium in %LOCALAPPDATA%);
+  tunnel 8080 -> VPS 8081. AGENTS.md has the recipe.
+
+## OPEN LANES
+
+- POC ROW PICK: exo showed 28k where ours showed 32k at "the POC" - both are real $1 rows in
+  the 14:00 bar three dollars apart (77664 sell 28.3k vs 77667 buy 32.3k). Row alignment and
+  POC selection rule need a look at the REAL exocharts app on that bar. NOTE: the window
+  titled "Exocharts" on his PC was a Chrome tab of OUR SITE - the real app was not running.
+- DELTA LADDER BAR SCALING: his "big red bar on 21/20 at 1 tick" - probably the same
+  row-pick/scale logic; fix together with the POC lane once the reference is captured.
+- OI FORMING BAR: our recorder stamps exchange time and the data is exact; Exo still looks
+  faster because its OI is a realtime push and ours lands on the 20s poll of a ~1/min feed.
+  Wire the OI socket to the client stream if he wants instant.
+- Merged-row numbers: at zoomed-out merges a printed delta is the SUM of the band, which will
+  never agree with exo's per-row figures. His call whether merged rows should print the max
+  row instead of the sum.
+
+## INFRA FACTS LEARNED TODAY
+
+- Deploy key for github lives at ~/.ssh/liquiditycharts_ed25519 on his PC AND
+  /root/.ssh/gh_deploy on the VPS (ssh config Host github.com points at it). Push recipe in
+  AGENTS.md. Commit 8e584d8 is the parity pass on main.
+- verify:textgrid is GREEN again (liqmap-view + tpoflow-view now wrap their contexts in
+  snapTextOn - the gate wants it on the getContext line itself).
+- His localStorage keys: settings orderflow.settings.v7; drawings
+  orderflow.drawings.<venue>:<symbol> (venue-prefixed! seeded as plain symbol = invisible).
+
 # liquiditycharts.xyz - where things stand, 2026-08-28 (design pass lane)
 
 ## 08-28 - THE DESIGN PASS STARTS WHERE THE NOTES SAID: measured, not eyeballed
