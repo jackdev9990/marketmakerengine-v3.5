@@ -4970,10 +4970,17 @@ function draw() {
            Otherwise it gets the true one-tick bar, and mergeK is 1 there anyway - so the
            default is bit-for-bit the ladder that was always printed. */
         if (!dense) {
-          const tb = mergeText && mergeK > 1 ? clusBarOf(b) : b;
+          const merged = mergeText && mergeK > 1;
+          const tb = merged ? clusBarOf(b) : b;
+          /* THE REFERENCE'S MERGED LADDER SPEAKS DELTA. Zoomed in, its Delta Ladder Profile
+             prints the bid×ask pair per $1 row ("15k 0" - captured off the real app); zoomed
+             out to merged rows it switches to ONE signed delta per band ("+21.5k", "+34k").
+             The flag tells the text pass which voice to use - the merged bar is a summary, and
+             a summary of a ladder is its delta. */
           clusterTextDrawn += drawClusterText(ctx, tb,
-            mergeText && mergeK > 1 ? { ...geomClus, tick: clusTick, cellH: clusCellH } : geomClus,
-            ccBar, mergeText && mergeK > 1 ? null : marks, basisFor(tb)) || 0;
+            merged ? { ...geomClus, tick: clusTick, cellH: clusCellH } : geomClus,
+            merged ? { ...ccBar, mergedLadder: true } : ccBar,
+            merged ? null : marks, basisFor(tb)) || 0;
         }
         if (cfg('va.showStackedImbalances') && marks.stacks?.length) drawStacks(ctx, marks.stacks, b, geomClus);
       }

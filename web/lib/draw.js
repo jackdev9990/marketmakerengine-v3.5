@@ -1369,7 +1369,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
       if (twoSided) {
         if (c.bidVol) n = Math.max(n, short(c.bidVol).length);
         if (c.askVol) n = Math.max(n, short(c.askVol).length);
-      } else if (ladderWhite || cfg.textMode === 'Delta') {
+      } else if (ladderWhite || cfg.mergedLadder || cfg.textMode === 'Delta') {
         if (c.delta) n = Math.max(n, short(Math.abs(c.delta)).length + (withSign ? 1 : 0));
       } else {
         const v = c.bidVol + c.askVol;
@@ -1550,7 +1550,26 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
            row - see ladderWhite above - so even in Bid-Ask text mode the row prints the signed
            figure, centred, in the theme's plain ink. */
         if (ladderWhite) {
-          if (!c.delta && cfg.hideZeroCells === true) break;
+          /* THE REFERENCE LEAVES A ZERO-DELTA ROW BLANK - a row that traded evenly, or did not
+             trade, carries no direction, and Exocharts prints nothing there rather than a "+0".
+             The Bid-Ask pair's printed zeros are untouched: this is the ladder profile's own
+             convention, not the pair's. */
+          if (!c.delta) break;
+          const rawD = fitText(short(Math.abs(c.delta)), fitsFull);
+          if (!rawD) break;
+          const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');
+          ctx.fillStyle = textOverride || PALETTE.ink;
+          ctx.textAlign = 'center';
+          ctx.fillText(sign + rawD, atX(x + w / 2), baseline);
+          drawn++;
+          break;
+        }
+        /* MERGED ROWS SPEAK DELTA, captured off the real app: zoomed in it prints the bid×ask
+           pair per row, zoomed out it collapses each merged band to ONE signed delta - the
+           summary of a ladder is its delta, not a pair of sums. The cell fill already draws the
+           delta bar behind the figure, so the ink stays the theme's plain white. */
+        if (cfg.mergedLadder) {
+          if (!c.delta) break;
           const rawD = fitText(short(Math.abs(c.delta)), fitsFull);
           if (!rawD) break;
           const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');

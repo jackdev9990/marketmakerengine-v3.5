@@ -392,7 +392,7 @@ export function defaults() {
            answer. The danger was never the merge, it was the SILENCE: the toolbar carries the
            multiplier ("$10 x2") and the chart says how many ticks a row holds, for as long as a
            row holds more than one. Zoom back in and both disappear along with the merge. */
-        clusterMergeText: bool('Merge numbers too when zoomed out', false,
+        clusterMergeText: bool('Merge numbers too when zoomed out', true,
           'Off, cluster numbers hide once rows are too short to print into. On, several ticks '
           + 'are drawn and summed into one row so the figures stay on screen further out - the '
           + 'same thing a coarser tick does, and the toolbar says which row height is in use.'),
