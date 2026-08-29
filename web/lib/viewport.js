@@ -11,7 +11,8 @@ import { hhmm, mmdd, isMidnight } from './timefmt.js';
  */
 
 export const ZOOM = {
-  min: 8,        // fewest bars on screen
+  min: 2,        // fewest bars on screen; was 8 - he asked to zoom into a single ladder, and the
+                 // bar math holds at 2 (1 leaves no left neighbour for the open chain)
   max: 1500,     // most bars on screen
   step: 1.28,    // per wheel notch; matches the wheel handler's feel in app.js
 };

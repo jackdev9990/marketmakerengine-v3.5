@@ -1266,6 +1266,11 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      reading one number. */
   const B = grounded ? clusterBases(bar, cfg, basis) : null;
   const M = cfg.clusterMode;
+  /* THE LADDER PROFILE KEEPS ITS OWN VOICE. Exocharts' Delta Ladder Profile prints every row as
+     one signed delta figure in plain white - it never wears the two-column bid×ask pair, even
+     when the text mode is Bid-Ask, and without that rule the two cluster modes became the same
+     picture. So a ladder-profile bar draws signed white deltas regardless of the text mode. */
+  const ladderWhite = M === 'Delta Ladder Profile' || M === 'Delta-Ladder Profile';
   const inkBasis = M === 'Bid-Ask Profile' || M === 'Volume Profile' ? (B && B.len)
     : M === 'Delta Profile' ? (B && B.delta)
       : M === 'Delta Ladder Profile' || M === 'Delta-Ladder Profile' ? (B && B.side)
@@ -1287,7 +1292,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
 
   const dpr = dprT;
   const px = 1 / dpr;
-  const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
+  const twoSided = !ladderWhite && (cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance');
 
   /* Tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
    * footprint entirely, so compact first and skip only as a last resort.
@@ -1364,7 +1369,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
       if (twoSided) {
         if (c.bidVol) n = Math.max(n, short(c.bidVol).length);
         if (c.askVol) n = Math.max(n, short(c.askVol).length);
-      } else if (cfg.textMode === 'Delta') {
+      } else if (ladderWhite || cfg.textMode === 'Delta') {
         if (c.delta) n = Math.max(n, short(Math.abs(c.delta)).length + (withSign ? 1 : 0));
       } else {
         const v = c.bidVol + c.askVol;
@@ -1386,7 +1391,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const padFull = Math.min(6, Math.max(2, w * 0.14));
   const padHalf = Math.min(3, Math.max(1, w * 0.07));
   const widthBudget = twoSided
-    ? (w / 2 - gutterEst - padHalf) / (widest * 0.62)
+    ? ((w / 2 - gutterEst - padHalf) / (widest * 0.62)) * 1.18
     : (w - padFull) / (widest * 0.62);
   /* The floor is a SETTING, because how small a digit may get before it stops being a digit
      depends on the screen it is on: five pixels on a retina panel is ten device pixels and
@@ -1398,7 +1403,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      its long ones in the same bar: the font was a size larger than the arithmetic that chose it.
      A pixel of type is a cheap thing to give up for "if one cell prints, all of them do". */
   const sizeFor = (budget) => Math.floor(Math.min(
-    cfg.clusterMaxFontSize ?? 11,
+    /* The two-sided ladder runs its digits a rung larger than the rest of the pane - the
+       reference's bid×ask column is the tallest type on its chart, and the budget above now
+       pays for it out of the same width promise. */
+    twoSided ? Math.max(cfg.clusterMaxFontSize ?? 11, 13) : (cfg.clusterMaxFontSize ?? 11),
     Math.max(floor, Math.floor(cellH * 0.74)),
     budget,
   ));
@@ -1538,13 +1546,31 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
       }
       case 'Bid-Ask':
       case 'Imbalance': {
+        /* A LADDER-PROFILE BAR NEVER DRAWS THE PAIR. Its voice is one signed white delta per
+           row - see ladderWhite above - so even in Bid-Ask text mode the row prints the signed
+           figure, centred, in the theme's plain ink. */
+        if (ladderWhite) {
+          if (!c.delta && cfg.hideZeroCells === true) break;
+          const rawD = fitText(short(Math.abs(c.delta)), fitsFull);
+          if (!rawD) break;
+          const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');
+          ctx.fillStyle = textOverride || PALETTE.ink;
+          ctx.textAlign = 'center';
+          ctx.fillText(sign + rawD, atX(x + w / 2), baseline);
+          drawn++;
+          break;
+        }
         const buyImb = marks && marks.buy.has(i);
         const sellImb = marks && marks.sell.has(i);
-        if (cfg.textMode === 'Imbalance' && cfg.showImbalanceBoxes && (buyImb || sellImb)) {
+        if (cfg.showImbalanceBoxes && (buyImb || sellImb)) {
           /* OPAQUE, per the manual's "black box". At 0.85 the candle stripe and the wick showed
              through and every crossed box read as a smear rather than as a mark. */
           ctx.globalAlpha = 1;
-          ctx.fillStyle = '#000';
+          /* THE REFERENCE'S BOX IS THE SIDE, not a plate of black. Its ladder marks the
+             imbalanced side with a solid green/red cell and dark digits on it - the box IS the
+             highlight. Black plates kept the old Imbalance look; both two-sided modes now wear
+             the side colour the reference prints, at full strength, spanning the half-cell. */
+          ctx.fillStyle = sellImb ? PALETTE.sell : PALETTE.buy;
           /* On the lattice, like the cells. A box computed from the fractional row sat a fraction
              of a pixel off the cell it marks, which at a four-pixel row is a visible shadow along
              one edge of every mark on the pane. */
@@ -1564,11 +1590,11 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           }
           ctx.globalAlpha = 1;
         }
-        /* Each side decides for itself. A cell where only one side traded should print that
-           side and leave the other blank - the blank IS the reading. Printing "0" beside it fills
-           the column with digits that all say the same nothing, which is most of what makes a
-           footprint look like noise. */
-        const hideZero = cfg.hideZeroCells !== false;
+        /* THE REFERENCE PRINTS ITS ZEROS. "0 122" is a row of theirs like any other: the zero is
+           a reading - nothing sold there - and it prints at the same ink as every figure. The
+           blank-the-zero behaviour stays available, but it takes an explicit opt-in now rather
+           than being the silent default. */
+        const hideZero = cfg.hideZeroCells === true;
         const bidTxt = (hideZero && !c.bidVol) ? '' : fitText(short(c.bidVol), fitsHalf);
         const askTxt = (hideZero && !c.askVol) ? '' : fitText(short(c.askVol), fitsHalf);
         // A value that does not FIT is different from one that is absent: if either side is too
@@ -1587,20 +1613,27 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
          * Imbalanced sides keep the BRIGHT pair everywhere: they sit on the black imbalance box,
          * where the highlight colour is both readable and the mark itself. */
         const vol2 = c.bidVol + c.askVol;
-        /* The bright imbalance pair belongs to the IMBALANCE text mode, where it sits on its
-           opaque black box. In plain Bid-Ask it leaked bright red onto pale pink cells - the
-           least readable pairing on the pane, on exactly the cells that matter. */
-        const markImb = cfg.textMode === 'Imbalance' && cfg.showImbalanceBoxes;
+        /* The box now wears the SIDE colour, so the digit on it goes dark - the reference's black
+           figure on its green cell. Bright-on-bright was unreadable when the plate was black; on
+           a saturated green/red plate the dark ink is what makes the marked number pop. */
+        const markImb = cfg.showImbalanceBoxes;
+        const onBox = (imb) => markImb && imb;
+        /* THE COLUMNS SPREAD, like the reference's ladder: its sell figure right-aligns clear of
+           the centre and its buy figure starts clear on the far side, instead of both crowding
+           the gutter. Two pixels of air per side, paid for honestly - fitsHalf above still
+           budgets against the plain gutter, so a spread number that would kiss the cell edge
+           stays undrawn rather than bleeding into the neighbour bar. */
+        const spread = gutter + 2;
         /* On BARE chart the glyph colour is the only carrier of the side, so it takes the
            highlight pair rather than the base one - the pair that moves away from whatever ground
            is set. The base green measured 3.00:1 on a white chart, which is the floor itself. */
-        ctx.fillStyle = markImb && sellImb ? PALETTE.imbSell : inkAt(c, vol2, 'bid', dim, PALETTE.sellHi);
+        ctx.fillStyle = onBox(sellImb) ? '#0e1116' : inkAt(c, vol2, 'bid', dim, PALETTE.sellHi);
         ctx.textAlign = 'right';
-        ctx.fillText(bidTxt, atX(x + w / 2 - gutter - 1), baseline);
+        ctx.fillText(bidTxt, atX(x + w / 2 - spread - 1), baseline);
         if (bidTxt) drawn++;
-        ctx.fillStyle = markImb && buyImb ? PALETTE.imbBuy : inkAt(c, vol2, 'ask', dim, PALETTE.buyHi);
+        ctx.fillStyle = onBox(buyImb) ? '#0e1116' : inkAt(c, vol2, 'ask', dim, PALETTE.buyHi);
         ctx.textAlign = 'left';
-        ctx.fillText(askTxt, atX(x + w / 2 + gutter + 1), baseline);
+        ctx.fillText(askTxt, atX(x + w / 2 + spread + 1), baseline);
         if (askTxt) drawn++;
         /* The bid|ask DELIMITER, in the split-slot layout: the reference prints its pairs as
            "276 |28k", and Sierra's Numbers Bars offer the same 'x' / '|' separators - the tick

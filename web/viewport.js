@@ -1,0 +1,275 @@
+import { hhmm, mmdd, isMidnight } from './timefmt.js';
+/* Viewport model.
+ *
+ * The chart is driven by "how many bars are visible", not by "how wide is a bar". Bar width is
+ * then derived: barW = plotWidth / visibleCount. That is how professional charts behave - the
+ * plot always fills its pane exactly, at every zoom level and every window size, and there is no
+ * way to end up with empty space on the right or bars running off the edge.
+ *
+ * Zooming changes visibleCount. Panning changes the right edge index. Both are clamped so the
+ * chart can never be scrolled into nothing.
+ */
+
+export const ZOOM = {
+  min: 8,        // fewest bars on screen
+  max: 1500,     // most bars on screen
+  step: 1.28,    // per wheel notch; matches the wheel handler's feel in app.js
+};
+
+export function createViewport(defaults = {}) {
+  return {
+    count: defaults.count ?? 55,   // bars visible; default chosen so clusters stay readable
+    right: null,                   // index of the RIGHTMOST visible bar; null = pin to latest
+    priceLo: 0,
+    priceHi: 0,
+    manualScale: false,
+  };
+}
+
+/* How far PAST the newest bar the view may be scrolled, as a fraction of the visible count.
+ *
+ * Without this the newest bar is welded to the right edge and the chart cannot be centred: there
+ * is nowhere to push price to, so the thing feels locked even though panning "works". Every real
+ * charting tool lets the last bar be dragged left into empty space, because that empty space is
+ * where you look when you are asking what happens next. */
+/* How far past the newest bar the view may be pushed, as a fraction of the visible count.
+ *
+ * Half a screen was too mean. Scrolling well into the future is how anyone reads where a level
+ * projects to, or leaves room to draw into - and hitting an invisible wall while still dragging is
+ * indistinguishable from the chart resetting. The limit is now most of a screen: enough that the
+ * last bars stay findable at the left edge, generous enough that the wall is never reached by
+ * accident. */
+export const OVERSCROLL = 1;
+
+/**
+ * Index range currently on screen.
+ *
+ * `right` may sit beyond the last bar; `to` is then clamped to the data while `count` is not, so
+ * the missing bars simply leave blank space at the right edge. Nothing downstream has to know:
+ * the slice is shorter, and bars are still drawn from x=0 at one bar-width apart.
+ */
+export function range(vp, total) {
+  const count = Math.max(1, Math.min(Math.round(vp.count), total));
+  const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
+  const right = vp.right == null
+    ? total - 1
+    : Math.max(count - 1, Math.min(Math.round(vp.right), maxRight));
+  return { from: Math.max(0, right - count + 1), to: Math.min(total - 1, right), count };
+}
+
+export function slice(vp, bars) {
+  if (!bars.length) return { bars: [], from: 0, to: -1, count: 0 };
+  const r = range(vp, bars.length);
+  return { bars: bars.slice(r.from, r.to + 1), ...r };
+}
+
+export function barWidth(vp, plotW, total) {
+  const r = range(vp, Math.max(1, total));
+  return plotW / r.count;
+}
+
+/** Zoom keeping `anchorFrac` (0..1 across the plot) pinned to the same bar.
+ *  vp.right stays FLOAT here - rounding per wheel event makes the anchor wobble under the
+ *  cursor, which is exactly the cheap-feeling jitter a chart must not have. range() rounds. */
+export function zoom(vp, total, factor, anchorFrac = 1) {
+  const before = range(vp, total);
+  const anchorIdx = before.from + anchorFrac * (before.count - 1);
+  /* Empty space past the last bar is measured in SCREENS, and a zoom preserves that measure.
+   *
+   * It used to be measured in bars, and the allowance was count * OVERSCROLL - so zooming in
+   * shrank the allowance and clamp() hauled the view back toward the newest bar. Parked half a
+   * screen into the future and reaching for the wheel, every notch dragged the chart closer to
+   * now. That is the "it moves back to present on its own" - it was not following live, it was
+   * the wall moving in behind it.
+   *
+   * Screens are also the right unit on the face of it: a third of a screen of blank space looks
+   * like a third of a screen of blank space at every zoom level, which is what makes zooming feel
+   * like changing magnification rather than changing position. */
+  const over = vp.right == null ? 0 : (vp.right - (total - 1)) / Math.max(1, before.count);
+
+  vp.count = Math.max(ZOOM.min, Math.min(ZOOM.max, vp.count * factor));
+  const after = Math.max(1, Math.min(vp.count, total));
+
+  if (over > 0) {
+    vp.right = total - 1 + over * after;
+  } else {
+    const newFrom = anchorIdx - anchorFrac * (after - 1);
+    vp.right = newFrom + after - 1;
+  }
+  clamp(vp, total);
+}
+
+/* Pan by a possibly-fractional number of bars.
+ *
+ * This must accumulate on the FLOAT `vp.right`, never on the rounded `range().to`. Reading back
+ * the rounded edge each call throws away everything smaller than one bar, so at high zoom - where
+ * a bar is 60px wide and a 20px drag is a third of a bar - the chart simply refuses to move, and
+ * a slow drag anywhere feels notched instead of continuous. That is the whole of "I cannot look
+ * around properly". range() rounds for drawing; the model stays continuous. */
+export function pan(vp, total, deltaBars) {
+  if (!total) return;
+  const current = vp.right == null ? total - 1 : vp.right;
+  vp.right = current + deltaBars;
+  clamp(vp, total);
+}
+
+export function clamp(vp, total) {
+  if (!total) return;
+  const count = Math.max(1, Math.min(Math.round(vp.count), total));
+  if (vp.right != null) {
+    const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
+    vp.right = Math.max(count - 1, Math.min(vp.right, maxRight));
+    // Re-pin to the live edge only once genuinely there. The old half-bar tolerance meant a small
+    // rightward nudge near the edge snapped to live and stopped tracking the drag.
+    /* NO auto-pinning here. Following the live edge is a DECISION - the lock control, the Now
+     * button, a reset - never a side effect of a number happening to land near the end.
+     *
+     * clamp() runs on every live message, several times a second. While it re-pinned on proximity,
+     * panning to within a hair of the newest bar meant the next tick silently set right to null,
+     * welding the view to the live edge; every further drag was undone by the next message a
+     * fraction of a second later. That is the chart resetting on release and refusing to move.
+     *
+     * The cost of removing it is that scrolling away stops following live until you ask for it
+     * again, which is what every charting tool does and is the behaviour people expect. */
+  }
+}
+
+export function resetZoom(vp, defaults = {}) {
+  vp.count = defaults.count ?? 55;
+  vp.right = null;
+  vp.manualScale = false;
+}
+
+/** Fit the price axis to the visible bars, with headroom. */
+export function fitPrice(vp, visibleBars, fallbackTick = 10, padPercent = 4, maxSpan = 0) {
+  if (vp.manualScale || !visibleBars.length) return;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const b of visibleBars) {
+    if (b.low < lo) lo = b.low;
+    if (b.high > hi) hi = b.high;
+  }
+  if (!Number.isFinite(lo)) return;
+  const span = hi - lo || fallbackTick * 6;
+  const pad = span * (Math.max(0, padPercent) / 100);
+  vp.priceLo = lo - pad;
+  vp.priceHi = hi + pad;
+
+  /* The cap. A footprint has a minimum readable row height, so a range wider than the one that
+   * keeps rows legible is not a view of the data - it is a view of nothing, and the chart drops
+   * to plain candles rather than draw quarter-pixel cells. Anchor on the LAST close rather than
+   * the middle of the range: what is happening now is the reason the chart is open. */
+  if (maxSpan > 0 && vp.priceHi - vp.priceLo > maxSpan) {
+    const last = visibleBars[visibleBars.length - 1].close;
+    vp.priceLo = last - maxSpan / 2;
+    vp.priceHi = last + maxSpan / 2;
+  }
+}
+
+/* ------------------------------------------------------------- axis ticks
+ * Round, human price steps rather than an even division of the range - the difference between a
+ * chart that reads like a product and one that reads like a plot. */
+
+export function niceTicks(lo, hi, target = 8) {
+  const span = hi - lo;
+  if (!(span > 0)) return [];
+  const raw = span / target;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm >= 5 ? 10 : norm >= 2 ? 5 : norm >= 1 ? 2 : 1) * mag;
+  const first = Math.ceil(lo / step) * step;
+  const out = [];
+  for (let p = first; p <= hi + 1e-9; p += step) out.push(Number(p.toFixed(8)));
+  return out;
+}
+
+/** Time-axis marks: prefer round clock boundaries over every-Nth-bar. */
+export function timeTicks(bars, maxLabels = 12) {
+  if (!bars.length) return [];
+  const spanMs = bars[bars.length - 1].timeStart - bars[0].timeStart || 1;
+  const STEPS = [
+    60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000, 2 * 3_600_000,
+    4 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000, 86_400_000, 7 * 86_400_000,
+  ];
+  const want = spanMs / maxLabels;
+  const step = STEPS.find((s) => s >= want) ?? STEPS[STEPS.length - 1];
+  const out = [];
+  let lastLabel = -1;
+  for (let i = 0; i < bars.length; i++) {
+    const t = bars[i].timeStart;
+    const bucket = Math.floor(t / step);
+    if (bucket !== lastLabel && t % step === 0) {
+      out.push({ index: i, ts: t, step });
+      lastLabel = bucket;
+    }
+  }
+  // if nothing landed on a boundary (short ranges), fall back to evenly spaced
+  if (out.length < 2) {
+    const every = Math.max(1, Math.floor(bars.length / maxLabels));
+    for (let i = 0; i < bars.length; i += every) out.push({ index: i, ts: bars[i].timeStart, step });
+  }
+  return out;
+}
+
+/* A tick that lands on midnight IN THE DISPLAYED ZONE gets the date rather than "00:00".
+ *
+ * That test used to read getUTCHours, which is right only while the chart is in UTC: in any other
+ * zone the date label appeared at whatever local time UTC midnight happened to be, and the actual
+ * local midnight was labelled with a bare time. The axis has to agree with the clock printed
+ * above it. */
+export function formatTick(ts, step, zone = 'UTC') {
+  if (step >= 86_400_000) return mmdd(zone, ts);
+  if (isMidnight(zone, ts)) return mmdd(zone, ts);
+  return hhmm(zone, ts);
+}
+
+/**
+ * Pick the widest zoom at which footprint cells are still readable.
+ *
+ * A footprint chart is useless if the price levels are two pixels tall, and the right zoom depends
+ * on the day's volatility, the tick size and the pane height - so it cannot be a fixed constant.
+ * This walks candidate bar counts from tight to wide and takes the widest one whose cell height
+ * still clears `minCellPx`.
+ */
+export function autoFitClusters(bars, priceH, tick, minCellPx = 11, plotW = 0, minBarPx = 0) {
+  // a missing array is not the same as an empty one, and only one of them used to crash the boot
+  if (!bars || !bars.length || !priceH) return 40;
+  /* Reaches into the hundreds now. The reference tool's normal working view is 200-300 bars of
+     thin ladder, not 26 fat ones - and half of what makes a chart feel foreign is simply the
+     number of bars on it: at 26 bars a CVD line is an angular polyline, at 300 it is a curve. */
+  const CANDIDATES = [12, 16, 20, 26, 34, 44, 58, 76, 100, 140, 190, 250, 320, 420];
+  let best = CANDIDATES[0];
+  for (const n of CANDIDATES) {
+    const window = bars.slice(Math.max(0, bars.length - n));
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const b of window) {
+      if (b.low < lo) lo = b.low;
+      if (b.high > hi) hi = b.high;
+    }
+    const span = (hi - lo) * 1.12 || tick * 6;
+    const cellH = (tick / span) * priceH;
+    if (cellH >= minCellPx) best = n;
+    else break;
+  }
+  /* Never ask for more bars than exist. Asking for 420 when 192 are loaded leaves the view wanting
+     history on every interaction, and the load-more path answers by DOUBLING the window each time
+     - which walks up to hundreds of days of bars and takes the tab out with it. The dense default
+     made that reachable; this makes it unreachable. */
+  /* And a floor on bar WIDTH, which this only ever considered in terms of height.
+   *
+   * A cell can be tall enough to read and four pixels wide, and then there is nothing to read: the
+   * numbers inside a cluster need width, the footprint statistics strip needs about forty pixels
+   * per bar before it prints anything, and below five or so pixels the cells stop being cells and
+   * become a texture. On a 1600px desktop this rarely bit, because three hundred bars still leaves
+   * five pixels each. On a 400pt phone the same choice gives four, and the answer to "why can I
+   * not see the numbers" is that there was never room for them.
+   *
+   * Zero means no constraint, which is what every existing caller that has not been told the plot
+   * width gets - so this cannot change a chart that did not ask. */
+  if (plotW > 0 && minBarPx > 0) {
+    const widest = Math.max(1, Math.floor(plotW / minBarPx));
+    best = Math.min(best, widest);
+  }
+  return Math.min(best, Math.max(12, bars.length));
+}

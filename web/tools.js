@@ -1,0 +1,1239 @@
+/* Drawing tools.
+ *
+ * Every drawing is anchored in DATA space - a timestamp and a price - never in pixels. That single
+ * decision is what separates a drawing layer that works from one that does not: a line pinned to
+ * pixels slides off its level the moment you zoom, pan, change timeframe or resize the window,
+ * which is exactly when a trader is looking at it. Anchored to (time, price) it stays welded to
+ * the bar it was drawn against, forever, across sessions.
+ *
+ * Drawings are stored per instrument, because a level on BTC means nothing on ETH.
+ *
+ * History is snapshot-based rather than a command log. Drawings are few and small, so copying the
+ * list is cheaper than the bookkeeping a command log needs to stay correct, and a snapshot cannot
+ * drift out of sync with the thing it is meant to undo.
+ *
+ * The module owns its own state and hit-testing and exposes a small surface to the app:
+ *   setActive / active      which tool the pointer is currently arming
+ *   pointerDown/Move/Up     return true when the gesture belonged to this layer
+ *   render                  paint everything, including the in-progress drawing
+ *   onKey                   the chart keymap for drawings
+ *   loadFor                 swap the drawing set when the instrument changes
+ *   menuFor / apply         the right-click menu on a drawing, and its actions
+ */
+
+import { PALETTE, short } from './draw.js';
+import { volumeProfile } from './profile.js';
+import { maxOf } from './extent.js';
+
+const LS_PREFIX = 'orderflow.drawings.';
+/* Hit tolerance and handle size follow the POINTER, not the screen.
+ *
+ * Seven pixels is a mouse tolerance: a cursor is one pixel and the hand steering it is precise.
+ * A fingertip covers about forty points and the touch you get reported is the centroid of a soft,
+ * moving contact patch - so seven pixels means a line you can see and cannot grab, which is
+ * exactly what "hard to deploy with a finger" is.
+ *
+ * Fourteen is not a guess: it is the radius at which a target's diameter reaches the low end of
+ * what Apple's own guidance calls reliably tappable, without a drawing becoming so greedy that it
+ * steals a tap meant for the chart underneath it.
+ *
+ * Read once. matchMedia on every hit test would be a media query per pointer move, and a device
+ * does not grow a mouse halfway through a session. */
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const HANDLE = COARSE ? 7 : 4;    // half-size of a selection handle, px
+const GRAB = COARSE ? 14 : 7;     // how close the pointer must be to grab something, px
+const HISTORY_MAX = 60;
+
+/* The rail and the keymap, in the reference's order. `points` is how many clicks the tool needs;
+ * 0 means it is a mode rather than a shape. */
+export const TOOLS = [
+  { id: 'cursor', title: 'Cursor', key: 'Esc', points: 0, icon: 'cursor' },
+  { id: 'trend', title: 'Line tool', key: 'L', points: 2, icon: 'trend' },
+  { id: 'hray', title: 'Horizontal Ray', key: 'H', points: 1, icon: 'ray' },
+  { id: 'hline', title: 'Draw Horizontal Line', key: 'Alt H', points: 1, icon: 'hline' },
+  { id: 'vline', title: 'Vertical Line', key: 'Alt V', points: 1, icon: 'vline' },
+  { id: 'rect', title: 'Rectangle tool', key: 'R', points: 2, icon: 'rect' },
+  { id: 'fib', title: 'Fibonacci tool', key: 'F', points: 2, icon: 'fib' },
+  { id: 'linreg', title: 'Linear regression tool', key: 'E', points: 2, icon: 'linreg' },
+  { id: 'avwap', title: 'VWAP tool (anchored)', key: 'W', points: 1, icon: 'vwap' },
+  { id: 'position', title: 'Position Long / Short', key: 'O', points: 2, icon: 'position' },
+  { id: 'frvp', title: 'Fixed Range Volume Profile', key: 'Alt R', points: 2, icon: 'frvp' },
+  { id: 'measure', title: 'Measure tool', key: 'M', points: 2, icon: 'measure' },
+  { id: 'brush', title: 'Brush tool', key: 'B', points: -1, icon: 'brush' },
+  { id: 'text', title: 'Text tool', key: 'T', points: 1, icon: 'text' },
+];
+
+const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const spec = (id) => TOOLS.find((t) => t.id === id);
+
+const state = {
+  symbol: '',
+  items: [],
+  active: 'cursor',
+  magnet: false,
+  draft: null,     // { type, points: [...], cursor }
+  selected: null,  // id
+  drag: null,
+  hover: null,
+  clipboard: null,
+  undo: [],
+  redo: [],
+};
+
+let seq = 0;
+const nextId = () => `d${Date.now().toString(36)}${(++seq).toString(36)}`;
+
+/* ------------------------------------------------------------------ store */
+
+const key = (symbol) => LS_PREFIX + symbol;
+
+export function loadFor(symbol) {
+  if (symbol === state.symbol) return;
+  state.symbol = symbol;
+  state.selected = null;
+  state.draft = null;
+  state.undo = [];
+  state.redo = [];
+  state.items = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(key(symbol)) || '[]');
+    // a stored drawing missing its anchors would throw somewhere deep in render; drop it here
+    state.items = Array.isArray(raw)
+      ? raw.filter((d) => d && d.type && Array.isArray(d.points) && d.points.length)
+      : [];
+  } catch {
+    state.items = [];
+  }
+}
+
+function persist() {
+  if (!state.symbol) return;
+  try {
+    localStorage.setItem(state.symbol ? key(state.symbol) : '', JSON.stringify(state.items));
+  } catch {
+    /* quota or private mode: drawings live for this session only */
+  }
+}
+
+/** Snapshot BEFORE a mutation, so undo returns to the state the user last saw. */
+function mark() {
+  state.undo.push(JSON.stringify(state.items));
+  if (state.undo.length > HISTORY_MAX) state.undo.shift();
+  state.redo.length = 0; // a new action forks the timeline; the old redo branch is gone
+}
+
+function undo() {
+  if (!state.undo.length) return false;
+  state.redo.push(JSON.stringify(state.items));
+  state.items = JSON.parse(state.undo.pop());
+  state.selected = null;
+  persist();
+  return true;
+}
+
+function redo() {
+  if (!state.redo.length) return false;
+  state.undo.push(JSON.stringify(state.items));
+  state.items = JSON.parse(state.redo.pop());
+  state.selected = null;
+  persist();
+  return true;
+}
+
+export const items = () => state.items;
+export const active = () => state.active;
+export const magnet = () => state.magnet;
+export const selectedId = () => state.selected;
+export const hoveredId = () => state.hover;
+export const canUndo = () => state.undo.length > 0;
+export const canRedo = () => state.redo.length > 0;
+
+export function setActive(id) {
+  state.active = id;
+  state.draft = null;
+  if (id !== 'cursor') state.selected = null;
+}
+
+/* The keymap names tools the way the reference does; this module names them after what they
+ * draw. Mapping here rather than renaming either side keeps the keymap readable as a keymap and
+ * the drawing code readable as drawing code. A name with no tool behind it is ignored rather than
+ * arming something unrelated. */
+const TOOL_ALIASES = {
+  line: 'trend',
+  ray: 'hray',
+  vwap: 'avwap',
+  dynprofile: null, // needs a profile over a dragged range: that is the CPL/CPR work, not a tool
+};
+
+/** Arm a tool by the keymap's name for it. */
+export function selectTool(name) {
+  if (name === 'magnet') {
+    state.magnet = !state.magnet;
+    return true;
+  }
+  const id = name in TOOL_ALIASES ? TOOL_ALIASES[name] : name;
+  if (!id || !spec(id)) return false;
+  setActive(id);
+  return true;
+}
+
+/** Editing commands the keymap issues by name. */
+export function command(what) {
+  switch (what) {
+    case 'undo': return undo();
+    case 'redo': return redo();
+    case 'copy':
+      if (!state.selected) return false;
+      state.clipboard = JSON.parse(JSON.stringify(find(state.selected)));
+      return true;
+    case 'paste': return onKey({ key: 'v', ctrlKey: true });
+    case 'delete': return state.selected ? apply(state.selected, 'delete') : false;
+    case 'cancel': return onKey({ key: 'Escape' });
+    default: return false;
+  }
+}
+
+export function select(id) {
+  state.selected = id;
+}
+
+export function clearAll() {
+  mark();
+  state.items = [];
+  state.selected = null;
+  persist();
+}
+
+/* --------------------------------------------------------------- geometry
+ *
+ * `g` is supplied by the caller each frame:
+ *   xOfTime / timeOfX, yOf / priceOfY, plotW, priceH
+ *   bars (optional) - needed by the tools that read data rather than just draw over it
+ */
+
+const px = (g, p) => ({ x: g.xOfTime(p.t), y: g.yOf(p.price) });
+
+/** Snap a price to the nearest bar extreme when magnet mode is on. */
+function snap(anchor, g) {
+  if (!state.magnet || !g.bars || !g.bars.length) return anchor;
+  let best = null;
+  let bestD = Infinity;
+  // only the bar under the cursor matters; scanning further would snap to something not pointed at
+  const bar = barAt(g.bars, anchor.t);
+  if (!bar) return anchor;
+  for (const p of [bar.open, bar.high, bar.low, bar.close]) {
+    const d = Math.abs(p - anchor.price);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  // only snap when genuinely near, or the magnet fights every deliberate placement
+  const tolerance = Math.abs(g.priceOfY(0) - g.priceOfY(12));
+  return best != null && bestD <= tolerance ? { t: bar.timeStart, price: best } : anchor;
+}
+
+/** Index of the bar containing t, for counting bars between two anchors. */
+function barIndexAt(bars, t) {
+  let lo = 0;
+  let hi = bars.length - 1;
+  if (t <= bars[0].timeStart) return 0;
+  if (t >= bars[hi].timeStart) return hi;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (bars[m].timeStart <= t) lo = m;
+    else hi = m - 1;
+  }
+  return lo;
+}
+
+function barAt(bars, t) {
+  if (!bars.length) return null;
+  let lo = 0;
+  let hi = bars.length - 1;
+  if (t <= bars[0].timeStart) return bars[0];
+  if (t >= bars[hi].timeStart) return bars[hi];
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (bars[m].timeStart <= t) lo = m;
+    else hi = m - 1;
+  }
+  return bars[lo];
+}
+
+function dist2ToSegment(x, y, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = dx * dx + dy * dy;
+  let t = len ? ((x - x1) * dx + (y - y1) * dy) / len : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const cx = x1 + t * dx;
+  const cy = y1 + t * dy;
+  return (x - cx) ** 2 + (y - cy) ** 2;
+}
+
+/** Which drawing, and which handle of it, is under the pointer. Handles win over bodies. */
+export function hitTest(x, y, g) {
+  for (let i = state.items.length - 1; i >= 0; i--) {
+    const d = state.items[i];
+    if (d.hidden || d.locked) continue; // hidden cannot be seen, locked cannot be grabbed
+    const pts = d.points.map((p) => px(g, p));
+
+    for (let h = 0; h < pts.length; h++) {
+      if (Math.abs(x - pts[h].x) <= GRAB && Math.abs(y - pts[h].y) <= GRAB) {
+        return { id: d.id, handle: h };
+      }
+    }
+
+    if (d.type === 'hline' || d.type === 'hray' || d.type === 'avwap') {
+      const after = d.type === 'hline' ? true : x >= pts[0].x - GRAB;
+      if (after && Math.abs(y - pts[0].y) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'vline') {
+      if (Math.abs(x - pts[0].x) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'frvp') {
+      /* The two vertical boundaries, at ANY height. FRVP is drawn full-height and its anchor
+       * prices are ignored, so testing the rectangle between the anchors would make the shape
+       * grabbable only across whatever vertical band the drag happened to cover - which is not
+       * where it looks like it is. Edges rather than fill, for the same reason as a rectangle: a
+       * band that swallows every click over it makes the chart underneath unreachable. */
+      const xa = Math.min(pts[0].x, pts[1].x);
+      const xb = Math.max(pts[0].x, pts[1].x);
+      if (Math.abs(x - xa) <= GRAB || Math.abs(x - xb) <= GRAB) return { id: d.id, handle: -1 };
+    } else if (d.type === 'rect' || d.type === 'fib' || d.type === 'position') {
+      const x1 = Math.min(pts[0].x, pts[1].x);
+      const x2 = Math.max(pts[0].x, pts[1].x);
+      const y1 = Math.min(pts[0].y, pts[1].y);
+      const y2 = Math.max(pts[0].y, pts[1].y);
+      // the EDGE, not the fill: a filled shape that swallows every click over it makes the chart
+      // underneath unreachable
+      const nearX = x >= x1 - GRAB && x <= x2 + GRAB;
+      const nearY = y >= y1 - GRAB && y <= y2 + GRAB;
+      if ((nearY && (Math.abs(x - x1) <= GRAB || Math.abs(x - x2) <= GRAB))
+        || (nearX && (Math.abs(y - y1) <= GRAB || Math.abs(y - y2) <= GRAB))) {
+        return { id: d.id, handle: -1 };
+      }
+    } else if (d.type === 'text') {
+      if (Math.abs(x - pts[0].x) <= 40 && Math.abs(y - pts[0].y) <= 9) return { id: d.id, handle: -1 };
+    } else if (d.type === 'brush') {
+      for (let k = 1; k < pts.length; k++) {
+        if (dist2ToSegment(x, y, pts[k - 1].x, pts[k - 1].y, pts[k].x, pts[k].y) <= GRAB * GRAB) {
+          return { id: d.id, handle: -1 };
+        }
+      }
+    } else if (pts.length >= 2) {
+      if (dist2ToSegment(x, y, pts[0].x, pts[0].y, pts[1].x, pts[1].y) <= GRAB * GRAB) {
+        return { id: d.id, handle: -1 };
+      }
+    }
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------- interaction */
+
+const find = (id) => state.items.find((d) => d.id === id);
+
+function commit(type, points) {
+  const d = { id: nextId(), type, points, width: 1 };
+  if (type === 'text') d.label = 'note';
+  if (type === 'position' && points.length === 2) {
+    /* Seed the stop at half the reward, then let it be dragged. A sensible starting geometry that
+     * the user can correct beats asking for a third click before anything is on screen. */
+    const entry = points[0].price;
+    const target = points[1].price;
+    d.points = [...points, { t: points[1].t, price: entry - (target - entry) / 2 }];
+  }
+  if (type === 'hray') d.extendRight = true;
+  mark();
+  state.items.push(d);
+  state.selected = d.id;
+  persist();
+  return d;
+}
+
+/** @returns {boolean} true when this layer consumed the gesture, so the caller does not also pan */
+export function pointerDown(x, y, g, e) {
+  const anchor = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
+
+  if (state.active === 'cursor') {
+    const hit = hitTest(x, y, g);
+    if (!hit) {
+      const had = state.selected;
+      state.selected = null;
+      return had != null; // consume the click that dismissed a selection, but nothing more
+    }
+    state.selected = hit.id;
+    const d = find(hit.id);
+    mark(); // snapshot before the move, so one undo puts it back where it was
+    state.drag = {
+      id: hit.id,
+      handle: hit.handle,
+      startPts: d.points.map((p) => ({ ...p })),
+      from: anchor,
+    };
+    return true;
+  }
+
+  const sp = spec(state.active);
+  if (!sp || !sp.points) return false;
+
+  // freehand: the gesture IS the shape, so it starts here and grows on move
+  if (sp.points === -1) {
+    state.draft = { type: 'brush', points: [anchor], freehand: true };
+    return true;
+  }
+
+  if (!state.draft) state.draft = { type: state.active, points: [] };
+  state.draft.points.push(anchor);
+
+  if (state.draft.points.length >= sp.points) {
+    commit(state.draft.type, state.draft.points);
+    state.draft = null;
+    // one-shot: the reference returns to the cursor unless shift is held, so drawing three levels
+    // is three clicks rather than three trips to the rail
+    if (!e || !e.shiftKey) state.active = 'cursor';
+  }
+  return true;
+}
+
+export function pointerMove(x, y, g) {
+  if (state.drag) {
+    const d = find(state.drag.id);
+    if (!d) {
+      state.drag = null;
+      return false;
+    }
+    const to = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
+    const dt = to.t - state.drag.from.t;
+    const dp = to.price - state.drag.from.price;
+    if (state.drag.handle >= 0) {
+      const p = state.drag.startPts[state.drag.handle];
+      d.points[state.drag.handle] = { t: p.t + dt, price: p.price + dp };
+    } else {
+      // the whole shape travels together, so its proportions survive
+      d.points = state.drag.startPts.map((p) => ({ t: p.t + dt, price: p.price + dp }));
+    }
+    return true;
+  }
+
+  if (state.draft) {
+    const at = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
+    if (state.draft.freehand) {
+      const last = state.draft.points[state.draft.points.length - 1];
+      // thin the stroke: a point every frame makes a 4000-point path nobody can hit-test
+      if (!last || Math.abs(g.xOfTime(last.t) - x) > 3 || Math.abs(g.yOf(last.price) - y) > 3) {
+        state.draft.points.push(at);
+      }
+    } else {
+      state.draft.cursor = at;
+    }
+    return true;
+  }
+
+  const hit = hitTest(x, y, g);
+  const next = hit ? hit.id : null;
+  const changed = next !== state.hover;
+  state.hover = next;
+  return changed;
+}
+
+export function pointerUp() {
+  if (state.draft && state.draft.freehand) {
+    if (state.draft.points.length > 1) commit('brush', state.draft.points);
+    state.draft = null;
+    state.active = 'cursor';
+    return true;
+  }
+  if (!state.drag) return false;
+  state.drag = null;
+  persist();
+  return true;
+}
+
+/* ------------------------------------------------------------------ actions */
+
+/** The right-click menu for a drawing, matching the reference's own. */
+export const getDrawing = (id) => find(id);
+
+/** Screen bounding box of a drawing, so the selection toolbar can sit above it. */
+export function boundsOf(id, g) {
+  const d = find(id);
+  if (!d || d.hidden) return null;
+  const pts = d.points.map((p) => px(g, p));
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  for (const p of pts) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    x1 = Math.min(x1, p.x);
+    y1 = Math.min(y1, p.y);
+    x2 = Math.max(x2, p.x);
+    y2 = Math.max(y2, p.y);
+  }
+  if (!Number.isFinite(x1)) return null;
+  // full-width shapes have no meaningful horizontal centre, so anchor them where they were placed
+  if (d.type === 'hline' || d.type === 'hray') return { x1: pts[0].x, y1, x2: pts[0].x, y2 };
+  return { x1, y1, x2, y2 };
+}
+
+/** Set one property. Snapshotted so a colour change is undoable like everything else. */
+export function setProp(id, k, v) {
+  const d = find(id);
+  if (!d) return false;
+  mark();
+  d[k] = v;
+  persist();
+  return true;
+}
+
+export function menuFor(id) {
+  const d = find(id);
+  if (!d) return null;
+  const twoPoint = d.points.length >= 2;
+  return [
+    { label: 'Settings…', action: 'settings' },
+    { sep: true },
+    { label: 'Lock', action: 'lock', checked: !!d.locked },
+    { label: 'Hide', action: 'hide', checked: !!d.hidden },
+    { label: 'Clone', action: 'clone' },
+    { label: 'Delete', action: 'delete', tone: 'danger' },
+    { sep: true },
+    ...(twoPoint || d.type === 'hray' ? [
+      { label: 'Extend Left', action: 'extendLeft', checked: !!d.extendLeft },
+      { label: 'Extend Right', action: 'extendRight', checked: !!d.extendRight },
+      { label: 'Arrow Left', action: 'arrowLeft', checked: !!d.arrowLeft },
+      { label: 'Arrow Right', action: 'arrowRight', checked: !!d.arrowRight },
+      { label: 'Gradient', action: 'gradient', checked: !!d.gradient },
+      { sep: true },
+    ] : []),
+    { label: 'Bring to Front', action: 'front' },
+    { label: 'Send to Back', action: 'back' },
+  ];
+}
+
+export function apply(id, action) {
+  const d = find(id);
+  if (!d) return false;
+  mark();
+  switch (action) {
+    case 'lock': d.locked = !d.locked; break;
+    case 'hide': d.hidden = !d.hidden; break;
+    case 'extendLeft': d.extendLeft = !d.extendLeft; break;
+    case 'extendRight': d.extendRight = !d.extendRight; break;
+    case 'arrowLeft': d.arrowLeft = !d.arrowLeft; break;
+    case 'arrowRight': d.arrowRight = !d.arrowRight; break;
+    case 'gradient': d.gradient = !d.gradient; break;
+    case 'delete':
+      state.items = state.items.filter((x) => x.id !== id);
+      state.selected = null;
+      break;
+    case 'clone': {
+      // offset the copy so it is visibly a second object rather than hiding under the first
+      const span = d.points.length > 1 ? Math.abs(d.points[1].t - d.points[0].t) : 0;
+      const dt = span ? span * 0.12 : 0;
+      const copy = {
+        ...d,
+        id: nextId(),
+        points: d.points.map((p) => ({ t: p.t + dt, price: p.price })),
+      };
+      state.items.push(copy);
+      state.selected = copy.id;
+      break;
+    }
+    case 'front':
+      state.items = [...state.items.filter((x) => x.id !== id), d];
+      break;
+    case 'back':
+      state.items = [d, ...state.items.filter((x) => x.id !== id)];
+      break;
+    default:
+      state.undo.pop(); // nothing happened, so do not leave an empty step in the history
+      return false;
+  }
+  persist();
+  return true;
+}
+
+/**
+ * The chart keymap for drawings.
+ * @returns {boolean} true when the key was consumed.
+ */
+export function onKey(e) {
+  const k = (e.key || '').toLowerCase();
+
+  if (e.ctrlKey || e.metaKey) {
+    if (k === 'z') return e.shiftKey ? redo() : undo();
+    if (k === 'y') return redo();
+    if (k === 'c' && state.selected) {
+      state.clipboard = JSON.parse(JSON.stringify(find(state.selected)));
+      return true;
+    }
+    if (k === 'v' && state.clipboard) {
+      const span = state.clipboard.points.length > 1
+        ? Math.abs(state.clipboard.points[1].t - state.clipboard.points[0].t) : 0;
+      const dt = span ? span * 0.12 : 0;
+      mark();
+      const copy = {
+        ...JSON.parse(JSON.stringify(state.clipboard)),
+        id: nextId(),
+        points: state.clipboard.points.map((p) => ({ t: p.t + dt, price: p.price })),
+      };
+      state.items.push(copy);
+      state.selected = copy.id;
+      persist();
+      return true;
+    }
+    return false;
+  }
+
+  if (e.key === 'Escape') {
+    if (state.draft) { state.draft = null; return true; }
+    if (state.active !== 'cursor') { state.active = 'cursor'; return true; }
+    if (state.selected) { state.selected = null; return true; }
+    return false;
+  }
+
+  if ((e.key === 'Delete' || e.key === 'Backspace') && state.selected) {
+    return apply(state.selected, 'delete');
+  }
+
+  if (k === 'g' && !e.altKey) {
+    state.magnet = !state.magnet;
+    return true;
+  }
+
+  // Alt chords first, so Alt-H reaches the horizontal LINE and bare H the horizontal RAY
+  const want = e.altKey ? `alt ${k}` : k;
+  const sp = TOOLS.find((t) => t.key.toLowerCase() === want);
+  if (sp) {
+    setActive(sp.id);
+    return true;
+  }
+  return false;
+}
+
+/* ---------------------------------------------------------------- render */
+
+/** Anchored VWAP from a start bar to the right edge. Reads bars, so it needs them in `g`.
+ *
+ * The WHOLE loaded window, never the visible slice. The accumulation starts at the anchor, and
+ * with the visible slice it silently restarted at the left edge of the viewport the moment the
+ * anchor scrolled off-screen - so zooming or panning moved the line to different prices, which
+ * is the one thing an ANCHORED average must never do. Same rule the fixed-range profile already
+ * follows, for the same reason. */
+function avwapSeries(startT, g) {
+  const src = g.allBars || g.bars;
+  if (!src || !src.length) return [];
+  const out = [];
+  let pv = 0;
+  let vol = 0;
+  for (const b of src) {
+    if (b.timeStart < startT) continue;
+    const typical = (b.high + b.low + b.close) / 3;
+    pv += typical * b.volume;
+    vol += b.volume;
+    // a bar with no volume must not blank the line; carry the running average instead
+    out.push({ t: b.timeStart, price: vol > 0 ? pv / vol : typical });
+  }
+  return out;
+}
+
+/** Least-squares fit over the bars between two anchors - ALL loaded bars, for the same reason as
+ * the anchored VWAP above: a fit whose range is half off-screen must not quietly fit the half
+ * that happens to be visible. */
+function regression(aT, bT, g) {
+  const src = g.allBars || g.bars;
+  if (!src || !src.length) return null;
+  const lo = Math.min(aT, bT);
+  const hi = Math.max(aT, bT);
+  const inRange = src.filter((b) => b.timeStart >= lo && b.timeStart <= hi);
+  if (inRange.length < 2) return null;
+  let sx = 0;
+  let sy = 0;
+  let sxy = 0;
+  let sxx = 0;
+  inRange.forEach((b, i) => {
+    const yv = b.close;
+    sx += i;
+    sy += yv;
+    sxy += i * yv;
+    sxx += i * i;
+  });
+  const n = inRange.length;
+  const denom = n * sxx - sx * sx;
+  if (!denom) return null;
+  const slope = (n * sxy - sx * sy) / denom;
+  const intercept = (sy - slope * sx) / n;
+  let maxDev = 0;
+  inRange.forEach((b, i) => {
+    maxDev = Math.max(maxDev, Math.abs(b.close - (intercept + slope * i)));
+  });
+  return {
+    a: { t: inRange[0].timeStart, price: intercept },
+    b: { t: inRange[n - 1].timeStart, price: intercept + slope * (n - 1) },
+    dev: maxDev,
+  };
+}
+
+/* A vertical fade from the drawing's colour to nothing.
+ *
+ * Canvas gradients want absolute coordinates rather than a colour with an alpha, so the colour is
+ * expanded to rgba here. Hex is the only form used in this codebase, and anything else is returned
+ * unchanged so a stray named colour degrades to a flat fill rather than throwing mid-frame. */
+function fadeFill(ctx, color, x1, y1, y2) {
+  const m = /^#([0-9a-f]{6})$/i.exec(color || '');
+  if (!m) return color;
+  const n = parseInt(m[1], 16);
+  const rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+  const g = ctx.createLinearGradient(x1, y1, x1, y2);
+  g.addColorStop(0, `rgba(${rgb},0.30)`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
+  return g;
+}
+
+/* One label style for every tool.
+ *
+ * The labels were each drawn their own way - a bare fillRect here, unbacked text there, padding
+ * invented per case. Inconsistent labelling is a large part of what reads as assembled rather than
+ * designed, and unbacked text over a footprint is simply unreadable. `align` is 'l', 'r' or 'c'
+ * relative to x. */
+/* Black or white, whichever reads on this ground. Hardcoding the text colour is how the hline's
+   price pill printed near-black on a near-black default line colour - an unreadable label on the
+   single most-used drawing. Computed, it is correct on every theme and every user-picked colour. */
+function contrastOn(bg) {
+  const h = String(bg || '').replace('#', '');
+  if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(h)) return '#fff';
+  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  const lum = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  return lum > 145 ? '#111113' : '#ffffff';
+}
+
+function pill(ctx, x, y, text, bg, fg, align = 'l', font = null) {
+  if (!fg) fg = contrastOn(bg);
+  ctx.font = font || `10px ${PALETTE.mono}`;
+  const w = ctx.measureText(text).width + 12;
+  const h = 16;
+  const left = align === 'r' ? x - w : align === 'c' ? x - w / 2 : x;
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(left, y - h / 2, w, h, 3);
+  else ctx.rect(left, y - h / 2, w, h);
+  ctx.fill();
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, left + w / 2, y);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  return w;
+}
+
+function arrowHead(ctx, fromX, fromY, toX, toY) {
+  const a = Math.atan2(toY - fromY, toX - fromX);
+  const s = 7;
+  ctx.beginPath();
+  ctx.moveTo(toX, toY);
+  ctx.lineTo(toX - s * Math.cos(a - 0.4), toY - s * Math.sin(a - 0.4));
+  ctx.moveTo(toX, toY);
+  ctx.lineTo(toX - s * Math.cos(a + 0.4), toY - s * Math.sin(a + 0.4));
+  ctx.stroke();
+}
+
+/** Extend a segment to the pane edges when the drawing asks for it. */
+function extended(pts, d, W) {
+  let [p0, p1] = pts;
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  if (d.extendRight && dx !== 0) {
+    const k = (W - p1.x) / dx;
+    if (k > 0) p1 = { x: W, y: p1.y + dy * k };
+  }
+  if (d.extendLeft && dx !== 0) {
+    const k = (0 - p0.x) / dx;
+    if (k < 0) p0 = { x: 0, y: p0.y + dy * k };
+  }
+  return [p0, p1];
+}
+
+function paintOne(ctx, d, g, selected, hovered) {
+  if (d.hidden) return;
+  const pts = d.points.map((p) => px(g, p));
+  const W = g.plotW;
+  const H = g.priceH;
+  const col = d.color || (selected ? PALETTE.ink : PALETTE.inkDim);
+  ctx.strokeStyle = col;
+  ctx.fillStyle = col;
+  /* Hover thickens the stroke a hair and shows the handles faintly: the drawing answers the
+     pointer BEFORE it is clicked, which is most of the difference between feeling grabbable and
+     feeling painted on. */
+  ctx.lineWidth = (d.width || 1) + (selected ? 0.5 : hovered ? 0.4 : 0);
+  ctx.globalAlpha = d.locked ? 0.65 : 1;
+
+  switch (d.type) {
+    case 'hline':
+    case 'hray': {
+      const y = Math.round(pts[0].y) + 0.5;
+      const x0 = d.type === 'hray' && !d.extendLeft ? pts[0].x : 0;
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+      pill(ctx, W - 2, y, d.points[0].price.toFixed(1), col, null, 'r');
+      break;
+    }
+    case 'vline': {
+      const x = Math.round(pts[0].x) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+      break;
+    }
+    case 'trend': {
+      const [a, b] = extended(pts, d, W);
+
+      /* Gradient on a line shades the area beneath it, fading away from the line - how a trend
+       * line is usually marked up to show the side that matters. Drawn before the stroke so the
+       * line stays crisp on top of its own shading. */
+      if (d.gradient) {
+        const down = b.y >= a.y;
+        const edge = down ? 0 : H;
+        ctx.save();
+        ctx.fillStyle = fadeFill(ctx, d.color || PALETTE.inkDim, a.x, (a.y + b.y) / 2, edge);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(b.x, edge);
+        ctx.lineTo(a.x, edge);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      if (d.arrowRight) arrowHead(ctx, a.x, a.y, b.x, b.y);
+      if (d.arrowLeft) arrowHead(ctx, b.x, b.y, a.x, a.y);
+      break;
+    }
+    case 'measure': {
+      /* The reference measure: a shaded region between the anchors and a stats card - price
+       * delta, percent, bars spanned, elapsed time - green up, red down. A measurement is a
+       * REGION, and shading it is what makes the answer readable against the bars inside it. */
+      const up = d.points[1].price >= d.points[0].price;
+      const col = up ? PALETTE.buy : PALETTE.sell;
+      const hiCol = up ? PALETTE.buyHi : PALETTE.sellHi;
+      const x1 = Math.min(pts[0].x, pts[1].x);
+      const x2 = Math.max(pts[0].x, pts[1].x);
+      const y1 = Math.min(pts[0].y, pts[1].y);
+      const y2 = Math.max(pts[0].y, pts[1].y);
+
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = col;
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = col;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x1 + 0.5, y1 + 0.5, x2 - x1, y2 - y1);
+      ctx.setLineDash([]);
+
+      // the direction arrow, vertical through the middle
+      const mx = (x1 + x2) / 2;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(mx, up ? y2 - 3 : y1 + 3);
+      ctx.lineTo(mx, up ? y1 + 3 : y2 - 3);
+      ctx.stroke();
+      arrowHead(ctx, mx, up ? y2 : y1, mx, up ? y1 + 3 : y2 - 3);
+
+      // the stats card
+      const dp = d.points[1].price - d.points[0].price;
+      const pct = d.points[0].price ? (dp / d.points[0].price) * 100 : 0;
+      const ms = Math.abs(d.points[1].t - d.points[0].t);
+      const mins = ms / 60000;
+      const span = mins >= 1440 ? `${(mins / 1440).toFixed(1)}d`
+        : mins >= 60 ? `${(mins / 60).toFixed(1)}h` : `${Math.round(mins)}m`;
+      /* Counted over the loaded window: with the visible slice, an anchor past the edge clamped
+         to the edge and the count shrank as you panned - a measurement that depends on where you
+         are looking is not a measurement. */
+      const mSrc = g.allBars || g.bars;
+      const nBars = mSrc && mSrc.length
+        ? Math.abs(barIndexAt(mSrc, d.points[1].t) - barIndexAt(mSrc, d.points[0].t))
+        : null;
+
+      const lines = [
+        `${dp >= 0 ? '+' : ''}${dp.toFixed(1)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`,
+        `${nBars != null ? nBars + ' bars, ' : ''}${span}`,
+      ];
+      ctx.font = `600 11px ${PALETTE.mono}`;
+      const wCard = maxOf(lines, (t) => ctx.measureText(t).width) + 18;
+      const hCard = 34;
+      const cardX = Math.max(2, Math.min(mx - wCard / 2, W - wCard - 2));
+      const cardY = up ? y1 - hCard - 8 : y2 + 8;
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, wCard, hCard, 5);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(lines[0], cardX + wCard / 2, cardY + 14);
+      ctx.font = `10px ${PALETTE.mono}`;
+      ctx.globalAlpha = 0.85;
+      ctx.fillText(lines[1], cardX + wCard / 2, cardY + 27);
+      ctx.textAlign = 'left';
+      ctx.restore();
+      void hiCol;
+      break;
+    }
+    case 'rect': {
+      const x = Math.min(pts[0].x, pts[1].x);
+      const y = Math.min(pts[0].y, pts[1].y);
+      const w = Math.abs(pts[1].x - pts[0].x);
+      const h = Math.abs(pts[1].y - pts[0].y);
+      if (d.gradient) {
+        ctx.save();
+        ctx.fillStyle = fadeFill(ctx, d.color || PALETTE.inkDim, x, y, y + h);
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.1;
+        ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = d.locked ? 0.65 : 1;
+      }
+      ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+      break;
+    }
+    case 'frvp': {
+      /* Fixed Range Volume Profile.
+       *
+       * Two anchors set a TIME range and the profile is built from every bar inside it - the price
+       * of the anchors is deliberately ignored, exactly as the reference tools do it, because the
+       * question is "where did volume trade between these two moments", and letting a sloppy
+       * vertical drag crop the profile would silently answer a different one.
+       *
+       * It is a drawing rather than an indicator because the range is the whole point: a profile
+       * of the visible window already exists on the right edge, and it moves when you scroll. This
+       * one is nailed to two timestamps and stays there.
+       */
+      const t0 = Math.min(d.points[0].t, d.points[1].t);
+      const t1 = Math.max(d.points[0].t, d.points[1].t);
+      const inRange = (g.allBars || g.bars || []).filter((b) => b.timeStart >= t0 && b.timeStart <= t1);
+
+      const x0 = Math.min(pts[0].x, pts[1].x);
+      const x1 = Math.max(pts[0].x, pts[1].x);
+      const boxW = Math.max(2, x1 - x0);
+
+      // the selection itself, so the range is visible before the profile has anything to say
+      ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.07;
+      ctx.fillRect(x0, 0, boxW, g.priceH);
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x0) + 0.5, 0);
+      ctx.lineTo(Math.round(x0) + 0.5, g.priceH);
+      ctx.moveTo(Math.round(x1) + 0.5, 0);
+      ctx.lineTo(Math.round(x1) + 0.5, g.priceH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (!inRange.length) {
+        pill(ctx, x0 + 4, 14, 'no bars in range', PALETTE.inkFaint);
+        break;
+      }
+
+      const vp = volumeProfile(inRange, { valueAreaPct: (d.frvpVaPct ?? 68) / 100 });
+      const rows = vp.rows;
+      if (!rows.length) break;
+
+      /* The PROFILE lives inside the visible part of its range. The bars used to anchor at the
+         raw left boundary, so the moment that boundary scrolled off-plot the whole histogram was
+         painted at negative x - a fixed-range profile that vanished exactly when you zoomed into
+         its range. The region tint and the dashed boundaries still mark the true range; the bars
+         are drawn where they can be read. */
+      const vx0 = Math.max(0, x0);
+      const vx1 = Math.min(g.plotW, x1);
+      /* Width is a share of what is ON SCREEN of the selection. As a share of the full selection
+         it stays comparable between profiles; clamped to the visible extent it cannot swamp the
+         plot when most of the range is scrolled away. */
+      const maxW = Math.max(18, Math.min(vx1 - vx0, boxW * ((d.frvpWidthPct ?? 45) / 100)));
+      const flip = !!d.frvpFlip;
+      const baseX = flip ? vx1 : vx0;
+      const dir = flip ? -1 : 1;
+
+      const priceStep = rows.length > 1 ? Math.abs(g.yOf(rows[0].price) - g.yOf(rows[1].price)) : 4;
+      const rowH = Math.max(1, priceStep - (priceStep > 3 ? 1 : 0));
+      const mode = d.frvpMode || 'Total';
+      const inVa = (p) => p <= vp.vah && p >= vp.val;
+
+      for (const r of rows) {
+        const y = g.yOf(r.price) - rowH / 2;
+        if (y < -rowH || y > g.priceH) continue;
+        if (mode === 'Up/Down') {
+          /* Buying and selling as two bars from the same origin. The split is the reason to look:
+             a level with equal volume can be a fight or a queue, and only the sides say which. */
+          const wA = (r.askVol / vp.maxTotal) * maxW;
+          const wB = (r.bidVol / vp.maxTotal) * maxW;
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
+          ctx.fillStyle = PALETTE.buy;
+          ctx.fillRect(baseX, y, dir * wA, rowH);
+          ctx.fillStyle = PALETTE.sell;
+          ctx.fillRect(baseX + dir * wA, y, dir * wB, rowH);
+        } else if (mode === 'Delta') {
+          const w = (Math.abs(r.delta) / (vp.maxDelta || 1)) * maxW;
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.85;
+          ctx.fillStyle = r.delta >= 0 ? PALETTE.buy : PALETTE.sell;
+          ctx.fillRect(baseX, y, dir * w, rowH);
+        } else {
+          const w = (r.total / vp.maxTotal) * maxW;
+          /* The accent, not the ink. Ink-grey rows at 40% disappeared into the clusters on dark
+             and into the paper on light - a profile that has to be taken on faith. The VWAP accent
+             is the one colour every theme keeps legible over price, and the VA carries most of the
+             weight so the shape reads before the detail does. */
+          ctx.globalAlpha = (d.locked ? 0.65 : 1) * (inVa(r.price) ? 0.75 : 0.28);
+          ctx.fillStyle = d.color || PALETTE.vwap;
+          ctx.fillRect(baseX, y, dir * w, rowH);
+        }
+      }
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+
+      if (d.frvpPoc !== false) {
+        const yP = g.yOf(vp.poc);
+        ctx.strokeStyle = PALETTE.poc;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(vx0, Math.round(yP) + 0.5);
+        ctx.lineTo(vx1, Math.round(yP) + 0.5);
+        ctx.stroke();
+        ctx.lineWidth = d.width || 1;
+      }
+      if (d.frvpVa !== false) {
+        ctx.strokeStyle = PALETTE.inkFaint;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        for (const p of [vp.vah, vp.val]) {
+          ctx.moveTo(vx0, Math.round(g.yOf(p)) + 0.5);
+          ctx.lineTo(vx1, Math.round(g.yOf(p)) + 0.5);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (d.frvpValues !== false) {
+        /* Top-RIGHT of the range: the top-left corner of the plot belongs to the overlay legend,
+           and a caption printed underneath it was a caption nobody had ever seen. */
+        pill(ctx, vx1 - 4, 14,
+          `${short(vp.totalVolume)}  POC ${vp.poc.toFixed(1)}  ${inRange.length} bars`,
+          d.color || PALETTE.vwap, null, 'r');
+      }
+      break;
+    }
+    case 'position': {
+      /* A real long/short tool: THREE anchors - entry, target, stop - so the ratio is measured
+       * rather than assumed. It previously derived the stop as half the target distance and then
+       * printed "R:R 2.0" unconditionally, which is not a simplification but a number that cannot
+       * be wrong because it was never computed. The third handle is draggable like the others. */
+      const entry = d.points[0].price;
+      const target = d.points[1].price;
+      const stop = d.points[2] ? d.points[2].price : entry - (target - entry) / 2;
+      const long = target >= entry;
+
+      const x = Math.min(pts[0].x, pts[1].x);
+      const w = Math.max(30, Math.abs(pts[1].x - pts[0].x));
+      const yE = g.yOf(entry);
+      const yT = g.yOf(target);
+      const yS = g.yOf(stop);
+
+      ctx.globalAlpha = 0.13 * (d.locked ? 0.65 : 1);
+      ctx.fillStyle = PALETTE.buy;
+      ctx.fillRect(x, Math.min(yE, yT), w, Math.abs(yT - yE));
+      ctx.fillStyle = PALETTE.sell;
+      ctx.fillRect(x, Math.min(yE, yS), w, Math.abs(yS - yE));
+
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      ctx.lineWidth = 1;
+      for (const [yy, col] of [[yT, PALETTE.buyHi], [yS, PALETTE.sellHi], [yE, PALETTE.ink]]) {
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x, Math.round(yy) + 0.5);
+        ctx.lineTo(x + w, Math.round(yy) + 0.5);
+        ctx.stroke();
+      }
+
+      const risk = Math.abs(entry - stop);
+      const reward = Math.abs(target - entry);
+      const rr = risk > 0 ? (reward / risk) : 0;
+      const pct = entry ? (reward / entry) * 100 : 0;
+
+      pill(ctx, x + w, yT, `target ${target.toFixed(1)}`, PALETTE.buy, null, 'r');
+      pill(ctx, x + w, yS, `stop ${stop.toFixed(1)}`, PALETTE.sell, null, 'r');
+      pill(ctx, x + w, yE, `entry ${entry.toFixed(1)}`, PALETTE.panel2, PALETTE.ink, 'r');
+      pill(ctx, x + w / 2, long ? Math.min(yE, yT) - 12 : Math.max(yE, yT) + 12,
+        `${long ? 'LONG' : 'SHORT'}   R:R ${rr.toFixed(2)}   ${pct.toFixed(2)}%`,
+        long ? PALETTE.buy : PALETTE.sell, null, 'c', `600 10px ${PALETTE.mono}`);
+      break;
+    }
+    case 'fib': {
+      /* Shaded bands between levels and the price on a pill at the right edge. Bare lines with
+       * cramped text beside them is unreadable over a footprint, and the band is what makes a
+       * retracement legible as a ZONE rather than a set of unrelated lines. */
+      const lo = d.points[0].price;
+      const hi = d.points[1].price;
+      const x1 = Math.min(pts[0].x, pts[1].x);
+      const x2 = d.extendRight ? W : Math.max(pts[0].x, pts[1].x);
+      const base = d.color || PALETTE.inkDim;
+
+      for (let i = 0; i < FIB_LEVELS.length - 1; i++) {
+        const yA = g.yOf(lo + (hi - lo) * FIB_LEVELS[i]);
+        const yB = g.yOf(lo + (hi - lo) * FIB_LEVELS[i + 1]);
+        ctx.globalAlpha = (i % 2 ? 0.10 : 0.05) * (d.locked ? 0.65 : 1);
+        ctx.fillStyle = base;
+        ctx.fillRect(x1, Math.min(yA, yB), x2 - x1, Math.abs(yB - yA));
+      }
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+
+      for (const lv of FIB_LEVELS) {
+        const price = lo + (hi - lo) * lv;
+        const y = Math.round(g.yOf(price)) + 0.5;
+        const edge = lv === 0 || lv === 1;
+        ctx.strokeStyle = base;
+        ctx.globalAlpha = edge ? 0.95 : 0.5;
+        ctx.lineWidth = edge ? 1.4 : 1;
+        ctx.beginPath();
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x2, y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        pill(ctx, x1 + 4, y, `${(lv * 100).toFixed(1)}  ${price.toFixed(1)}`,
+          PALETTE.panel2, edge ? PALETTE.ink : PALETTE.inkDim);
+      }
+      break;
+    }
+    case 'avwap': {
+      const series = avwapSeries(d.points[0].t, g);
+      if (series.length < 2) break;
+      ctx.strokeStyle = d.color || PALETTE.vwap;
+      ctx.beginPath();
+      series.forEach((s, i) => {
+        const sx = g.xOfTime(s.t);
+        const sy = g.yOf(s.price);
+        if (i) ctx.lineTo(sx, sy);
+        else ctx.moveTo(sx, sy);
+      });
+      ctx.stroke();
+      const last = series[series.length - 1];
+      ctx.font = `10px ${PALETTE.mono}`;
+      ctx.fillStyle = d.color || PALETTE.vwap;
+      ctx.fillText(`aVWAP ${last.price.toFixed(1)}`, g.xOfTime(last.t) + 4, g.yOf(last.price) - 3);
+      break;
+    }
+    case 'linreg': {
+      const r = regression(d.points[0].t, d.points[1].t, g);
+      if (!r) break;
+      const ax = g.xOfTime(r.a.t);
+      const ay = g.yOf(r.a.price);
+      const bx = g.xOfTime(r.b.t);
+      const by = g.yOf(r.b.price);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      // the channel is the fit plus the widest deviation, which is what makes it readable
+      const dev = Math.abs(g.yOf(0) - g.yOf(r.dev));
+      ctx.globalAlpha = (d.locked ? 0.65 : 1) * 0.5;
+      ctx.setLineDash([4, 3]);
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(ax, ay + dev * s);
+        ctx.lineTo(bx, by + dev * s);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = d.locked ? 0.65 : 1;
+      break;
+    }
+    case 'brush': {
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.stroke();
+      break;
+    }
+    case 'text': {
+      ctx.font = `11px ${PALETTE.mono}`;
+      ctx.fillStyle = col;
+      ctx.fillText(d.label || 'note', pts[0].x + 4, pts[0].y);
+      break;
+    }
+    default:
+      break;
+  }
+
+  ctx.globalAlpha = 1;
+  // a locked drawing shows no handles, because there is nothing to grab
+  if (hovered && !selected && !d.locked) {
+    ctx.globalAlpha = 0.55;
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, HANDLE + 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (selected && !d.locked) {
+    /* Round handles with a white core and a coloured ring, not filled squares. A square block is
+     * the single most recognisable hand-rolled-canvas tell, and a ring reads as a grab point at
+     * any size while a square just reads as a mark on the chart. */
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, HANDLE + 0.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = d.color || PALETTE.inkDim;
+      ctx.stroke();
+    }
+  }
+}
+
+/** Paint every drawing plus whatever is mid-gesture. */
+export function render(ctx, g) {
+  if (!state.items.length && !state.draft) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, g.plotW, g.priceH);
+  ctx.clip();
+  /* Round caps and joins, once, for every drawing. A butt-capped diagonal ends in a hard chisel
+     and two of them meeting make a notch - the kind of edge that reads as home-made from across
+     the room. The same contract the icon set draws on. */
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (const d of state.items) paintOne(ctx, d, g, d.id === state.selected, d.id === state.hover);
+
+  /* The in-progress drawing follows the cursor, dashed, so a half-finished line is never mistaken
+   * for a committed one. */
+  if (state.draft && state.draft.points.length) {
+    const pts = state.draft.freehand
+      ? state.draft.points
+      : state.draft.cursor ? [...state.draft.points, state.draft.cursor].slice(0, 2) : null;
+    if (pts && pts.length) {
+      ctx.globalAlpha = 0.7;
+      ctx.setLineDash([4, 3]);
+      paintOne(ctx, { type: state.draft.type, points: pts, width: 1 }, g, false);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  ctx.restore();
+}

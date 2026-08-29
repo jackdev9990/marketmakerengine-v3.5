@@ -1932,14 +1932,19 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
        * No outline on the region: the wash IS the boundary, and a dashed rectangle around it
        * read as a selection marquee rather than as a measurement. */
       const up = d.points[1].price >= d.points[0].price;
-      const col = up ? '#2962ff' : PALETTE.sell;
+      /* THE DIALOG'S COLOUR IS THE DRAWING'S COLOUR. The wash and the arrows used to hardcode
+         blue-up / red-down, so every colour and opacity the settings window offered was a lie -
+         the user changed them and the tool stayed blue. The chosen colour wins; the up/down
+         defaults stand only for a drawing that never had one set. */
+      const col = d.color || (up ? '#2962ff' : PALETTE.sell);
+      const op = (d.opacity == null ? 100 : d.opacity) / 100;
       const x1 = Math.min(pts[0].x, pts[1].x);
       const x2 = Math.max(pts[0].x, pts[1].x);
       const y1 = Math.min(pts[0].y, pts[1].y);
       const y2 = Math.max(pts[0].y, pts[1].y);
 
       ctx.save();
-      ctx.globalAlpha = A(0.1);
+      ctx.globalAlpha = A(0.1 * op);
       ctx.fillStyle = col;
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
 
@@ -1948,7 +1953,7 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const mx = (x1 + x2) / 2;
       const my = (y1 + y2) / 2;
       const rightward = d.points[1].t >= d.points[0].t;
-      ctx.globalAlpha = A(0.9);
+      ctx.globalAlpha = A(0.9 * op);
       ctx.strokeStyle = col;
       ctx.lineWidth = 1.4;
       ctx.beginPath();

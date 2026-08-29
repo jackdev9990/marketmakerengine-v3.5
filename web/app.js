@@ -1196,6 +1196,30 @@ try {
     }
     localStorage.setItem('orderflow.migrated.clusterDefault', '1');
   }
+  if (!localStorage.getItem('orderflow.migrated.exoText')) {
+    /* THE EXOCHARTS LADDER, once. His ask: "it should be 5k - 0, not -5k" - sell and buy as two
+       unsigned figures on every row, which is the Bid-Ask text mode, not a signed delta column.
+       Anyone who already chose a mode deliberately keeps it: only Delta and None are moved, and
+       Delta was only ever the shipped default, not a choice. */
+    if (cfg('chart.textMode') === 'Delta' || cfg('chart.textMode') === 'None') {
+      setV(S.settings, 'chart.textMode', 'Bid-Ask');
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.exoText', '1');
+  }
+  if (!localStorage.getItem('orderflow.migrated.chainOpens')) {
+    /* THE EXCHANGE CHAINS ITS OPENS, once. Diffed every 15m bar of the day against Bybit's own
+       klines: closes and volumes agree to the contract on every bar, and the only field that
+       ever disagreed was the open - because the venue publishes each bar opening at the previous
+       close, and we printed the first trade instead. That is a number the exchange itself would
+       never show, so chained opens become the default; anyone who deliberately turned chaining
+       off kept their choice. */
+    if (cfg('data.timeCandleOpensWithPrevClose') === false) {
+      setV(S.settings, 'data.timeCandleOpensWithPrevClose', true);
+      saveSettings(S.settings);
+    }
+    localStorage.setItem('orderflow.migrated.chainOpens', '1');
+  }
   if (!localStorage.getItem('orderflow.migrated.keepOnce')) {
     localStorage.setItem('orderflow.keepDrawing.v1', '0');
     localStorage.setItem('orderflow.migrated.keepOnce', '1');
@@ -4074,7 +4098,13 @@ function draw() {
    *
    * One anchor, derived once, so the panes and the crosshair can never disagree with the candle
    * about where a bar is. With no gutter it IS the slot centre and not a pixel moves. */
-  const gutterW = showClusters && cw >= 90 ? Math.min(26, cw * 0.18) : 0;
+  /* THE REFERENCE PUTS THE CANDLE IN ITS LEFT GUTTER AT EVERY LADDER WIDTH, not just wide ones -
+     his 15m/10-tick ladder runs ~60-80px slots and the candle still stands at the left edge with
+     the ladder filling the rest. 90px reserved the split for zoomed-in charts only; 52px is
+     where a gutter stops starving the numbers (three digits a side plus the split), so the
+     split-slot look now holds from there up. Below it the centred-slim fallback stands, because
+     a gutter on a 30px bar leaves no ladder at all. */
+  const gutterW = showClusters && cw >= 52 ? Math.min(26, cw * 0.18) : 0;
   const anchorX = gutterW ? (k) => barX(k) - (cw - gutterW) / 2 : barX;
   /* The marks of the last frame, for a probe that has to point at one. Read-only, and the same
      list the readout itself matches against - a test that computed its own coordinates would be

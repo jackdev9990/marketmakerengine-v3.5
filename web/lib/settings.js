@@ -1142,7 +1142,7 @@ export function defaults() {
         contractSize: num('1 contract equals', 1, 0.0000001, 1e6, 1),
         overrideTickSize: dis('Override exchange tick size', false,
           'Needs a re-grid on the server: the tick is baked into the stored cells'),
-        timeCandleOpensWithPrevClose: bool('Time candle opens with previous close', false,
+        timeCandleOpensWithPrevClose: bool('Time candle opens with previous close', true,
           'On, a bar opens at the previous bar\'s close, so the '
           + 'candle bodies form an unbroken chain and every gap shows as a body rather than a '
           + 'space. Off, it opens at its own first trade, which is what the tape says. Only '
