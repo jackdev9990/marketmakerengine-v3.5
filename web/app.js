@@ -9087,7 +9087,22 @@ const api = {
       const at = Number.isFinite(S.menuAt) ? S.menuAt : Replay.visible(S.bars).at(-1)?.close;
       if (Number.isFinite(at)) navigator.clipboard?.writeText(String(+at.toFixed(1))).catch(() => {});
     } else if (name === 'clearDrawings') {
-      chromeApi.clearDrawings();
+      /* THE MENU SAYS WHAT THE BUTTON DOES. "Remove N drawings" used to run the clear that
+         spares locked ones - with one locked drawing the entry read "Remove 1 drawing" and did
+         nothing at all, which is the report that came in twice. Now: unlocked clears straight
+         away; if any locked drawing is in the count, one question stands in front of it, and a
+         yes clears the lot through the same includeLocked door the object tree's trash uses. */
+      const items = Tools.items();
+      const locked = items.filter((d) => d.locked).length;
+      if (locked) {
+        askConfirm('Remove drawings',
+          `${items.length} drawing${items.length === 1 ? '' : 's'} on this instrument, `
+          + `${locked} of them locked. Remove all of them?`,
+          'Remove all', true)
+          .then((yes) => { if (yes) chromeApi.clearDrawings({ includeLocked: true }); });
+      } else {
+        chromeApi.clearDrawings();
+      }
     } else if (name === 'addAlert') {
       const last = S.bars[S.bars.length - 1]?.close;
       const at = S.menuAt != null ? S.menuAt : last;

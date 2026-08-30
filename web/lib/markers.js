@@ -602,17 +602,28 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     const cuts = boxes
       .filter((b) => ly > b.y0 && ly < b.y1 && b.x1 > Math.min(s.x0, s.x1) && b.x0 < Math.max(s.x0, s.x1))
       .sort((a, b) => a.x0 - b.x0);
-    ctx.beginPath();
     let at = Math.min(s.x0, s.x1);
     const end = Math.max(s.x0, s.x1);
+    /* THE DASH PHASE CONTINUES THROUGH EVERY GAP. One path with restarts - a moveTo per cut - made
+       the canvas RESTART the pattern at each piece, so a line with a label in the middle wore two
+       halves whose dashes disagreed, and every pan shifted them: the "glitched dash" look. Each
+       piece is stroked on its own with the pattern wound back by its distance from the line's
+       start, so the dashes read as one continuous run of furniture. */
+    const period = dash.reduce((a, b) => a + b, 0) || 1;
+    const strokeSeg = (from, to) => {
+      ctx.lineDashOffset = -((from - Math.min(s.x0, s.x1)) % period);
+      ctx.beginPath();
+      ctx.moveTo(grid.snap(from), ly);
+      ctx.lineTo(grid.snap(to), ly);
+      ctx.stroke();
+    };
     for (const c of cuts) {
       const a = grid.snap(Math.max(at, Math.min(c.x0, end)));
-      if (a - at > 1) { ctx.moveTo(grid.snap(at), ly); ctx.lineTo(a, ly); }
+      if (a - at > 1) strokeSeg(at, a);
       at = Math.max(at, c.x1);
     }
-    if (end - at > 1) { ctx.moveTo(grid.snap(at), ly); ctx.lineTo(grid.snap(end), ly); }
-    ctx.stroke();
-    if (s.P.dashed) ctx.setLineDash([]);
+    if (end - at > 1) strokeSeg(at, end);
+    if (s.P.dashed) { ctx.setLineDash([]); ctx.lineDashOffset = 0; }
   }
 
   /* --------------------------------------------------------------------- tags */
