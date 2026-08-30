@@ -7250,10 +7250,13 @@ let liveDownTimer = 0;
  * forming bar and for refreshing its open interest are the same conditions, and two timers that
  * can disagree about whether the chart is live is a bug waiting for a slow network. */
 const OI_REFRESH_MS = 20_000;
+const OI_LIVE_MS = 3_000;
 let oiTimer = 0;
+let oiLiveTimer = 0;
 
 function stopOiRefresh() {
   if (oiTimer) { clearInterval(oiTimer); oiTimer = 0; }
+  if (oiLiveTimer) { clearInterval(oiLiveTimer); oiLiveTimer = 0; }
 }
 
 function startOiRefresh() {
@@ -7266,6 +7269,24 @@ function startOiRefresh() {
     if (document.hidden) return;
     void loadOi().then(() => { draw(); });
   }, OI_REFRESH_MS);
+  /* THE FORMING BAR, LIVE. The twenty-second refresh reads the store; this fast poll reads the
+     recorder's newest socket reading straight from memory and patches the forming bar in place,
+     so the OI level moves in realtime like the reference's instead of lagging a bucket behind. */
+  oiLiveTimer = setInterval(async () => {
+    if (document.hidden || !S.oiMeta || S.oiMeta.venue !== 'bybit' || !S.oi?.length) return;
+    const r = await fetch('/api/oi/live?' + new URLSearchParams({ venue: 'bybit', symbol: S.oiMeta.symbol }))
+      .then((x) => x.json()).catch(() => null);
+    if (!r || !Number.isFinite(r.oi) || !S.oi.length) return;
+    const k = Math.floor(r.ts / (tfMinutes() * 60_000)) * tfMinutes() * 60_000;
+    const last = S.oi[S.oi.length - 1];
+    if (!last || last.ts !== k) return;   // the reading belongs to a bucket we are not showing
+    last.close = r.oi;
+    last.high = Math.max(last.high ?? r.oi, r.oi);
+    last.low = Math.min(last.low ?? r.oi, r.oi);
+    last.carried = false;
+    chrome();
+    draw();
+  }, OI_LIVE_MS);
 }
 
 function stopLive() {

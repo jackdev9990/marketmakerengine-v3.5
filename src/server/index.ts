@@ -56,7 +56,7 @@ import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleGapFill } from '../live/gapFill.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
-import { startBybitOiLive } from '../live/bybitOiLive.js';
+import { startBybitOiLive, bybitOiLiveLatest } from '../live/bybitOiLive.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { loadManifest } from '../store/warehouse.js';
 import { dateRange } from '../venues/types.js';
@@ -971,6 +971,20 @@ const server = createServer((req, res) => {
       const from = url.searchParams.get('from') ?? to;
       if (!to) return json(400, { error: 'from/to required' });
       return json(200, { venue, market, symbol, bars: oiBars(venue, market, symbol, from, to, tfMs) });
+    }
+
+    if (url.pathname === '/api/oi/live') {
+      /* The recorder's newest reading, straight from memory. The chart polls this every few
+         seconds and patches its forming OI bar, so the level moves in realtime like the
+         reference's instead of waiting for the twenty-second archive refresh. */
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
+      const hit = venue === 'bybit'
+        ? bybitOiLiveLatest().find((r) => r.symbol === symbol)
+        : undefined;
+      return json(200, hit
+        ? { venue, symbol: hit.symbol, oi: hit.oi, ts: hit.ts }
+        : { venue, symbol, oi: null, ts: null });
     }
 
     /* Big trades for one day, out of the trade-level archive rather than the bar warehouse.

@@ -60,6 +60,8 @@ interface Room {
   symbol: string;
   /** the last value WRITTEN, so an unchanged reading costs nothing */
   last: number | null;
+  /** when it was written - /api/oi/live serves this reading with its time */
+  ts: number | null;
   written: number;
 }
 
@@ -96,6 +98,9 @@ function record(room: Room, oi: number, oiValue: number, root: string): void {
      right bucket. */
   let ts = Date.now();
   if (ts % 300_000 === 0) ts += 1;
+  /* The live reading is served as well as written - /api/oi/live hands it to the chart the second
+     the socket does, so the forming OI bar moves in realtime like the reference's. */
+  room.ts = ts;
 
   const row: OiRow = {
     ts,
@@ -147,6 +152,18 @@ function connect(url: string, root: string): void {
     }
     if (msg.success === false) {
       console.log(`[oi-live] subscribe refused: ${msg.ret_msg}`);
+      /* A REFUSED TOPIC POISONS THE WHOLE SUBSCRIBE. Bybit rejects the op when even one topic is
+         unknown, and every OTHER symbol in the same args array goes unsubscribed with it - which
+         is exactly how live open interest went silent: one dead legacy symbol (BTCPERP) in the
+         list refused the op, and tickers.BTCUSD quietly never subscribed. So the dead symbol is
+         evicted and the socket re-subscribes with the survivors. */
+      const dead = /topic:tickers\.([A-Za-z0-9]+)/.exec(String(msg.ret_msg ?? ''));
+      if (dead) {
+        entry.symbols.delete(dead[1]);
+        rooms.delete(dead[1]);
+        console.log(`[oi-live] dropped dead symbol ${dead[1]}, resubscribing ${[...entry.symbols].join(', ')}`);
+        try { ws.close(); } catch { /* already gone */ }
+      }
       return;
     }
     if (typeof msg.topic !== 'string' || !msg.topic.startsWith('tickers.')) return;
@@ -181,7 +198,7 @@ export function startBybitOiLive(symbols: string[], root = 'data'): void {
 
   for (const symbol of wanted) {
     if (rooms.has(symbol)) continue;
-    rooms.set(symbol, { symbol, last: lastOnDisk(symbol, root), written: 0 });
+    rooms.set(symbol, { symbol, last: lastOnDisk(symbol, root), ts: null, written: 0 });
     const url = isLinear(symbol) ? LINEAR_WS_URL : WS_URL;
     const entry = sockets.get(url) ?? { ws: null, symbols: new Set<string>(), retry: 0 };
     entry.symbols.add(symbol);
@@ -195,4 +212,12 @@ export function startBybitOiLive(symbols: string[], root = 'data'): void {
 /** What has been written this run, for the diagnostics panel. */
 export function bybitOiLiveStatus(): Array<{ symbol: string; last: number | null; written: number }> {
   return [...rooms.values()].map((r) => ({ symbol: r.symbol, last: r.last, written: r.written }));
+}
+
+/** The newest live reading per symbol, straight from memory - no disk, no archive. /api/oi/live
+ *  serves it, and the chart patches its forming OI bar with it the second the socket does. */
+export function bybitOiLiveLatest(): Array<{ symbol: string; category: string; oi: number; ts: number }> {
+  return [...rooms.values()]
+    .filter((r) => r.last != null && r.ts != null)
+    .map((r) => ({ symbol: r.symbol, category: categoryOf(r.symbol), oi: r.last as number, ts: r.ts as number }));
 }
