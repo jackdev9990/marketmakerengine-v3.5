@@ -617,12 +617,18 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       ctx.lineTo(grid.snap(to), ly);
       ctx.stroke();
     };
+    /* NO SLIVERS BETWEEN NEIGHBOURS. Two markers a few dollars apart stack their plates two rows
+       tall, and the fragments of dash caught between the two boxes - one or two pattern repeats
+       long - drew as broken specks: the "glitched line" on close pairs like dLow and its
+       neighbour. A fragment shorter than the minimum readable run is simply not drawn; the two
+       plates read as sharing one edge instead of wearing confetti between them. */
+    const MIN_RUN = period * 1.5;
     for (const c of cuts) {
       const a = grid.snap(Math.max(at, Math.min(c.x0, end)));
-      if (a - at > 1) strokeSeg(at, a);
+      if (a - at >= MIN_RUN) strokeSeg(at, a);
       at = Math.max(at, c.x1);
     }
-    if (end - at > 1) strokeSeg(at, end);
+    if (end - at >= MIN_RUN) strokeSeg(at, end);
     if (s.P.dashed) { ctx.setLineDash([]); ctx.lineDashOffset = 0; }
   }
 
