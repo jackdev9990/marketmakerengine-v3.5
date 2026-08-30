@@ -1266,11 +1266,9 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
      reading one number. */
   const B = grounded ? clusterBases(bar, cfg, basis) : null;
   const M = cfg.clusterMode;
-  /* THE LADDER PROFILE KEEPS ITS OWN VOICE. Exocharts' Delta Ladder Profile prints every row as
-     one signed delta figure in plain white - it never wears the two-column bid×ask pair, even
-     when the text mode is Bid-Ask, and without that rule the two cluster modes became the same
-     picture. So a ladder-profile bar draws signed white deltas regardless of the text mode. */
-  const ladderWhite = M === 'Delta Ladder Profile' || M === 'Delta-Ladder Profile';
+  /* ALL LADDER TEXT IS THE PAIR, HIS CALL: every mode prints two unsigned numbers side by side -
+     sell left, buy right, zeros included, no signs. The cluster modes differ in what the CELL
+     draws (delta bars, bid×ask shading), never in the text voice. */
   const inkBasis = M === 'Bid-Ask Profile' || M === 'Volume Profile' ? (B && B.len)
     : M === 'Delta Profile' ? (B && B.delta)
       : M === 'Delta Ladder Profile' || M === 'Delta-Ladder Profile' ? (B && B.side)
@@ -1292,7 +1290,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
 
   const dpr = dprT;
   const px = 1 / dpr;
-  const twoSided = !ladderWhite && (cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance');
+  const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
 
   /* Tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
    * footprint entirely, so compact first and skip only as a last resort.
@@ -1369,7 +1367,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
       if (twoSided) {
         if (c.bidVol) n = Math.max(n, short(c.bidVol).length);
         if (c.askVol) n = Math.max(n, short(c.askVol).length);
-      } else if (ladderWhite || cfg.mergedLadder || cfg.textMode === 'Delta') {
+      } else if (cfg.mergedLadder || cfg.textMode === 'Delta') {
         if (c.delta) n = Math.max(n, short(Math.abs(c.delta)).length + (withSign ? 1 : 0));
       } else {
         const v = c.bidVol + c.askVol;
@@ -1539,46 +1537,23 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         ctx.fillStyle = inkAt(c, total, null, dim,
           filledCell ? PALETTE.ink : c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
         ctx.textAlign = 'center';
-        const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');
-        ctx.fillText(sign + raw, atX(x + w / 2), baseline);
+        /* NO SIGNS, HIS CALL: the figure prints as a plain number - the side is already carried
+           by the cell colour (or the white ink on bare chart), and the +/- was the one glyph
+           that made our ladder read differently from the reference's at a glance. */
+        ctx.fillText(raw, atX(x + w / 2), baseline);
         drawn++;
         break;
       }
       case 'Bid-Ask':
       case 'Imbalance': {
-        /* A LADDER-PROFILE BAR NEVER DRAWS THE PAIR. Its voice is one signed white delta per
-           row - see ladderWhite above - so even in Bid-Ask text mode the row prints the signed
-           figure, centred, in the theme's plain ink. */
-        if (ladderWhite) {
-          /* THE REFERENCE LEAVES A ZERO-DELTA ROW BLANK - a row that traded evenly, or did not
-             trade, carries no direction, and Exocharts prints nothing there rather than a "+0".
-             The Bid-Ask pair's printed zeros are untouched: this is the ladder profile's own
-             convention, not the pair's. */
-          if (!c.delta) break;
-          const rawD = fitText(short(Math.abs(c.delta)), fitsFull);
-          if (!rawD) break;
-          const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');
-          ctx.fillStyle = textOverride || PALETTE.ink;
-          ctx.textAlign = 'center';
-          ctx.fillText(sign + rawD, atX(x + w / 2), baseline);
-          drawn++;
-          break;
-        }
-        /* MERGED ROWS SPEAK DELTA, captured off the real app: zoomed in it prints the bid×ask
-           pair per row, zoomed out it collapses each merged band to ONE signed delta - the
-           summary of a ladder is its delta, not a pair of sums. The cell fill already draws the
-           delta bar behind the figure, so the ink stays the theme's plain white. */
-        if (cfg.mergedLadder) {
-          if (!c.delta) break;
-          const rawD = fitText(short(Math.abs(c.delta)), fitsFull);
-          if (!rawD) break;
-          const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');
-          ctx.fillStyle = textOverride || PALETTE.ink;
-          ctx.textAlign = 'center';
-          ctx.fillText(sign + rawD, atX(x + w / 2), baseline);
-          drawn++;
-          break;
-        }
+        /* HIS LADDER SPEAKS IN PAIRS, MERGED OR NOT: two unsigned numbers side by side - sell
+           left, buy right - with no sign anywhere. The merged bar's summed bidVol/askVol are
+           exactly that pair, so the ordinary pair drawing below is the right voice at every
+           zoom (cfg.mergedLadder only feeds the font budget above). */
+        /* HIS LADDER SPEAKS IN PAIRS, MERGED OR NOT: two unsigned numbers side by side - sell
+           left, buy right - with no sign anywhere. The merged bar's summed bidVol/askVol are
+           exactly that pair, so the ordinary pair drawing below is the right voice at every
+           zoom (cfg.mergedLadder only feeds the font budget above). */
         const buyImb = marks && marks.buy.has(i);
         const sellImb = marks && marks.sell.has(i);
         if (cfg.showImbalanceBoxes && (buyImb || sellImb)) {
