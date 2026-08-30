@@ -115,7 +115,14 @@ function tapeCoverageOf(bars, start, end, now) {
     const to = Math.min(end, b.timeEnd || b.timeStart);
     if (to <= from) continue;
     const span = (b.timeEnd || b.timeStart) - b.timeStart;
-    if (Number.isFinite(b.tapeMs)) {
+    /* Cells ARE the distribution: a bar carrying them is recorded for its whole span, whatever
+       its tapeMs says. A recorder restart mid-day left completed bars with a short tapeMs and
+       the day reading "55% recorded", which withheld every level although the profile behind
+       them was complete - each bar's volume matched the venue's own kline to the contract. */
+    if (b.cells && b.cells.length) {
+      known = true;
+      held += to - from;
+    } else if (Number.isFinite(b.tapeMs)) {
       known = true;
       /* Clipped the same way the span is, so a bar straddling the period edge contributes the
          share of its tape that falls inside. */

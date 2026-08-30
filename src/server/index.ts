@@ -57,6 +57,7 @@ import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleGapFill } from '../live/gapFill.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
 import { startBybitOiLive, bybitOiLiveLatest } from '../live/bybitOiLive.js';
+import { startHlOiRecorder, hlOiLatest } from '../live/hlOiRecorder.js';
 import { loadCatalogue, groupIntoPairs, type SymbolListing } from '../venues/catalogue.js';
 import { loadManifest } from '../store/warehouse.js';
 import { dateRange } from '../venues/types.js';
@@ -976,9 +977,23 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/oi/live') {
       /* The recorder's newest reading, straight from memory. The chart polls this every few
          seconds and patches its forming OI bar, so the level moves in realtime like the
-         reference's instead of waiting for the twenty-second archive refresh. */
+         reference's instead of waiting for the twenty-second archive refresh. For Hyperliquid the
+         reading is hlCtx's `metaAndAssetCtxs` snapshot - open interest in COINS, the unit the
+         reference's own HL axis shows - served from the recorder's in-memory latest point. */
       const venue = url.searchParams.get('venue') ?? 'bybit';
-      const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
+      const raw = url.searchParams.get('symbol') ?? '';
+      const symbol = raw.toUpperCase();
+      if (venue === 'hyperliquid') {
+        /* HL coins are case-sensitive and HIP-3 names carry a dex prefix - `xyz:TSLA` - so the
+           raw query symbol IS the coin whenever it names a namespace; uppercasing it broke the
+           lookup (the recorder's key is `xyz:TSLA`, never `XYZ:TSLA`). The strip-the-USD
+           heuristic only has to serve the plain majors, where case is lost anyway. */
+        const coin = raw.includes(':') ? raw : (symbol.match(/^[A-Z0-9]+?(?=USD)/)?.[0] ?? symbol.slice(0, 3));
+        const hit = hlOiLatest(coin);
+        return json(200, hit
+          ? { venue, symbol, oi: hit.openInterest, ts: hit.ts }
+          : { venue, symbol, oi: null, ts: null });
+      }
       const hit = venue === 'bybit'
         ? bybitOiLiveLatest().find((r) => r.symbol === symbol)
         : undefined;
@@ -2414,6 +2429,11 @@ server.listen(PORT, () => {
      what gives the candle a high and a low - and what makes the forming bar move while you watch
      it. It starts after the port is won, with the recorder, and writes only under its lock. */
   if (UPSTREAM) step('startBybitOiLive', () => startBybitOiLive(BYBIT_OI_SYMBOLS));
+
+  /* Hyperliquid's own open interest, recorded forward. HL publishes no OI history, so without this
+     the pane under an HL chart fell back to another venue's book - a different exchange's open
+     interest, which never agrees with the reference. Same OiPoint file shape as the rest. */
+  step('startHlOiRecorder', () => startHlOiRecorder());
 
   /* AND THE WIRES, for the same reason, learned the same way.
    *

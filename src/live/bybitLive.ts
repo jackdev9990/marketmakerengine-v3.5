@@ -114,6 +114,7 @@ function connect(symbol: string): void {
     opened = true;
     entry!.retry = 0;
     lastTrade = Date.now();      // do not judge a socket for the silence that preceded it
+    for (const s of entry!.symbols) lastTradePer.set(s, Date.now());
     resubAt = 0;
     ws.send(JSON.stringify({ op: 'subscribe', args: [...entry!.symbols].map((s) => `publicTrade.${s}`) }));
     console.log(`[live] connected ${url} (${[...entry!.symbols].join(', ')})`);
@@ -144,6 +145,9 @@ function connect(symbol: string): void {
      resubscribe every ninety seconds, which is the right price for never losing an hour again. */
   let lastMsg = Date.now();
   let lastTrade = Date.now();
+  /* Per-symbol heartbeat, the socket-wide `lastTrade`'s missing sibling: one Map entry per
+     topic this connection carries, fed only by real trade payloads for that symbol. */
+  const lastTradePer = new Map<string, number>();
   let resubAt = 0;
   const RESUB_MS = 90_000;
   const DEAD_MS = 240_000;
@@ -159,22 +163,45 @@ function connect(symbol: string): void {
     }
     /* Nothing subscribed means nothing is expected: an empty socket must not recycle itself. */
     if (!entry!.symbols.size) return;
-    const quiet = now - lastTrade;
-    if (quiet > DEAD_MS && resubAt && now - resubAt > RESUB_MS) {
-      console.log(`[live] ${url} no trades for ${Math.round(quiet / 1000)}s after a resubscribe - recycling`);
+    /* Per-SYMBOL silence, not per-socket. The inverse socket carries BTCUSD, BTCPERP and
+       ETHUSD together, and BTCUSD's firehose kept the socket-wide `lastTrade` warm while
+       ETHUSD - same connection - delivered nothing at all for an hour: the integrity check
+       recorded 0.196 of the venue's volume while this watchdog slept, convinced that any
+       socket carrying one busy topic is carrying them all. Each symbol is now judged alone:
+       a topic quiet past RESUB_MS gets its own idempotent resubscribe, and a topic still
+       dead past DEAD_MS recycles the whole socket - a connection that answers pings but
+       refuses to carry one topic cannot be repaired in place. */
+    let recycle = false;
+    const quietTopics: string[] = [];
+    const perQuiet = (sym: string) => now - (lastTradePer.get(sym) ?? lastTrade);
+    for (const sym of entry!.symbols) {
+      const q = perQuiet(sym);
+      if (q > DEAD_MS) recycle = true;
+      else if (q > RESUB_MS) quietTopics.push(`publicTrade.${sym}`);
+    }
+    if (recycle && (!resubAt || now - resubAt > RESUB_MS)) {
+      resubAt = now;
+      const dead = [...entry!.symbols].filter((s) => perQuiet(s) > DEAD_MS);
+      console.log(`[live] ${url} no trades for ${dead.map((s) => `${s}:${Math.round(perQuiet(s) / 1000)}s`).join(' ')} after resubscribes - recycling`);
       clearInterval(watchdog);
       try { (ws as any).terminate ? (ws as any).terminate() : ws.close(); } catch { /* already dead */ }
       drop();
       return;
     }
-    if (quiet > RESUB_MS && now - resubAt > RESUB_MS) {
+    if (quietTopics.length && (!resubAt || now - resubAt > RESUB_MS)) {
       resubAt = now;
-      console.log(`[live] ${url} no trades for ${Math.round(quiet / 1000)}s - resubscribing ${[...entry!.symbols].join(', ')}`);
+      console.log(`[live] ${url} quiet topics - resubscribing ${quietTopics.join(', ')}`);
       try {
-        ws.send(JSON.stringify({ op: 'subscribe', args: [...entry!.symbols].map((sym) => `publicTrade.${sym}`) }));
+        ws.send(JSON.stringify({ op: 'subscribe', args: quietTopics }));
       } catch {
         /* a socket that cannot be written to is dead; the 45s clock will take it */
       }
+      /* REST backstop while the topic is quiet. 2026-08-30: Bybit's own ws carried
+         publicTrade.ETHUSD for nobody - success:true, then silence, while recent-trade REST
+         kept serving live prints. A resubscribe cannot fix that; the seeder can, because it
+         dedupes against the journal (journalCounts multiset), so ws and REST can overlap
+         without double-counting. Cost: one politeFetch per quiet symbol per cycle. */
+      for (const t of quietTopics) void seedSymbol(t.slice('publicTrade.'.length));
     }
   }, 10_000);
 
@@ -186,9 +213,18 @@ function connect(symbol: string): void {
     } catch {
       return;
     }
+    if (msg.success === false || (msg.op === 'event' && msg.type === 'error')) {
+      /* A refused subscribe used to vanish into the topic filter below - the socket looked
+         healthy, subscribed nothing, and per-symbol quiet was the only tell left. */
+      console.log(`[live] ${url} subscribe/event error: ${JSON.stringify(msg).slice(0, 200)}`);
+      return;
+    }
     if (!msg.topic?.startsWith('publicTrade.') || !Array.isArray(msg.data)) return;
     /* Only a real trade payload moves this clock. A pong proves the connection, not the feed. */
-    if (msg.data.length) lastTrade = Date.now();
+    if (msg.data.length) {
+      lastTrade = Date.now();
+      lastTradePer.set(msg.topic.slice('publicTrade.'.length), Date.now());
+    }
     for (const d of msg.data) {
       // Bybit v5 publicTrade: S = side of the TAKER, v = size, p = price, T = ms
       const size = parseFloat(d.v);

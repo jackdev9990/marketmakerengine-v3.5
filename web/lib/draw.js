@@ -1290,7 +1290,13 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
 
   const dpr = dprT;
   const px = 1 / dpr;
-  const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
+  /* DELTA LADDER PROFILE SPEAKS IN PAIRS TOO: on this mode the ladder prints sell|buy on every
+     tick even when the text mode is Delta - the single centred delta figure left the zero side
+     invisible ("29k" with no "0k" beside it), and the ladder's whole point is BOTH sides on each
+     tick. Two-sided budgeting (font, mask, fit) follows, so the pair has room to print. */
+  const ladderPairsMode = cfg.clusterMode === 'Delta Ladder Profile' || cfg.clusterMode === 'Delta-Ladder Profile';
+  const twoSided = ladderPairsMode || cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
+  const effTextMode = ladderPairsMode && cfg.textMode === 'Delta' ? 'Bid-Ask' : cfg.textMode;
 
   /* Tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
    * footprint entirely, so compact first and skip only as a last resort.
@@ -1507,7 +1513,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     const inVa = !cfg.showVa || !geom.va || (c.price <= geom.va.high && c.price >= geom.va.low);
     const dim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
 
-    switch (cfg.textMode) {
+    switch (effTextMode) {
       case 'Volume': {
         const total = c.bidVol + c.askVol;
         if (!total && cfg.hideZeroCells !== false) break;

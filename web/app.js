@@ -127,7 +127,7 @@ addEventListener('unhandledrejection', (e) => {
 
 /* The richer modules are optional. Where one is missing, or is missing a specific export, the
  * fallback implementation is used - so no control in the settings tree is ever dead. */
-const opt = async (p) => { try { return await import(p); } catch { return null; } };
+const opt = async (p) => { try { return await import(`${p}?v=${globalThis.__REL ?? '0'}`); } catch { return null; } };
 const pick = (mod, name) => (typeof mod?.[name] === 'function' ? mod[name] : FB[name]);
 
 /* There is no lib/indicators.js: vwap, stacked imbalances and delta divergence live in
@@ -4835,7 +4835,7 @@ function draw() {
           : SRC;
         levels.push(...memo(
           `levels:${family.kind}`,
-          [barsId, liveEdge, spec.tick, daily ? daily.length : -1, cfg('mrk.vaPercent'),
+           [barsId, SRC.length, spec.tick, daily ? daily.length : -1, cfg('mrk.vaPercent'),
             cfg('mrk.vaPairs'), sessionName(), JSON.stringify(mcfg ? mcfg.rawPoc : {})],
           () => LVL.periodLevels(src, {
             kinds: [family.kind],
@@ -4874,12 +4874,19 @@ function draw() {
         /* The legend owns the top-left column and is painted after this, so a name tag at the left
            end of a high level landed underneath it. TPO already reads legendH for the same reason;
            the markers now step around the same block rather than under it. */
-        /* lastX: where the NEWEST candle sits on screen. Past the right frame (he scrolled back
-           in time) the marker dash collapses so the name and price plates meet at the frame. */
-        const lastBar = bars[bars.length - 1];
-        const lastX = lastBar
-          ? (Number.isFinite(xOfTime(lastBar.timeStart)) ? xOfTime(lastBar.timeStart) : barsW + 4)
-          : barsW + 4;
+        /* lastX: how far the NEWEST candle sits PAST (or short of) the right frame. `bars` here is
+           the VISIBLE slice, so its last element is always the bar at the frame edge and xOfTime
+           can never see the pan - this was why the dash never shortened for him. The true offset
+           lives in the viewport: vp.right is the index at the right edge of the view (null when
+           pinned live), so the newest loaded bar is (SRC.length - 1 - vp.right) bars from the
+           frame - POSITIVE when he pans back (the candle is past the frame) and NEGATIVE when he
+           pans into the future (the candle is still on screen, short of the frame). Markers.js
+           reads the sign: positive folds the dash, negative stretches it from the candle to the
+           axis with the plates docked at the frame. */
+        const OVERSHOOT_BARS = S.vp.right == null
+          ? 0
+          : (SRC.length - 1) - S.vp.right;
+        const lastX = barsW + OVERSHOOT_BARS * bw;
         markerTags = MRK.drawMarkers(ctx, levels,
           { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
@@ -5735,8 +5742,15 @@ function draw() {
         return s;
       })());
     } else if (pane.id === 'oi') {
+      /* When the OI series starts mid-window (HL stocks: no venue OI archive exists, the series
+         begins when recording does), say so on the pane - a short line at the right edge is
+         "recording since", not a glitch. */
+      const firstIdx = S.oi ? S.oi.findIndex(Boolean) : -1;
+      const fromNote = firstIdx > 0 && S.bars[firstIdx]
+        ? ` · from ${new Date(S.bars[firstIdx].timeStart).toISOString().slice(11, 16)} UTC`
+        : '';
       drawOi(ctx, pane, bars, pg, {
-        source: S.oiMeta ? `${S.oiMeta.venue} ${S.oiMeta.market}` : cfg('oi.source'),
+        source: S.oiMeta ? `${S.oiMeta.venue} ${S.oiMeta.market}${fromNote}` : cfg('oi.source'),
         sourceSymbol: S.oiMeta?.symbol,
         candles: cfg('oi.candles'), textType: cfg('oi.textType'),
         histogram: cfg('oi.histogram'), lineType: cfg('oi.lineType'),
@@ -7273,8 +7287,8 @@ function startOiRefresh() {
      recorder's newest socket reading straight from memory and patches the forming bar in place,
      so the OI level moves in realtime like the reference's instead of lagging a bucket behind. */
   oiLiveTimer = setInterval(async () => {
-    if (document.hidden || !S.oiMeta || S.oiMeta.venue !== 'bybit' || !S.oi?.length) return;
-    const r = await fetch('/api/oi/live?' + new URLSearchParams({ venue: 'bybit', symbol: S.oiMeta.symbol }))
+    if (document.hidden || !S.oiMeta || (S.oiMeta.venue !== 'bybit' && S.oiMeta.venue !== 'hyperliquid') || !S.oi?.length) return;
+    const r = await fetch('/api/oi/live?' + new URLSearchParams({ venue: S.oiMeta.venue, symbol: S.oiMeta.symbol }))
       .then((x) => x.json()).catch(() => null);
     if (!r || !Number.isFinite(r.oi) || !S.oi.length) return;
     const k = Math.floor(r.ts / (tfMinutes() * 60_000)) * tfMinutes() * 60_000;
