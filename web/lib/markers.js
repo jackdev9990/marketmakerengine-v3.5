@@ -415,13 +415,20 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       : (cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function'
         ? geom.startX(s.period)
         : columnX);
+    /* THE DASH COLLAPSES WHEN ITS CANDLE LEAVES THE FRAME, HIS ASK: scrolled back in time, the
+       newest candle exits to the right and the level's dashed leader used to keep spanning the
+       whole pane with its name and price stranded at opposite ends. Now, once the last candle is
+       past the frame, the line shrinks to nothing there - the name and the price land together
+       at the frame edge, one plate - and it re-extends the moment the candle scrolls back in. */
+    const plotRight = geom.plotW || geom.barsW;
+    if (Number.isFinite(geom.lastX) && geom.lastX > plotRight + 2) s.x0 = s.x1;
     /* TO THE PRICE AXIS, not to the end of the bars.
      *
      * `barsW` stops short of the axis by the profile gutter, the CPR column and an edge pad, so
      * the dashes died a few pixels before the tag on the axis showing that level's price - the
      * line and the number it belongs to, not quite touching. A level line is furniture that spans
      * the chart and ends at the scale, which is where its own number is. */
-    s.x1 = geom.plotW || geom.barsW;
+    s.x1 = plotRight;
   }
 
   /* ------------------------------------------------------------------ layout

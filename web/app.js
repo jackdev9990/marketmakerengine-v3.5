@@ -4874,8 +4874,14 @@ function draw() {
         /* The legend owns the top-left column and is painted after this, so a name tag at the left
            end of a high level landed underneath it. TPO already reads legendH for the same reason;
            the markers now step around the same block rather than under it. */
+        /* lastX: where the NEWEST candle sits on screen. Past the right frame (he scrolled back
+           in time) the marker dash collapses so the name and price plates meet at the frame. */
+        const lastBar = bars[bars.length - 1];
+        const lastX = lastBar
+          ? (Number.isFinite(xOfTime(lastBar.timeStart)) ? xOfTime(lastBar.timeStart) : barsW + 4)
+          : barsW + 4;
         markerTags = MRK.drawMarkers(ctx, levels,
-          { ...geomBase, barsW, startX, legendH, legendW: legendWidth }, mcfg) || [];
+          { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
         /* Baseline: every level at one colour rather than none at all. This runs only when the
