@@ -367,6 +367,13 @@ export const SOURCES: Source[] = [
   { id: 'x-deitaone', name: 'Walter Bloomberg (X)', display: 'Walter Bloomberg', kind: 'x', url: 'DeItaone',
     home: 'https://x.com/DeItaone', cats: ['stocks'], every: 150, off: true,
     note: 'Off even with a session: the Telegram channel mirrors this account and costs no X quota. Turn it on if that mirror ever stops.' },
+
+  { id: 'x-aggr', name: 'Aggr News (X)', display: 'AGGR', kind: 'x', url: 'AggrNews',
+    home: 'https://x.com/AggrNews', cats: ['crypto'], every: 180,
+    note: 'Aggregated crypto wire, read from X. On by default at the owner\'s request.' },
+  { id: 'x-treenews', name: 'Tree News (X)', display: 'Tree News', kind: 'x', url: 'treenews',
+    home: 'https://x.com/treenews', cats: ['crypto'], every: 240,
+    note: 'Tree News crypto wire, read from X. On by default at the owner\'s request.' },
 ];
 
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".
@@ -383,7 +390,7 @@ export const SOURCES: Source[] = [
 export const X_DEFAULT_ON = [
   'firstsquawk', 'x-zerohedge', 'x-zoomer', 'x-unusualwhales', 'x-osint',
   'x-solidintel', 'x-kobeissi', 'x-theinformation', 'x-tradfi', 'x-zephyr', 'x-shkreli',
-  'x-exitpump', 'x-lookonchain',
+  'x-exitpump', 'x-lookonchain', 'x-aggr', 'x-treenews',
 ];
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
