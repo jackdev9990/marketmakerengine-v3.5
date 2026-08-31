@@ -1714,3 +1714,6 @@ body.view-page .bar { display: none; }
 /* The heading row was built with an empty spacer where the mark track sat; with the mark gone
    the spacer stole the first track and TIME wrapped underneath. It goes the way of the mark. */
 .fl-root .fl-colhead span:first-child { display: none; }
+
+/* The heading row went the way of the mark: the columns are self-evident. */
+.fl-root .fl-colhead { display: none; }
