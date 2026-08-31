@@ -986,3 +986,33 @@
   letter-spacing: .03em;
   color: inherit;
 }
+
+/* ================================================== PILLS GROW THEIR PRICE BACK
+ *
+ * HIS CALL after a day on the calm feed: the ticker was good, the price was good,
+ * bring them back - but keep them quiet. So the pill is a small plate again: the
+ * symbol in the dim ink and the live price fainter beside it, no logo, no percent,
+ * no colour. The numbers still roll on a tick, but nothing flashes. */
+
+.nw-pill,
+.nw-root[data-density] .nw-pill {
+  background: color-mix(in srgb, var(--line) 30%, transparent);
+  border: 0;
+  border-radius: 4px;
+  height: 18px;
+  padding: 0 7px;
+  gap: 5px;
+  align-items: center;
+}
+.nw-pill:hover {
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+  border: 0;
+}
+.nw-pill-sym,
+.nw-root[data-density] .nw-pill-sym {
+  color: var(--ink-dim);
+  font-weight: var(--w-medium);
+  letter-spacing: .02em;
+}
+.nw-pill-px { display: inline !important; color: var(--ink-faint); }
+.nw-pill-pct { display: none !important; }
