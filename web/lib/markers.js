@@ -547,17 +547,11 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * row within reach is taken it stays on its own height and OVERLAPS whatever is there - a
      * name with something behind it is a smaller loss than a name three rows from its own line,
      * and both are far smaller than no name at all, or than two names sharing one plate. */
-    const ok = (yy) => free(yy) && !claimed(yy);
-    let y = anchor;
-    if (!ok(y)) {
-      for (let rows = 1; rows <= MAX_NUDGE_ROWS; rows++) {
-        const below = anchor + rows * step;
-        const above = anchor - rows * step;
-        if (ok(below)) { y = below; break; }
-        if (ok(above)) { y = above; break; }
-      }
-    }
-    lane.push(y);
+    /* HIS RULE: a plate is STRAIGHT. It sits on its own level's height, always - no row search,
+       no lane, no claimed rows. Two levels a dollar apart get two plates straight on top of each
+       other, and that is the honest picture: two prices that ARE a dollar apart. Overlapping is
+       not a failure mode, it is the answer. */
+    const y = anchor;
 
     /* Step past the top-left block rather than under it - the legend is painted after this. */
     let x0 = x0In;
