@@ -265,7 +265,11 @@ export function render(ctx, g, palette, font, style = {}) {
     if (y < -20 || y > g.priceH + 20) continue;
     const col = a.armed ? (style.color || '#ffffff') : palette.inkFaint;
     const hovered = a.id === style.hoverId || a.id === dragging;
-    ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.45;
+    /* CRISP, like the reference's alerts: the line is a hairline at a whisper (0.45), not a
+       90%-alpha rule that out-inks everything on the chart - the level you drew, the VWAP and
+       the clusters all sit quieter than a line that is only waiting to ring. Fired alerts fade
+       further. The dash is the shared Dashed pattern; solid stays for the explicit pick. */
+    ctx.globalAlpha = a.id === dragging ? 0.9 : a.armed ? 0.45 : 0.3;
 
     /* MARKER MODE, HOVERED: the line and the price come back for exactly this one alert -
        the owner's spec verbatim: "hover on it and it shows the line and the price; if you
@@ -303,24 +307,32 @@ export function render(ctx, g, palette, font, style = {}) {
     }
 
     if (showLabel && (mode === 'Line' || hovered)) {
-      /* The tag lives at the RIGHT edge, beside the axis, where a price belongs - the reference
-         puts its bell tag there and the left-hand flag it replaces was a puzzle: a label on the
-         far side of the plot from the axis that gives it meaning. A solid chip in the alert
-         colour with the ground's ink, the same grammar as the last-price tag. */
+      /* The tag lives at the RIGHT edge, beside the axis. CRISP: a compact dark chip like the
+         axis's own price tags - panel ground, hairline border in the alert colour, the price in
+         the alert colour and a tiny bell - not a solid white plate twice the height of the
+         axis's own text. Hover raises it to the full alert colour so the target is findable. */
       const label = style.fmt ? style.fmt(a.price) : String(a.price);
       const tw = ctx.measureText(label).width;
-      const w = tw + 26;
+      const w = tw + 20;
+      const h = 15;
       const lx = g.plotW - w - 4;
+      const ly = Math.round(y - h / 2) + 0.5;
       ctx.setLineDash([]);
-      ctx.fillStyle = col;
+      ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.55;
+      ctx.fillStyle = palette.panel2 || palette.bg;
       if (ctx.roundRect) {
         ctx.beginPath();
-        ctx.roundRect(lx, y - 9, w, 17, 3);
+        ctx.roundRect(lx, ly, w, h, 3);
         ctx.fill();
-      } else ctx.fillRect(lx, y - 9, w, 17);
-      drawLucide(ctx, 'bell', lx + 11, y - 0.5, 10, palette.bg);
-      ctx.fillStyle = palette.bg;
-      ctx.fillText(label, lx + 19, y + 3);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha *= 0.5;
+        ctx.stroke();
+        ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.55;
+      } else ctx.fillRect(lx, ly, w, h);
+      drawLucide(ctx, 'bell', lx + 9, y - 0.5, 9, col);
+      ctx.fillStyle = hovered ? col : (palette.ink || col);
+      ctx.fillText(label, lx + 16, ly + h / 2 + 3);
     }
   }
   ctx.globalAlpha = 1;
