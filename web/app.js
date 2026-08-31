@@ -5578,7 +5578,10 @@ function draw() {
       .filter((t) => t.y > 0 && t.y < L.price.h)
       .sort((a, b) => Math.abs(a.y - lastBandY) - Math.abs(b.y - lastBandY));
     for (const t of byNearest) {
-      if (placed.some((y) => Math.abs(t.y - y) < BAND)) continue;
+      /* HIS RULE: an automarker's price chip NEVER disappears. Zoomed out, levels a few dollars
+         apart used to drop their axis chips to avoid overlapping - now they simply overlap, the
+         same answer as the name plates on the chart. The live price chip is painted after this
+         pass, so it still reads on top of any of these. */
       placed.push(t.y);
       /* The run from where a drawing's line stops to the tag that reads it, in ONE stroke.
        *
