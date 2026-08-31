@@ -2484,7 +2484,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   --hd-border: rgba(255, 255, 255, 0.06);
   /* HD_CARD_BG in his own build (WatchedWalletPage.jsx) - the surface its KPI row, stats column
      and chart all sit on. This view carries that product's palette on purpose. */
-  --hd-card: #04202c;
+  --hd-card: var(--panel-2);
 }
 .wv-head {
   flex: 0 0 auto;

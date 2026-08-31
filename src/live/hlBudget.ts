@@ -61,6 +61,10 @@ export const CEILING = Number(process.env.LC_HL_WEIGHT ?? (PROD ? 900 : 400));
 
 /** How long a background request will queue before it is turned away rather than left waiting. */
 const BG_MAX_WAIT_MS = Number(process.env.LC_HL_BG_WAIT_MS ?? 15_000);
+/* Weight held back from the background lane so a browser read never waits for the window to
+   slide. Measured 2026-08-31: with no reserve, the sweep alone spent 1042 of 1050 and a wallet
+   page queued 20-45s on its first read; the wallet's own steady spend is well under 100. */
+const BG_RESERVE = Number(process.env.LC_HL_BG_RESERVE ?? 200);
 
 const WINDOW_MS = 60_000;
 
@@ -237,7 +241,10 @@ function pump(): void {
   trim(now);
   for (const p of ['live', 'background'] as const) {
     const q = queues[p];
-    for (let head = q[0]; head && spent(now) + head.w <= allowance(now, spent(now)); head = q[0]) {
+    /* The background lane stops at the ceiling MINUS the live reserve; the live lane may spend
+       the whole ceiling. Same rule, two caps. */
+    const cap = allowance(now, spent(now)) - (p === 'background' ? BG_RESERVE : 0);
+    for (let head = q[0]; head && spent(now) + head.w <= cap; head = q[0]) {
       q.shift();
       charge(head.w, head.type);
       head.resolve(true);
@@ -276,7 +283,8 @@ function schedule(): void {
 export function acquire(w: number, priority: Priority, type = 'other'): Promise<boolean> {
   const now = Date.now();
   const mine = spent(now);
-  if (mine + w <= allowance(now, mine) && !queues.live.length && !queues.background.length) {
+  const fastCap = allowance(now, mine) - (priority === 'background' ? BG_RESERVE : 0);
+  if (mine + w <= fastCap && !queues.live.length && !queues.background.length) {
     charge(w, type);
     return Promise.resolve(true);
   }
