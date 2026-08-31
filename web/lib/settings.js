@@ -51,7 +51,7 @@ export const CANDLE_MODES = [
   'Exo Candle',
 ];
 
-export const TEXT_MODES = ['None', 'Volume', 'Delta', 'Bid-Ask', 'Imbalance'];
+export const TEXT_MODES = ['None', 'Sync', 'Volume', 'Delta', 'Bid-Ask', 'Imbalance'];
 
 /* The reference's own rungs, per unit: milliseconds and seconds folded from the raw-trade
    journal, 1/2/3/5/7/10/15/30/45/60/90 minutes, the hours, the day and the week rolled up from

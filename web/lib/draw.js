@@ -1290,13 +1290,18 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
 
   const dpr = dprT;
   const px = 1 / dpr;
-  /* DELTA LADDER PROFILE SPEAKS IN PAIRS TOO: on this mode the ladder prints sell|buy on every
-     tick even when the text mode is Delta - the single centred delta figure left the zero side
-     invisible ("29k" with no "0k" beside it), and the ladder's whole point is BOTH sides on each
-     tick. Two-sided budgeting (font, mask, fit) follows, so the pair has room to print. */
+  /* DELTA LADDER PROFILE: the ladder used to FORCE Bid-Ask text on this mode - "29k 0k" on every
+     tick whether he chose it or not. His call: the text setting WINS, so Delta and Volume print
+     ONE number centred on the tick, and Bid-Ask/Imbalance still print the pair. 'Sync' (the
+     reference's "Sync text with cluster type") picks the natural text for the cluster mode. */
   const ladderPairsMode = cfg.clusterMode === 'Delta Ladder Profile' || cfg.clusterMode === 'Delta-Ladder Profile';
-  const twoSided = ladderPairsMode || cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
-  const effTextMode = ladderPairsMode && cfg.textMode === 'Delta' ? 'Bid-Ask' : cfg.textMode;
+  const syncOfCluster = { 'Delta Cluster': 'Delta', 'Volume Cluster': 'Volume', 'Boxed Cluster': 'Delta',
+    'Delta Ladder Profile': 'Delta', 'Delta-Ladder Profile': 'Delta', 'Bid-Ask Profile': 'Bid-Ask',
+    'Volume Profile': 'Volume' };
+  const effTextMode = cfg.textMode === 'Sync'
+    ? (syncOfCluster[cfg.clusterMode] || 'Delta')
+    : cfg.textMode;
+  const twoSided = effTextMode === 'Bid-Ask' || effTextMode === 'Imbalance';
 
   /* Tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
    * footprint entirely, so compact first and skip only as a last resort.

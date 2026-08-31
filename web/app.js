@@ -1196,16 +1196,16 @@ try {
     }
     localStorage.setItem('orderflow.migrated.clusterDefault', '1');
   }
-  if (!localStorage.getItem('orderflow.migrated.exoText')) {
-    /* THE EXOCHARTS LADDER, once. His ask: "it should be 5k - 0, not -5k" - sell and buy as two
-       unsigned figures on every row, which is the Bid-Ask text mode, not a signed delta column.
-       Anyone who already chose a mode deliberately keeps it: only Delta and None are moved, and
-       Delta was only ever the shipped default, not a choice. */
-    if (cfg('chart.textMode') === 'Delta' || cfg('chart.textMode') === 'None') {
-      setV(S.settings, 'chart.textMode', 'Bid-Ask');
+  if (!localStorage.getItem('orderflow.migrated.exoText2')) {
+    /* ONE NUMBER ON THE TICK, once. The previous migration (exoText) pushed everyone to Bid-Ask
+       pairs ("29k 0k"); he wants the single centred figure back - Delta reads as ONE number in
+       the middle of the cell. Anyone sitting on Volume, Imbalance or None keeps it; only the
+       pushed Bid-Ask moves, and only once. */
+    if (cfg('chart.textMode') === 'Bid-Ask') {
+      setV(S.settings, 'chart.textMode', 'Delta');
       saveSettings(S.settings);
     }
-    localStorage.setItem('orderflow.migrated.exoText', '1');
+    localStorage.setItem('orderflow.migrated.exoText2', '1');
   }
   if (!localStorage.getItem('orderflow.migrated.chainOpens')) {
     /* THE EXCHANGE CHAINS ITS OPENS, once. Diffed every 15m bar of the day against Bybit's own
