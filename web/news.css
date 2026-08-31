@@ -922,3 +922,67 @@
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
 }
+
+/* ==================================================================== CALM
+ *
+ * HIS ASK: the feed was overwhelming - too much per row to read, logos and tickers
+ * everywhere, type hard on the eyes. This block re-voices the row as a PAGE rather
+ * than a tape: the source mark column goes away (the source still says its name in
+ * the meta line), the headline gets bigger and slower to read, the separator fades,
+ * and a pill becomes a quiet word - symbol only, no logo, no price, no percent. The
+ * price lives in the chart one click away; the feed's job is the headline. */
+
+/* One column. The mark chip is the row's noisiest square centimetre and it carried
+   no information the meta line does not already carry. */
+.nw-row,
+.nw-root[data-density] .nw-row {
+  grid-template-columns: 1fr;
+  padding: 10px 16px 11px !important;
+  gap: 0;
+  /* The rule between rows was a full line; at half strength the rows group by
+     whitespace alone, which is how a reader pages rather than scans a table. */
+  border-bottom-color: color-mix(in srgb, var(--line) 45%, transparent);
+}
+.nw-mark { display: none; }
+
+/* WHO SAID IT AND WHEN, on one quiet line: the source in the dim ink, the age
+   fainter still. Nothing else above the headline. */
+.nw-meta { gap: 7px; margin-bottom: 3px; }
+.nw-src { color: var(--ink-faint); letter-spacing: .015em; }
+
+/* THE HEADLINE IS THE ROW. Bigger, wider leading, normal tracking - the face's
+   own spacing at a reading size, not a compressed label. Three lines, not four:
+   a headline that runs longer than that is a story, and stories open. */
+.nw-title-line,
+.nw-root[data-density] .nw-title-line {
+  font-size: var(--t-lg) !important;
+  line-height: 1.45 !important;
+  -webkit-line-clamp: 3 !important;
+  letter-spacing: .005em;
+  color: var(--ink);
+}
+
+/* THE PILL IS A TAG, not a ticker. Logo out, price out, percent out: a pill reads
+   as a word - BTC - in the dim ink, underlined by nothing, and it is still a
+   button that opens the chart. Everything the numbers said, the chart says better. */
+.nw-pills,
+.nw-root[data-density] .nw-pills { margin-top: 7px; gap: 10px; }
+.nw-pill,
+.nw-root[data-density] .nw-pill {
+  background: transparent;
+  border: 0;
+  height: auto;
+  padding: 0;
+  gap: 0;
+  color: var(--ink-faint);
+}
+.nw-pill:hover { color: var(--ink); background: transparent; border: 0; }
+.nw-pill-logo,
+.nw-pill-px,
+.nw-pill-pct { display: none !important; }
+.nw-pill-sym,
+.nw-root[data-density] .nw-pill-sym {
+  font-weight: var(--w-medium);
+  letter-spacing: .03em;
+  color: inherit;
+}
