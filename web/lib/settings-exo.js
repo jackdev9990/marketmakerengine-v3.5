@@ -1124,10 +1124,10 @@ function cprGroups() {
           'On, each row shows the depth UP TO that price - the curve a taker eats through - rather ' +
           'than the size resting at that one level.'),
         domBid: bool('DOM profile bid, color / gradient', true),
-        domBidColor: color('DOM bid colour', C.vwap),
+        domBidColor: color('DOM bid colour', '#3b82d6'),
         domBidGradient: color('DOM bid gradient', '#a8c6ff'),
         domAsk: bool('DOM profile ask, color / gradient', true),
-        domAskColor: color('DOM ask colour', C.sell),
+        domAskColor: color('DOM ask colour', '#ef5350'),
         domAskGradient: color('DOM ask gradient', '#f2a3a0'),
         domRotateGradient: bool('DOM profile Rotate gradient', false, 'Gradient runs down the row instead of along it.'),
         domTipGradient: bool('DOM profile Tip gradient', false, 'Fades the far end of each row instead of the near one.'),

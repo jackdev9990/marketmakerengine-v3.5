@@ -494,9 +494,18 @@ export function drawDom(ctx, book, geom, cfg) {
   domMemory.set(memKey, { view: scaleSpan ? { lo: scaleSpan.lo, hi: scaleSpan.hi } : undefined, peak });
   const half = cfg.domBarType === 'DOM Split bid/ask' ? gutterW / 2 : gutterW;
 
-  for (const r of drawRows) {
-    const yTop = yOf(r.price + rowTick);
-    const h = Math.max(1, yOf(r.price) - yTop);
+  /* CONTINUOUS LADDER (his ask: "the old DOM, red and blue"). Rows no longer draw as detached
+     hairlines with gaps between them - every bar runs down to the next row's top, so the column
+     reads as one unbroken ladder: red asks above the touch, blue bids below, widths by size.
+     Sorted by y so the chain is well defined whichever side contributes a row. */
+  const yRows = drawRows
+    .map((r) => ({ r, y0: yOf(r.price), y1: yOf(r.price + rowTick) }))
+    .sort((a, b) => a.y0 - b.y0);
+
+  for (let ri = 0; ri < yRows.length; ri++) {
+    const { r, y0, y1 } = yRows[ri];
+    const yTop = y0;
+    const h = Math.max(1, ((ri + 1 < yRows.length) ? yRows[ri + 1].y0 : y1) - y0);
     /* Skip what is fully outside, CLAMP what straddles the edge. Skipping alone let a row
        beginning a pixel above the bottom draw its full height past it - order book over the time
        axis, repainted on every book update, which is the flicker that reads as a broken column. */
@@ -519,8 +528,7 @@ export function drawDom(ctx, book, geom, cfg) {
          together rather than one book folded at the spread. */
       const spine = gutterX + gutterW / 2;
       x = isBid ? spine - w : spine;
-    } else if (cfg.flipSide) x = gutterX + gutterW - w;
-    else x = gutterX;
+    } else x = gutterX + gutterW - w;  // right-anchored: hugs the price axis like the old ladder
 
     const from = isBid ? cfg.domBidColor : cfg.domAskColor;
     const to = isBid ? cfg.domBidGradient : cfg.domAskGradient;
