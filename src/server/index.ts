@@ -404,6 +404,12 @@ const transfersCache = new Map<string, { at: number; rows: unknown[] }>();
    wallet rooms and the cheapest to serve twice. */
 const fundingCache = new Map<string, { at: number; rows: unknown[] }>();
 const orderHistCache = new Map<string, { at: number; rows: unknown[] }>();
+/* One refresh per (room, address) at a time, and STALE SERVES INSTANTLY: every room read here
+   queues in the same weight-budget accountant as the sweep, and a page that opened onto a tab
+   that waited tens of seconds for numbers it already had was the wrong trade. A hit past its
+   TTL now answers at once from the cache while one refresh runs behind; the next poll of the
+   room picks the fresh rows up. */
+const roomInflight = new Map<string, Promise<void>>();
 
 /* What the liquidation flow watches when nobody names a set.
  *
@@ -626,7 +632,14 @@ const server = createServer((req, res) => {
       const address = (url.searchParams.get('address') ?? '').toLowerCase();
       if (!/^0x[0-9a-f]{40}$/.test(address)) return json(400, { error: 'address required' });
       const hit = ordersCache.get(address);
-      if (hit && Date.now() - hit.at < 12_000) return json(200, hit.rows);
+      if (hit) {
+        if (Date.now() - hit.at >= 12_000 && !roomInflight.has('orders:' + address)) {
+          roomInflight.set('orders:' + address, fetchOpenOrders(address).then((rows) => {
+            if (rows) { ordersCache.set(address, { at: Date.now(), rows }); if (ordersCache.size > 300) ordersCache.delete(ordersCache.keys().next().value as string); }
+          }).catch(() => {}).finally(() => roomInflight.delete('orders:' + address)));
+        }
+        return void json(200, hit.rows);
+      }
       return void fetchOpenOrders(address).then((rows) => {
         if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
         ordersCache.set(address, { at: Date.now(), rows });
@@ -641,7 +654,14 @@ const server = createServer((req, res) => {
       const address = (url.searchParams.get('address') ?? '').toLowerCase();
       if (!/^0x[0-9a-f]{40}$/.test(address)) return json(400, { error: 'address required' });
       const hit = twapsCache.get(address);
-      if (hit && Date.now() - hit.at < 30_000) return json(200, hit.rows);
+      if (hit) {
+        if (Date.now() - hit.at >= 30_000 && !roomInflight.has('twaps:' + address)) {
+          roomInflight.set('twaps:' + address, fetchTwaps(address).then((rows) => {
+            if (rows) { twapsCache.set(address, { at: Date.now(), rows }); if (twapsCache.size > 300) twapsCache.delete(twapsCache.keys().next().value as string); }
+          }).catch(() => {}).finally(() => roomInflight.delete('twaps:' + address)));
+        }
+        return void json(200, hit.rows);
+      }
       return void fetchTwaps(address).then((rows) => {
         if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
         twapsCache.set(address, { at: Date.now(), rows });
@@ -673,10 +693,21 @@ const server = createServer((req, res) => {
          orders route, which is seconds-scale by nature. */
       const ttl = room === 'balances' ? 15_000 : 60_000;
       const hit = cache.get(address);
-      if (hit && Date.now() - hit.at < ttl) return json(200, hit.rows);
       const fetcher = room === 'balances' ? fetchBalances
         : room === 'transfers' ? fetchTransfers
           : room === 'funding' ? fetchFunding : fetchOrderHistory;
+      if (hit) {
+        if (Date.now() - hit.at >= ttl) {
+          const key = room + ':' + address;
+          if (!roomInflight.has(key)) {
+            roomInflight.set(key, fetcher(address).then((rows) => {
+              if (rows) { cache.set(address, { at: Date.now(), rows }); if (cache.size > 300) cache.delete(cache.keys().next().value as string); }
+            }).catch(() => {}).finally(() => roomInflight.delete(key)));
+          }
+          return void json(200, hit.rows);
+        }
+        return void json(200, hit.rows);
+      }
       return void fetcher(address).then((rows) => {
         if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
         cache.set(address, { at: Date.now(), rows });
@@ -720,7 +751,14 @@ const server = createServer((req, res) => {
       const address = (url.searchParams.get('address') ?? '').toLowerCase();
       if (!/^0x[0-9a-f]{40}$/.test(address)) return void json(400, { error: 'address required' });
       const hit = tpslCache.get(address);
-      if (hit && Date.now() - hit.at < 20_000) return void json(200, hit.rows);
+      if (hit) {
+        if (Date.now() - hit.at >= 20_000 && !roomInflight.has('tpsl:' + address)) {
+          roomInflight.set('tpsl:' + address, fetchTpSl(address, marksCache ? new Map(Object.entries(marksCache.marks)) : undefined).then((rows) => {
+            if (rows) { tpslCache.set(address, { at: Date.now(), rows }); if (tpslCache.size > 300) tpslCache.delete(tpslCache.keys().next().value as string); }
+          }).catch(() => {}).finally(() => roomInflight.delete('tpsl:' + address)));
+        }
+        return void json(200, hit.rows);
+      }
       return void fetchTpSl(address, marksCache ? new Map(Object.entries(marksCache.marks)) : undefined)
         .then((rows) => {
           /* Same as the marks route: "the venue is busy" is an expected state of a polling read,
@@ -897,6 +935,16 @@ const server = createServer((req, res) => {
       })();
     }
 
+    let instrumentTicks: Record<string, number> | null = null;
+    const serverTickFor = (venueId: string, symbol: string): number => {
+      try {
+        if (!instrumentTicks) instrumentTicks = JSON.parse(readFileSync('data/instrument-ticks.json', 'utf8')).ticks;
+        const t = instrumentTicks[venueId + ':' + symbol];
+        if (typeof t === 'number' && t > 0) return t / 10;
+      } catch { /* fall through to the old default */ }
+      return 10;
+    };
+
     /* On-demand backfill. Streams progress as server-sent events and ends when the range is in. */
     if (url.pathname === '/api/fetch') {
       const venueId = url.searchParams.get('venueId') ?? '';
@@ -910,7 +958,8 @@ const server = createServer((req, res) => {
          somebody chooses to start rather than one they trip over. */
       const maxDays = venueId === 'coinbase' ? 2 : 400;
       const days = Math.max(1, Math.min(maxDays, Number(url.searchParams.get('days') ?? 30)));
-      const tick = Number(url.searchParams.get('tick') ?? 10);
+      const tickParam = Number(url.searchParams.get('tick') ?? 0);
+      const tick = tickParam > 0 ? tickParam : serverTickFor(venueId, symbol);
       const tfMs = Number(url.searchParams.get('tf') ?? 5) * 60_000;
       if (!VENUES[venueId] || !symbol) return json(400, { error: 'venueId and symbol required' });
 
@@ -1106,7 +1155,8 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/live') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue') ?? 'bybit';
-      const tick = Number(url.searchParams.get('tick') ?? 10);
+      const tickParam = Number(url.searchParams.get('tick') ?? 0);
+      const tick = tickParam > 0 ? tickParam : serverTickFor(venueId, symbol);
       /* Rounded: a seconds timeframe arrives as a fractional minute (1s = 0.01666...), and
          0.01666 * 60000 is 999.99-something. A room keyed on a non-integer tfMs would never be
          shared and would bucket trades on a boundary no clock has. */

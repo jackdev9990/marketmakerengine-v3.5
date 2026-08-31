@@ -9408,7 +9408,8 @@ function instrumentFetch(v, pair, row) {
       // fetch a FINE base grid (1m, one tenth of the display tick) so every timeframe and
       // tick the user picks afterwards can roll up from it
       venueId: v.venueId, symbol: v.symbol, days: 30,
-      tick: defaultTickFor(pair.base) / 10, tf: 1,
+      /* tick 0: the server computes the base grid from the venue's own tick size, one tenth of it. */
+      tick: 0, tf: 1,
     }),
   );
   status.innerHTML = '<em class="fetch">starting…</em>';
@@ -9516,7 +9517,7 @@ function fetchIfAbsent(row) {
       }
       const es = new EventSource('/api/fetch?' + new URLSearchParams({
         venueId: v.venueId, symbol: v.symbol, days: 30,
-        tick: defaultTickFor(pair.base) / 10, tf: 1,
+        tick: 0, tf: 1,   // the server does the math from the venue's own tick size
       }));
       openFetch = es;
       S.err = `fetching ${v.symbol} - starting`;
@@ -9883,11 +9884,7 @@ registerChartOpener(async (coin) => {
 });
 
 /** A sane starting tick for an unknown pair: roughly 1/5000 of price, rounded to a nice step. */
-function defaultTickFor(base) {
-  const GUESS = { BTC: 10, ETH: 0.5, SOL: 0.05, BNB: 0.1, XRP: 0.0005, DOGE: 0.0001, ADA: 0.0005,
-    AVAX: 0.01, LINK: 0.01, SUI: 0.001 };
-  return GUESS[base] ?? 0.01;
-}
+
 $('venueBtn').addEventListener('click', () => $('symBtn').click());
 
 /* THE CARET OPENS THE PHONE'S OWN PERIOD SHEET on a phone.
