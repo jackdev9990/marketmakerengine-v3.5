@@ -1,0 +1,559 @@
+/* Select Instrument.
+ *
+ * Laid out like the reference: search and a venue list down the left, asset-class tabs across the
+ * top, and the instruments in columns by quote type, grouped by sector.
+ *
+ * CURATED, not exhaustive. The catalogue has discovered thousands of symbols, but a picker that
+ * lists everything a venue has ever traded is a worse tool than one that lists what this project
+ * actually carries data for: you scroll past nine hundred things you cannot chart to reach the
+ * three you can. The allow-list below is the current scope - BTC and the spot pairs - and the
+ * search box still reaches everything else, so nothing is lost, only kept out of the way.
+ */
+
+import { openWindow, closeWindow } from './window.js';
+import { lucide, starGlyphs } from './icons.js';
+import { setTicker, assetOf } from './ticker.js';
+import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
+import { softFocus } from './device.js';
+
+const WIN_ID = 'symbols';
+const FAV_KEY = 'orderflow.favourites.v1';
+
+/* Venues in the reference's order. The ones this project can actually open are marked from the
+ * CATALOGUE rather than from a list written here, because a hand-kept `have` flag is wrong the
+ * moment a venue is wired up and nobody remembers to come back - which is exactly what it was:
+ * Bybit Spot and Coinbase had been recording on the box for days while this file still dimmed
+ * them as "no feed yet", and Hyperliquid was dimmed while serving three hundred instruments.
+ *
+ * The rest are listed because they exist on the reference and their absence would otherwise read
+ * as a bug rather than as work not done yet. */
+export const VENUES = [
+  { id: 'bybit', label: 'Bybit' },
+  { id: 'bybit-spot', label: 'Bybit Spot' },
+  { id: 'hyperliquid', label: 'Hyperliquid' },
+  { id: 'bitget-futures', label: 'Bitget Futures' },
+  { id: 'bitget-spot', label: 'Bitget Spot' },
+  { id: 'binance-um', label: 'Binance USDT-M' },
+  { id: 'binance-cm', label: 'Binance COIN-M' },
+  { id: 'binance-spot', label: 'Binance Spot' },
+  { id: 'coinbase', label: 'Coinbase Spot' },
+  { id: 'okx-futures', label: 'OKX Futures' },
+  { id: 'okx-spot', label: 'OKX Spot' },
+  { id: 'bitmex', label: 'BitMEX' },
+];
+
+/** Venues with at least one instrument this install can open right now. */
+function servedVenues(pairs) {
+  const out = new Set();
+  for (const p of pairs || []) {
+    for (const v of p.venues || []) {
+      if (v.local || v.onDemand || v.hasArchive) out.add(v.venueId);
+    }
+  }
+  return out;
+}
+
+/* The classes a venue can actually offer. Stocks, indices, metals and FX arrived with
+   Hyperliquid's HIP-3 dexes - builders deploy their own perp markets there, and that is where
+   TSLA, the S&P and gold live - so these tabs stopped being decoration and started being
+   filters. An instrument's class travels on the catalogue listing; anything unlabelled is
+   crypto, which is what every other venue here lists. */
+const CLASSES = ['Crypto', 'Stocks', 'Index', 'Commodities', 'FX', 'Futures'];
+const CLASS_OF = { Crypto: 'crypto', Stocks: 'equity', Index: 'index', Commodities: 'commodity', FX: 'fx' };
+/* A SPOT BOOK IS NOT A LINEAR PERP, and four derivative column heads said it was: every Coinbase
+   product and every Bybit Spot pair fell through the quote rules and landed under "Linear USDT" -
+   BTC-USD, a dollar spot book, filed under a stablecoin-margined swap. The columns a venue does
+   not fill are not drawn, so adding the spot quotes costs the derivative venues nothing. */
+const COLUMNS = [
+  'Inverse USD', 'Linear USDT', 'Linear USDC', 'Inverse Futures',
+  'Spot USD', 'Spot USDT', 'Spot USDC', 'Spot',
+];
+
+/* WHAT A PAIR IS QUOTED IN, spelled the way the venue spells it.
+ *
+ * Read off the END of the symbol it was, and a suffix test cannot tell a dollar from a token that
+ * ends in one: BTCFDUSD, BTCTUSD and BTCBUSD all match /USD$/, and fifty-two Binance Spot books
+ * margined in First Digital, TrueUSD and BUSD were filed under a column head that said "Spot USD".
+ * A stablecoin is not the dollar and the difference is the whole reason somebody picks one book
+ * over another.
+ *
+ * So the quote is what is LEFT once the base is taken off the front - the base the catalogue
+ * already worked out - and the answer is a token to compare, not a pattern to match. */
+function quoteOf(v, base) {
+  let sym = v.symbol.includes(':') ? v.symbol.slice(v.symbol.indexOf(':') + 1) : v.symbol;
+  sym = sym.replace(/_PERP$/, '');                 // Binance COIN-M: BTCUSD_PERP
+  if (sym.includes('-')) return sym.slice(sym.indexOf('-') + 1);   // Coinbase: BTC-USD
+  if (base && sym.startsWith(base)) return sym.slice(base.length);
+  return '';
+}
+
+/** Which column an instrument belongs in, from how it is quoted. */
+function columnOf(v, pair) {
+  /* HYPERLIQUID SPELLS NO QUOTE AT ALL - its perps are `BTC` and its HIP-3 assets are `xyz:TSLA` -
+     so every rule below finds nothing to read and the whole venue would default to USDT, which it
+     has never been margined in. The collateral is USDC, core perps and builder dexes alike. */
+  if (v.venueId === 'hyperliquid') return 'Linear USDC';
+  const q = quoteOf(v, pair && pair.base);
+  if (v.market === 'spot') {
+    if (q === 'USDT') return 'Spot USDT';
+    if (q === 'USDC') return 'Spot USDC';
+    if (q === 'USD') return 'Spot USD';
+    return 'Spot';                                 // FDUSD, TUSD, EUR, TRY - reachable, not relabelled
+  }
+  if (/^\d{2}[A-Z]{3}\d{2}$/.test(q) || /\d{2}[A-Z]{3}\d{2}$/.test(v.symbol)) return 'Inverse Futures';
+  if (q === 'USD') return 'Inverse USD';
+  /* Bybit's USDC perps drop the quote and say PERP instead - BTCPERP, ETHPERP - which is not a
+     currency and was reading as one, filing a USDC-margined swap under USDT. */
+  if (q === 'PERP') return 'Linear USDC';
+  if (q === 'USDC') return 'Linear USDC';
+  if (q === 'USDT') return 'Linear USDT';
+  return 'Linear USDT';
+}
+
+/* WHAT THE COLUMNS SHOW BEFORE ANYONE TYPES. Everything else is reachable through the search box.
+ *
+ * It used to be the single word BTC, on every venue and every tab, written when BTC was the only
+ * book this install stored. It stopped being true some time ago - the box records ETH, SOL, XRP
+ * and DOGE across five venues - and the effect was a picker that answered "no instruments in scope
+ * on this venue yet" while the data sat on disk, with the only way through being to know the
+ * ticker and type it.
+ *
+ * So scope is now three things, in order of how sure we are:
+ *
+ *   1. WHAT WE HOLD. `local` means bars are on disk and the chart opens instantly. Always shown,
+ *      on every venue, whatever else is here - the catalogue is the authority, not this file.
+ *   2. THE MAJORS. Names worth offering on a venue that lists a thousand: they download on first
+ *      open (`hasArchive`) or stream live (`onDemand`), and a list of twenty is a list you scan.
+ *   3. WHAT ACTUALLY TRADES. Hyperliquid publishes 24h turnover per market, so its crypto tab is
+ *      ranked by that rather than curated by hand - no list here goes stale when HYPE moves.
+ *
+ * The other asset classes need no floor at all: a hundred equities is a browsable list, not a
+ * wall, and there is no equivalent of "the majors" for them. */
+const MAJORS = new Set([
+  'BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK',
+  'LTC', 'SUI', 'TRX', 'TON', 'DOT', 'AAVE', 'PEPE', 'WLD', 'ARB', 'OP',
+]);
+/* The dollar quotes. A stablecoin that is not one of these is a book somebody chose on purpose
+   and can search for; putting all eight of Binance Spot's on the crypto tab was 232 rows of the
+   same twenty coins. */
+const DOLLARS = new Set(['USD', 'USDT', 'USDC']);
+/* Hyperliquid's crypto tab is deep - 194 listings once every builder dex is counted - and most of
+   the tail turns over less in a day than the twentieth core perp does in an hour. */
+const HL_MIN_NOTIONAL = 25_000_000;
+
+function inScope(pair, v) {
+  if (v.local) return true;
+  if (v.venueId === 'hyperliquid') {
+    /* A dex prefix on a CRYPTO market is a duplicate of a book that already has a row - hyna:BTC
+       beside BTC - so it stays out of the columns and inside the search box. On every other class
+       the prefix IS the market: xyz:TSLA has no unprefixed twin. */
+    if (v.dex) return false;
+    return (v.dayNotional || 0) >= HL_MIN_NOTIONAL;
+  }
+  if (!MAJORS.has(pair.base)) return false;
+  /* ONE ROW PER BOOK, not one per stablecoin. Binance Spot lists BTC against USDT, USDC, FDUSD,
+     TUSD, DAI, EUR, TRY and more; twenty majors times a dozen quotes is 232 rows of the same
+     twenty coins, and every quote past the first two lands in the USDT column because no rule
+     here knows what FDUSD is. The venue's real books are the dollar perp quotes; the rest stay
+     one search away. Anything held locally skipped this test above and shows regardless. */
+  const q = quoteOf(v, pair.base);
+  return DOLLARS.has(q) || q === 'PERP';
+}
+
+/* How many rows a column carries before a lone quote is dealt across several. Four fit the
+   window at its default height; more than that and the list scrolls, which is what the split is
+   there to avoid. */
+const COLUMN_ROWS = 16;
+const MAX_COLUMNS = 4;
+
+/* Deal one long list into balanced columns, filling each top to bottom before starting the next.
+   The heads after the first are prefixed with a NUL so the renderer knows to draw them for their
+   height and not for their text - the label belongs to the block, not to each column of it. */
+function deal(list, head) {
+  const n = Math.min(MAX_COLUMNS, Math.max(1, Math.ceil(list.length / COLUMN_ROWS)));
+  const per = Math.ceil(list.length / n);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.push([i ? ` ${head}` : head, list.slice(i * per, (i + 1) * per)]);
+  }
+  return out;
+}
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/* THE ASSET'S OWN MARK, in the list you choose an instrument FROM.
+ *
+ * Four columns of capitals is the wall the ticker split was introduced to break, and it only gets
+ * you so far: BTCUSDT, BNBUSDT and BCHUSDT still differ by one letter in the middle. The mark is
+ * recognised before the name is read, which is what turns four columns of text into something you
+ * scan. Same art, same cache and same rule as the watchlist - the venue's own, never drawn here,
+ * and initials where an asset has none (server/logos.ts).
+ *
+ * ASKED FOR AS A LIST, not a request per row. A picker can render four hundred rows, and a row
+ * that fires an <img> for art that does not exist is four hundred 404s in the network panel. The
+ * server says which assets it holds and downloads the rest behind the answer, so the marks that
+ * are not there yet arrive on the next paint rather than as a broken image now. */
+/* WHAT THIS INSTALL HOLDS IS REMEMBERED, page-wide and across reloads (lib/logo-cache.js), so a
+   picker opened for the second time paints its marks with the window - no round trip between the
+   list appearing and the list being scannable, which is the entire reason the marks are here. */
+let artAsked = 0;
+
+/* THE KEY THE ART IS FILED UNDER IS NOT ALWAYS THE BASE.
+ *
+ * A HIP-3 market's mark belongs to the DEX that lists it - Hyperliquid publishes
+ * `/coins/xyz:TSLA.svg` and answers its own app shell for `/coins/TSLA.svg` - so a row asking for
+ * "TSLA" asks a coin index for a stock, gets nothing, and draws initials. Every stock, metal and
+ * index on the venue was a two-letter grey box for exactly this reason, next to a bitcoin logo.
+ *
+ * The server already knew: logos.ts takes `XYZ:TSLA`, lower-cases the prefix for the venue's path
+ * and never sends a dex market to the coin index. It was only ever the caller asking under the
+ * wrong name. The INITIALS still come from the ticker a person reads, because "XY" is not what
+ * Tesla is called when the picture is missing. */
+function markFor(artKey, label) {
+  const mark = el('span', 'ip-mark');
+  mark.dataset.base = artKey;
+  mark.appendChild(el('span', 'ip-initials', assetOf(label || artKey).slice(0, 2)));
+  return mark;
+}
+
+function paintArt(root) {
+  for (const mark of root.querySelectorAll('.ip-mark:not(.art)')) {
+    const base = mark.dataset.base;
+    if (!base || !hasArt(base)) continue;
+    const img = el('img', 'ip-logo');
+    img.src = artUrl(base);
+    img.alt = '';
+    img.decoding = 'async';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      mark.classList.remove('art');
+      img.remove();
+      forgetArt(base);
+    }, { once: true });
+    mark.classList.add('art');
+    mark.appendChild(img);
+  }
+}
+
+function loadArt(bases, root, again) {
+  /* Whatever is already known goes in first, without asking anyone. */
+  paintArt(root);
+  /* Bounded: the window shows what it shows, and the whole catalogue is 3,000 pairs. */
+  const want = [...new Set(bases)].filter((b) => b && !hasArt(b)).slice(0, 180);
+  if (!want.length) return;
+  wantArt(want);
+  /* Keep looking for a few seconds while the window is open - the server downloads what it did
+     not have behind this answer, and a mark that appears a moment later is the point of asking
+     twice. It stops: a list that polls forever is a list polling another company's CDN through
+     ours. This request never leaves the machine. */
+  if (again && artAsked++ < 8) {
+    setTimeout(() => {
+      if (!root.isConnected) return;
+      retryArt(want);
+      loadArt(bases, root, true);
+    }, 1500);
+  }
+}
+
+/* Art confirmed anywhere on the page - a feed printing a market, a watchlist row - lands in an
+   open picker too. */
+onArt(() => {
+  for (const root of document.querySelectorAll('.ip-root')) paintArt(root);
+});
+
+function favourites() {
+  try {
+    const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    return new Set(Array.isArray(v) ? v : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function toggleFav(key) {
+  const favs = favourites();
+  if (favs.has(key)) favs.delete(key);
+  else favs.add(key);
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify([...favs]));
+  } catch {
+    /* favourites are a convenience, not worth interrupting anyone over */
+  }
+}
+
+/**
+ * @param {Array} pairs    the discovered catalogue: [{ id, base, quote, venues: [...] }]
+ * @param {object} current { venue, symbol }
+ * @param {object} handlers { onPick, onFetch }
+ */
+/**
+ * @param {object} handlers  onPick, onCancel, onFetch, and `query` - what the search box opens
+ *        with. A caller that already knows the subject (a position's coin, say) should not make
+ *        somebody type it again; the search still reaches the whole catalogue from there.
+ */
+export function openInstrumentPicker(pairs, current, handlers) {
+  let picked = false;
+  artAsked = 0;      // a fresh window looks again for whatever was downloaded since the last one
+  let venueId = (current && current.venue) || 'bybit';
+  let cls = 'Crypto';
+  let query = (handlers && handlers.query) || '';
+  let favOnly = false;
+
+  const paint = () => {
+    const favs = favourites();
+    const root = el('div', 'ip-root');
+
+    /* ---------------- left: search + venues ---------------- */
+    /* The reference's search dialog, not the desktop terminal's: the search is the headline
+       across the whole width, the venues are one row of pills beneath it, and the left column
+       is gone - a permanent sidebar to switch between twelve names was furniture, and the
+       owner called it that. */
+    const wrap = el('div', 'im-searchwrap ip-searchwrap');
+    wrap.appendChild(lucide('search', 16));
+    const search = el('input', 'search im-search');
+    search.placeholder = 'Search';
+    search.value = query;
+    /* Seeded, not committed: the box opens holding the coin with it selected, so typing replaces
+       it and nobody has to clear someone else's text first. */
+    if (query) setTimeout(() => softFocus(search, true), 0);
+    search.addEventListener('input', () => {
+      query = search.value;
+      repaintList();
+    });
+    wrap.appendChild(search);
+
+    const served = servedVenues(pairs);
+    const vrow = el('div', 'ip-pills');
+    const star = el('button', 'ip-pill ip-fav' + (favOnly ? ' on' : ''));
+    star.appendChild(starGlyphs(13));
+    star.title = 'Favourites only';
+    star.addEventListener('click', () => {
+      favOnly = !favOnly;
+      paint();
+    });
+    vrow.appendChild(star);
+    for (const v of VENUES) {
+      const have = served.has(v.id);
+      const b = el('button', 'ip-pill' + (v.id === venueId ? ' on' : '') + (have ? '' : ' soon'));
+      b.textContent = v.label;
+      // honest, but quiet: a venue with no feed is dimmed and says so on hover, not in a badge
+      if (!have) b.title = 'No feed yet';
+      b.addEventListener('click', () => {
+        venueId = v.id;
+        paint();
+      });
+      vrow.appendChild(b);
+    }
+
+    const main = el('div', 'ip-main');
+    const tabs = el('div', 'ip-tabs');
+    for (const c of CLASSES) {
+      const t = el('button', 'ip-tab' + (c === cls ? ' on' : ''), c);
+      t.addEventListener('click', () => {
+        cls = c;
+        paint();
+      });
+      tabs.appendChild(t);
+    }
+    main.appendChild(tabs);
+
+    const cols = el('div', 'ip-cols');
+    main.appendChild(cols);
+
+    function repaintList() {
+      cols.innerHTML = '';
+
+      /* Futures is still a shape rather than a class - dated contracts land in their own column
+         under Crypto - so it is the one tab with nothing of its own to list. */
+      if (cls === 'Futures') {
+        cols.appendChild(el('div', 'muted pad',
+          'Dated contracts appear in the Inverse Futures column under Crypto, beside the perp '
+          + 'they expire against.'));
+        return;
+      }
+      const wantClass = CLASS_OF[cls] || 'crypto';
+
+      const needle = query.trim().toLowerCase();
+      // a search reaches the WHOLE catalogue; the columns show only what is in scope
+      const rows = [];
+      for (const p of pairs) {
+        for (const v of p.venues) {
+          if (v.venueId !== venueId) continue;
+          /* Unlabelled means crypto: every venue but Hyperliquid lists nothing else. */
+          if ((v.assetClass || 'crypto') !== wantClass) continue;
+          const key = `${v.venueId}:${v.symbol}`;
+          if (favOnly && !favs.has(key)) continue;
+          const matches = needle
+            ? `${p.base} ${p.quote} ${v.symbol} ${v.venue}`.toLowerCase().includes(needle)
+            : (wantClass !== 'crypto' || inScope(p, v) || favs.has(key));
+          if (!matches) continue;
+          rows.push({ pair: p, v, key });
+        }
+      }
+
+      if (!rows.length) {
+        /* A DEAD END NAMES ITS WAY OUT. Stocks, metals and FX exist on exactly one venue here -
+           they arrived with Hyperliquid's HIP-3 dexes - so opening the Stocks tab on Bybit is not
+           a mistake anyone should have to work out from an empty column. Where another venue
+           carries the class, the message says which and switches to it. */
+        const elsewhere = [];
+        for (const v of VENUES) {
+          if (v.id === venueId || !served.has(v.id)) continue;
+          const any = pairs.some((p) => p.venues.some((x) =>
+            x.venueId === v.id && (x.assetClass || 'crypto') === wantClass));
+          if (any) elsewhere.push(v);
+        }
+        if (elsewhere.length && !needle) {
+          const line = el('div', 'muted pad');
+          line.appendChild(document.createTextNode(`${cls} trade on `));
+          elsewhere.forEach((v, i) => {
+            if (i) line.appendChild(document.createTextNode(i === elsewhere.length - 1 ? ' and ' : ', '));
+            const go = el('button', 'ip-goto', v.label);
+            go.addEventListener('click', () => { venueId = v.id; paint(); });
+            line.appendChild(go);
+          });
+          line.appendChild(document.createTextNode('.'));
+          cols.appendChild(line);
+          return;
+        }
+        cols.appendChild(el('div', 'muted pad', needle
+          ? 'Nothing matches on this venue.'
+          : 'No instruments in scope on this venue yet. Search to reach the full catalogue.'));
+        return;
+      }
+
+      const byCol = new Map(COLUMNS.map((c) => [c, []]));
+      for (const r of rows) {
+        const c = columnOf(r.v, r.pair);
+        (byCol.get(c) || byCol.get('Linear USDT')).push(r);
+      }
+      /* ONE QUOTE IS STILL FOUR COLUMNS OF NAMES.
+       *
+       * The grid is by quote, which is the right cut on a venue that lists a book three ways -
+       * and useless on one that does not. Hyperliquid margins everything in USDC, so its every
+       * tab collapsed to a single column: a hundred and nine equities in one narrow strip down
+       * the left with three quarters of the window empty beside it, scrolling for two minutes to
+       * reach the S's. A list a person scans is a list that uses the width it has.
+       *
+       * So a lone quote is dealt into as many columns as the window holds, top to bottom and then
+       * across, which is the order a column of names is read in. The head is drawn once and the
+       * columns after it carry an invisible copy, so every list starts on the same line. */
+      /* TWO DEXES LIST THE SAME COMPANY and the row says the same word twice.
+       *
+       * A HIP-3 ticker is namespaced by its builder - `xyz:SNDK` and `io:SNDK` are two different
+       * books on two different dexes - and the row shows the ticker without the prefix, because
+       * the prefix is routing rather than identity. Which is right until both are on screen: the
+       * Stocks tab drew SNDK twice, one above the other, identical, and a list that repeats itself
+       * reads as broken software rather than as two venues.
+       *
+       * So the prefix appears exactly where it disambiguates and nowhere else - the same rule the
+       * chart's marker tags follow when names crowd: merge, do not vanish. */
+      const nameCount = new Map();
+      for (const r of rows) {
+        const n = r.v.display || r.v.symbol;
+        nameCount.set(n, (nameCount.get(n) || 0) + 1);
+      }
+
+      const single = [...byCol.entries()].filter(([, l]) => l.length);
+      const columns = single.length === 1 && single[0][1].length > COLUMN_ROWS
+        ? deal(single[0][1], single[0][0])
+        : COLUMNS.map((c) => [c, byCol.get(c) || []]);
+
+        const starred = favourites();
+      for (const [c, list] of columns) {
+        if (!list.length) continue;
+        const col = el('div', 'ip-col');
+        const head = el('div', 'ip-colhead', String(c).replace(/^ /, ''));
+        if (String(c).startsWith(' ')) head.classList.add('ip-colhead-echo');
+        col.appendChild(head);
+        /* What can be opened right now belongs at the top, then the biggest book, then the
+           alphabet. Turnover only exists where the venue publishes it (Hyperliquid), so on every
+           other venue this falls straight through to the name and the order is unchanged. */
+        /* A STAR IS A RANKING: favourited instruments lead their column, ahead of the
+           local/turnover/alphabet order below. Everything a person marked is then one glance
+           away instead of scattered through a few thousand rows. */
+        list.sort((a, b) => Number(starred.has(b.key)) - Number(starred.has(a.key))
+          || Number(b.v.local) - Number(a.v.local)
+          || (b.v.dayNotional || 0) - (a.v.dayNotional || 0)
+          || a.v.symbol.localeCompare(b.v.symbol));
+        for (const r of list) {
+          const on = current && r.v.venueId === current.venue && r.v.symbol === current.symbol;
+          const row = el('div', 'ip-row' + (on ? ' on' : ''));
+
+          const fav = el('button', 'ip-star' + (favs.has(r.key) ? ' on' : ''));
+          fav.appendChild(starGlyphs(12));
+          fav.title = 'Favourite';
+          fav.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            toggleFav(r.key);
+            paint();
+          });
+          row.appendChild(fav);
+
+          /* The name a person uses. Hyperliquid's HIP-3 assets are spelled `xyz:TSLA` because the
+             dex namespaces them; the row says TSLA and keeps the full id on the tooltip, since the
+             prefix is routing rather than identity. */
+          const shown = r.v.display || r.v.symbol;
+          const base = String((r.pair && r.pair.base) || shown).toUpperCase();
+          row.appendChild(markFor(r.v.dex ? r.v.symbol.toUpperCase() : base, shown));
+          const sym = setTicker(el('span', 'ip-sym'), shown, r.pair && r.pair.base);
+          if (shown !== r.v.symbol) sym.title = r.v.symbol;
+          row.appendChild(sym);
+          if (r.v.dex && nameCount.get(shown) > 1) row.appendChild(el('span', 'ip-dex', r.v.dex));
+          /* The states stay - they mean different things to the hand - but the words go. An
+             instant instrument says NOTHING, which is what instant looks like; one that needs a
+             download shows the glyph for it; live-only dims and says why on hover. "on disk" was
+             storage jargon in a trading product, and it read as exactly that. */
+          if (!r.v.local && r.v.onDemand) {
+            /* Nothing to download and nothing missing: the venue answers for any window. */
+            row.title = `${r.v.symbol} - candles served live from the venue`;
+          } else if (!r.v.local && r.v.hasArchive) {
+            const dl = el('span', 'ip-dl');
+            dl.appendChild(lucide('download', 13));
+            dl.title = 'Historical data downloads on first open';
+            row.appendChild(dl);
+          } else if (!r.v.local && !r.v.hasArchive) {
+            row.classList.add('ip-liveonly');
+            row.title = 'Live only - no historical archive exists';
+          }
+
+          row.addEventListener('click', () => {
+            if (r.v.local || r.v.onDemand) {
+              closeWindow(WIN_ID);
+              picked = true; handlers.onPick({ venue: r.v.venueId, symbol: r.v.symbol, market: r.v.market });
+            } else if (r.v.hasArchive) {
+              handlers.onFetch(r.v, r.pair, row);
+            }
+          });
+          col.appendChild(row);
+        }
+        cols.appendChild(col);
+      }
+      paintArt(cols);
+      loadArt([...cols.querySelectorAll('.ip-mark')].map((m) => m.dataset.base), cols, true);
+    }
+
+    repaintList();
+    root.append(wrap, vrow, main);
+    openWindow({
+      id: WIN_ID,
+      title: 'Select Instrument',
+      body: root,
+      w: 880,
+      h: 520,
+      /* A close without a pick is a CANCEL, and the caller may want to unwind a page that
+         only existed to host this window. Repaints reopen under the same id and must not
+         fire it - hence the picked flag over in onPick's path. */
+      onClose: () => { if (!picked && handlers.onCancel) handlers.onCancel(); },
+    });
+    softFocus(search);
+  };
+
+  paint();
+  return { close: () => closeWindow(WIN_ID) };
+}

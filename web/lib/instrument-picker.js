@@ -432,7 +432,6 @@ export function openInstrumentPicker(pairs, current, handlers) {
         const c = columnOf(r.v, r.pair);
         (byCol.get(c) || byCol.get('Linear USDT')).push(r);
       }
-
       /* ONE QUOTE IS STILL FOUR COLUMNS OF NAMES.
        *
        * The grid is by quote, which is the right cut on a venue that lists a book three ways -
@@ -465,6 +464,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
         ? deal(single[0][1], single[0][0])
         : COLUMNS.map((c) => [c, byCol.get(c) || []]);
 
+        const starred = favourites();
       for (const [c, list] of columns) {
         if (!list.length) continue;
         const col = el('div', 'ip-col');
@@ -474,7 +474,11 @@ export function openInstrumentPicker(pairs, current, handlers) {
         /* What can be opened right now belongs at the top, then the biggest book, then the
            alphabet. Turnover only exists where the venue publishes it (Hyperliquid), so on every
            other venue this falls straight through to the name and the order is unchanged. */
-        list.sort((a, b) => Number(b.v.local) - Number(a.v.local)
+        /* A STAR IS A RANKING: favourited instruments lead their column, ahead of the
+           local/turnover/alphabet order below. Everything a person marked is then one glance
+           away instead of scattered through a few thousand rows. */
+        list.sort((a, b) => Number(starred.has(b.key)) - Number(starred.has(a.key))
+          || Number(b.v.local) - Number(a.v.local)
           || (b.v.dayNotional || 0) - (a.v.dayNotional || 0)
           || a.v.symbol.localeCompare(b.v.symbol));
         for (const r of list) {
