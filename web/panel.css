@@ -1664,3 +1664,53 @@ body.view-page .bar { display: none; }
    no size wash, and its ink says which way the five minutes netted rather than which side was
    taken out. The leading edge is the buy/sell pair, because that is what the row means. */
 .fl-row.surge { background: none; }
+/* ================================================================== FLOWS QUIET
+ *
+ * HIS ASK: no logos on the liquidation rows, and the colour pulled back to the
+ * lighter pair he liked from the short-lived CALM pass - not the dot, just the ink.
+ *
+ * THE MARK COLUMN GOES. The coin name already says the market; the badge repeated
+ * it in colour. With the mark gone the row is one track shorter, so the grid's
+ * first track goes with it at both widths - otherwise every cell slides left into
+ * an 18px box and the tape loses its columns. */
+
+.fl-root .fl-mark { display: none; }
+.fl-root .fl-row {
+  grid-template-columns: 84px minmax(0, 1fr) 92px 108px minmax(0, 150px) 46px;
+}
+@media (max-width: 640px) {
+  .fl-root .fl-row {
+    grid-template-columns: 56px 44px 74px minmax(64px, 1fr) minmax(0, 76px) 34px;
+  }
+}
+
+/* THE LIGHTER PAIR, as before: the side colour lifted 55% toward white, on the size,
+   the leading edge, the size wash and the PnL chips. No dot this time. */
+.fl-root {
+  --fl-up: color-mix(in srgb, var(--buy-hi) 55%, #ffffff);
+  --fl-down: color-mix(in srgb, var(--sell-hi) 55%, #ffffff);
+}
+.fl-root .fl-row {
+  background: color-mix(in srgb, var(--fl-down) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--fl-down) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
+}
+.fl-root .fl-row.up {
+  background: color-mix(in srgb, var(--fl-up) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--fl-up) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
+}
+.fl-root .fl-row:hover {
+  box-shadow: inset 0 0 0 100vmax var(--sel),
+    inset 2px 0 0 color-mix(in srgb, var(--fl-down) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
+}
+.fl-root .fl-row.up:hover {
+  box-shadow: inset 0 0 0 100vmax var(--sel),
+    inset 2px 0 0 color-mix(in srgb, var(--fl-up) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
+}
+.fl-root .fl-row.up .fl-size { color: var(--fl-up); }
+.fl-root .fl-row.down .fl-size { color: var(--fl-down); }
+.fl-root .fl-pnl.fl-win { color: var(--fl-up); background: color-mix(in srgb, var(--fl-up) 14%, transparent); }
+.fl-root .fl-pnl.fl-loss { color: var(--fl-down); background: color-mix(in srgb, var(--fl-down) 14%, transparent); }
+
+/* The heading row was built with an empty spacer where the mark track sat; with the mark gone
+   the spacer stole the first track and TIME wrapped underneath. It goes the way of the mark. */
+.fl-root .fl-colhead span:first-child { display: none; }
