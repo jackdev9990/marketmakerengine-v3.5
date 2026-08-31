@@ -49,6 +49,9 @@ import { fetchAccount, fetchFills, type AccountView, fetchCandles, fetchOpenOrde
 
 /* wallet-inspector reads, cached briefly per address */
 const hlAccountCache = new Map<string, { at: number; view: AccountView }>();
+/* One refresh per address at a time: a page polling every fifteen seconds must not stack a
+   second queued read under the first when the budget window is full. */
+const hlAccountInflight = new Map<string, Promise<void>>();
 const hlPortfolioCache = new Map<string, { at: number; view: unknown }>();
 const hlFillsCache = new Map<string, { at: number; fills: unknown }>();
 import { readDay, archivedDays, archivedCoins } from '../liqmap/archive.js';
@@ -517,7 +520,24 @@ const server = createServer((req, res) => {
         return void json(400, { error: 'address must be 0x + 40 hex characters' });
       }
       const hit = hlAccountCache.get(address);
-      if (hit && Date.now() - hit.at < 10_000) return void json(200, hit.view);
+      /* STALE WHILE THE VENUE IS BUSY. The read is weight-metered like everything else on this
+         box, and in a saturated minute a queued clearinghouse read is tens of seconds - long
+         enough that a page opened onto a skeleton and stayed there. Last-known numbers now come
+         back at once (flagged stale, so the footer can say their age) and the refresh runs on
+         behind; the NEXT poll picks the fresh view up. A wallet with no last-known view - a
+         first-ever open - still waits, once. */
+      if (hit) {
+        if (Date.now() - hit.at >= 10_000 && !hlAccountInflight.has(address)) {
+          const job = fetchAccount(address, String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean), [], true)
+            .then((view) => {
+              if (view) hlAccountCache.set(address, { at: Date.now(), view });
+            })
+            .catch(() => {})
+            .finally(() => hlAccountInflight.delete(address));
+          hlAccountInflight.set(address, job);
+        }
+        return void json(200, Date.now() - hit.at < 10_000 ? hit.view : { ...hit.view, stale: true });
+      }
       return void (async () => {
         try {
           const view = await fetchAccount(address, String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean));
@@ -675,7 +695,7 @@ const server = createServer((req, res) => {
      * It is also what lets the page move between account polls: the venue is polite about
      * clearinghouse reads every fifteen seconds, and marks make the PnL on screen current at five. */
     if (url.pathname === '/api/hl/marks') {
-      if (marksCache && Date.now() - marksCache.at < 10_000) {
+      if (marksCache && Date.now() - marksCache.at < 30_000) {
         return void json(200, { marks: marksCache.marks });
       }
       /* A REFUSAL IS NOT A SERVER ERROR HERE. Hyperliquid rate-limits this box in three second

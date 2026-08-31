@@ -452,7 +452,7 @@ export interface AccountView {
  * value. Spans the main perps and every builder DEX given, like fetchPositions, and for the
  * same reason: a HIP-3 stock position is invisible to an unscoped read.
  */
-export async function fetchAccount(address: string, dexes: string[] = []): Promise<AccountView | null> {
+export async function fetchAccount(address: string, dexes: string[] = [], background = false): Promise<AccountView | null> {
   interface RawCS {
     marginSummary?: { accountValue?: string; totalMarginUsed?: string; totalNtlPos?: string };
     withdrawable?: string;
@@ -466,11 +466,17 @@ export async function fetchAccount(address: string, dexes: string[] = []): Promi
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
-    });
+    }, 3, background);
     return res ? ((await res.json()) as RawCS) : null;
   };
 
-  const main = await read(null);
+  /* MAIN AND BUILDER DEXES IN ONE ROUND, not main-then-each-dex serially: the account read is
+     what a wallet page opens with, and every serial hop is a second of blank tiles on it. Each
+     read stands on its own - a dex that answers null costs its summary, not the view. */
+  const [main, ...dexStates] = await Promise.all([
+    read(null),
+    ...dexes.map((d) => read(d).catch(() => null)),
+  ]);
   if (!main) return null;
 
   const positions: AccountPosition[] = [];
@@ -503,18 +509,14 @@ export async function fetchAccount(address: string, dexes: string[] = []): Promi
     }
   };
   collect(main);
-  for (const dex of dexes) {
-    try {
-      const cs = await read(dex);
-      collect(cs);
-      /* Builder DEXs are separate clearinghouses with their own margin summaries: an account
-         whose whole book is HIP-3 stocks reads as $0 from the main summary alone. */
-      accountValue += Number(cs?.marginSummary?.accountValue ?? 0) || 0;
-      totalMarginUsed += Number(cs?.marginSummary?.totalMarginUsed ?? 0) || 0;
-      totalNtlPos += Number(cs?.marginSummary?.totalNtlPos ?? 0) || 0;
-    } catch {
-      /* a builder DEX hiccup must not cost the main view */
-    }
+  for (const cs of dexStates) {
+    if (!cs) continue;
+    collect(cs);
+    /* Builder DEXs are separate clearinghouses with their own margin summaries: an account
+       whose whole book is HIP-3 stocks reads as $0 from the main summary alone. */
+    accountValue += Number(cs.marginSummary?.accountValue ?? 0) || 0;
+    totalMarginUsed += Number(cs.marginSummary?.totalMarginUsed ?? 0) || 0;
+    totalNtlPos += Number(cs.marginSummary?.totalNtlPos ?? 0) || 0;
   }
   positions.sort((a, b) => b.positionValue - a.positionValue);
 
@@ -529,7 +531,7 @@ export async function fetchAccount(address: string, dexes: string[] = []): Promi
 }
 
 /** Merge one DEX's { coin -> markPx } into `marks`. */
-async function marksForDex(marks: Map<string, number>, dex: string | null): Promise<void> {
+async function marksForDex(marks: Map<string, number>, dex: string | null, background = true): Promise<void> {
   const body: Record<string, unknown> = { type: 'metaAndAssetCtxs' };
   if (dex) body.dex = dex;
   const res = await hlFetch(INFO_URL, {
@@ -537,7 +539,7 @@ async function marksForDex(marks: Map<string, number>, dex: string | null): Prom
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
-  });
+  }, 3, background);
   if (!res) return;
   const data = (await res.json()) as [{ universe?: Array<{ name?: string }> }, Array<{ markPx?: string }>];
   const universe = data?.[0]?.universe ?? [];

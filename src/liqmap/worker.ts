@@ -387,9 +387,9 @@ async function tick(): Promise<void> {
   }
 
   const [marks] = await Promise.all([
-    fetchMarks(CFG.dexes).catch(() => new Map<string, number>()),
+    fetchMarks(CFG.dexes, true).catch(() => new Map<string, number>()),
     pool(chunk, CFG.concurrency, async (addr) => {
-      const raw = await fetchPositions(addr, CFG.dexes);
+      const raw = await fetchPositions(addr, CFG.dexes, true);
       /* Only an account that holds something is asked for its stops - see CFG.stops. A failure
          here must not cost the positions already read, which are the map's whole point, so the
          stop read is isolated and an account simply carries no stops this round. */
@@ -397,7 +397,7 @@ async function tick(): Promise<void> {
       const bookUsd = raw.reduce((n, p) => n + (Number.isFinite(p.notional) ? p.notional : 0), 0);
       if (CFG.stops && raw.length && bookUsd >= CFG.stopsMinUsd) {
         try {
-          stops = (await fetchTriggerOrders(addr)).map((s) => ({ ...s, address: addr }));
+          stops = (await fetchTriggerOrders(addr, true)).map((s) => ({ ...s, address: addr }));
         } catch {
           /* one account's orders failing is not a tick failing, nor a position lost */
         }
@@ -559,7 +559,7 @@ export function startLiqmap(): void {
           const entry = posByAddr.get(addr);
           if (!entry) return;
           try {
-            const raw = await fetchPositions(addr, CFG.dexes);
+            const raw = await fetchPositions(addr, CFG.dexes, true);
             entry.at = Date.now();
             entry.positions = raw.map((p) => ({
               address: addr,
@@ -589,7 +589,7 @@ export function startLiqmap(): void {
           const entry = posByAddr.get(addr);
           if (!entry) continue;
           try {
-            entry.stops = (await fetchTriggerOrders(addr)).map((x) => ({ ...x, address: addr }));
+            entry.stops = (await fetchTriggerOrders(addr, true)).map((x) => ({ ...x, address: addr }));
           } catch {
             /* one account refusing is not a reason to drop what the sweep already read */
           }

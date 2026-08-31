@@ -53,7 +53,12 @@ const SORTABLE = {
 
 const TRACK_KEY = 'orderflow.trackedWallets.v1';
 const ACCOUNT_MS = 15_000;
-const MARK_MS = 5000;
+/* Marks were on a five second clock, and each read is a weight-20 metaAndAssetCtxs - 240 of the
+   box's 900 weight a minute for one open wallet page, paid again for every page open beside it.
+   The server now serves one read to every wallet on screen for thirty seconds, so fifteen here
+   is fresher than the shared cache can actually be - and the budget is left for the reads only
+   this page can make. */
+const MARK_MS = 15_000;
 const BOARD_MS = 20_000;
 const FLASH_MS = 420;
 
@@ -640,17 +645,22 @@ export function renderWalletView(host, opts = {}) {
   const paintKpis = () => {
     const a = state.account;
     kpis.innerHTML = '';
-    const value = a ? a.accountValue : 0;
+    /* THE HERO TILE IS THE WHOLE ACCOUNT, not just the perp clearinghouse: a wallet can hold
+       most of its worth in spot tokens while its perp account value reads zero, and a hero that
+       printed $0.00 over "Spot $91,151.61" was lying by omission. Leverage and the withdrawable
+       share stay perp-side - both are margin concepts, and spot is not margin. */
+    const perp = a ? a.accountValue : 0;
+    const spot = state.spot;
+    const value = perp + (spot != null ? spot : 0);
     const wd = a ? a.withdrawable : 0;
     const ntl = a ? a.totalNtlPos : 0;
-    const lev = value > 0 ? ntl / value : 0;
+    const lev = perp > 0 ? ntl / perp : 0;
     const positions = a ? a.positions : [];
     const upnl = positions.reduce((t, p) => t + (livePnl(p) ?? 0), 0);
-    const spot = state.spot;
     kpis.appendChild(kpi('Total Value', usd(value),
-      `Perp ${usd(value)} · Spot ${spot == null ? '--' : usd(spot)}`, { hero: true }));
+      `Perp ${usd(perp)} · Spot ${spot == null ? '--' : usd(spot)}`, { hero: true }));
     kpis.appendChild(kpi('Withdrawable', usd(wd), 'Free margin available',
-      { badge: `${value > 0 ? ((wd / value) * 100).toFixed(2) : '0.00'}%` }));
+      { badge: `${perp > 0 ? ((wd / perp) * 100).toFixed(2) : '0.00'}%` }));
     /* The red badge above ten times is the reference's own threshold, sampled from Hyperdash. */
     kpis.appendChild(kpi('Leverage', usd(ntl), 'Total position value',
       { badge: `${lev.toFixed(2)}x`, red: lev >= 10 }));
@@ -1249,17 +1259,28 @@ export function renderWalletView(host, opts = {}) {
           if (room === 'balances') state.spot = spotValue(state.rows.balances);
         }).catch(() => {}));
       }
-      await Promise.all(want);
+      /* PAINT AS EACH ANSWER LANDS, not when the slowest one does. The room reads run through a
+         weight-budget queue that can hold a request for tens of seconds in a busy minute, and
+         holding the whole page's paint hostage to the slowest fetch is what turned that into a
+         skeleton that sat for half a minute while its tiles' numbers were already home. */
+      let pending = want.length;
+      const landed = () => {
+        if (state.dead || !pending) return;
+        pending -= 1;
+        if (!pending) {
+          if (state.account || !wantAccount) {
+            state.error = '';
+            state.status.textContent = 'Hyperliquid · positions every 15s, marks every 15s';
+          } else if (!state.account) {
+            state.error = 'Could not read this wallet. The venue may be rate limiting this address.';
+            state.status.textContent = 'Could not read this wallet';
+          }
+        }
+        paintKpis();
+        paintBody();
+      };
+      await Promise.all(want.map((p) => p.finally(landed)));
       if (state.dead) return;
-      if (state.account || !wantAccount) {
-        state.error = '';
-        state.status.textContent = 'Hyperliquid · positions every 15s, marks every 5s';
-      } else {
-        state.error = 'Could not read this wallet. The venue may be rate limiting this address.';
-        state.status.textContent = 'Could not read this wallet';
-      }
-      paintKpis();
-      paintBody();
     } catch {
       state.error = 'Could not read this wallet.';
       state.status.textContent = 'Could not read this wallet';

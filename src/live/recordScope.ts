@@ -73,7 +73,7 @@ export interface RecordSeed {
 async function hlInfo(body: unknown): Promise<any> {
   const res = await fetch(INFO_URL, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-lc-hl': 'background' },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`hyperliquid info ${res.status}`);
