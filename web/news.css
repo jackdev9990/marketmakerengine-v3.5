@@ -987,32 +987,14 @@
   color: inherit;
 }
 
-/* ================================================== PILLS GROW THEIR PRICE BACK
- *
- * HIS CALL after a day on the calm feed: the ticker was good, the price was good,
- * bring them back - but keep them quiet. So the pill is a small plate again: the
- * symbol in the dim ink and the live price fainter beside it, no logo, no percent,
- * no colour. The numbers still roll on a tick, but nothing flashes. */
+/* THE TICKER, SIZED TO THE SENTENCE. The calm pill kept its shape - one dim word, no logo, no
+   numbers - but the headline grew a rung and the word beside it stayed small, which read as a
+   footnote rather than a tag. The pill now takes the headline's own size, so a row reads at one
+   voice from edge to edge. */
 
 .nw-pill,
 .nw-root[data-density] .nw-pill {
-  background: color-mix(in srgb, var(--line) 30%, transparent);
-  border: 0;
-  border-radius: 4px;
-  height: 18px;
-  padding: 0 7px;
-  gap: 5px;
-  align-items: center;
+  font-size: var(--t-lg);
+  height: auto;
+  align-items: baseline;
 }
-.nw-pill:hover {
-  background: color-mix(in srgb, var(--line) 55%, transparent);
-  border: 0;
-}
-.nw-pill-sym,
-.nw-root[data-density] .nw-pill-sym {
-  color: var(--ink-dim);
-  font-weight: var(--w-medium);
-  letter-spacing: .02em;
-}
-.nw-pill-px { display: inline !important; color: var(--ink-faint); }
-.nw-pill-pct { display: none !important; }
