@@ -54,7 +54,8 @@ import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js';
+import * as Alerts from './lib/alerts.js?v=20260905a';
+import { openAlertList } from './lib/alert-list.js?v=20260905a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
@@ -65,7 +66,7 @@ import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
 import { showNewTab, hideNewTab } from './lib/newtab.js';
 import { openThemePanel } from './lib/theme-panel.js';
-import { openAlertDialog } from './lib/alert-dialog.js';
+import { openAlertDialog } from './lib/alert-dialog.js?v=20260905a';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, INDICATORS, RAIL, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
@@ -461,6 +462,7 @@ function tabToState() {
   S.userTick = t.userTick === true;
   Tools.loadFor(`${S.venue}:${S.symbol}`); // a level on BTC means nothing on ETH
   Alerts.loadFor(`${S.venue}:${S.symbol}`); // and neither does an alert
+  syncAlertBtn();
   S.date = S.followNow ? todayUtc() : t.date;
   /* A tab record that does not carry a value must not overwrite the saved setting with undefined -
      which is how a tab written before a field existed could wipe it on the next open. */
@@ -7397,7 +7399,7 @@ function startLive() {
     S.bars.sort((a, b) => a.timeStart - b.timeStart);
     const lastClose = S.bars[S.bars.length - 1]?.close;
     if (Number.isFinite(lastClose)) {
-      if (Alerts.check(lastClose, S.prevClose, { sound: cfg('alerts.sound'), browser: cfg('alerts.browserNotify') })) chrome();
+      if (Alerts.check(lastClose, S.prevClose, { sound: cfg('alerts.sound'), browser: cfg('alerts.browserNotify') })) { syncAlertBtn(); chrome(); }
       S.prevClose = lastClose;
     }
     // CVD is a running sum, so it has to be recomputed once the tail changes
@@ -9163,6 +9165,7 @@ const api = {
       }
     } else if (name === 'clearFiredAlerts') {
       Alerts.clearFired();
+      syncAlertBtn();
       schedule();
     } else if (name === 'period') {
       openPeriodPicker({
@@ -10602,6 +10605,13 @@ if ($('frvpBtn')) {
 /* Alert, undo, redo and the snapshot. Wired to what already exists rather than reimplemented:
  * alerts have a store, the drawing tools have an undo stack, and the chart is a canvas. */
 
+/** The bell carries state: lit while any alert on this instrument has fired and not been dealt
+ *  with, so the thing worth knowing is visible in the toolbar before any window is opened. */
+function syncAlertBtn() {
+  const b = $('alertBtn');
+  if (b) b.classList.toggle('live', Alerts.items().some((a) => a.firedAt));
+}
+
 /** Open the alert dialog, on an existing alert when given one and on the last price otherwise. */
 function alertDialog(existing, atPrice) {
   const last = Replay.visible(S.bars).at(-1)?.close;
@@ -10610,15 +10620,31 @@ function alertDialog(existing, atPrice) {
     price: existing ? existing.price : (atPrice ?? last),
     lastClose: last,
     existing: existing || null,
+    fmt: (pr) => full(pr, S.priceDp ?? 1),
     save(draft) {
       /* Edit is remove-then-add rather than a mutate: the store owns the shape of a record, and
          one path that builds it is one path that can get it wrong. */
       if (draft.id) Alerts.remove(draft.id);
       Alerts.add(draft.price, last, draft);
+      syncAlertBtn();
       chrome();
       schedule();
     },
-    remove(id) { Alerts.remove(id); chrome(); schedule(); },
+    remove(id) { Alerts.remove(id); syncAlertBtn(); chrome(); schedule(); },
+  });
+}
+
+/** The manager: every alert on this instrument, armed and fired, with the dialog one click away.
+ *  The bell opens THIS, not the create dialog - a tool with state owes a window that shows it. */
+function openAlerts() {
+  const last = Replay.visible(S.bars).at(-1)?.close;
+  openAlertList({
+    symbol: S.symbol || '',
+    last,
+    fmt: (pr) => full(pr, S.priceDp ?? 1),
+    edit: (a) => alertDialog(a),
+    create: () => alertDialog(null),
+    onChange: () => { syncAlertBtn(); chrome(); schedule(); },
   });
 }
 
@@ -10628,7 +10654,7 @@ if ($('mbNow')) {
   for (const ic of $('mbNow').querySelectorAll('.mb-ic')) ic.appendChild(lucide(ic.dataset.ic, 15));
   $('mbNow').addEventListener('click', () => $('nowBtn').click());
 }
-if ($('alertBtn')) $('alertBtn').addEventListener('click', () => alertDialog(null));
+if ($('alertBtn')) $('alertBtn').addEventListener('click', openAlerts);
 /* The Trade button is a TOGGLE, not a door to a dialog: it opens and closes the column, and the
    toolbar shows which state it is in, the same way every other panel toggle here does. */
 if ($('tradeBtn')) {

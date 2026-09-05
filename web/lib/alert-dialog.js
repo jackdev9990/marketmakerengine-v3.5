@@ -4,11 +4,11 @@
  * source, a comparison and a value; a trigger; an expiry; a message; and a set of notification
  * channels. People arriving from it should not have to learn where anything moved to.
  *
- * What is DIFFERENT is which channels actually exist. Theirs can send email, call a webhook and
- * push to a phone, because there is an account and a server behind every alert. Ours runs in the
- * browser tab that placed it. So the channels that work are offered, and the ones that cannot are
- * shown disabled with the reason printed on them - the same rule the settings tree already
- * follows, and a better answer than a checkbox that silently does nothing.
+ * Two honesty rules shaped what is NOT here. The source field is gone rather than a dead input
+ * reading "Price": the reference shows a source picker because it has dozens of sources, and we
+ * have exactly one - restating it in a read-only box is a row that does nothing. And the channel
+ * list offers only what a browser tab can actually do, with the ones that need an account and a
+ * server named once, in one line, instead of three checkboxes that silently do nothing.
  */
 
 import { openWindow, closeWindow } from './window.js';
@@ -17,6 +17,7 @@ import { makePick } from './menu.js';
 import { softFocus } from './device.js';
 
 const WIN_ID = 'alert-edit';
+const DAY = 86_400_000;
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -38,6 +39,25 @@ const TRIGGERS = [
   { id: 'every', label: 'Every time', note: 'Stays armed and fires again on the next crossing' },
 ];
 
+/* The expiries offered, as offsets from now. Their tool defaults to a month out and so do we. */
+const EXPIRIES = [
+  { id: '1d', label: '1 day', ms: 1 * DAY },
+  { id: '1w', label: '1 week', ms: 7 * DAY },
+  { id: '1m', label: '1 month', ms: 30 * DAY },
+  { id: '3m', label: '3 months', ms: 90 * DAY },
+  { id: 'none', label: 'No expiry', ms: null },
+];
+
+/** Which preset a stored timestamp is, within half a day of slop; 'custom' when none of them. */
+function expiryPreset(expiresAt) {
+  if (expiresAt == null) return 'none';
+  const now = Date.now();
+  for (const e of EXPIRIES) {
+    if (e.ms != null && Math.abs(expiresAt - (now + e.ms)) < DAY / 2) return e.id;
+  }
+  return 'custom';
+}
+
 /** A labelled row: label column on the left, control on the right. */
 function row(label, control, help) {
   const r = el('div', 'al-row');
@@ -57,43 +77,34 @@ function picker(options, value, onPick) {
 
 /**
  * @param {object} api {
- *   symbol, price, lastClose,
+ *   symbol, price, lastClose, fmt(price),
  *   existing,                       an alert record when editing, null when creating
  *   save(draft), remove(id),
  * }
  */
 export function openAlertDialog(api) {
   const cur = api.existing || null;
+  const fmt = api.fmt || ((p) => String(p));
   const draft = {
     price: Number(cur ? cur.price : api.price) || Number(api.lastClose) || 0,
     mode: cur ? (cur.mode === 'auto' ? cur.dir : cur.mode) : 'cross',
     once: cur ? cur.once !== false : true,
-    /* A month out, which is what theirs offers by default. Stored as a timestamp so an expired
-       alert can be dropped without parsing a display string back into a date. */
-    expiresAt: (cur && cur.expiresAt) || Date.now() + 30 * 86_400_000,
+    /* Stored as a timestamp so an expired alert can be dropped without parsing a display string
+       back into a date. A month out, which is what theirs offers by default. */
+    expiresAt: cur ? (cur.expiresAt ?? null) : Date.now() + 30 * DAY,
     name: (cur && cur.name) || '',
     note: (cur && cur.note) || '',
     sound: cur ? cur.sound !== false : (api.defaults?.sound !== false),
     browser: cur ? cur.browser !== false : (api.defaults?.browser !== false),
     touched: !!(cur && cur.note),
   };
+  let expiryMode = expiryPreset(draft.expiresAt);
 
   const body = el('div', 'al-root');
 
-  /* ---- condition: source, comparison, value ---- */
-  const source = el('input', 'al-input al-fixed');
-  source.value = 'Price';
-  source.readOnly = true;
-  source.title = 'Only price alerts exist so far. Indicator and order-flow sources are not built yet.';
-  body.appendChild(row('Condition', source));
-
+  /* ---- condition: comparison and value, one row ---- */
   const hint = el('div', 'al-help', CONDITIONS.find((c) => c.id === draft.mode).note);
-  body.appendChild(row('', picker(CONDITIONS, draft.mode, (v) => {
-    draft.mode = v;
-    hint.textContent = CONDITIONS.find((c) => c.id === v).note;
-    syncMessage();
-  }), null));
-  body.appendChild(row('', hint));
+  const dist = el('div', 'al-dist');
 
   /* A TEXT field with a decimal inputmode, not `type=number`.
    *
@@ -107,25 +118,47 @@ export function openAlertDialog(api) {
   price.inputMode = 'decimal';
   price.autocomplete = 'off';
   price.spellcheck = false;
-  price.value = String(draft.price);
+  price.value = fmt(draft.price);
+
+  const condPick = picker(CONDITIONS, draft.mode, (v) => {
+    draft.mode = v;
+    hint.textContent = CONDITIONS.find((c) => c.id === v).note;
+    syncMessage();
+  });
+
+  const cond = el('div', 'al-cond');
+  cond.append(condPick, price);
+  body.appendChild(row('Condition', cond));
+
+
+  /* How far the level sits from where the market is, in the axis's own numbers - the reading that
+     turns "a price" into "a price worth watching". */
+  function syncDist() {
+    const last = Number(api.lastClose);
+    if (!Number.isFinite(draft.price) || !Number.isFinite(last) || last <= 0) {
+      dist.textContent = '';
+      return;
+    }
+    const d = draft.price - last;
+    if (Math.abs(d) < last * 1e-9) {
+      dist.textContent = 'at the last close';
+      return;
+    }
+    const pct = (d / last) * 100;
+    const side = d > 0 ? 'above' : 'below';
+    dist.textContent =
+      `${fmt(Math.abs(d))} ${side} the last close \u00b7 ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+  }
+
   price.addEventListener('input', () => {
     draft.price = Number(price.value.replace(/\s/g, '').replace(',', '.'));
     price.classList.remove('al-bad');
     syncMessage();
+    syncDist();
   });
-  body.appendChild(row('', price));
-
-  /* Where a second leg would go. Not built, and it says so rather than opening a panel that
-     cannot commit anything. */
-  const addCond = el('button', 'al-add', '+ Add condition');
-  addCond.type = 'button';
-  addCond.disabled = true;
-  /* The title rides a WRAPPER: a disabled button swallows pointer events, so a tooltip set on
-     the button itself is a tooltip nobody can raise - and this one carries the honesty. */
-  const addWrap = el('span', 'al-addwrap');
-  addWrap.title = 'Multi-condition alerts need a rules engine; not built yet';
-  addWrap.appendChild(addCond);
-  body.appendChild(row('', addWrap));
+  body.appendChild(row('', hint));
+  body.appendChild(row('', dist));
+  syncDist();
 
   body.appendChild(el('div', 'al-sep'));
 
@@ -133,14 +166,50 @@ export function openAlertDialog(api) {
   body.appendChild(row('Trigger', picker(TRIGGERS, draft.once ? 'once' : 'every',
     (v) => { draft.once = v === 'once'; })));
 
-  const exp = el('input', 'al-input');
-  exp.type = 'date';
-  exp.value = new Date(draft.expiresAt).toISOString().slice(0, 10);
-  exp.addEventListener('change', () => {
-    const t = Date.parse(exp.value + 'T23:59:59Z');
+  /* Expiry is a choice of horizons, not a calendar field: the OS date picker renders its own
+     light-theme chrome in the middle of a dark dialog, and nobody plans an alert around a specific
+     Tuesday - they think "for a week". A stored alert matching no preset shows as Custom, with
+     the date field beside it. */
+  const expWrap = el('div', 'al-cell');
+  const customWrap = el('div', 'al-custom');
+  const expHelp = el('div', 'al-help');
+  const paintExpHelp = () => {
+    expHelp.textContent =
+      draft.expiresAt == null ? 'Stays armed until deleted' : 'Dropped once it expires';
+  };
+  const expPick = picker(
+    [...EXPIRIES.map((e) => ({ id: e.id, label: e.label })), { id: 'custom', label: 'Custom' }],
+    expiryMode,
+    (v) => {
+      expiryMode = v;
+      const preset = EXPIRIES.find((e) => e.id === v);
+      draft.expiresAt = preset ? (preset.ms != null ? Date.now() + preset.ms : null) : draft.expiresAt;
+      customWrap.style.display = v === 'custom' ? '' : 'none';
+      paintExpHelp();
+    },
+  );
+  const custom = el('input', 'al-input al-custom-date');
+  custom.type = 'text';
+  custom.inputMode = 'numeric';
+  custom.placeholder = 'YYYY-MM-DD';
+  custom.autocomplete = 'off';
+  custom.spellcheck = false;
+  if (expiryMode === 'custom') {
+    custom.value = new Date(draft.expiresAt).toISOString().slice(0, 10);
+  } else {
+    customWrap.style.display = 'none';
+  }
+  custom.addEventListener('change', () => {
+    const t = Date.parse(custom.value.trim() + 'T23:59:59Z');
     if (Number.isFinite(t)) draft.expiresAt = t;
   });
-  body.appendChild(row('Expiration', exp));
+  customWrap.appendChild(custom);
+  expWrap.append(expPick, customWrap, expHelp);
+  paintExpHelp();
+  body.appendChild(row('Expiration', expWrap));
+
+  body.appendChild(el('div', 'al-sep'));
+
 
   /* ---- message ---- */
   const name = el('input', 'al-input');
@@ -151,6 +220,9 @@ export function openAlertDialog(api) {
 
   const msg = el('textarea', 'al-input al-msg');
   msg.rows = 2;
+  /* An edited alert that already carries a note must SEE it: syncMessage early-returns for a
+     hand-touched message, which used to leave this box empty over a note the record held. */
+  msg.value = draft.note;
   msg.addEventListener('input', () => { draft.note = msg.value; draft.touched = true; });
   body.appendChild(row('Message', msg));
 
@@ -159,7 +231,7 @@ export function openAlertDialog(api) {
   function syncMessage() {
     if (draft.touched) return;
     const label = CONDITIONS.find((c) => c.id === draft.mode).label;
-    msg.value = api.symbol + ' ' + label + ' ' + draft.price;
+    msg.value = api.symbol + ' ' + label + ' ' + fmt(draft.price);
     draft.note = msg.value;
   }
   syncMessage();
@@ -167,15 +239,14 @@ export function openAlertDialog(api) {
   body.appendChild(el('div', 'al-sep'));
 
   /* ---- notification channels ---- */
-  const chan = (label, help, checked, onChange, disabledWhy) => {
-    const wrap = el('label', 'al-chan' + (disabledWhy ? ' al-off' : ''));
+  const chan = (label, help, checked, onChange) => {
+    const wrap = el('label', 'al-chan');
     const box = el('input');
     box.type = 'checkbox';
-    box.checked = !!checked && !disabledWhy;
-    box.disabled = !!disabledWhy;
+    box.checked = !!checked;
     box.addEventListener('change', () => onChange && onChange(box.checked));
     wrap.append(box, el('span', 'al-chan-label', label));
-    wrap.appendChild(el('div', 'al-help', disabledWhy || help));
+    wrap.appendChild(el('div', 'al-help', help));
     return wrap;
   };
 
@@ -184,13 +255,12 @@ export function openAlertDialog(api) {
     draft.browser, (v) => { draft.browser = v; }));
   chans.appendChild(chan('Play sound', 'An audio cue when it triggers',
     draft.sound, (v) => { draft.sound = v; }));
-  chans.appendChild(chan('Send email', '', false, null,
-    'Needs an account and a mail service - not built yet'));
-  chans.appendChild(chan('Webhook URL', '', false, null,
-    'Needs a server to call it: a browser tab cannot POST to arbitrary hosts'));
-  chans.appendChild(chan('Push to phone', '', false, null,
-    'Needs a mobile app - not built yet'));
+  /* One line for what is not built, where three dead checkboxes used to promise email, webhooks
+     and phone push that this tab can never deliver. */
+  chans.appendChild(el('div', 'al-nobuilt',
+    'Email, webhook and phone push need an account on a server \u2014 not built yet.'));
   body.appendChild(row('Notifications', chans));
+
 
   /* ---- foot: delete on the left when editing, as theirs is ---- */
   const foot = el('div', 'al-foot');
@@ -215,6 +285,11 @@ export function openAlertDialog(api) {
       softFocus(price);
       return;
     }
+    if (expiryMode === 'custom' && !Number.isFinite(draft.expiresAt)) {
+      custom.classList.add('al-bad');
+      softFocus(custom);
+      return;
+    }
     api.save({ ...draft, id: cur ? cur.id : null });
     closeWindow(WIN_ID);
   });
@@ -225,8 +300,9 @@ export function openAlertDialog(api) {
     title: (cur ? 'Edit alert on ' : 'Create alert on ') + api.symbol,
     body,
     foot,
-    w: 460,
-    h: 600,
+    w: 440,
+    h: 585,
   });
   requestAnimationFrame(() => softFocus(price));
 }
+

@@ -1692,23 +1692,25 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 0 9px;
   font: var(--t-md) var(--ui);
 }
-/* The source is stated, not chosen - there is one kind of alert so far. Shown rather than hidden,
-   because a Condition row with no source reads as a missing field. */
-.al-fixed { color: var(--ink-dim); cursor: default; }
 .al-price { font-variant-numeric: tabular-nums; }
 .al-bad { border-color: var(--sell-hi); }
 .al-msg { height: auto; padding: 7px 9px; line-height: var(--lh-ui); resize: vertical; }
 
-.al-add {
-  align-self: flex-start;
-  border: 0;
-  background: transparent;
-  color: var(--ink-dim);
-  font: var(--t-sm) var(--ui);
-  padding: 2px 0;
-  cursor: pointer;
+/* The condition row: the comparison pick and the price share one field row, because they are one
+   sentence - "crossing 79,584.5" - and used to sit in three unlabelled stacked rows. */
+.al-cond {
+  display: grid;
+  grid-template-columns: 1fr 118px;
+  gap: 8px;
+  min-width: 0;
 }
-.al-add:disabled { color: var(--ink-faint); cursor: default; }
+.al-cond .fld-pick.al-select { min-width: 0; }
+/* How far the level sits from the last close, in the axis's own numbers. */
+.al-dist { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-ui); font-variant-numeric: tabular-nums; }
+
+/* Custom expiry: the date field appears only when the pick says Custom. */
+.al-custom { display: grid; }
+.al-custom .al-input { height: var(--c-md); }
 
 .al-chans { display: flex; flex-direction: column; gap: 9px; }
 .al-chan {
@@ -1718,12 +1720,13 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   align-items: center;
   cursor: pointer;
 }
+/* The OS checkbox wears the ink scale, not its default blue: a browser accent inside this dialog
+   is the same off-note the OS <select> was. */
+.al-chan input[type='checkbox'] { accent-color: var(--ink-dim); }
 .al-chan .al-help { grid-column: 2; }
 .al-chan-label { color: var(--ink); font-size: var(--t-md); }
-/* A channel that cannot work says why, in place, rather than being hidden. Hiding it would leave
-   someone hunting for the email option that every comparable tool has. */
-.al-off { cursor: default; }
-.al-off .al-chan-label { color: var(--ink-faint); }
+/* Channels that cannot work say why once, in one line, rather than as checkboxes that do nothing. */
+.al-nobuilt { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-ui); padding-top: 2px; }
 
 .al-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
 .al-spacer { flex: 1 1 auto; }
@@ -1743,6 +1746,88 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   transition: color var(--t-tap) var(--ease);
 }
 .al-del:hover { color: var(--sell-hi); background: var(--sel); }
+
+/* ------------------------------------------------------------ alerts manager
+
+   One window per instrument that answers "what is armed, what fired". Rows read top-to-bottom
+   like the axis (sorted by price); armed is the normal state and wears no chip, so Fired and
+   Expired are the only raised things on the list - the same pointing-at-what-matters the chart's
+   dimmed fired lines already do. */
+
+.alw-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.alw-list { flex: 1 1 auto; overflow-y: auto; padding: 6px 8px 10px; }
+.alw-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: var(--r);
+}
+.alw-row:hover { background: var(--panel-2); }
+.alw-dir { color: var(--ink-faint); display: inline-flex; justify-content: center; }
+.alw-main { min-width: 0; }
+.alw-px { font-size: var(--t-md); font-variant-numeric: tabular-nums; color: var(--ink); }
+.alw-sub {
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  line-height: var(--lh-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.alw-side { display: inline-flex; align-items: center; gap: 8px; }
+.alw-dist { color: var(--ink-faint); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.alw-chip {
+  font-size: var(--t-xs);
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  background: var(--sel);
+}
+/* A fired row is history, not a live level: its numbers step back like the chart's dimmed line. */
+.alw-row.fired .alw-px { color: var(--ink-dim); }
+.alw-row.fired .alw-dir { color: var(--accent); }
+.alw-acts { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity var(--t-tap) var(--ease); }
+.alw-row:hover .alw-acts, .alw-row.fired .alw-acts { opacity: 1; }
+.alw-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  font: var(--t-xs) var(--ui);
+  padding: 0 4px;
+}
+.alw-act:hover { color: var(--ink); background: var(--sel); }
+.alw-rearm { padding: 0 8px; }
+/* Empty state: teach the one thing the window does, and offer the button that does it. */
+.alw-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink-faint);
+  padding: 24px;
+  text-align: center;
+}
+.alw-empty-h { color: var(--ink-dim); font-size: var(--t-md); }
+.alw-empty .btn { margin-top: 10px; }
+
+/* The toolbar bell, carrying state: lit while a fired alert on this instrument is waiting to be
+   dealt with, so the news is visible before any window is opened. */
+#alertBtn.live .ic { color: var(--accent); }
+#alertBtn.live .lbl { color: var(--ink); }
+
 
 /* ------------------------------------------------- the search suggestions
 

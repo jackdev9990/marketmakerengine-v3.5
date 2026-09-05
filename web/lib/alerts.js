@@ -70,6 +70,12 @@ export function add(price, lastClose, opts = {}) {
     mode: opts.mode || 'auto',
     once: opts.once !== false,
     note: opts.note || '',
+    /* The dialog collects a name, the two channel switches and an expiry, and the store used to
+       DROP every one of them - the dialog promised things the record did not carry. */
+    name: opts.name || '',
+    sound: opts.sound !== false,
+    browser: opts.browser !== false,
+    expiresAt: Number.isFinite(opts.expiresAt) ? opts.expiresAt : null,
     armed: true,
     firedAt: null,
   };
@@ -92,6 +98,7 @@ export function rearm(id) {
   if (a) {
     a.armed = true;
     a.firedAt = null;
+    a.expired = false;
     persist();
   }
 }
@@ -133,9 +140,10 @@ function notify(a, symbol) {
       /* some browsers require a service worker; the beep and title still fire */
     }
   }
-  // the tab title flashes the alert so a backgrounded tab shows it in the tab strip
+  // the tab title flashes the alert so a backgrounded tab shows it in the tab strip - in words,
+  // not a glyph: an emoji at the front of a title is exactly the cheap tell this UI avoids
   const original = document.title;
-  document.title = `⚠ ${text}`;
+  document.title = `Alert \u00b7 ${text}`;
   setTimeout(() => { document.title = original; }, 15_000);
 }
 
@@ -153,8 +161,18 @@ export function check(lastClose, prevClose, prefs = {}) {
   if (!state.items.length || !Number.isFinite(lastClose)) return 0;
   let fired = 0;
   let quiet = true;
+  let changed = false;
   for (const a of state.items) {
     if (!a.armed) continue;
+    /* An expired alert is disarmed in place rather than deleted: it keeps its stamp, the chart
+       keeps showing it dimmed, and the list can say "Expired" - deleting silently would hide
+       exactly the "did my watch end?" question the record exists to answer. */
+    if (a.expiresAt != null && Date.now() > a.expiresAt) {
+      a.armed = false;
+      a.expired = true;
+      changed = true;
+      continue;
+    }
     // crossing, not merely being beyond: an alert placed above yesterday's close must not fire
     // simply because the page loaded with price already past it and no movement at all
     const up = prevClose < a.price && lastClose >= a.price;
@@ -176,7 +194,7 @@ export function check(lastClose, prevClose, prefs = {}) {
       if (a.sound !== false && prefs.sound !== false) quiet = false;
     }
   }
-  if (fired) {
+  if (fired || changed) {
     if (!quiet) beep();
     persist();
   }
@@ -223,6 +241,7 @@ export function endDrag(refClose, snap) {
   if (a.mode === 'auto' && Number.isFinite(refClose)) a.dir = a.price >= refClose ? 'above' : 'below';
   a.armed = true;
   a.firedAt = null;
+  a.expired = false;
   persist();
   return a;
 }
