@@ -141,7 +141,7 @@ export const DEFAULTS = {
    * as Bid-Ask, and it is better than the reference's up/down because there is a footprint under
    * it - but it is a second question, and the first one is the shape. */
   volume: 'Total',
-  vaPct: 68,
+  vaPct: 70,
   extendRight: false,
 
   /* ---- Style ---- */
@@ -233,6 +233,13 @@ export const DEFAULTS = {
      It is still one switch, and the switch is still in this drawing's own settings. */
   showInfo: true,
   infoBackground: true,
+  /* THE RANGE LINE: one caption of plain white text under the box - CVD, the open-interest
+     change, volume and delta, each computed over the anchored range and nothing else. It is the
+     line a trader deploys a range to read, and it belongs under the box like a caption under a
+     figure. The type size is a control because a caption is read at whatever distance the
+     screen is. */
+  statsLine: true,
+  statsSize: 12,
   /* A shade LIGHTER than the plot, not darker: the label has to lift off the chart to be read at a
      glance, and a panel the colour of the background is a panel nobody can see the edge of. */
   infoColor: '#222634',
@@ -1831,6 +1838,56 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     const box = drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right,
       g.yOf(vp.hi), g.yOf(vp.lo), g.plotW, g.priceH, o, dim, dpr, crisp);
     if (typeof window !== 'undefined' && window.__frvpDiag) window.__frvpDiag.label = box;
+    ctx.globalAlpha = dim;
+  }
+
+  /* THE RANGE LINE, under the box. Plain white text on the panel's own chip: CVD and delta over
+     the range, the open-interest CHANGE across it (a level has no total - see infoRows), and the
+     volume that traded inside it. Everything here is computed from the anchored slice only -
+     bars outside the box do not exist as far as this line is concerned, which is the entire
+     point of deploying a range: dissecting exactly that window. */
+  if (over && o.statsLine && vp) {
+    let firstOi = null;
+    let lastOi = null;
+    if (g.oiSeries && i0 >= 0 && i1 >= i0) {
+      for (let i = i0; i <= i1 && i < g.oiSeries.length; i++) {
+        const p2 = g.oiSeries[i];
+        if (!p2) continue;
+        if (firstOi === null) firstOi = p2;
+        lastOi = p2;
+      }
+    }
+    const dOi = firstOi && lastOi ? (lastOi.close ?? 0) - (firstOi.open ?? firstOi.close ?? 0) : null;
+    const sg = (n) => (n >= 0 ? '+' : '');
+    /* OI prints a DASH when the venue has no series behind it (Bybit publishes no OI archive -
+       only Binance-sourced symbols carry one), the same honest answer the info panel gives:
+       the field stays so the line reads the same on every instrument. */
+    const text = [
+      `CVD: ${sg(vp.totalDelta)}${short(vp.totalDelta)}`,
+      `OI: ${dOi === null ? '-' : `${sg(dOi)}${short(dOi)}`}`,
+      `Vol: ${short(vp.totalVolume)}`,
+      `Delta: ${sg(vp.totalDelta)}${short(vp.totalDelta)}`,
+    ].join('   ');
+    const fsz = Math.max(8, Math.min(28, o.statsSize || 12));
+    ctx.font = `600 ${fsz}px ${PALETTE.uiNum || PALETTE.ui}`;
+    const padX = 8;
+    const w2 = Math.ceil(ctx.measureText(text).width) + padX * 2;
+    const h2 = Math.ceil(fsz * 1.6);
+    const bx = sn(Math.max(2, Math.min(vx0, g.plotW - w2 - 2)));
+    const bottom = Math.max(g.yOf(vp.hi), g.yOf(vp.lo));
+    let by = sn(bottom + 6);
+    if (by + h2 > g.priceH - 2) by = sn(Math.max(2, bottom - h2 - 6));
+    ctx.globalAlpha = dim;
+    ctx.fillStyle = 'rgba(10, 12, 16, 0.85)';
+    roundRect(ctx, bx, by, w2, h2, 4);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.line);
+    ctx.lineWidth = hair;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + padX, by + h2 / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
     ctx.globalAlpha = dim;
   }
 }
