@@ -546,8 +546,6 @@ function openFrvpDialog(id, onChange) {
     page.appendChild(head('Info label'));
     page.appendChild(multi('Show Info, Background',
       flag('showInfo'), flag('infoBackground'), swatch('infoColor')));
-    page.appendChild(multi('Range stats line, text size',
-      flag('statsLine'), num('statsSize', 8, 28)));
 
     page.appendChild(head('Exocharts'));
     page.appendChild(multi('Dash custom, defined', flag('dashCustom'),

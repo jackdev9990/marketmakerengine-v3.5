@@ -13,7 +13,7 @@ import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
 import { acquireStream } from './lib/live-streams.js';
-import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js';
+import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260831i';
@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt } from './lib/frvp.js';
+import { optOf as frvpOpt } from './lib/frvp.js?v=20260905c';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts } from './lib/ticker.js';
 import * as DrawBar from './lib/drawing-bar.js';
