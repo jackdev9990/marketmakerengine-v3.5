@@ -4518,7 +4518,8 @@ function draw() {
       const cgeom = { ...geomBase, gutterX: cplW + barsW + profW, gutterW: cprW };
       if (ccfg.period === 'Live DOM') {
         // no book yet - a connecting feed shows the traded profile rather than an empty column
-        if (S.book) CPR.drawDom(ctx, S.book, cgeom, ccfg);
+        /* domVenueTick: the ladder bins 1:1 with the venue's own minimum tick, like the reference */
+        if (S.book) CPR.drawDom(ctx, S.book, cgeom, { ...ccfg, domVenueTick: exchangeTick() });
         else {
           const prof = CPR.cprProfile(bars, { ...ccfg, period: 'Visible range' }, 0);
           if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);

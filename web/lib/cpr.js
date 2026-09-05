@@ -383,7 +383,16 @@ export function drawDom(ctx, book, geom, cfg) {
    * the ladder fills the column and every requote is visible. It stops being aligned with the
    * price axis, which is the honest trade and is what a DOM panel is for - so it labels its top
    * and bottom price, because a column off the chart's axis has to admit it. */
-  const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
+  /* ONE ROW PER VENUE TICK, not per footprint cell. The ladder used to bin at the chart's
+     tick grouping - and with a coarse grouping (a Tick x 800 footprint) the whole book collapsed
+     into two or three giant gradient bands that told you nothing at any zoom, while the reference
+     shows the same book as a dense ladder of one row per minimum tick at EVERY zoom: zoomed out
+     it is hairlines folded per pixel row (the fold below), zoomed in the rows separate and their
+     numbers appear as each row clears the eight-pixel read line. The venue tick arrives as
+     domVenueTick; when a caller does not pass it, the old footprint-tick binning applies. */
+  const rowTick = (cfg.domVenueTick > 0)
+    ? cfg.domVenueTick
+    : geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
   const memKey = `${book.symbol || '?'}|${cfg.domBarType}|${rowTick}`;
   const ownScale = cfg.domOwnScale !== false;
   let yOf = geom.yOf;
