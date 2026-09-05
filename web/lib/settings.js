@@ -1114,6 +1114,10 @@ export function defaults() {
           ['Zoom both axis', 'Zoom time axis', 'Pan chart left-right']),
         inverseScrollZoom: bool('Inverse scroll zoom', false),
         mouseZoomSensitivity: num('Mouse zoom sensitivity', 12, 1, 50, 1),
+        /* The nav strip's deep-zoom latch, stated as a setting so the latch survives a reload:
+           loadSettings() merges only keys declared here and saveSettings() writes only these
+           fields, so an undeclared path is a toggle that silently forgets itself. */
+        deepZoom: bool('Deep zoom (zoom out past the bar limit)', false),
         showSessionMarks: bool('Show session marks', false),
         /* OFF by default. On a 24/7 venue every gap is a recording seam, not a market fact, and
            a row of slashes through the dates punishes the reader for plumbing. The mark is here

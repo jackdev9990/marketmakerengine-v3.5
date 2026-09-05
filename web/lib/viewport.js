@@ -51,8 +51,18 @@ export const OVERSCROLL = 1;
  * draws one shape per SESSION is not bound by the same cost the cluster grid is, so it can say
  * so: `vp.maxCount` raises the ceiling for that viewport and nothing else. */
 export function maxCount(vp) {
+  if (vp && vp.deepZoom) return DEEP_ZOOM_MAX;
   return Math.max(ZOOM.min, vp && vp.maxCount > 0 ? vp.maxCount : ZOOM.max);
 }
+
+/* DEEP ZOOM - the nav strip's latch lifts the ceiling for this viewport. On, the count may grow
+ * until every bar the window has actually loaded is one hairline column: the reference's
+ * far-out view, where a week of tape shrinks into a candle outline and the price axis stretches
+ * to hold all of it. Nothing downstream needs to know - range() clamps the count to the bars
+ * that exist, and the footprint leaves honestly on its own (cells stop drawing below their
+ * pixel floors and the chart degrades to plain candles), so a huge ceiling costs nothing but
+ * the arithmetic. */
+export const DEEP_ZOOM_MAX = 500000;
 
 /**
  * Index range currently on screen.

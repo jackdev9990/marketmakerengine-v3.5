@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20260905b';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -72,7 +72,7 @@ import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, ME
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, maxCount, limits, glideViewport, cancelGlide, holdBarWidth,
-} from './lib/viewport.js';
+} from './lib/viewport.js?v=20260905b';
 
 import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
@@ -2384,6 +2384,10 @@ const DRESS_PATHS = [...new Set([...INDICATORS, ...RAIL].map((i) => i.path))]
 function applyZoomCeiling() {
   const perSession = Math.max(1, Math.round(1440 / tfMinutes()));
   S.vp.maxCount = cfg('tpo.chartMode') ? perSession * TPO_MODE_MAX_PROFILES : 0;
+  /* The deep-zoom latch is a SETTING, and the viewport reads the ceiling from the flag - so the
+     flag has to ride along wherever the ceiling is applied, which covers every load and mode
+     change without a second place to forget. */
+  S.vp.deepZoom = !!cfg('grid.deepZoom');
 }
 
 function standDownIndicators(keep) {
@@ -3513,6 +3517,7 @@ const NAV = [
   { id: 'scrollRight', title: 'Scroll forward in time' },
   { id: 'zoomOut', key: '-', title: 'Zoom out - more bars, narrower' },
   { id: 'zoomIn', key: '+', title: 'Zoom in - fewer bars, wider' },
+  { id: 'deep', title: 'Deep zoom - keep zooming out past the usual limit: bars shrink and the price range stretches to fit the whole loaded history' },
   { id: 'auto', key: 'X', title: 'Auto price scale - keep every bar in view' },
   { id: 'lock', key: 'C', title: 'Lock the last candle to the right edge' },
   { id: 'mode', key: 'V', title: 'Mouse wheel mode' },
@@ -3550,6 +3555,7 @@ function navActive(id) {
   if (id === 'rPlay') return Replay.isPlaying();
   if (id === 'auto') return !S.vp.manualScale;
   if (id === 'lock') return S.vp.right == null;
+  if (id === 'deep') return !!cfg('grid.deepZoom');
   // the wheel-mode button is a cycle, not a latch: its state lives in the tooltip
   return false;
 }
@@ -3563,6 +3569,7 @@ const NAV_ICON = {
   scrollRight: 'scrollRight',
   zoomOut: 'zoomOutIcon',
   zoomIn: 'zoomIn',
+  deep: 'deepZoom',
   auto: 'fitHeight',
   lock: 'toEnd',
   mode: 'mouse',
@@ -3680,6 +3687,19 @@ function navAction(id) {
     setV(S.settings, 'grid.wheelMode', WHEEL_MODES[(cur + 1) % WHEEL_MODES.length]);
     saveSettings(S.settings);
     chrome();
+  } else if (id === 'deep') {
+    /* A LATCH WITH ONE JOB: lift the zoom-out ceiling. On, the wheel and the zoom-out button
+       keep widening the view past the 1,500-bar cap until the whole loaded window is on screen
+       - the reference's far-out. Price follows too: a manual scale would freeze the range and
+       turn "smaller but taller" into "smaller and clipped", so deep zoom hands the price axis
+       back to auto. Off, the ordinary ceiling clamps the view back in one step - the same wall
+       as before, restored, not a new rule to learn. */
+    const on = !cfg('grid.deepZoom');
+    setV(S.settings, 'grid.deepZoom', on);
+    saveSettings(S.settings);
+    S.vp.deepZoom = on;
+    if (on) { S.vp.manualScale = false; S.autofit = true; }
+    else S.vp.count = Math.min(S.vp.count, maxCount(S.vp));
   } else if (id === 'zoomIn') { navGlide(S.bars.length, () => zoom(S.vp, S.bars.length, 1 / 1.35, 1)); }
   else if (id === 'zoomOut') { navGlide(S.bars.length, () => zoom(S.vp, S.bars.length, 1.35, 1)); }
   chrome(); // the latches just changed state, and a toggle that does not repaint reads as stuck
