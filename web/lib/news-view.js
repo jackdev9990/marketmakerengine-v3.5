@@ -169,7 +169,7 @@ export function renderNews(host, handlers = {}) {
        a preference, and a panel that opens full of dead rows because of a click last Tuesday is
        the thing this was added to prevent. */
     showDark: false,
-    pillMode: read(K.pillMode, 'both'),
+    pillMode: read(K.pillMode, 'plain'),
     timeMode: read(K.timeMode, 'relative'),
     density: read(K.density, 'comfortable'),
     triggers: read(K.triggers, []),
@@ -363,6 +363,9 @@ export function renderNews(host, handlers = {}) {
 
   host.appendChild(root);
   root.dataset.density = state.density;
+  /* The pill grammar rides on the root as an attribute, so the stylesheet can strip or
+     restore the numbers without JS touching every pill. */
+  root.dataset.pill = state.pillMode;
 
   /* ------------------------------------------------------------- filtering */
   const passes = (n) => {
@@ -505,12 +508,12 @@ export function renderNews(host, handlers = {}) {
      * price in it. Now that repaints update in place - which is what lets the digits roll - that
      * rebuild is gone, and a pill born without a quote would have kept its dot for as long as the
      * row was on screen. Both slots exist from the start and repaint fills them. */
-    if (state.pillMode !== 'price') {
+    if (state.pillMode !== 'price' && state.pillMode !== 'plain') {
       const pc = el('span', 'nw-pill-pct od');
       pc.hidden = true;
       b.appendChild(pc);
     }
-    if (state.pillMode !== 'pct') {
+    if (state.pillMode !== 'pct' && state.pillMode !== 'plain') {
       const px = el('span', 'nw-pill-px od dim');
       setNumber(px, '\u00b7');
       b.appendChild(px);
@@ -1388,9 +1391,9 @@ export function renderNews(host, handlers = {}) {
     setPanel.appendChild(el('div', 'nw-pgroup', 'Feed'));
     sectionFeed(setPanel);
     setPanel.appendChild(panelRow('Market pills', segmented(
-      [['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
+      [['plain', 'Symbol only'], ['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
       state.pillMode,
-      (v) => { state.pillMode = v; write(K.pillMode, v); paintSettings(); paintPills(); },
+      (v) => { state.pillMode = v; write(K.pillMode, v); root.dataset.pill = v; paintSettings(); paintPills(); },
     )));
     setPanel.appendChild(panelRow('Time', segmented(
       [['relative', 'Age'], ['absolute', 'Clock']],

@@ -11,7 +11,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, renameSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
@@ -411,6 +411,74 @@ const orderHistCache = new Map<string, { at: number; rows: unknown[] }>();
    room picks the fresh rows up. */
 const roomInflight = new Map<string, Promise<void>>();
 
+/* WALLET CACHES SURVIVE A RESTART.
+ *
+ * Every cache above is memory, and memory dies with the process - which is exactly when the
+ * wallet is at its coldest: a deploy restarts the server, and the first wallet opened afterwards
+ * waits the FULL venue round trip on every room at once (orders and order history are minute-
+ * scale reads when the venue is busy), so the page looked broken for half a minute after every
+ * restart. The caches are mirrored to one JSON file on a trailing timer and read back at boot.
+ * Entries older than a day are dropped on load and the per-room caps keep the file small; a
+ * mirror that cannot be written must never take a route down with it. */
+const HL_CACHE_FILE = join('data', 'hl-wallet-cache.json');
+let hlCacheDirty = false;
+let hlCacheTimer: ReturnType<typeof setTimeout> | null = null;
+function saveSoon(): void {
+  hlCacheDirty = true;
+  if (hlCacheTimer) return;
+  hlCacheTimer = setTimeout(() => {
+    hlCacheTimer = null;
+    if (!hlCacheDirty) return;
+    hlCacheDirty = false;
+    try {
+      const prune = (m: Map<string, { at: number }>, cap: number) => {
+        if (m.size <= cap) return;
+        const rows = [...m.entries()].sort((a, b) => b[1].at - a[1].at).slice(0, cap);
+        m.clear();
+        for (const [k, v] of rows) m.set(k, v);
+      };
+      prune(hlAccountCache, 120);
+      for (const m of [ordersCache, twapsCache, tpslCache, balancesCache, transfersCache, fundingCache, orderHistCache, hlFillsCache]) prune(m as Map<string, { at: number }>, 80);
+      const rec = {
+        at: Date.now(),
+        accounts: Object.fromEntries(hlAccountCache),
+        marks: marksCache,
+        rooms: {
+          orders: Object.fromEntries(ordersCache), twaps: Object.fromEntries(twapsCache),
+          tpsl: Object.fromEntries(tpslCache), balances: Object.fromEntries(balancesCache),
+          transfers: Object.fromEntries(transfersCache), funding: Object.fromEntries(fundingCache),
+          orderhistory: Object.fromEntries(orderHistCache), fills: Object.fromEntries(hlFillsCache),
+        },
+      };
+      const tmp = HL_CACHE_FILE + '.tmp';
+      writeFileSync(tmp, JSON.stringify(rec));
+      renameSync(tmp, HL_CACHE_FILE);
+    } catch { /* the mirror is an optimisation, not a dependency */ }
+  }, 5_000);
+}
+try {
+  const rec = JSON.parse(readFileSync(HL_CACHE_FILE, 'utf8'));
+  if (rec && typeof rec === 'object') {
+    const DAY = 24 * 3600_000;
+    const load = (m: Map<string, { at: number }>, rows: unknown, maxAge = DAY) => {
+      if (!(rows && typeof rows === 'object')) return;
+      for (const [k, v] of Object.entries(rows as Record<string, { at?: number }>)) {
+        if (v && typeof v.at === 'number' && Date.now() - v.at < maxAge) m.set(k, v as { at: number });
+      }
+    };
+    load(hlAccountCache, rec.accounts);
+    if (rec.marks?.at && Date.now() - rec.marks.at < 3600_000) marksCache = rec.marks;
+    if (rec.rooms && typeof rec.rooms === 'object') {
+      const targets: Array<[string, Map<string, { at: number }>]> = [
+        ['orders', ordersCache], ['twaps', twapsCache], ['tpsl', tpslCache], ['balances', balancesCache],
+        ['transfers', transfersCache], ['funding', fundingCache], ['orderhistory', orderHistCache], ['fills', hlFillsCache],
+      ];
+      for (const [name, target] of targets) load(target, (rec.rooms as Record<string, unknown>)[name], name === 'fills' ? 3600_000 : DAY);
+    }
+    console.log('  wallet cache: ' + hlAccountCache.size + ' accounts, rooms restored from disk');
+  }
+} catch { /* first boot, or an unreadable mirror: start cold */ }
+
 /* What the liquidation flow watches when nobody names a set.
  *
  * The majors carry most of the notional and the high-beta alts carry most of the COUNT, and a
@@ -536,7 +604,7 @@ const server = createServer((req, res) => {
         if (Date.now() - hit.at >= 10_000 && !hlAccountInflight.has(address)) {
           const job = fetchAccount(address, String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean), [], true)
             .then((view) => {
-              if (view) hlAccountCache.set(address, { at: Date.now(), view });
+              if (view) hlAccountCache.set(address, { at: Date.now(), view }); saveSoon();
             })
             .catch(() => {})
             .finally(() => hlAccountInflight.delete(address));
@@ -553,7 +621,7 @@ const server = createServer((req, res) => {
              console the probes here are gated on - and every caller already reads `.error`, so
              what the page does with it does not change. */
           if (!view) return json(200, { error: 'Hyperliquid did not answer', unavailable: true });
-          hlAccountCache.set(address, { at: Date.now(), view });
+          hlAccountCache.set(address, { at: Date.now(), view }); saveSoon();
           /* the cache is per-click, not a registry: keep it from growing unbounded */
           if (hlAccountCache.size > 500) {
             const oldest = [...hlAccountCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
@@ -611,7 +679,7 @@ const server = createServer((req, res) => {
         try {
           const fills = await fetchFills(address);
           if (!fills) return json(200, { error: 'Hyperliquid did not answer', unavailable: true });
-          hlFillsCache.set(address, { at: Date.now(), fills });
+          hlFillsCache.set(address, { at: Date.now(), fills }); saveSoon();
           if (hlFillsCache.size > 500) {
             const oldest = [...hlFillsCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
             if (oldest) hlFillsCache.delete(oldest[0]);
@@ -635,17 +703,21 @@ const server = createServer((req, res) => {
       if (hit) {
         if (Date.now() - hit.at >= 12_000 && !roomInflight.has('orders:' + address)) {
           roomInflight.set('orders:' + address, fetchOpenOrders(address).then((rows) => {
-            if (rows) { ordersCache.set(address, { at: Date.now(), rows }); if (ordersCache.size > 300) ordersCache.delete(ordersCache.keys().next().value as string); }
+            if (rows) { ordersCache.set(address, { at: Date.now(), rows }); saveSoon(); if (ordersCache.size > 300) ordersCache.delete(ordersCache.keys().next().value as string); }
           }).catch(() => {}).finally(() => roomInflight.delete('orders:' + address)));
         }
         return void json(200, hit.rows);
       }
-      return void fetchOpenOrders(address).then((rows) => {
-        if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
-        ordersCache.set(address, { at: Date.now(), rows });
-        if (ordersCache.size > 300) ordersCache.delete(ordersCache.keys().next().value as string);
-        json(200, rows.slice(0, 200));
-      }).catch((e) => json(502, { error: String(e) }));
+      /* COLD ANSWERS AT ONCE. A first-ever read of a room is a minute-scale venue call - order
+         history especially - and the page held its skeleton for all of it. The fetch runs here in
+         the background, the route answers {pending:true} immediately, and the page re-polls: the
+         room fills the moment the venue answers instead of holding the request for a minute. */
+      if (!roomInflight.has('orders:' + address)) {
+        roomInflight.set('orders:' + address, fetchOpenOrders(address).then((rows) => {
+          if (rows) { ordersCache.set(address, { at: Date.now(), rows }); saveSoon(); saveSoon(); if (ordersCache.size > 300) ordersCache.delete(ordersCache.keys().next().value as string); }
+        }).catch(() => {}).finally(() => roomInflight.delete('orders:' + address)));
+      }
+      return void json(200, { pending: true });
     }
 
     /* The fourth room: how the account builds. Running TWAPs are the live accumulation
@@ -657,17 +729,17 @@ const server = createServer((req, res) => {
       if (hit) {
         if (Date.now() - hit.at >= 30_000 && !roomInflight.has('twaps:' + address)) {
           roomInflight.set('twaps:' + address, fetchTwaps(address).then((rows) => {
-            if (rows) { twapsCache.set(address, { at: Date.now(), rows }); if (twapsCache.size > 300) twapsCache.delete(twapsCache.keys().next().value as string); }
+            if (rows) { twapsCache.set(address, { at: Date.now(), rows }); saveSoon(); if (twapsCache.size > 300) twapsCache.delete(twapsCache.keys().next().value as string); }
           }).catch(() => {}).finally(() => roomInflight.delete('twaps:' + address)));
         }
         return void json(200, hit.rows);
       }
-      return void fetchTwaps(address).then((rows) => {
-        if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
-        twapsCache.set(address, { at: Date.now(), rows });
-        if (twapsCache.size > 300) twapsCache.delete(twapsCache.keys().next().value as string);
-        json(200, rows.slice(0, 100));
-      }).catch((e) => json(502, { error: String(e) }));
+      if (!roomInflight.has('twaps:' + address)) {
+        roomInflight.set('twaps:' + address, fetchTwaps(address).then((rows) => {
+          if (rows) { twapsCache.set(address, { at: Date.now(), rows }); saveSoon(); saveSoon(); if (twapsCache.size > 300) twapsCache.delete(twapsCache.keys().next().value as string); }
+        }).catch(() => {}).finally(() => roomInflight.delete('twaps:' + address)));
+      }
+      return void json(200, { pending: true });
     }
 
     /* THE REST OF THE ACCOUNT, one room per question, all on the same contract as the four
@@ -701,19 +773,19 @@ const server = createServer((req, res) => {
           const key = room + ':' + address;
           if (!roomInflight.has(key)) {
             roomInflight.set(key, fetcher(address).then((rows) => {
-              if (rows) { cache.set(address, { at: Date.now(), rows }); if (cache.size > 300) cache.delete(cache.keys().next().value as string); }
+              if (rows) { cache.set(address, { at: Date.now(), rows }); saveSoon(); if (cache.size > 300) cache.delete(cache.keys().next().value as string); }
             }).catch(() => {}).finally(() => roomInflight.delete(key)));
           }
           return void json(200, hit.rows);
         }
         return void json(200, hit.rows);
       }
-      return void fetcher(address).then((rows) => {
-        if (!rows) return json(200, { error: 'hyperliquid did not answer', unavailable: true });
-        cache.set(address, { at: Date.now(), rows });
-        if (cache.size > 300) cache.delete(cache.keys().next().value as string);
-        json(200, rows);
-      }).catch((e) => json(502, { error: String(e) }));
+      if (!roomInflight.has(room + ':' + address)) {
+        roomInflight.set(room + ':' + address, fetcher(address).then((rows) => {
+          if (rows) { cache.set(address, { at: Date.now(), rows }); saveSoon(); saveSoon(); if (cache.size > 300) cache.delete(cache.keys().next().value as string); }
+        }).catch(() => {}).finally(() => roomInflight.delete(room + ':' + address)));
+      }
+      return void json(200, { pending: true });
     }
 
     /* MARK PRICES, the whole perp universe in one read.
@@ -737,7 +809,7 @@ const server = createServer((req, res) => {
       return void fetchMarks(String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean))
         .then((m) => {
           const marks = Object.fromEntries(m);
-          if (m.size) marksCache = { at: Date.now(), marks };
+          if (m.size) { marksCache = { at: Date.now(), marks }; saveSoon(); }
           json(200, m.size ? { marks } : { marks: {}, unavailable: true });
         })
         .catch(() => json(200, { marks: {}, unavailable: true }));
@@ -754,21 +826,20 @@ const server = createServer((req, res) => {
       if (hit) {
         if (Date.now() - hit.at >= 20_000 && !roomInflight.has('tpsl:' + address)) {
           roomInflight.set('tpsl:' + address, fetchTpSl(address, marksCache ? new Map(Object.entries(marksCache.marks)) : undefined).then((rows) => {
-            if (rows) { tpslCache.set(address, { at: Date.now(), rows }); if (tpslCache.size > 300) tpslCache.delete(tpslCache.keys().next().value as string); }
+            if (rows) { tpslCache.set(address, { at: Date.now(), rows }); saveSoon(); if (tpslCache.size > 300) tpslCache.delete(tpslCache.keys().next().value as string); }
           }).catch(() => {}).finally(() => roomInflight.delete('tpsl:' + address)));
         }
         return void json(200, hit.rows);
       }
-      return void fetchTpSl(address, marksCache ? new Map(Object.entries(marksCache.marks)) : undefined)
-        .then((rows) => {
-          /* Same as the marks route: "the venue is busy" is an expected state of a polling read,
-             and the column says nothing rather than the console saying something. */
-          if (!rows) return json(200, { unavailable: true });
-          tpslCache.set(address, { at: Date.now(), rows });
-          if (tpslCache.size > 300) tpslCache.delete(tpslCache.keys().next().value as string);
-          return json(200, rows);
-        })
-        .catch(() => json(200, { unavailable: true }));
+      /* Same as the marks route: "the venue is busy" is an expected state of a polling read.
+         A cold read answers {pending:true} at once and fills in the background - the page re-polls
+         rather than holding the request for the length of a venue round trip. */
+      if (!roomInflight.has('tpsl:' + address)) {
+        roomInflight.set('tpsl:' + address, fetchTpSl(address, marksCache ? new Map(Object.entries(marksCache.marks)) : undefined).then((rows) => {
+          if (rows) { tpslCache.set(address, { at: Date.now(), rows }); saveSoon(); if (tpslCache.size > 300) tpslCache.delete(tpslCache.keys().next().value as string); }
+        }).catch(() => {}).finally(() => roomInflight.delete('tpsl:' + address)));
+      }
+      return void json(200, { pending: true });
     }
 
     /* THE TRACKED LIST, in one call.
@@ -801,7 +872,7 @@ const server = createServer((req, res) => {
         try {
           const view = await fetchAccount(address, dexes);
           if (view) {
-            hlAccountCache.set(address, { at: Date.now(), view });
+            hlAccountCache.set(address, { at: Date.now(), view }); saveSoon();
             return { ...view, at: Date.now() };
           }
         } catch {
@@ -2520,6 +2591,21 @@ server.listen(PORT, () => {
   /* Pull the venue's instrument table once at boot, so the first chart of the session already
      knows what one tick is on its symbol rather than assuming a tenth of a dollar. */
   if (UPSTREAM) step('warmInstrumentTicks', () => warmInstrumentTicks());
+  /* THE WALLETS THIS BOX WAS WATCHING WHEN IT LAST STOPPED are warm again before anyone clicks:
+     the most recent addresses in the restored cache are re-read here on the background lane, one
+     every few seconds, so the first person back after a deploy lands on numbers, not a skeleton. */
+  if (UPSTREAM) step('warmHlWallets', () => {
+    const dexes = String(process.env.LIQMAP_DEXES ?? 'xyz').split(',').filter(Boolean);
+    const recent = [...hlAccountCache.entries()].sort((a, b) => b[1].at - a[1].at).slice(0, 12);
+    recent.forEach(([address, hit], i) => {
+      if (Date.now() - hit.at > 48 * 3600_000) return;
+      setTimeout(() => {
+        void fetchAccount(address, dexes, [], true)
+          .then((view) => { if (view) { hlAccountCache.set(address, { at: Date.now(), view }); saveSoon(); } })
+          .catch(() => {});
+      }, 20_000 + i * 8_000);
+    });
+  });
   /* And the art for the assets that actually trade, so the first instrument picker of the install
      is a list of marks rather than a list of initials filling in. Written to disk once; a restart
      downloads nothing. */

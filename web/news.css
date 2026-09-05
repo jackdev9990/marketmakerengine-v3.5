@@ -977,9 +977,17 @@
   color: var(--ink-faint);
 }
 .nw-pill:hover { color: var(--ink); background: transparent; border: 0; }
-.nw-pill-logo,
-.nw-pill-px,
-.nw-pill-pct { display: none !important; }
+.nw-pill-logo { display: none !important; }
+/* THE NUMBERS ARE A CHOICE, not a default. The calm feed reads the symbol alone; the Market-pills
+   setting brings the price and the day's % back, and when it does they arrive at text size in the
+   dim ink the pill already speaks - the old ticker's information without the old ticker's shout. */
+.nw-root[data-pill='plain'] .nw-pill-px,
+.nw-root[data-pill='plain'] .nw-pill-pct { display: none !important; }
+.nw-root:not([data-pill='plain']) .nw-pill-px,
+.nw-root:not([data-pill='plain']) .nw-pill-pct {
+  display: inline !important;
+  font-size: var(--t-sm);
+}
 .nw-pill-sym,
 .nw-root[data-density] .nw-pill-sym {
   font-weight: var(--w-medium);
