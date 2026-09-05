@@ -157,7 +157,10 @@ function connect(url: string, root: string): void {
          is exactly how live open interest went silent: one dead legacy symbol (BTCPERP) in the
          list refused the op, and tickers.BTCUSD quietly never subscribed. So the dead symbol is
          evicted and the socket re-subscribes with the survivors. */
-      const dead = /topic:tickers\.([A-Za-z0-9]+)/.exec(String(msg.ret_msg ?? ''));
+      /* The name may carry punctuation: Bybit lists a perpetual literally called --HELP, and a
+         topic of tickers.--HELP matched nothing here, so the dead symbol was never evicted and
+         the refusal repeated forever. Anything that is not whitespace is a name. */
+        const dead = /topic:tickers\.(\S+)/.exec(String(msg.ret_msg ?? ''));
       if (dead) {
         entry.symbols.delete(dead[1]);
         rooms.delete(dead[1]);
