@@ -1098,13 +1098,11 @@ function cprGroups() {
            reference terminal runs both composite columns and a volume pane, and a new chart that
            arrives without them is one he has to dress every time. */
         show: bool('Show CPR', true),
-        /* THE TRADED PROFILE, NOT THE LIVE BOOK, and this is a reversal.
-           It was defaulted to Live DOM on the argument that the column exists to BE the order
-           book moving. The owner asked for "the CPR that we had before, the old one" - the
-           visible-range traded profile this shipped with. A live book is a different instrument
-           from a composite of what traded, and the one he reads is the second. Live DOM is one
-           pick away for anyone who wants the first. */
-        period: pick('Profile period', 'Visible range', CPR_PERIODS,
+        /* THE LIVE BOOK, and this is the second reversal, back to where the column started.
+           The traded profile graded blue could not be told apart from "a CPR that is wrong" -
+           the owner's words were that the right one is the live DOM column, blue and red, the
+           book moving. Traded-volume periods remain one pick away for anyone who wants them. */
+        period: pick('Profile period', 'Live DOM', CPR_PERIODS,
           'Traded-volume periods come from the chart cells; Live DOM streams the book.'),
         domBarType: pick('DOM bar type', 'DOM Single', DOM_BAR_TYPES),
         /* OFF by default: the column belongs to the chart's price axis.

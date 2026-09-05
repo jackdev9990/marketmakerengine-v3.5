@@ -403,9 +403,10 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
 /* ----------------------------------------------------- volume / trade count */
 
 export function drawVol(ctx, pane, bars, geom, cfg) {
-  /* Frameless on purpose: no top rule, no label, no header row. The volume strip is an add-on
-     under the price, not a windowed indicator - the reading already lives in the OHLC legend. */
-  histPane(ctx, pane, bars, geom, cfg, 'Volume', (b) => b.volume, true);
+  /* Framed like every other pane: the header rule, the Volume label and the last value - the
+     chrome (chip, close, move arrows, resize seam) sits on that header, and a strip without a
+     header had nowhere to put it. */
+  histPane(ctx, pane, bars, geom, cfg, 'Volume', (b) => b.volume);
 }
 
 /* The reference splits the count by aggressor side; the warehouse keeps ONE count per bar, so

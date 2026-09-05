@@ -1431,6 +1431,15 @@ try {
     localStorage.setItem('orderflow.migrated.domChartScale2', '1');
     saveSettings(S.settings);
   }
+  /* One-shot migration: the CPR goes back to the live book. The period is persisted, so changing
+     the shipped default alone would never reach an install that never opened the picker - and the
+     owner's word is explicit: the blue-and-red live DOM column is the one he reads. One shot, so
+     picking another period afterwards sticks. */
+  if (!localStorage.getItem('orderflow.migrated.cprLiveDom')) {
+    setV(S.settings, 'cprSettings.period', 'Live DOM');
+    localStorage.setItem('orderflow.migrated.cprLiveDom', '1');
+    saveSettings(S.settings);
+  }
 } catch { /* private mode: the default simply stays */ }
 
 /* One-shot migration: delta divergence defaults OFF now that it actually draws. It shipped
@@ -3058,10 +3067,11 @@ function drawPaneChrome(list, plotW) {
     // resize handle along the top edge
     paneHits.push({ type: 'resize', id: pane.id, x: 0, y: pane.y - 3, w: plotW, h: 7 });
 
-    /* Volume wears NO chrome at all - no chip, no close, no reorder. It is an add-on strip,
-       not an indicator pane; it opens and closes from the Vol toggle and the indicators hub,
-       and its settings sit behind a right-click on that toggle. The owner's spec. */
-    if (pane.id === 'vol') continue;
+    /* Volume wears the same chrome as every other pane now - chip, close, move arrows and the
+       resize seam along its top edge. It shipped as a bare add-on strip by an earlier spec;
+       the owner asked for the full set ("x close icon and up down arrows... same adjust as the
+       oi or cvd indicator"), and the generic handlers below already speak vol: close writes
+       vol.show, the arrows call movePane('vol'), the seam drags vol.height. */
 
     const show = COARSE || revealed === pane.id;
 
