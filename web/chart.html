@@ -288,12 +288,18 @@
          timeframe. -->
     <button data-act="style" aria-label="Chart style"><span class="mb-ic" data-ic="layers"></span></button>
     <button data-act="indicators" aria-label="Indicators"><span class="mb-ic" data-ic="studies"></span></button>
-    <button data-act="more" aria-label="Chart tools"><span class="mb-ic" data-ic="ellipsis"></span></button>
   </div>
   <!-- PINNED, not scrolled off. Undo and full screen are the two verbs you reach for without
        looking, and a row that can scroll can scroll them out of the world. They sit against the
-       right edge over the bar's own glass, which is where his circle is. -->
+       right edge over the bar's own glass, which is where his circle is.
+       THE ELLIPSIS JOINS THEM, and this is the fix for the bar's one real navigation bug: "more"
+       was the LAST thing in the scroll row, which on a 390-point phone put it at x=396 - off the
+       screen entirely, under the pinned cluster's fade, with nothing to say the row scrolled.
+       The door to every view, alert, theme and setting in the app was invisible by default. It
+       belongs with undo and fullscreen: the three verbs that are reached for without looking,
+       which on this app means the hub most of all. -->
   <div class="mb-end">
+    <button data-act="more" aria-label="Chart tools"><span class="mb-ic" data-ic="ellipsis"></span></button>
     <button data-act="undo" aria-label="Undo"><span class="mb-ic" data-ic="undo"></span></button>
     <button data-act="full" aria-label="Full screen"><span class="mb-ic" data-ic="maximize"></span></button>
   </div>
@@ -309,7 +315,7 @@
   <span class="mb-ic" data-ic="toEnd"></span><span>Now</span>
 </button>
 
-<script>window.__REL = '20260831g';</script>
-<script type="module" src="/app.js?v=20260905d"></script>
+<script>window.__REL = '20260906a';</script>
+<script type="module" src="/app.js?v=20260906a"></script>
 </body>
 </html>

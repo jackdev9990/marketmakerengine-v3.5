@@ -10524,6 +10524,11 @@ if (mobilebar && PHONE) {
          row has its real width. One of the two is always the one that lands. */
       requestAnimationFrame(() => { scroll.scrollLeft = 0; });
       setTimeout(() => { scroll.scrollLeft = 0; }, 400);
+      /* THE ROW ADMITS IT SCROLLS. A hairline of glass fades in on the left edge only once the
+         row has moved - at rest the bar reads as a bar, mid-scroll it explains itself, which a
+         truncate-without-a-hint row never did. */
+      const admitScroll = () => scroll.classList.toggle('scrolled', scroll.scrollLeft > 4);
+      scroll.addEventListener('scroll', admitScroll, { passive: true });
     }
   }
   for (const ic of mobilebar.querySelectorAll('.mb-ic')) {

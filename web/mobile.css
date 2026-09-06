@@ -604,6 +604,20 @@
      off the left edge - a bar that had quietly lost the control it exists for. A strip of
      controls is not a carousel. */
   .mb-scroll > * { flex: 0 0 auto; }
+  /* THE ROW HAS TO BE ABLE TO CLEAR THE PINNED CLUSTER. The mb-end gradient means whatever
+     scrolls past goes under glass - right, as long as "past" is voluntary. But the scrollable
+     range used to end where the cluster begins, so the last icon parked permanently underneath
+     the fade, half-visible and untouchable: the row looked truncated rather than scrollable.
+     A right padding the width of the cluster lets the final icon scroll fully into the clear,
+     and the mask below is the affordance the fade alone never was. */
+  .mb-scroll {
+    padding-right: 150px;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l, 0px));
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l, 0px));
+  }
+  /* The left hairline of glass appears only once the row has moved: at rest the bar reads as a
+     bar, mid-scroll it explains itself - there is more to the right, and this is where it went. */
+  .mb-scroll.scrolled { --fade-l: 18px; }
   .mb-end {
     display: flex;
     align-items: center;
