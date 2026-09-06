@@ -52,6 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
+import { openWheelPicker, closeWheelPicker, isWheelOpen } from './lib/wheel-picker.js';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10027,8 +10028,61 @@ function switchInstrument(row) {
   loadBars();
 }
 
+/* THE PHONE'S SYMBOL DOOR IS A WHEEL (owner's ask). The catalogue for the tab's own venue, in
+   the order the machine already ranks it, on an endless drum; the searchable sheet stays one
+   link away under the drum for anything that list does not carry. */
+function openPhoneSymbolWheel() {
+  if (isWheelOpen()) { closeWheelPicker(); return; }
+  const rows = [];
+  const seen = new Set();
+  for (const pair of S.pairs) {
+    for (const v of pair.venues || []) {
+      if (v.venue !== S.venue || seen.has(v.symbol)) continue;
+      seen.add(v.symbol);
+      rows.push(v);
+    }
+  }
+  if (!rows.length) {
+    /* The tab's venue has no catalogue rows (a machine that serves one market, say) - the drum
+       falls back to whatever the catalogue does carry rather than opening empty. */
+    for (const pair of S.pairs) {
+      for (const v of pair.venues || []) {
+        if (seen.has(v.symbol)) continue;
+        seen.add(v.symbol);
+        rows.push(v);
+      }
+    }
+  }
+  if (!rows.length) return;
+  const foot = document.createElement('div');
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'wp-more';
+  more.textContent = 'Search every market';
+  more.addEventListener('click', () => {
+    closeWheelPicker();
+    openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
+      onPick: switchInstrument,
+      onFetch: instrumentFetch,
+    });
+  });
+  foot.appendChild(more);
+  openWheelPicker({
+    title: 'Symbol',
+    values: rows.map((r) => r.symbol),
+    value: S.symbol,
+    onSettle: (sym) => {
+      if (sym === S.symbol) return;
+      const row = rows.find((r) => r.symbol === sym);
+      if (row) switchInstrument(row);
+    },
+    footer: foot,
+  });
+}
+
 $('symBtn').addEventListener('click', async () => {
   if (!S.pairs.length) await loadCatalogue();
+  if (PHONE) { openPhoneSymbolWheel(); return; }
   openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
     onPick: switchInstrument,
     onFetch: instrumentFetch,
@@ -10104,6 +10158,11 @@ $('tfBtn').addEventListener('click', () => (PHONE ? openPhonePeriod() : api.acti
  * what footprint traders actually run, and a curation UI is not worth its weight until someone
  * asks for a seventh. */
 const TF_QUICK = ['1m', '5m', '15m', '1h', '4h', '1d'];
+
+/* The wheel's rungs: the phone period grid's full ladder, flattened. A drum holds any number of
+   rungs without crowding, so the wheel keeps every one the grid had. */
+const TF_WHEEL = ['1s', '5s', '15s', '30s', '1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m',
+  '1h', '2h', '3h', '4h', '6h', '12h', '1d', '1w', '1M'];
 
 function paintTfQuick() {
   const host = $('tfQuick');
@@ -10667,27 +10726,59 @@ if (mobilebar && PHONE) {
  * three columns; this is the one decision a phone comes for, at thumb size, with the full window
  * one row down for everything else. Same writes and same reload as the header's quick buttons. */
 function openPhonePeriod() {
-  openPeriodSheet({
-    timeframe: () => cfg('chart.timeframe'),
-    barType: () => cfg('chart.barType'),
-    onPick: (label) => {
-      setV(S.settings, 'chart.barType', 'Time');
-      setV(S.settings, 'chart.timeframe', label);
+  /* THE WHEEL REPLACED THE GRID (owner's ask): an iOS-style picker centred on the screen, the
+     timeframes on an endless drum. The old chip grid's two secondary decisions keep their place
+     in the panel - bar type as a segment under the drum, the full settings window one link away
+     - so the wheel is a replacement, not a demotion. The drum fires onSettle when the snap
+     lands, which is the same commitment a chip press made: the chart retunes the moment the
+     wheel stops, no confirm button. */
+  if (isWheelOpen()) { closeWheelPicker(); return; }
+
+  const applyTf = (label) => {
+    setV(S.settings, 'chart.barType', 'Time');
+    setV(S.settings, 'chart.timeframe', label);
+    commitView();
+    S.autofit = true;
+    loadBars();
+    paintTfQuick();
+    chrome();
+  };
+  const foot = document.createElement('div');
+  const seg = document.createElement('div');
+  seg.className = 'wp-seg';
+  for (const t of ['Time', 'Tick', 'Volume', 'Range', 'Delta']) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = t;
+    b.classList.toggle('on', cfg('chart.barType') === t);
+    b.addEventListener('click', () => {
+      setV(S.settings, 'chart.barType', t);
       commitView();
       S.autofit = true;
       loadBars();
       paintTfQuick();
       chrome();
-    },
-    onBarType: (type) => {
-      setV(S.settings, 'chart.barType', type);
-      commitView();
-      S.autofit = true;
-      loadBars();
-      paintTfQuick();
-      chrome();
-    },
-    onMore: () => api.action('period'),
+      for (const c of seg.children) c.classList.toggle('on', c === b);
+    });
+    seg.appendChild(b);
+  }
+  foot.appendChild(seg);
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'wp-more';
+  more.textContent = 'Session, time zone, tick and filters';
+  more.addEventListener('click', () => {
+    closeWheelPicker();
+    api.action('period');
+  });
+  foot.appendChild(more);
+
+  openWheelPicker({
+    title: 'Period',
+    values: TF_WHEEL,
+    value: cfg('chart.timeframe'),
+    onSettle: (label) => { if (label !== cfg('chart.timeframe')) applyTf(label); },
+    footer: foot,
   });
 }
 

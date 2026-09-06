@@ -1,0 +1,255 @@
+/* The wheel picker: an iOS UIPickerView for the two decisions a thumb makes most.
+ *
+ * The phone's symbol and period doors used to open lists - a grid of chips for the period, a
+ * searchable sheet for the instrument. Both were legible, and both cost the same three gestures
+ * no native phone surface asks for: find the row, reach it, tap it. A wheel collapses all three
+ * into the one gesture phones invented for exactly this shape of question - drag, flick, let the
+ * momentum carry it, and the answer stops under your finger. The spec is the Settings-app picker
+ * crossed with TradingView's own phone period switcher:
+ *
+ * - a small glass panel CENTRED on the screen, not a bottom sheet - the chart stays visible
+ *   around it, the backdrop is a low dim, and a tap outside dismisses;
+ * - one vertical wheel per column; the item in the centre is the selection, full opacity and
+ *   bold, and items fade, shrink and tilt back with distance from centre;
+ * - drag to move, release to coast with momentum and friction (iOS's exponential decay), then a
+ *   snap to the nearest row so the wheel can never rest between values;
+ * - the list LOOPS: drag past the last item and the first arrives from the top, so the wheel
+ *   reads as endless the way a real dial is;
+ * - the app is told on every SETTLE - when the snap lands - so a value applies the moment it
+ *   stops, the same commitment a chip press made, without a confirm button.
+ *
+ * It is a component, not a feature: it knows nothing about symbols or timeframes. The caller
+ * hands in values, the current one, and an onSettle, and paints its own extras (a bar-type
+ * segment, a link to the full picker) into the panel's footer.
+ */
+
+import { lucide } from './icons.js';
+import { closeSheet, isSheetOpen } from './mobile-chrome.js';
+
+const ROW = 44;          /* one value's height on the drum */
+const VISIBLE = 5;       /* rows the window shows; the rest exist beyond the fade */
+const FRICTION = 325;    /* ms time-constant of the coast decay - iOS's feel */
+const SNAP_TAU = 70;     /* ms time-constant of the final settle */
+const FLICK_CAP = 3.2;   /* rows/ms - a hard flick saturates here rather than spinning forever */
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+let root = null;       /* the backdrop; the panel hangs off it */
+let teardown = null;   /* the current wheel's global listeners (Escape), if any */
+
+export const isWheelOpen = () => !!root;
+
+export function closeWheelPicker() {
+  if (teardown) { teardown(); teardown = null; }
+  if (root) { root.remove(); root = null; }
+}
+
+/**
+ * Open a centred wheel panel.
+ *
+ * @param {{
+ *   title: string,
+ *   values: string[],
+ *   value?: string,
+ *   onSettle: (value: string) => void,
+ *   footer?: HTMLElement|null,
+ * }} spec
+ */
+export function openWheelPicker(spec) {
+  closeWheelPicker();
+  /* One surface at a time, whichever grammar: a sheet under this panel would be two things to
+     dismiss for one tap outside. */
+  if (isSheetOpen()) closeSheet();
+
+  const N = spec.values.length;
+  if (!N) return;
+  let start = spec.values.indexOf(spec.value ?? '');
+  if (start < 0) start = 0;
+
+  const back = el('div', 'wp-back');
+  const panel = el('div', 'wp-panel');
+
+  const head = el('div', 'wp-head');
+  head.appendChild(el('div', 'wp-title', spec.title));
+  const close = el('button', 'wp-close');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.appendChild(lucide('x', 18));
+  head.appendChild(close);
+  panel.appendChild(head);
+
+  panel.appendChild(drum(spec, start));
+
+  if (spec.footer) {
+    const foot = el('div', 'wp-foot');
+    foot.appendChild(spec.footer);
+    panel.appendChild(foot);
+  }
+
+  back.appendChild(panel);
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) closeWheelPicker(); });
+
+/* THE DRUM. One continuous position `pos` in rows; item i sits `((i - pos) wrapped to half a
+ * turn)` rows from the centre, so pos grows forever while the items it names wrap - that is the
+ * whole infinite loop, with no cloning and no re-render, only a modulo. */
+function drum(spec, startIndex) {
+  const values = spec.values;
+  const N = values.length;
+  let pos = startIndex;          /* continuous; item i is centred when pos === i */
+  let vel = 0;                   /* rows per ms, signed */
+  let mode = 'idle';             /* idle | drag | coast | snap */
+  let raf = 0, lastT = 0, target = 0;
+  let dragStartY = 0, dragStartPos = 0, track = null, lastIndex = startIndex;
+
+  const view = el('div', 'wp-view');
+  const band = el('div', 'wp-band');
+  const items = values.map((v) => {
+    const n = el('div', 'wp-item', v);
+    band.appendChild(n);
+    return n;
+  });
+  const cursor = el('div', 'wp-cursor');
+  view.appendChild(band);
+  view.appendChild(cursor);
+
+  const wrap = (r) => { r = ((r % N) + N) % N; return r > N / 2 ? r - N : r; };
+
+  const paint = () => {
+    const centre = view.clientHeight / 2;
+    for (let i = 0; i < N; i++) {
+      const rel = wrap(i - pos);
+      const n = items[i];
+      if (Math.abs(rel) > VISIBLE / 2 + 1) {          /* beyond the fade - parked, not styled */
+        if (n.style.display !== 'none') n.style.display = 'none';
+        continue;
+      }
+      if (n.style.display === 'none') n.style.display = '';
+      const d = Math.abs(rel);
+      n.style.transform = 'translateY(' + (centre + rel * ROW - ROW / 2).toFixed(2) + 'px)'
+        + ' rotateX(' + Math.max(-28, Math.min(28, rel * -14)).toFixed(1) + 'deg)'
+        + ' scale(' + (1 - Math.min(0.26, d * 0.075)).toFixed(3) + ')';
+      n.style.opacity = Math.max(0.16, 1 - d * 0.26).toFixed(2);
+      n.classList.toggle('on', d < 0.5);
+    }
+  };
+
+  const settle = () => {
+    const idx = ((Math.round(pos) % N) + N) % N;
+    if (idx !== lastIndex) {
+      lastIndex = idx;
+      spec.onSettle(values[idx]);
+    }
+  };
+
+  const startSnap = () => {
+    mode = 'snap';
+    target = Math.round(pos);
+  };
+
+  const step = (t) => {
+    const dt = Math.min(48, t - lastT || 16);
+    lastT = t;
+    if (mode === 'coast') {
+      pos += vel * dt;
+      vel *= Math.exp(-dt / FRICTION);
+      if (Math.abs(vel) < 0.0025) startSnap();
+      else raf = requestAnimationFrame(step);
+    } else if (mode === 'snap') {
+      pos += (target - pos) * (1 - Math.exp(-dt / SNAP_TAU));
+      if (Math.abs(target - pos) < 0.002) {
+        pos = target;
+        paint();
+        mode = 'idle';
+        settle();
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    } else {
+      return;
+    }
+    paint();
+  };
+
+  const spin = () => {
+    cancelAnimationFrame(raf);
+    lastT = performance.now();
+    raf = requestAnimationFrame(step);
+  };
+
+  view.addEventListener('pointerdown', (e) => {
+    /* Capture can throw when the pointer is already gone (a synthetic event, or a touch the
+       platform cancelled between down and here) - the drum must still take the gesture. */
+    try { view.setPointerCapture(e.pointerId); } catch { /* drag works unaptured */ }
+    cancelAnimationFrame(raf);
+    mode = 'drag';
+    dragStartY = e.clientY;
+    dragStartPos = pos;
+    track = [{ t: performance.now(), y: e.clientY }];
+  });
+
+  view.addEventListener('pointermove', (e) => {
+    if (mode !== 'drag') return;
+    pos = dragStartPos - (e.clientY - dragStartY) / ROW;
+    const now = performance.now();
+    track.push({ t: now, y: e.clientY });
+    while (track.length > 2 && now - track[0].t > 90) track.shift();
+    paint();
+  });
+
+  const endDrag = (e) => {
+    if (mode !== 'drag') return;
+    mode = 'idle';
+    if (Math.abs(e.clientY - dragStartY) < 6) {
+      /* A TAP ON A ROW is a request to centre it: spin the shortest way round the drum. */
+      const idx = items.indexOf(e.target);
+      if (idx >= 0) {
+        target = Math.round(pos + wrap(idx - pos));
+        mode = 'snap';          /* set directly - startSnap() would re-target the current row */
+        spin();
+        return;
+      }
+      settle();
+      return;
+    }
+    /* Velocity off the last ~90ms of travel - a flick is a statement about momentum, not
+       position, and averaging the whole drag would bury it under the slow start. */
+    vel = 0;
+    if (track.length >= 2) {
+      const a = track[0], b = track[track.length - 1];
+      const dt = b.t - a.t;
+      if (dt > 0) vel = -(b.y - a.y) / dt / ROW;
+    }
+    vel = Math.max(-FLICK_CAP, Math.min(FLICK_CAP, vel));
+    if (Math.abs(vel) > 0.02) {
+      mode = 'coast';
+    } else {
+      startSnap();
+    }
+    spin();
+  };
+
+  view.addEventListener('pointerup', endDrag);
+  view.addEventListener('pointercancel', endDrag);
+
+  /* First paint belongs to the NEXT frame, after the panel is in the document: the drum centres
+     on view.clientHeight, which is zero until then, and a paint against zero would scatter the
+     rows above the viewport for a frame. */
+  requestAnimationFrame(paint);
+  return view;
+}
+  close.addEventListener('click', closeWheelPicker);
+  document.body.appendChild(back);
+  root = back;
+
+  const onKey = (e) => { if (e.key === 'Escape') closeWheelPicker(); };
+  document.addEventListener('keydown', onKey);
+  teardown = () => {
+    document.removeEventListener('keydown', onKey);
+    teardown = null;
+  };
+}
