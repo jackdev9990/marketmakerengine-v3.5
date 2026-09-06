@@ -1,38 +1,54 @@
-## 09-06 - THE PHONE OPENS CLEAN (his "defaults take 70% of the screen, everything feels AI")
+# liquiditycharts.xyz - where things stand, 2026-09-06 (OI/FPBS restyle + phone arrows + tap-glitch fix)
 
-His phone booted into three indicators he never asked for: CPL column (90px), CPR Live DOM
-column (90px), watermark over what was left, plus boxed axis tags and a bottom bar of grey
-rounded rectangles - on a 390pt plot the candles got the scraps. All gone, live as of
-`app.js?v=20260906h`:
+## 09-06 - SHIPPED (commit 246a4a2, live stamp app.js?v=20260906i)
 
-- THE ONE-SHOT `orderflow.migrated.phoneClean` (PHONE only): watermark off, volume pane to
-  64px, and - the part that took two tries - the composite columns off. First try wrote
-  `cpl.show/cprSettings.show` into the settings tree and nothing happened, because indicator
-  visibility does not live there: it lives ON THE TAB (`TAB_SHOWN` / `t.shown`, the dress
-  boot re-applies over settings on every open). So the fix lives where the state lives:
-  `SHOWN_DEFAULTS` returns false for both paths when `PHONE` (new tabs open clean), and the
-  migration rewrites each existing tab's `shown` map once. Desktop untouched - verified.
-- BARE AXIS TAGS: `axisTag()` grew a 9th arg `bare`; the level rows pass `PHONE` and render
-  as text on the axis strip - no chip fill, no border. The last-price tag keeps its solid
-  fill (convention worth keeping) and the crosshair readout keeps its chip.
-- PANE CHIP GOES GEAR-ONLY ON PHONE: paneFrame already prints "Volume 184k" beside the
-  chip, so the chip's own text label made the header say "Volume  Volume 184k".
-- THE HUB SHEET TIGHTENED (mobile.css): rows 52 -> 46px, section heads 14/6 -> 10/4,
-  close button lost its disc (the grip above the sheet already says this floats; the 34px
-  box stays because it is the touch target, not the picture).
-- THE BOTTOM BAR IS TEXT, NOT BOXES: sym-group / tf-group / stepper lose their ground and
-  border on phone; press states keep the --sel ground so the targets still answer.
-- PHONESHOT TAP FIX: the overlay summary row used to start at the CPL gutter's edge
-  (x~97); with the gutter gone it starts at ~10px and is ~84px wide - the old (120,92) tap
-  landed in space. phoneshot.mjs taps (40,92) now; expand/collapse re-verified on pixels.
+His four asks, all live and verified on pixels (`_mrk/oi2-*`, `oi3-*`, `tap-after.png`):
 
-Gates green on the final build: legend, undef, mrktags, tools, smoke, exoparity, menus,
-indmenu. (verify:css and verify:type fail on OTHER LANES' pre-existing debt - aw-*/lp-*/
-lv-*/pick-* reachability and news/ticket-hd/liqbars type tokens; bisected against the
-pre-change files, identical failures. Not this pass's problem.) 0 page errors on every
-phoneshot run.
+- **OI CANDLES SEE-THROUGH.** Bodies draw at 70% alpha (drawOi, panes.js ~714): the session
+  field and grid read through the ribbon; the 1px wick keeps FULL ink ("the wick is plain
+  100%"). Colors were already the blue/red pair (oiUp #3f7fd4 / oiDown #d8483c) - untouched.
+  Carried-flat ribbon runs at the same 0.7. Histogram mode keeps its own 0.75.
+- **FPBS QUIETER + OWNED BASELINE + LEGEND ON GLASS.** (1) Cell fills draw at 85% and the ramp
+  deep end is deepen(high, 0.6) not 0.7 - the three rows stopped reading as loud slabs
+  ("bulky and cheap"). (2) `ctx.textBaseline = 'alphabetic'` set once before the row loop:
+  the strip never set one, so a stray 'middle' from any earlier painter seated every figure
+  low in its cell - that was his "not centered in those boxes" (installs differ by which
+  panes draw first). (3) The gutter label panel is clamped to the glass
+  (`min(gutterXOf, fullW - wMax - 26)`) - "× Volume" was clipped mid-word on a 390pt phone.
+  Figures were ALWAYS drawn (proved via fillText hook, tools/_dbgfpbs.mjs) - they only
+  vanish in downscaled screenshots.
+- **PANE REORDER ARROWS BACK ON THE PHONE.** drawPaneChrome `icons = ['close','up','down']`
+  unconditionally (was `COARSE ? ['close'] : ...`); paneChromeLeft reserves 3*26 on COARSE.
+  ↓↑ at the right edge of every pane header - tap ↓/↑ to move a pane (OI bottom, CVD top).
+- **TAP GLITCH FIXED.** A plain tap planted S.cursor at the touch and endDrag left it
+  standing - the dashed vertical parked on the live candle ("it's a glitch", verbatim).
+  endDrag now calls dropCursor() when `e.pointerType === 'touch'` (readout path already
+  did). Desktop mouse keeps its cross.
 
-## 08-29 - THE PARITY PASS: bid-ask ladder, ladder profile voice, chained opens, and the audit that proved the tape
+## GATES / VERIFY
+
+- verify:legend mrktags tools smoke exoparity menus indmenu all green in /tmp/lc-repo.
+  verify:undef fails on missing eslint in the repo clone (pre-existing, not code).
+- exoparity note now doubly true: chart.candleBodyOpacity 70-75 is HIS setting; our main
+  chart is still solid - only the OI pane got the 70% bodies.
+- New harness: tools/stripshot.mjs - phone shots with OI+FPBS dressed ON. LESSON: pane
+  visibility lives on the TAB DRESS (`t.shown` in orderflow.tabs.v2), NOT the settings
+  tree - boot re-applies SHOWN_DEFAULTS (TAB_SHOWN = INDICATORS + RAIL paths) over anything
+  else. Dress the tab: `shown: {'oi.show': true, 'fpbs.show': true}`.
+- Debug probes kept: tools/_dbgfpbs.mjs (fillText hook - proves what text is drawn, where),
+  tools/_dbgtap.mjs (tap → screenshot: crosshair must not remain), tools/_dbgsettings.mjs.
+
+## STATE / BACKUPS
+
+- Backups: /root/{panes.js,app.js,chart.html}.bak-oi (pre-patch).
+- Stamps: chart.html → app.js?v=20260906i; app.js now imports panes.js?v=20260906i
+  (panes.js was imported UNVERSIONED before - future panes.js edits must keep the ?v in
+  sync or phone clients keep the old painter).
+- Patches applied by tools/_oifpbs_patch1.py + _oifpbs_patch2.py (unique-anchor assert),
+  uploaded to /tmp on VPS. Mirrors re-synced to local repo after push.
+
+---
+
 # liquiditycharts.xyz - where things stand, 2026-08-29 (exocharts parity lane)
 
 ## 08-29 - THE PARITY PASS: bid-ask ladder, ladder profile voice, chained opens, and the audit that proved the tape
