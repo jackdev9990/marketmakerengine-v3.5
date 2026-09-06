@@ -41,6 +41,7 @@ const el = (tag, cls, text) => {
 let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
 let activeView = null; /* the open drum - the second surface forwards synthetic pointers here */
+let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
 
 export const isWheelOpen = () => !!root;
 
@@ -48,6 +49,9 @@ export function closeWheelPicker() {
   if (teardown) { teardown(); teardown = null; }
   if (root) { root.remove(); root = null; }
   activeView = null;
+  const spec = activeSpec;
+  activeSpec = null;
+  spec?.onClose?.();
 }
 
 /* The reference picker is not a dialog you close - it lives only while the gesture lives. A
@@ -87,6 +91,7 @@ export function openWheelPicker(spec) {
   if (!N) return;
   let start = spec.values.indexOf(spec.value ?? '');
   if (start < 0) start = 0;
+  activeSpec = spec;
 
   /* TRANSIENT MODE (spec.transient): the wheel is a temp surface, not a modal. A settle arms a
      fade; a fresh open arms a longer one, so a stray open cleans itself up; and ANY touch on the
@@ -118,9 +123,9 @@ export function openWheelPicker(spec) {
   const panel = el('div', 'wp-panel');
   /* No header, no close button - the reference picker is bare: the value IS the chrome, a tap
      outside dismisses, and Escape still works for a desk that borrowed the phone layout. The
-     title survives only as the panel's accessible name. */
+     title, when the caller still names one, survives only as the panel's accessible name. */
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', spec.title);
+  if (spec.title) panel.setAttribute('aria-label', spec.title);
 
   const view = drum(drumSpec, start);
   panel.appendChild(view);
@@ -167,7 +172,8 @@ function drum(spec, startIndex) {
 
   /* The SECOND SURFACE reads this: every frame the centre names a value, the owner's chip wears
      it - chip label and drum scroll in lockstep, one wheel in two places. Fired on index change
-     only, so a coasting drum costs a textContent per rung, not per frame. */
+     only, so a coasting drum costs a textContent per rung, not per frame. onFrame hands the
+     continuous position every frame, for a chip that wants to scroll WITH the drum. */
   let lastSyncIdx = startIndex;
   const sync = () => {
     const idx = ((Math.round(pos) % N) + N) % N;
@@ -175,6 +181,7 @@ function drum(spec, startIndex) {
       lastSyncIdx = idx;
       spec.onSync?.(values[idx]);
     }
+    spec.onFrame?.(pos);
   };
 
   const paint = () => {

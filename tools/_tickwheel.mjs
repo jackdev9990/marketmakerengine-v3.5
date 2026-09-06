@@ -39,7 +39,8 @@ const vr = await page.evaluate(() => { const r = document.querySelector('.wp-vie
 await touchFlick(vr.x, vr.top + vr.h * 0.7, vr.top + vr.h * 0.25, 140);
 await page.waitForTimeout(1200);
 console.log('after flick centred:', await page.evaluate(() => document.querySelector('.wp-item.on')?.textContent ?? null),
-  '| chip shows:', await page.evaluate(() => document.querySelector('.mobilebar .stepper .val')?.value ?? null));
+  '| chip shows:', await page.evaluate(() => document.querySelector('.mobilebar .stepper .val')?.value ?? null),
+  '| chip mini:', await page.evaluate(() => document.querySelector('.wp-mini-strip span.c')?.textContent ?? 'NONE'));
 await page.screenshot({ path: '_mrk/wheel-06-tick-picked.png' });
 await page.touchscreen.tap(20, 400);
 console.log('page errors:', errs.length, errs.slice(0, 5));

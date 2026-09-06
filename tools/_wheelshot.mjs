@@ -51,6 +51,7 @@ await page.waitForTimeout(1400);   /* coast + snap + settle - inside the 1.1s po
 const afterFlick = await centre();
 console.log('after flick centred:', afterFlick,
   '| chip in sync:', await page.evaluate(() => document.querySelector('#tfBtn')?.firstChild?.textContent?.trim()),
+  '| chip mini drum:', await page.evaluate(() => document.querySelector('.wp-mini-strip span.c')?.textContent ?? 'NONE'),
   '| tfBtn label:', await page.evaluate(() => document.querySelector('#tfBtn')?.textContent.trim()));
 await page.screenshot({ path: '_mrk/wheel-02-flicked.png' });
 

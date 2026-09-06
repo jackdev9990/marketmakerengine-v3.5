@@ -52,7 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906n';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906o';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10077,6 +10077,55 @@ const phoneWheelChip = (node) => {
   });
 };
 
+/* THE CHIP'S MINI DRUM. While the wheel is open the chip itself stops being a label and becomes
+ * a small drum: three rungs of the same list, scrolling with the big wheel frame for frame. The
+ * strip floats OVER the chip (fixed, at the chip's rect) rather than inside it - the chip's own
+ * chrome() repaint on settle would wipe an in-tree overlay, and this cannot be wiped. The
+ * chip's own text goes transparent while the mini is up (it is still updated by onSync, so the
+ * handoff on close is seamless). Slot text changes only when the drum's integer row changes;
+ * the per-frame cost is one transform. */
+const chipMini = (host, values, opt = {}) => {
+  if (!PHONE || !host) return { frame() {}, destroy() {} };
+  const N = values.length;
+  const H = 12;   /* px per mini rung - three rungs in a ~36px chip */
+  const at = (i) => values[((i % N) + N) % N];
+  const mk = (tag) => document.createElement(tag);
+  const box = mk('div'); box.className = 'wp-mini';
+  const strip = mk('div'); strip.className = 'wp-mini-strip';
+  const slots = [1, 0, -1].map((k) => {
+    const s = mk('span');
+    if (k === 0) s.className = 'c';
+    strip.appendChild(s);
+    return s;
+  });
+  box.appendChild(strip);
+  const r = host.getBoundingClientRect();
+  box.style.left = `${Math.round(r.left)}px`;
+  box.style.top = `${Math.round(r.top)}px`;
+  box.style.width = `${Math.round(r.width)}px`;
+  box.style.height = `${Math.round(r.height)}px`;
+  document.body.appendChild(box);
+  host.classList.add('wp-mini-host');
+  const fmt = opt.short ?? ((v) => v);
+  let lastBase = null;
+  return {
+    frame(pos) {
+      const base = Math.floor(pos);
+      if (base !== lastBase) {
+        lastBase = base;
+        slots[0].textContent = fmt(at(base + 1));
+        slots[1].textContent = fmt(at(base));
+        slots[2].textContent = fmt(at(base - 1));
+      }
+      strip.style.transform = `translateY(${(-(pos - base) * H).toFixed(2)}px)`;
+    },
+    destroy() {
+      box.remove();
+      host.classList.remove('wp-mini-host');
+    },
+  };
+};
+
 function openPhoneSymbolWheel() {
   if (isWheelOpen()) return;
   const rows = [];
@@ -10100,24 +10149,15 @@ function openPhoneSymbolWheel() {
     }
   }
   if (!rows.length) return;
-  const foot = document.createElement('div');
-  const more = document.createElement('button');
-  more.type = 'button';
-  more.className = 'wp-more';
-  more.textContent = 'Search every market';
-  more.addEventListener('click', () => {
-    closeWheelPicker();
-    openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
-      onPick: switchInstrument,
-      onFetch: instrumentFetch,
-    });
-  });
-  foot.appendChild(more);
+  /* ONLY THE WHEEL (owner's ask): no title, no search link - the drum is the whole menu. The
+     chip beneath wears a mini version of the same list and scrolls with it. */
+  const mini = chipMini($('symBtn'), rows.map((r) => r.symbol));
   openWheelPicker({
-    title: 'Symbol',
     values: rows.map((r) => r.symbol),
     value: S.symbol,
     transient: true,
+    onFrame: mini.frame,
+    onClose: mini.destroy,
     onSync: (sym) => {
       /* the chip wears the drum's centre live - the whole name in the strong half, the dim
          settlement half empty until the real switch repaints it */
@@ -10132,7 +10172,6 @@ function openPhoneSymbolWheel() {
       const row = rows.find((r) => r.symbol === sym);
       if (row) switchInstrument(row);
     },
-    footer: foot,
   });
 }
 phoneOpenOnPress($('symBtn'), () => { if (!S.pairs.length) loadCatalogue().then(openPhoneSymbolWheel); else openPhoneSymbolWheel(); });
@@ -10520,12 +10559,16 @@ function openPhoneTickWheel() {
      tab's default, say). The drum still has to open centred on the truth, so the current rides
      on as its own rung when the ladder does not carry it. */
   const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
+  /* ONLY THE WHEEL, and the stepper chip runs the mini drum while the big one is open - the
+     overlay sits on the stepper, since a readOnly input cannot carry children. */
+  const mini = chipMini($('tickVal')?.closest('.stepper') ?? $('tickVal'), rungs.map(String), { short: (m) => `x${m}` });
   openWheelPicker({
-    title: 'Row size',
     values: rungs.map(String),
     label: (m) => `x${m}`,
     value: String(cur),
     transient: true,
+    onFrame: mini.frame,
+    onClose: mini.destroy,
     onSync: (m) => { const i = $('tickVal'); if (document.activeElement !== i) i.value = m; },
     onSettle: (m) => {
       const mult = Number(m);
@@ -10809,12 +10852,10 @@ if (mobilebar && PHONE) {
  * three columns; this is the one decision a phone comes for, at thumb size, with the full window
  * one row down for everything else. Same writes and same reload as the header's quick buttons. */
 function openPhonePeriod() {
-  /* THE WHEEL REPLACED THE GRID (owner's ask): an iOS-style picker centred on the screen, the
-     timeframes on an endless drum. The old chip grid's two secondary decisions keep their place
-     in the panel - bar type as a segment under the drum, the full settings window one link away
-     - so the wheel is a replacement, not a demotion. The drum fires onSettle when the snap
-     lands, which is the same commitment a chip press made: the chart retunes the moment the
-     wheel stops, no confirm button. */
+  /* THE WHEEL REPLACED THE GRID (owner's ask), and now it is ONLY the wheel (owner's ask again):
+     no segment, no link - the drum is the whole menu, and the chip beneath runs a mini version of
+     the same list in lockstep. The drum fires onSettle when the snap lands, which is the same
+     commitment a chip press made: the chart retunes the moment the wheel stops, no confirm. */
   if (isWheelOpen()) return;
   const applyTf = (label) => {
     setV(S.settings, 'chart.barType', 'Time');
@@ -10825,49 +10866,20 @@ function openPhonePeriod() {
     paintTfQuick();
     chrome();
   };
-  const foot = document.createElement('div');
-  const seg = document.createElement('div');
-  seg.className = 'wp-seg';
-  for (const t of ['Time', 'Tick', 'Volume', 'Range', 'Delta']) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = t;
-    b.classList.toggle('on', cfg('chart.barType') === t);
-    b.addEventListener('click', () => {
-      setV(S.settings, 'chart.barType', t);
-      commitView();
-      S.autofit = true;
-      loadBars();
-      paintTfQuick();
-      chrome();
-      for (const c of seg.children) c.classList.toggle('on', c === b);
-    });
-    seg.appendChild(b);
-  }
-  foot.appendChild(seg);
-  const more = document.createElement('button');
-  more.type = 'button';
-  more.className = 'wp-more';
-  more.textContent = 'Session, time zone, tick and filters';
-  more.addEventListener('click', () => {
-    closeWheelPicker();
-    api.action('period');
-  });
-  foot.appendChild(more);
-
+  const mini = chipMini($('tfBtn'), TF_WHEEL);
   openWheelPicker({
-    title: 'Period',
     values: TF_WHEEL,
     label: tfWord,
     value: cfg('chart.timeframe'),
     transient: true,
+    onFrame: mini.frame,
+    onClose: mini.destroy,
     onSync: (tf) => {
       /* the chip wears the drum's centre live - text node only, the chevron stays put */
       const tfB = $('tfBtn');
       if (tfB?.firstChild) tfB.firstChild.nodeValue = tf;
     },
     onSettle: (label) => { if (label !== cfg('chart.timeframe')) applyTf(label); },
-    footer: foot,
   });
 }
 
