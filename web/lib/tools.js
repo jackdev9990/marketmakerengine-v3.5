@@ -44,7 +44,11 @@ const LS_PREFIX = 'orderflow.drawings.';
  * does not grow a mouse halfway through a session. */
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const HANDLE = COARSE ? 7 : 4;    // half-size of a selection handle, px
-const GRAB = COARSE ? 14 : 7;     // how close the pointer must be to grab something, px
+/* How close the pointer must be to grab something, px. Touch gets a 22px reach - a 44px target,
+ * the smallest a finger is asked to hit anywhere else in the app. At the mouse-grade 14px a thumb
+ * that missed a handle by a few pixels PANNED THE CHART instead of moving the dot, which on a
+ * phone made resizing a range feel like a coin flip. */
+const GRAB = COARSE ? 22 : 7;
 const HISTORY_MAX = 60;
 
 /* The rail and the keymap, in the reference's order. `points` is how many clicks the tool needs;
