@@ -8030,7 +8030,18 @@ cv.addEventListener('pointerdown', (e) => {
   {
     const r0 = rectOf();
     const leg = legendHitAt(e.clientX - r0.left, e.clientY - r0.top);
-    if (leg) {
+    /* A drawing under a legend row takes the press, and an armed tool places through the rows.
+       The rows own the top-left corner of the price pane - exactly where an early anchor lands -
+       and a dot you can see but not take reads as broken. Hover already rules this way
+       (Tools.hoveredId outranks the rows), so the finger now agrees with the cursor. Cursor mode
+       still defers to a row wherever no drawing is actually under the press - that is what the
+       hit test is for - so gears and quick menus keep working everywhere else. */
+    const legShaded = !!leg && S.toolGeom
+      && e.clientX - r0.left <= cv.clientWidth - axisWidth()
+      && e.clientY - r0.top <= S.toolGeom.priceH
+      && (Tools.active() !== 'cursor'
+        || !!Tools.hitTest(e.clientX - r0.left, liftY(e.clientY - r0.top, e), S.toolGeom));
+    if (leg && !legShaded) {
       /* The rail's per-item menu, rehomed. Right-click used to open the full settings window,
          which is exactly what the gear on the same row already does - two clicks for one door.
          It now offers the two or three flips anyone actually reaches for, with the settings
