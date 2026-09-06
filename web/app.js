@@ -3164,6 +3164,9 @@ function drawPaneChrome(list, plotW) {
  * own. Rebuilt every frame from what is actually drawn, so it can never advertise a dead overlay. */
 const legendItems = [];
 let legendHits = [];
+/* The phone's overlay rows live collapsed behind one summary line until it is tapped. Desktop
+   keeps every row visible - the parity lane owns that screen, and a desktop has the room. */
+let legendOpen = false;
 
 /* What the legend calls each anchor. 'UTC+00' is the field's stored value and it is the wrong
    word for a row that has to be read at a glance: the thing on screen is the DAY's volume-weighted
@@ -3302,8 +3305,21 @@ function drawLegend(ctx, originX, plotW) {
     return null;
   }
 
+  /* THE PHONE READS ONE LINE UNTIL IT ASKS FOR MORE.
+   *
+   * At rest a phone showed three rows of prose over the candles - instrument, the candle, the
+   * flow - and with the overlay rows under them the top quarter of a 390-point plot read as a
+   * control panel. The reference's own app shows one compact line until a finger is down. So at
+   * rest the rows fold into one: instrument, period, and the numbers a flow desk reads first -
+   * close, volume, delta. A finger on the chart (crosshair or hold-readout) unfolds the full
+   * lines exactly as they were; lifting the finger folds them back. Desktop is untouched. */
+  let head = legendHeadLines();
+  if (PHONE && S.hover == null && !S.cursor && !readout && head.length) {
+    const close = (head[1] || []).filter((seg) => (seg.pri || 1) === 1);
+    head = [[...head[0].filter((seg) => (seg.pri || 1) < 3), ...close, ...(head[2] || []).slice(0, 4)]];
+  }
   if (cfg('chart.showBottomInfo')) {
-    for (const line of legendHeadLines()) {
+    for (const line of head) {
       const laid = fit(line);
       if (!laid) continue;
       /* An opaque chip, for the reason the overlay rows have one: candles, gridlines and the VWAP
@@ -3327,7 +3343,21 @@ function drawLegend(ctx, originX, plotW) {
      other rows already honour chart.topInfoFontSize, so raising it moved two thirds of the block
      and left the rest behind. */
   ctx.font = `${size}px ${PALETTE.ui}`;
-  for (const item of legendItems) {
+  /* One summary row stands in for the overlay rows on a phone. A tap on it is the expand
+     toggle - the rows, gears and quick menus are all still there, one tap away, and the chart
+     gets its corner back. */
+  if (PHONE && legendItems.length) {
+    const label = `${legendItems.length} overlay${legendItems.length === 1 ? '' : 's'}`;
+    const w = 6 + 14 + ctx.measureText(label).width + 8;
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(originX + 2, y - 8, w, 20);
+    drawGear(originX + 12, y, 5, PALETTE.inkDim);
+    ctx.fillStyle = PALETTE.inkDim;
+    ctx.fillText(label, originX + 20, y + 4);
+    legendHits.push({ x: originX + 2, y: y - 8, w: w + 4, h: 20, part: 'expand', key: '__expand' });
+    y += 17;
+  }
+  for (const item of (PHONE && !legendOpen) ? [] : legendItems) {
     const hot = S.legendHover === item.dialog + item.label;
     const labelW = ctx.measureText(item.label).width;
     /* GEAR FIRST, ALWAYS - his words, and he is right: a control that only exists under the
@@ -3349,9 +3379,9 @@ function drawLegend(ctx, originX, plotW) {
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.fillText(item.note, originX + 20 + labelW, y + 4);
     }
-    legendHits.push({ x: originX + 2, y: y - 8, w: 18, h: 16, part: 'gear',
+    legendHits.push({ x: originX + 2, y: y - 8, w: 26, h: 20, part: 'gear',
       dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
-    legendHits.push({ x: originX + 20, y: y - 8, w: labelW + 10, h: 16, part: 'label',
+    legendHits.push({ x: originX + 20, y: y - 8, w: labelW + 10, h: 20, part: 'label',
       dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
     y += 17;
   }
@@ -8054,6 +8084,7 @@ cv.addEventListener('pointerdown', (e) => {
       /* The GEAR is the settings door, unconditionally - clicking a gear and getting a quick
          menu instead was the "won't let me change settings" report. The label keeps the quick
          menu, with settings at its foot for rows that have one. */
+      if (leg.part === 'expand') { legendOpen = !legendOpen; schedule(); return; }
       if (leg.part === 'gear') { openAnySettings(leg.dialog); return; }
       const quick = leg.menu && RAIL_MENUS[leg.menu];
       if (quick) chromeApi.railMenu({ getBoundingClientRect: () => ({ right: e.clientX, top: e.clientY }) },
