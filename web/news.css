@@ -443,7 +443,7 @@
  * Half a second, out only. No transition in, so the light arrives on the frame the price does and
  * leaves slowly - which is what makes it feel like a print rather than an animation. */
 .nw-pill-px {
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   padding: 0 2px;
   margin: 0 -2px;
   transition: background-color .55s ease-out;
@@ -495,7 +495,7 @@
   align-items: center;
   justify-content: center;
 }
-.nw-srcrow .nw-srcmark img { width: 18px; height: 18px; border-radius: 3px; }
+.nw-srcrow .nw-srcmark img { width: 18px; height: 18px; border-radius: var(--r-sm); }
 
 .nw-srcname { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .nw-srctitle {

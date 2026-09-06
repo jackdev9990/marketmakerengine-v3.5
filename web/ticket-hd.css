@@ -86,7 +86,7 @@
   font: 600 13px/20px var(--ui);
   cursor: pointer;
   border: none;
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--r) var(--r) 0 0;
   background: transparent;
   color: var(--hd-muted);
   border-bottom: 2px solid transparent;
@@ -153,7 +153,7 @@
   color: var(--hd-text);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 8px;
+  border-radius: var(--r);
   cursor: pointer;
   text-transform: none;
 }
@@ -187,7 +187,7 @@
   align-items: stretch;
   background: var(--hd-field);
   border: 1px solid var(--hd-border);
-  border-radius: 8px;
+  border-radius: var(--r);
   overflow: hidden;
 }
 .hdt-field:focus-within { border-color: rgba(255, 255, 255, 0.18); }
@@ -226,7 +226,7 @@
   color: var(--hd-body);
   background: rgba(255, 255, 255, 0.06);
   border: none;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   padding: 3px 7px;
   cursor: pointer;
   flex-shrink: 0;
@@ -326,7 +326,7 @@
   padding: 0 8px;
   background: var(--hd-field);
   border: 1px solid var(--hd-border);
-  border-radius: 8px;
+  border-radius: var(--r);
 }
 .hdt-pctbox input {
   width: 100%;
@@ -359,7 +359,7 @@
 .hdt-box {
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -380,7 +380,7 @@
   padding: 10px;
   background: var(--hd-card);
   border: 1px solid var(--hd-border);
-  border-radius: 10px;
+  border-radius: var(--r-surface);
 }
 .hdt-tpsl-title { font: 600 12px/1 var(--ui); color: var(--hd-body); }
 .hdt-tpsl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -395,7 +395,7 @@
   padding: 13px 0;
   font: 600 14px/1 var(--ui);
   border: none;
-  border-radius: 10px;
+  border-radius: var(--r-surface);
   cursor: pointer;
   color: var(--hd-bg);
   background: var(--hd-green);
@@ -425,7 +425,7 @@
   padding: 12px;
   background: var(--hd-card);
   border: 1px solid var(--hd-border);
-  border-radius: 10px;
+  border-radius: var(--r-surface);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -439,7 +439,7 @@
   text-align: center;
   padding: 8px 6px;
   background: rgba(255, 255, 255, 0.02);
-  border-radius: 8px;
+  border-radius: var(--r);
 }
 
 /* ------------------------------------------------------------- the chooser
@@ -465,7 +465,7 @@
   padding: 16px;
   background: var(--hd-card);
   border: 1px solid var(--hd-border);
-  border-radius: 12px;
+  border-radius: var(--r-surface);
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
@@ -482,7 +482,7 @@
   width: 100%;
   text-align: left;
   padding: 11px 13px;
-  border-radius: 10px;
+  border-radius: var(--r-surface);
   cursor: pointer;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--hd-border);
@@ -493,7 +493,7 @@
 .hdt-optmark {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -512,7 +512,7 @@
   margin-top: 4px;
   font: 600 13px/1 var(--ui);
   border: none;
-  border-radius: 10px;
+  border-radius: var(--r-surface);
   cursor: pointer;
   background: var(--hd-accent);
   color: var(--hd-bg);

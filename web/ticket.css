@@ -218,7 +218,7 @@
   color: var(--ink-dim);
   background: var(--sel);
   border: none;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   padding: 3px 7px;
   cursor: pointer;
   flex-shrink: 0;
@@ -350,7 +350,7 @@
 .hdt-box {
   width: 15px;
   height: 15px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -529,7 +529,7 @@
 .hdt-optmark {
   width: 16px;
   height: 16px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   flex-shrink: 0;
   display: flex;
   align-items: center;

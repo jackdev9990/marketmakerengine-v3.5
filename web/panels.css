@@ -10,7 +10,7 @@
 .keys-group {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   padding: 10px 12px;
 }
 .keys-group h3 {

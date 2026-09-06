@@ -291,6 +291,26 @@
      filter, and these are controls. */
   --r: 7px;
   --r-surface: 12px;
+  /* THE CONTROL CORNER OF THE TOUCH LAYER. The phone chips its controls at eight - rounder than
+     the desktop's seven because a thumb reads a corner differently than a cursor does - and a
+     score of mobile rules spelled that eight by hand. One token, so an appearance can tune the
+     touch layer's corner the way --r tunes the desktop's, without hunting literals. */
+  --r-ctl: 8px;
+  /* THE HAIRLINE. Every divider between sections is this: the ink itself at a tenth, so a line
+     separates without shouting and survives both chrome palettes by construction. Dividers that
+     need to shout are a design fault, not a token gap. */
+  --hairline: color-mix(in srgb, var(--ink) 10%, transparent);
+
+  /* THE SPACING GRID. Four steps and a jump: 4 for hairline gaps inside a component, 8 for the
+     gap between controls, 12 for a component's inner padding, 16 for a panel's, 24 for a
+     section's. New work spells its margins from these; legacy paddings converge as each is
+     touched, because a sweep that moved every padding at once would be a sweep nobody could
+     review. The scale is the law; the migration is incremental. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
   /* THE THIRD RADIUS, and the reason there is one. Twenty-one places had hard-coded 3px or 6px
      for a thing too small to take the control radius - a 14px source mark, an inner chip, a
      swatch. Hard-coded is the problem: an appearance that squares the product off to 1px left
@@ -433,7 +453,7 @@ input[type="radio"]:focus-visible { outline: 1px solid var(--focus); outline-off
      flip with the theme. It was a frozen blue-slate. */
   scrollbar-color: var(--line-2) transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
+*::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: var(--r-sm); }
 *::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
 *::-webkit-scrollbar-track { background: transparent; }
 
@@ -629,7 +649,7 @@ input[type="number"] {
   padding: 5px;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 28px rgba(0, 0, 0, .45);
 }
 .toolfly-head {
@@ -702,7 +722,7 @@ input[type="number"] {
   padding: 3px 7px;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .3);
   color: var(--ink);
   font-size: var(--t-sm);
@@ -2210,7 +2230,7 @@ body.panel { position: relative; }
   padding: 5px 9px;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   /* The pop elevation, from the token rather than by hand: a tooltip floats the way a menu
      floats, and a private second shadow recipe here was one of the six the chrome carried. */
   box-shadow: var(--elev-pop);

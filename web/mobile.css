@@ -150,7 +150,7 @@
     font-size: var(--t-lg);
     height: var(--m-ctl);
     padding: 0 10px;
-    border-radius: 8px;
+    border-radius: var(--r-ctl);
     /* The one that gives: 1000PEPEUSDT is fourteen characters and the four controls beside it
        are not negotiable. Ellipsis rather than a clip, because a word that ends mid-letter is
        the exact texture people call generated. */
@@ -167,7 +167,7 @@
     padding: 0 6px 0 9px;
     font-weight: var(--w-semi);
     font-size: var(--t-md);
-    border-radius: 8px;
+    border-radius: var(--r-ctl);
   }
 
   /* ----------------------------------------------------------- the tick */
@@ -193,7 +193,7 @@
     align-items: stretch;
     gap: 0;
     height: var(--m-ctl);
-    border-radius: 8px;
+    border-radius: var(--r-ctl);
     overflow: hidden;
     background: var(--panel-2);
     border: 1px solid var(--line);
@@ -328,7 +328,7 @@
     max-width: 46vw;
     padding: 0 10px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--r-ctl);
     background: transparent;
     color: var(--ink-dim);
     font: var(--w-medium) var(--t-md)/1 var(--ui);
@@ -367,7 +367,7 @@
     width: 28px;
     height: 28px;
     margin-right: -6px;
-    border-radius: 14px;
+    border-radius: var(--r-surface);
     color: var(--ink-faint);
   }
   .mtab-x:active { background: var(--line-2); color: var(--ink); }
@@ -380,7 +380,7 @@
     align-self: center;
     height: var(--m-ctl);
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--r-ctl);
     background: transparent;
     color: var(--ink-dim);
     cursor: pointer;
@@ -389,8 +389,8 @@
   /* THE PAIR AT THE END OF THE ROW is one control with two halves - add a surface, or open the
      menu - welded the way the tick stepper is, with a hairline between them. Two loose identical
      icon buttons a thumb's width apart is two ways to press the wrong one. */
-  .mtabs-add { border-radius: 8px 0 0 8px; }
-  .mtabs-more { border-radius: 0 8px 8px 0; box-shadow: inset 1px 0 0 var(--line); }
+  .mtabs-add { border-radius: var(--r-ctl) 0 0 var(--r-ctl); }
+  .mtabs-more { border-radius: 0 var(--r-ctl) var(--r-ctl) 0; box-shadow: inset 1px 0 0 var(--line); }
   /* It leads the column and never shrinks. `order` because body.panel is a flex column that
      places its children by number (see style.css) - the markup order alone would put it after
      the strip it replaces, which is fine, but leaving the number implicit is how a band ends up
@@ -546,12 +546,12 @@
     -webkit-backdrop-filter: blur(22px) saturate(.9);
     backdrop-filter: blur(22px) saturate(.9);
     border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-    border-radius: 14px;
+    border-radius: var(--r-surface);
     box-shadow: 0 8px 30px rgba(0, 0, 0, .3);
     overflow-y: auto;
     z-index: 45;
   }
-  body.show-rail .rail button { border-radius: 8px; }
+  body.show-rail .rail button { border-radius: var(--r-ctl); }
 
   /* --------------------------------------------------------- bottom bar */
 
@@ -647,7 +647,7 @@
     height: 40px;
     padding: 0 8px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--r-surface);
     background: transparent;
     color: var(--ink);
     font: var(--w-semi) var(--t-lg) var(--ui);
@@ -1035,7 +1035,7 @@
     gap: 8px;
     padding: 4px 16px 10px;
   }
-  .th-preset { height: 44px; font-size: var(--t-lg); border-radius: 10px; }
+  .th-preset { height: 44px; font-size: var(--t-lg); border-radius: var(--r-surface); }
   /* One column, in the order the questions are asked: the theme first, because that is what the
      sun on the toolbar was pressed for, and the type set after. */
   .th-split { flex-direction: column; gap: 0; overflow-y: auto; }
@@ -1138,7 +1138,7 @@
     text-transform: uppercase;
     color: var(--ink-faint);
   }
-  .pp-item { height: 38px; border-radius: 8px; font-size: var(--t-lg); }
+  .pp-item { height: 38px; border-radius: var(--r-ctl); font-size: var(--t-lg); }
   .pp-olabel { font-size: var(--t-lg); }
   .pp-orow { min-height: 44px; font-size: var(--t-lg); }
 
@@ -1451,7 +1451,7 @@
 
   /* The ladder's own strip: the reach stepper and the Book|Tape switch, at thumb size. */
   .ladder-bar { min-height: var(--m-ctl); padding: 4px 8px; }
-  .ladder-step, .ladder-seg { height: 36px; border-radius: 8px; }
+  .ladder-step, .ladder-seg { height: 36px; border-radius: var(--r-ctl); }
   .ladder-step .ctl, .ladder-segbtn { height: 34px; min-height: 34px; padding: 0 14px; font-size: var(--t-md); }
   .ladder-bar .ctl { min-height: 34px; }
 
@@ -1510,7 +1510,7 @@
      is open, so nothing is lost by standing this down. */
   body.view-page .mobilebar { display: none; }
   body.panel .tabs { border-top: 0; border-bottom: 1px solid var(--line); }
-  .tab { border-radius: 8px 8px 0 0; }
+  .tab { border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
 }
 
 /* ------------------------------------------------- the liquidation feed, on a phone
@@ -1824,7 +1824,7 @@
     flex: 1 1 auto;
     height: 36px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-surface);
     background: transparent;
     color: var(--ink-dim);
     font-size: var(--t-sm);

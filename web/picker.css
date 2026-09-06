@@ -20,7 +20,7 @@
   flex: 0 0 auto;
   padding: 0;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   /* a checkerboard UNDER the colour, so a partly transparent swatch reads as transparent rather
      than as a slightly different flat colour */
@@ -49,7 +49,7 @@
   padding: 10px;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
-  border-radius: var(--r-surface, 9px);
+  border-radius: var(--r-surface, var(--r));
   /* elevation comes from the shared recipe in style.css */
   color: var(--ink);
   font: var(--t-sm) var(--ui);
@@ -89,12 +89,12 @@
   width: 192px;
   height: 10px;
   margin: 10px 0 0;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   background: transparent;
   cursor: pointer;
 }
-.cp-slider::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; }
-.cp-slider::-moz-range-track { height: 10px; border-radius: 5px; }
+.cp-slider::-webkit-slider-runnable-track { height: 10px; border-radius: var(--r-sm); }
+.cp-slider::-moz-range-track { height: 10px; border-radius: var(--r-sm); }
 
 .cp-hue {
   background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
@@ -106,7 +106,7 @@
 .cp-alphawrap {
   position: relative;
   margin-top: 10px;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
   background-image:
     linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%),
@@ -118,7 +118,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   background: linear-gradient(to right, transparent, var(--cp-solid, #fff));
   pointer-events: none;
 }
@@ -158,8 +158,8 @@
   background-position: 0 0, 4px 4px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09);
 }
-.cp-before { border-radius: 4px 0 0 4px; }
-.cp-preview { border-radius: 0 4px 4px 0; margin-left: -6px; }
+.cp-before { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+.cp-preview { border-radius: 0 var(--r-sm) var(--r-sm) 0; margin-left: -6px; }
 
 .cp-hex {
   flex: 1 1 auto;
@@ -167,7 +167,7 @@
   height: 24px;
   padding: 0 7px;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   background: var(--bg);
   color: var(--ink);
   font: var(--t-sm) var(--mono);
@@ -267,7 +267,7 @@
   padding: 8px;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
-  border-radius: var(--r-surface, 9px);
+  border-radius: var(--r-surface, var(--r));
   color: var(--ink);
   font: var(--t-sm) var(--ui);
   user-select: none;
@@ -282,7 +282,7 @@
   min-width: 0;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   cursor: pointer;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35);
   transition: transform var(--t-tap) var(--ease);
@@ -304,7 +304,7 @@
 /* The opacity track: the colour itself, fading over a checkerboard. */
 .cc-track { position: relative; flex: 1 1 auto; min-width: 60px; height: 14px; cursor: pointer; touch-action: none; }
 .cc-track::before,
-.cc-track::after { content: ''; position: absolute; inset: 4px 0; border-radius: 3px; }
+.cc-track::after { content: ''; position: absolute; inset: 4px 0; border-radius: var(--r-sm); }
 .cc-track::before {
   background-image:
     linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%),
@@ -356,7 +356,7 @@ input.cc-pct {
   flex: 0 0 auto;
   width: 12px;
   height: 12px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .4);
   background-image:
     linear-gradient(45deg, #35353c 25%, transparent 25%, transparent 75%, #35353c 75%),
@@ -369,7 +369,7 @@ input.cc-pct {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: var(--cc-c, #fff);
   opacity: var(--cc-a, 1);
 }

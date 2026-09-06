@@ -186,7 +186,7 @@
   padding: 0 6px;
   border: 1px solid var(--line-2);
   border-right: 0;
-  border-radius: var(--r) 0 0 3px;
+  border-radius: var(--r) 0 0 var(--r-sm);
   background: var(--bg);
   color: var(--ink);
   font: var(--t-sm) var(--mono);

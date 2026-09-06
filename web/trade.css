@@ -186,7 +186,7 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   height: var(--c-md);
   padding: 0 10px;
 }
-.tp-walleticon { width: 16px; height: 16px; border-radius: 3px; }
+.tp-walleticon { width: 16px; height: 16px; border-radius: var(--r-sm); }
 
 /* --------------------------------------------------------------- the ticket */
 
