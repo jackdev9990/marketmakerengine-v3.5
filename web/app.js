@@ -544,6 +544,15 @@ const SHOWN_DEFAULTS = (() => {
   const d = settingDefaults();
   const out = {};
   for (const path of TAB_SHOWN) out[path] = v(d, path) === true;
+  /* THE PHONE'S DRESS. The composite columns are desktop furniture: 180 of 390 points spent on
+     CPL and CPR before the first candle is placed, which is the "too much stuff" review almost
+     in one number. A new phone tab opens without them - both stay in the indicators list, one
+     touch away - and a desktop dress is unchanged. Not a settings default: SHOWN_DEFAULTS is
+     the tree the tab dress actually reads, so this is the one place a phone default can live. */
+  if (PHONE) {
+    out['cpl.show'] = false;
+    out['cprSettings.show'] = false;
+  }
   return out;
 })();
 
@@ -1441,6 +1450,37 @@ try {
     setV(S.settings, 'cprSettings.period', 'Live DOM');
     localStorage.setItem('orderflow.migrated.cprLiveDom', '1');
     saveSettings(S.settings);
+  }
+  /* One-shot migration: THE PHONE OPENS CLEAN. On a 390pt plot the CPL column (90px) plus the
+     CPR column (90px) plus the profile gutter and the live-edge pad left the candles about a
+     third of the width, with the watermark printed over what remained - three indicators and a
+     monogram dressed the chart before anybody touched a setting, and "too much stuff" is the
+     only honest review of that. A phone starts with the ladder, the candles, the profile
+     gutter and a slim volume pane; every column is one switch away in Chart settings. One
+     shot, so re-arming them sticks - and PHONE-gated, so a desktop opens exactly as it did. */
+  if (!localStorage.getItem('orderflow.migrated.phoneClean')) {
+    if (PHONE) {
+      setV(S.settings, 'chart.showWatermark', false);
+      setV(S.settings, 'vol.height', 64);
+      saveSettings(S.settings);
+      /* The composite columns are NOT settings - they live on each tab's dress (TAB_SHOWN), and
+         the dress is re-applied over the settings tree on every open. So the migration has to
+         reach the tabs themselves or an install that already has tab records would keep both
+         columns however many defaults said otherwise. */
+      try {
+        const tv = JSON.parse(localStorage.getItem('orderflow.tabs.v2') || 'null');
+        if (tv && Array.isArray(tv.tabs)) {
+          for (const t of tv.tabs) {
+            if (t.shown && typeof t.shown === 'object') {
+              t.shown['cpl.show'] = false;
+              t.shown['cprSettings.show'] = false;
+            }
+          }
+          localStorage.setItem('orderflow.tabs.v2', JSON.stringify(tv));
+        }
+      } catch { /* a record we cannot read is left alone */ }
+    }
+    localStorage.setItem('orderflow.migrated.phoneClean', '1');
   }
 } catch { /* private mode: the default simply stays */ }
 
@@ -3090,7 +3130,10 @@ function drawPaneChrome(list, plotW) {
        many words. It sits on a knockout of the ground so it reads over whatever the pane draws,
        and the whole chip is the hit target. */
     const gearHot = S.paneHover && S.paneHover.type === 'settings' && S.paneHover.id === pane.id;
-    const chipLabel = paneChipLabel(pane.id);
+    /* On the phone the chip drops its text: paneFrame already prints the pane's name and value
+       beside it, and "Volume  Volume 609k" on a 390pt header is the word twice. The gear alone
+       is the settings affordance; the label is the pane's own job. */
+    const chipLabel = PHONE ? '' : paneChipLabel(pane.id);
     ctx.font = `600 ${cfg('chart.indicatorLabelFontSize') || 11}px ${PALETTE.uiNum || PALETTE.ui}`;
     const chipW = 22 + ctx.measureText(chipLabel).width + 8;
     paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: Math.max(chipW, COARSE ? 26 : 19), h: COARSE ? 22 : 16 });
@@ -5674,7 +5717,7 @@ function draw() {
          axis column is painted in - so every level tag read as a hole punched through the strip
          while the crosshair's own readout, on the same axis, sat on it as a raised chip. Same
          ground for both now: a tag is a chip, and the axis is the thing it sits on. */
-      axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.panel2, PALETTE.ink, t.colour);
+      axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.panel2, PALETTE.ink, t.colour, null, PHONE);
     }
   }
 
@@ -6570,7 +6613,7 @@ function axisTagH(sizeOverride) {
   return (hpx % 2 ? hpx + 1 : hpx) / grid.dpr;
 }
 
-function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride) {
+function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare) {
   /* The axis font is the default; a caller that owns its own label size may say so. The VWAP does
      - the reference gives its window a "Font size labels" control, and a level you size positions
      off is exactly the one someone wants bigger than the axis furniture around it. */
@@ -6583,19 +6626,25 @@ function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride) {
   const r = MRK.TAG_RADIUS ? grid.snap(MRK.TAG_RADIUS) : 0;
 
   ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
-  ctx.fillStyle = bg;
-  axisTagPath(ctx, left, top, w, h, r);
-  ctx.fill();
-  /* A level's tag is a dark box with a 1px border in the level's colour and WHITE text - measured
-     off the reference, where only the last-price tag is a solid colour fill. Colouring the text
-     instead of the border makes a row of tags read as a list of coloured words; the border reads
-     as the same object as the line it belongs to. */
-  if (border) {
-    const off = grid.hair / 2;
-    ctx.strokeStyle = border;
-    ctx.lineWidth = grid.hair;
-    axisTagPath(ctx, left + off, top + off, w - grid.hair, h - grid.hair, r);
-    ctx.stroke();
+  /* BARE (phone): the level reads as text on the axis strip - no chip, no border. Four boxed
+     chips stacked down a 390pt axis was the busiest thing on the screen, and every one of them
+     repeated a price the line's own dash already points at. The last-price tag keeps its fill
+     (that one is a convention worth keeping); the crosshair readout keeps its chip too. */
+  if (!bare) {
+    ctx.fillStyle = bg;
+    axisTagPath(ctx, left, top, w, h, r);
+    ctx.fill();
+    /* A level's tag is a dark box with a 1px border in the level's colour and WHITE text - measured
+       off the reference, where only the last-price tag is a solid colour fill. Colouring the text
+       instead of the border makes a row of tags read as a list of coloured words; the border reads
+       as the same object as the line it belongs to. */
+    if (border) {
+      const off = grid.hair / 2;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = grid.hair;
+      axisTagPath(ctx, left + off, top + off, w - grid.hair, h - grid.hair, r);
+      ctx.stroke();
+    }
   }
 
   ctx.fillStyle = fg;

@@ -1,3 +1,38 @@
+## 09-06 - THE PHONE OPENS CLEAN (his "defaults take 70% of the screen, everything feels AI")
+
+His phone booted into three indicators he never asked for: CPL column (90px), CPR Live DOM
+column (90px), watermark over what was left, plus boxed axis tags and a bottom bar of grey
+rounded rectangles - on a 390pt plot the candles got the scraps. All gone, live as of
+`app.js?v=20260906h`:
+
+- THE ONE-SHOT `orderflow.migrated.phoneClean` (PHONE only): watermark off, volume pane to
+  64px, and - the part that took two tries - the composite columns off. First try wrote
+  `cpl.show/cprSettings.show` into the settings tree and nothing happened, because indicator
+  visibility does not live there: it lives ON THE TAB (`TAB_SHOWN` / `t.shown`, the dress
+  boot re-applies over settings on every open). So the fix lives where the state lives:
+  `SHOWN_DEFAULTS` returns false for both paths when `PHONE` (new tabs open clean), and the
+  migration rewrites each existing tab's `shown` map once. Desktop untouched - verified.
+- BARE AXIS TAGS: `axisTag()` grew a 9th arg `bare`; the level rows pass `PHONE` and render
+  as text on the axis strip - no chip fill, no border. The last-price tag keeps its solid
+  fill (convention worth keeping) and the crosshair readout keeps its chip.
+- PANE CHIP GOES GEAR-ONLY ON PHONE: paneFrame already prints "Volume 184k" beside the
+  chip, so the chip's own text label made the header say "Volume  Volume 184k".
+- THE HUB SHEET TIGHTENED (mobile.css): rows 52 -> 46px, section heads 14/6 -> 10/4,
+  close button lost its disc (the grip above the sheet already says this floats; the 34px
+  box stays because it is the touch target, not the picture).
+- THE BOTTOM BAR IS TEXT, NOT BOXES: sym-group / tf-group / stepper lose their ground and
+  border on phone; press states keep the --sel ground so the targets still answer.
+- PHONESHOT TAP FIX: the overlay summary row used to start at the CPL gutter's edge
+  (x~97); with the gutter gone it starts at ~10px and is ~84px wide - the old (120,92) tap
+  landed in space. phoneshot.mjs taps (40,92) now; expand/collapse re-verified on pixels.
+
+Gates green on the final build: legend, undef, mrktags, tools, smoke, exoparity, menus,
+indmenu. (verify:css and verify:type fail on OTHER LANES' pre-existing debt - aw-*/lp-*/
+lv-*/pick-* reachability and news/ticket-hd/liqbars type tokens; bisected against the
+pre-change files, identical failures. Not this pass's problem.) 0 page errors on every
+phoneshot run.
+
+## 08-29 - THE PARITY PASS: bid-ask ladder, ladder profile voice, chained opens, and the audit that proved the tape
 # liquiditycharts.xyz - where things stand, 2026-08-29 (exocharts parity lane)
 
 ## 08-29 - THE PARITY PASS: bid-ask ladder, ladder profile voice, chained opens, and the audit that proved the tape

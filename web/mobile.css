@@ -214,6 +214,14 @@
   /* "Tick x" is four words of a bar that has room for none. The row height is what the control
      sets and the value is beside two arithmetic signs; nothing here is ambiguous without it. */
   .stepper .cap { display: none; }
+  /* THE BAR IS TEXT, NOT BOXES. Three grey rounded rectangles behind three words - instrument,
+     period, tick - is exactly the chrome the chart itself just lost: boxes that group nothing,
+     on a strip that is already its own group. A phone bar reads like the platform bars people
+     know: plain controls on the strip, hairline separators gone with the ground they sat on.
+     Press states keep the quiet --sel ground, so the targets still answer the thumb. */
+  :root[data-mobile] .bar .sym-group,
+  :root[data-mobile] .bar .tf-group,
+  :root[data-mobile] .bar .stepper { background: transparent; border-color: transparent; }
   :root[data-mobile] .stepper .ctl.tiny {
     width: var(--m-ctl);
     min-width: var(--m-ctl);
@@ -247,8 +255,6 @@
     min-width: var(--m-ctl);
     height: 100%;
     border: 0;
-    border-left: 1px solid var(--line);
-    border-right: 1px solid var(--line);
     border-radius: 0;
     background: transparent;
     color: var(--ink);
@@ -455,8 +461,11 @@
     width: 34px;
     height: 34px;
     border: 0;
-    border-radius: 17px;
-    background: var(--panel-2);
+    /* No disc behind the x: a circle drawn around a close glyph is furniture on furniture, and
+       the grip above the sheet already says this surface floats. The 34px box stays - it is the
+       touch target, not the picture. */
+    border-radius: 0;
+    background: transparent;
     color: var(--ink-dim);
     cursor: pointer;
   }
@@ -470,7 +479,7 @@
     padding-bottom: calc(10px + env(safe-area-inset-bottom));
   }
   .msheet-section {
-    padding: 14px 16px 6px;
+    padding: 10px 16px 4px;
     color: var(--ink-faint);
     font-size: var(--t-xs);
     font-weight: var(--w-semi);
@@ -482,7 +491,7 @@
     align-items: center;
     gap: 12px;
     width: 100%;
-    min-height: 52px;
+    min-height: 46px;
     padding: 0 16px;
     border: 0;
     border-radius: 0;
