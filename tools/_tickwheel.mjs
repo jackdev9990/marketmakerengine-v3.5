@@ -30,19 +30,18 @@ const touchFlick = async (x, y0, y1, ms) => {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 };
 
-const chip = page.locator(':root[data-mobile] .mobilebar .stepper .val').first();
-await chip.tap();
-await page.waitForTimeout(600);
-console.log('tick wheel open:', !!(await page.$('.wp-back')), '| centred:', await page.evaluate(() => document.querySelector('.wp-item.on')?.textContent ?? null));
-await page.screenshot({ path: '_mrk/wheel-05-tick.png' });
-const vr = await page.evaluate(() => { const r = document.querySelector('.wp-view').getBoundingClientRect(); return { x: r.left + r.width / 2, top: r.top, h: r.height }; });
-await touchFlick(vr.x, vr.top + vr.h * 0.7, vr.top + vr.h * 0.25, 140);
-await page.waitForTimeout(1200);
-console.log('after flick centred:', await page.evaluate(() => document.querySelector('.wp-item.on')?.textContent ?? null),
-  '| chip shows:', await page.evaluate(() => document.querySelector('.mobilebar .stepper .val')?.value ?? null),
+/* THE TICK CHIP IS THE SAME DOOR: the wheel is born of the scroll, dies at the drum's rest. */
+const tk = await page.locator(':root[data-mobile] .mobilebar .stepper .val').first().boundingBox();
+const tx = tk.x + tk.width / 2, ty = tk.y + tk.height / 2;
+await touchFlick(tx, ty, ty - 120, 130);
+await page.waitForTimeout(300);
+console.log('tick wheel open:', !!(await page.$('.wp-back')), '| centred:', await page.evaluate(() => document.querySelector('.wp-item.on')?.textContent ?? null),
   '| chip mini:', await page.evaluate(() => document.querySelector('.wp-mini span.c')?.textContent ?? 'NONE'));
-await page.screenshot({ path: '_mrk/wheel-06-tick-picked.png' });
-await page.touchscreen.tap(20, 400);
+await page.screenshot({ path: '_mrk/wheel-05-tick.png' });
+await page.waitForFunction(() => !document.querySelector('.wp-back'), null, { timeout: 6000 });
+console.log('faded after rest:', !(await page.$('.wp-back')),
+  '| chip shows:', await page.evaluate(() => document.querySelector('.mobilebar .stepper .val')?.value ?? null),
+  '| mini gone:', await page.evaluate(() => !document.querySelector('.wp-mini')));
 console.log('page errors:', errs.length, errs.slice(0, 5));
 await browser.close();
 

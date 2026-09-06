@@ -38,27 +38,26 @@ const touchFlick = async (x, y0, y1, ms, liftHold) => {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 };
 
-/* open the period wheel (press on the chip - the temp surface appears on pointerdown) */
-await page.tap('#tfBtn');
-await page.waitForTimeout(600);
-console.log('period wheel open:', await open(), '| centred:', await centre());
+/* THE CHIP IS THE DOOR (gesture-bound wheel): a plain tap opens nothing - the wheel is born of
+   the SCROLL on the chip, lives while the gesture lives, and fades itself out once the drum
+   comes to rest after the release. */
+const tb = await page.locator('#tfBtn').boundingBox();
+const cx = tb.x + tb.width / 2, cy = tb.y + tb.height / 2;
+
+/* chip flick: the wheel opens mid-gesture, spins, and the release coasts into a settle */
+await touchFlick(cx, cy, cy - 160, 110, 0);
+await page.waitForTimeout(350);          /* mid-coast - the wheel is up, the mini with it */
+console.log('open during gesture+coast:', await open(), '| centred:', await centre());
 await page.screenshot({ path: '_mrk/wheel-01-period.png' });
+await page.waitForFunction(() => !document.querySelector('.wp-back'), null, { timeout: 6000 });
+console.log('faded itself after the drum rested:', !(await open()),
+  '| tfBtn label:', await page.evaluate(() => document.querySelector('#tfBtn')?.textContent.trim()),
+  '| chip mini drum:', await page.evaluate(() => document.querySelector('.wp-mini span.c')?.textContent ?? 'NONE'));
 
-/* flick up hard - the wheel should coast, decelerate, snap, and apply */
-const vr = await page.evaluate(() => { const r = document.querySelector('.wp-view').getBoundingClientRect(); return { x: r.left + r.width / 2, top: r.top, h: r.height }; });
-await touchFlick(vr.x, vr.top + vr.h * 0.75, vr.top + vr.h * 0.15, 120, 0);
-await page.waitForTimeout(1400);   /* coast + snap + settle - inside the 1.1s post-settle fade */
-const afterFlick = await centre();
-console.log('after flick centred:', afterFlick,
-  '| chip in sync:', await page.evaluate(() => document.querySelector('#tfBtn')?.firstChild?.textContent?.trim()),
-  '| chip mini drum:', await page.evaluate(() => document.querySelector('.wp-mini span.c')?.textContent ?? 'NONE'),
-  '| tfBtn label:', await page.evaluate(() => document.querySelector('#tfBtn')?.textContent.trim()));
-await page.screenshot({ path: '_mrk/wheel-02-flicked.png' });
-
-/* slow short drag (no flick) - must still snap to a valid row, never stop between */
-await touchFlick(vr.x, vr.top + 70, vr.top + 110, 400, 0);
-await page.waitForTimeout(650);   /* snap done (~300ms) - read inside the 1.1s post-settle window */
-console.log('after slow drag centred:', await centre());
+/* slow short drag on the chip (no flick velocity) - must still snap to a valid row, never stop
+   between; read the gap while the wheel is still up, just before its own fade */
+await touchFlick(cx, cy, cy - 60, 400, 0);
+await page.waitForTimeout(500);          /* snap done (~300ms); the fade lands at ~640ms */
 const snapped = await page.evaluate(() => {
   const on = document.querySelector('.wp-item.on');
   const cursor = document.querySelector('.wp-cursor');
@@ -68,21 +67,15 @@ const snapped = await page.evaluate(() => {
   return { gap: Math.abs((r.top + r.height / 2) - (c.top + c.height / 2)), value: on.textContent };
 });
 console.log('snap check (centre gap px):', JSON.stringify(snapped));
+await page.waitForFunction(() => !document.querySelector('.wp-back'), null, { timeout: 6000 });
 
-/* tap outside dismisses */
-await page.touchscreen.tap(20, 400);
+/* the symbol wheel, same grammar */
+const sb = await page.locator('#symBtn').boundingBox();
+const sx = sb.x + sb.width / 2, sy = sb.y + sb.height / 2;
+await touchFlick(sx, sy, sy - 100, 150, 0);
 await page.waitForTimeout(300);
-console.log('dismissed by outside tap:', !(await open()));
-
-/* the symbol wheel */
-await page.tap('#symBtn');
-await page.waitForTimeout(400);
-console.log('symbol open @400:', await open(), await centre());
-await page.waitForTimeout(1100);
-console.log('symbol open @1500:', await open(), '| centred:', await centre());
-const nItems = await page.evaluate(() => document.querySelectorAll('.wp-item').length);
-console.log('symbol wheel rows:', nItems);
-await page.screenshot({ path: '_mrk/wheel-03-symbol.png' });
+console.log('symbol open after chip scroll:', await open(),
+  '| rows:', await page.evaluate(() => document.querySelectorAll('.wp-item').length));
 
 /* pick the row one step down: tap an item below centre, let it snap, check the ticker */
 await page.evaluate(() => {
@@ -92,11 +85,12 @@ await page.evaluate(() => {
   (below[0] || items[0])?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 3, pointerType: 'touch', isPrimary: true, clientY: 300 }));
   (below[0] || items[0])?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 3, pointerType: 'touch', isPrimary: true, clientY: 300 }));
 });
-await page.waitForTimeout(1200);
+await page.waitForTimeout(600);
 console.log('symbol wheel centred after tap-pick:', await centre());
-await page.screenshot({ path: '_mrk/wheel-04-symbol-picked.png' });
-await page.touchscreen.tap(20, 400);
-await page.waitForTimeout(300);
+await page.screenshot({ path: '_mrk/wheel-03-symbol.png' });
+await page.waitForFunction(() => !document.querySelector('.wp-back'), null, { timeout: 6000 });
+console.log('picked symbol applied + wheel gone:',
+  await page.evaluate(() => document.querySelector('#symBtn .tk-base')?.textContent), !(await open()));
 
 console.log('page errors:', errs.length, errs.slice(0, 5));
 await browser.close();

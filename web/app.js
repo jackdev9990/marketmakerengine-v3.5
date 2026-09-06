@@ -52,7 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906q';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906r';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10032,35 +10032,33 @@ function switchInstrument(row) {
    the order the machine already ranks it, on an endless drum; the searchable sheet stays one
    link away under the drum for anything that list does not carry.
 
-   THE WHEEL IS A TEMP SURFACE: it appears on PRESS on the chip (not on click, not as a modal to
-   close), lives while the gesture lives, and fades itself a beat after the drum settles. Two
-   helpers below wire every chip the same way:
+   THE WHEEL IS A TEMP SURFACE: it is born of the SCROLL on the chip (not a tap, not a modal to
+   close), lives only while the gesture lives, and fades itself out once the drum comes to rest.
+   One helper wires every chip the same way:
 
-   - phoneOpenOnPress: press = open. The chip's own click path stands down on a phone, because
-     the click fires after the press already opened the wheel.
-   - phoneWheelChip: while the wheel is open the chip is the drum's SECOND SURFACE - its label
-     runs in sync (onSync), and a drag ON the chip spins the drum directly, forwarding synthetic
-     pointers. One wheel, two pieces of glass, one position. */
-const phoneOpenOnPress = (node, open) => {
+   - phoneWheelDoor: the chip's PRESS does not open the wheel - the SCROLL does. The menu is born
+     the moment the finger actually travels (6px), so it exists only while the gesture lives:
+     keep spinning, or lift, and when the drum comes to rest the wheel fades itself out
+     (transient mode in wheel-picker.js). A plain tap never opens anything. While the wheel is
+     open the chip is the drum's SECOND SURFACE - its label runs in sync (onSync), and a drag ON
+     the chip spins the drum directly, forwarding synthetic pointers. One wheel, two pieces of
+     glass, one position. */
+const phoneWheelDoor = (node, open) => {
   node.addEventListener('pointerdown', (e) => {
-    if (!PHONE || isWheelOpen()) return;
-    open();
-  });
-};
-const phoneWheelChip = (node) => {
-  node.addEventListener('pointerdown', (e) => {
-    if (!PHONE || !isWheelOpen()) return;
+    if (!PHONE) return;
     e.preventDefault();
     try { node.setPointerCapture(e.pointerId); } catch { /* forward anyway */ }
-    /* The press that OPENED the wheel is this same gesture when the wheel was opened by this
-       chip - forwarding it would inject a phantom tap-settle. So the drum only hears the drag
-       once the finger has actually travelled. */
-    let started = false;
     const startY = e.clientY;
+    let started = false;
+    if (isWheelOpen()) {   /* pressing an open wheel's chip: the drag forwards from the press */
+      started = true;
+      wheelForward('pointerdown', startY);
+    }
     const mv = (ev) => {
       if (!started) {
         if (Math.abs(ev.clientY - startY) < 6) return;
         started = true;
+        open();   /* born of the scroll - the drum's rest takes it away again */
         wheelForward('pointerdown', startY);
       }
       wheelForward('pointermove', ev.clientY);
@@ -10070,6 +10068,7 @@ const phoneWheelChip = (node) => {
       node.removeEventListener('pointerup', up);
       node.removeEventListener('pointercancel', up);
       if (started) wheelForward('pointerup', ev.clientY);
+      /* a release with no scroll behind it: nothing was ever opened, nothing to close */
     };
     node.addEventListener('pointermove', mv);
     node.addEventListener('pointerup', up);
@@ -10189,8 +10188,10 @@ function openPhoneSymbolWheel() {
     },
   });
 }
-phoneOpenOnPress($('symBtn'), () => { if (!S.pairs.length) loadCatalogue().then(openPhoneSymbolWheel); else openPhoneSymbolWheel(); });
-phoneWheelChip($('symBtn'));
+/* The catalogue warms on the press so the scroll-start open is synchronous; the wheel itself
+   opens on the scroll (phoneWheelDoor) and dies when the drum rests. */
+$('symBtn').addEventListener('pointerdown', () => { if (!S.pairs.length) loadCatalogue(); });
+phoneWheelDoor($('symBtn'), () => { if (!S.pairs.length) loadCatalogue().then(openPhoneSymbolWheel); else openPhoneSymbolWheel(); });
 
 $('symBtn').addEventListener('click', async () => {
   if (PHONE) return;   // the press on the chip already opened the wheel - see phoneOpenOnPress
@@ -10265,10 +10266,9 @@ $('venueBtn').addEventListener('click', () => $('symBtn').click());
  * everybody actually presses. Two doors to the same question, one of them unusable, is the
  * navigation complaint in miniature. */
 $('tfBtn').addEventListener('click', () => { if (!PHONE) api.action('period'); });
-/* The period wheel opens on PRESS and lives only while the gesture does - see phoneOpenOnPress.
+/* The period wheel opens on the SCROLL and lives only while the gesture does - see phoneWheelDoor.
    The chip itself is the wheel's second surface: its label runs in sync, and a drag on it spins. */
-phoneOpenOnPress($('tfBtn'), openPhonePeriod);
-phoneWheelChip($('tfBtn'));
+phoneWheelDoor($('tfBtn'), openPhonePeriod);
 
 /* The favourite timeframes, inline. Fixed set rather than user-curated for now: these six cover
  * what footprint traders actually run, and a curation UI is not worth its weight until someone
@@ -10596,8 +10596,7 @@ function openPhoneTickWheel() {
 }
 if (PHONE) {
   $('tickVal').readOnly = true;
-  phoneOpenOnPress($('tickVal'), openPhoneTickWheel);
-  phoneWheelChip($('tickVal'));
+  phoneWheelDoor($('tickVal'), openPhoneTickWheel);
 }
 
 const cycle = (path) => {

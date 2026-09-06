@@ -93,11 +93,13 @@ export function openWheelPicker(spec) {
   if (start < 0) start = 0;
   activeSpec = spec;
 
-  /* TRANSIENT MODE (spec.transient): the wheel is a temp surface, not a modal. A settle arms a
-     fade; a fresh open arms a longer one, so a stray open cleans itself up; and ANY touch on the
-     panel - or a chip drag forwarded in - disarms both, because the wheel belongs to the hand
-     that holds it. */
+  /* TRANSIENT MODE (spec.transient): the wheel lives only while the hand lives. It is born of the
+     chip scroll that opened it; a touch anywhere on the panel - or a chip drag forwarded in -
+     holds it up while the finger is down; and when the drum comes to REST it fades itself out,
+     a short beat after, so the landed row is seen. A stray open - the panel up with nobody
+     spinning it - cleans itself up too. */
   let onSettle = spec.onSettle;
+  let onIdle = null;
   let disarmFade = null;
   let armStray = null;
   if (spec.transient) {
@@ -106,18 +108,18 @@ export function openWheelPicker(spec) {
        one that replaced it (a stale stray timer would close the new wheel mid-gesture). */
     const fadeMine = () => { if (root === back) fadeOutWheelPicker(); };
     disarmFade = () => { clearTimeout(t); clearTimeout(stray); };
-    onSettle = (v) => {
-      spec.onSettle(v);
-      clearTimeout(stray);
+    onSettle = (v) => { spec.onSettle(v); clearTimeout(stray); };
+    /* THE DRUM CAME TO REST - the reason the menu existed is over. */
+    onIdle = () => {
       clearTimeout(t);
-      t = setTimeout(fadeMine, 1500);
+      t = setTimeout(fadeMine, 400);
     };
     armStray = () => {
       clearTimeout(stray);
       stray = setTimeout(fadeMine, 3500);
     };
   }
-  const drumSpec = { ...spec, onSettle };
+  const drumSpec = { ...spec, onSettle, onIdle };
 
   const back = el('div', 'wp-back');
   const panel = el('div', 'wp-panel');
@@ -132,6 +134,8 @@ export function openWheelPicker(spec) {
   activeView = view;
   if (disarmFade) {
     panel.addEventListener('pointerdown', disarmFade, true);
+    /* Synthetic forwards from the chip don't bubble - the drum itself must hold the wheel up. */
+    view.addEventListener('pointerdown', disarmFade, true);
     armStray();   /* a stray open - touched, never spun - cleans itself up */
   }
 
@@ -244,6 +248,7 @@ function drum(spec, startIndex) {
         paint();
         mode = 'idle';
         settle();
+        spec.onIdle?.();   /* the drum is at rest - transient mode fades the wheel from here */
         return;
       }
       raf = requestAnimationFrame(step);
@@ -294,6 +299,7 @@ function drum(spec, startIndex) {
         return;
       }
       settle();
+      spec.onIdle?.();     /* a lift with nowhere to go is still a rest - the wheel may go */
       return;
     }
     /* Velocity off the last ~90ms of travel - a flick is a statement about momentum, not
