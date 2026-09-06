@@ -23,7 +23,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260906i';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -3169,11 +3169,10 @@ function drawPaneChrome(list, plotW) {
      * "there is more below" - and these MOVE a pane. The owner sent a picture of the two arrows
      * and the cross he wanted; they are Phosphor arrow-up, arrow-down and x, the same set every
      * other glyph in this product comes from, so they carry its weight and its terminals. */
-    /* Reorder is a POINTER action. On a phone the two chevrons sat in the middle of every pane
-       header - ten glyphs down a 390pt screen, for a drag-and-drop nobody performs with a thumb -
-       and they landed exactly where the pane's own value wants to be. The panes are still
-       reorderable from the indicators hub; here, touch keeps settings and close. */
-    const icons = COARSE ? ['close'] : ['close', 'up', 'down'];
+    /* Reorder is a POINTER action, and the owner asked where the arrows went: dropping them
+       on the phone dropped the only way to move a pane with a thumb. Back on every pane,
+       hard against the right edge where they no longer sit on the header text. */
+    const icons = ['close', 'up', 'down'];
     /* Wider spacing under a coarse pointer, or the grown hit boxes overlap and the middle icon
        becomes unhittable - three targets that share edges are one target with three pictures. */
     const step = COARSE ? 26 : 16;
@@ -8706,6 +8705,11 @@ const endDrag = (e) => {
   timeDrag = null;
   paneDrag = null;
   applyCursor();
+  /* A TAP IS NOT A HOVER. pointerdown plants the cross at the touch and an ordinary lift used
+     to leave it standing - a dashed vertical parked on the live candle with nothing to dismiss
+     it ("it's a glitch", verbatim). The readout path always cleaned up; the plain tap and the
+     pan do now as well. A desktop mouse keeps its cross: the pointer is still over the chart. */
+  if (e && e.pointerType === 'touch') dropCursor();
   if (wasDragging) maybeLoadMore();
 };
 cv.addEventListener('pointerup', endDrag);

@@ -48,7 +48,7 @@ const COARSE_UI = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coa
  * A coarse pointer gets ONE button (close) rather than three, so it also gets the room back -
  * which is most of why the phone could not fit "Open Interest  Bybit BTCUSD" before. */
 export const paneChromeLeft = (geom) =>
-  (geom.barsW ?? geom.plotW) - (COARSE_UI ? 1 * 26 : 3 * 17) - 14;
+  (geom.barsW ?? geom.plotW) - (COARSE_UI ? 3 * 26 : 3 * 17) - 14;
 
 /* Shorten a string until it fits `max` pixels in the current font, with an ellipsis. Widths come
  * from the shared measure cache: this runs per pane per frame, and the binary trim asks for the
@@ -713,6 +713,10 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       const top = Math.round(Math.min(y(o.open), y(o.close)));
       const h = Math.round(carried ? 1 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open))));
       ctx.fillStyle = col;
+      /* THE BODY IS SEE-THROUGH, THE WICK IS NOT. Bodies draw at 70% so the session field and
+         the grid read through the ribbon; the hairline wick keeps its full ink so the range
+         stays exact. Owner: "lower opacity like 70% ... the wick is plain 100%." */
+      ctx.globalAlpha = 0.7;
       /* Carried readings run the FULL slot, edge to shared edge: consecutive flats fuse into one
          stepped ribbon with no seams. Directional candles keep their inset - they are meant to
          stand apart. Both boundaries are rounded, so the fuse is exact and so is the inset; the
@@ -726,6 +730,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
          has just been snapped takes it straight back off the grid on any scaled display, which is
          how a careful bar ends up soft on exactly the edge the inset was drawn to sharpen. */
       else ctx.fillRect(s0 + oneDev, st, Math.max(oneDev, s1 - s0 - 2 * oneDev), sh);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -1145,7 +1150,7 @@ const fpbsHeat = (t, high, steps, stopPct) => rampColor(
   steps,
   stopPct,
   {
-    colorHighPos: deepen(high, 0.7), colorHighNeg: deepen(high, 0.7),
+    colorHighPos: deepen(high, 0.6), colorHighNeg: deepen(high, 0.6),
     autoLowColor: false, colorLow: high,
   },
   1,
@@ -1373,6 +1378,11 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   const dashW = ctx.measureText('–').width;
   const anyTextFits = barW - 1 >= Math.max(1, cfg.minTextWidth ?? 5);
 
+  /* THE STRIP SETS ITS OWN BASELINE. Nothing here set one, so the figures inherited whatever
+     the last painter left - and a stray 'middle' from any earlier draw seated every figure
+     low in its cell, which is the owner's "not centered in those boxes" on installs whose
+     enabled panes draw in a different order. Alphabetic, once, before the first figure. */
+  ctx.textBaseline = 'alphabetic';
   slots.forEach((row, ri) => {
     const name = row.type;
     const get = rowGetter(row);
@@ -1599,8 +1609,14 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       const cw = Math.max(onePx, cx1 - cx0);
       const chh = Math.max(onePx, cy1 - cy0);
       if (cellFill) {
+        /* QUIETER CELLS. Full-chroma fills across three rows read as three solid colour bands
+           - "bulky and cheap", the owner's words - not as a heat table. 85% lets the pane
+           ground darken the chroma a step without touching the ramp's shape, and the white
+           figures on top keep their contrast. */
+        ctx.globalAlpha = 0.85;
         ctx.fillStyle = cellFill;
         ctx.fillRect(cx0, cy0, cw, chh);
+        ctx.globalAlpha = 1;
       }
       if (!pass && row.filterBorder) {
         ctx.strokeStyle = signed ? (v >= 0 ? upCol : downCol) : upCol;
@@ -1688,11 +1704,14 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   if (cfg.showLabel !== false) {
     const names = slots.map((r) => (r.type === 'Delta' && r.source === 'Max. delta' ? 'Max. delta'
       : r.type === 'Delta' && r.source === 'Min. delta' ? 'Min. delta' : r.type));
-    const lx = cfg.legendLeft ? 6 : gutterXOf(geom, plotW);
+    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+    let wMax = 0;
+    for (const n of names) wMax = Math.max(wMax, textW(ctx, n));
+    /* On a phone the gutter column starts past the plot and the panel ran off the glass -
+       the close X and "Volume" clipped mid-word at the screen edge. Clamped to the wall. */
+    const lx = cfg.legendLeft ? 6
+      : Math.min(gutterXOf(geom, plotW), (geom.fullW ?? plotW) - wMax - 26);
     if (cfg.showLabelBg !== false) {
-      ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
-      let wMax = 0;
-      for (const n of names) wMax = Math.max(wMax, textW(ctx, n));
       ctx.fillStyle = PALETTE.panel;
       const ly0 = snapPx(pane.y + 1);
       ctx.fillRect(snapPx(lx - 5), ly0, snapPx(Math.ceil(wMax) + 22), snapPx(pane.y + pane.h - 1) - ly0);
