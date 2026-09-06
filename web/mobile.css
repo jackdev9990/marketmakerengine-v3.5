@@ -1749,14 +1749,14 @@
   /* TWO COLORS, the owner's words: plain WHITE text on a low-opacity BLACK panel. No border, no
      shadow, no boxes, no accents - the words are the whole interface. */
   .wp-panel {
-    width: min(280px, calc(100vw - 48px));
-    border-radius: 20px;
+    width: min(272px, calc(100vw - 44px));
+    border-radius: 26px;
     border: 0;
     box-shadow: none;
     background: rgba(0, 0, 0, .38);
     -webkit-backdrop-filter: blur(18px);
     backdrop-filter: blur(18px);
-    padding: 8px;
+    padding: 6px;
     animation: wp-pop .24s cubic-bezier(.32, .72, 0, 1);
   }
   .wp-back.wp-out { opacity: 0; transition: opacity .22s var(--ease); }
@@ -1764,13 +1764,13 @@
   @keyframes wp-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
   .wp-view {
     position: relative;
-    height: 308px;          /* seven rows - the window the reference shows */
+    height: 238px;          /* five rows - tighter window, the barrel fills the panel */
     overflow: hidden;
     touch-action: none;
-    perspective: 700px;
+    perspective: 620px;     /* closer eye - the curve reads, not just the fade */
     cursor: grab;
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
   }
   .wp-band { position: absolute; inset: 0; transform-style: preserve-3d; }
   .wp-item {

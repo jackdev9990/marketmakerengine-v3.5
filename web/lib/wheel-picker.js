@@ -186,6 +186,13 @@ function drum(spec, startIndex) {
 
   const paint = () => {
     const centre = view.clientHeight / 2;
+    /* THE CYLINDER. Rows sit ON a drum, not on a line: the row `rel` steps from the centre is
+       `rel * THETA` radians round the barrel, so its height is the ARC (R*sin) - neighbours
+       barely move apart near the centre and the far rows bunch and flatten against the curve.
+       The tilt is the tangent to that same curve, which is what makes a flick read as spin
+       rather than a list sliding under a gradient. */
+    const RADIUS = 132;      /* px - barrel radius */
+    const THETA = 0.32;      /* rad per row (~18 deg) - how fast the barrel turns */
     for (let i = 0; i < N; i++) {
       const rel = wrap(i - pos);
       const n = items[i];
@@ -194,16 +201,17 @@ function drum(spec, startIndex) {
         continue;
       }
       if (n.style.display === 'none') n.style.display = '';
-      const d = Math.abs(rel);
-      n.style.transform = 'translateY(' + (centre + rel * ROW - ROW / 2).toFixed(2) + 'px)'
-        + ' rotateX(' + Math.max(-28, Math.min(28, rel * -14)).toFixed(1) + 'deg)'
-        + ' scale(' + (1 - Math.min(0.34, d * 0.1)).toFixed(3) + ')';
-      /* The reference picker's fade is STEEPER than the iOS drum's: one step out is already half
-         gone, and by three steps the row is a ghost stacked behind its neighbour. The centre row
-         does the emphasizing (larger, heavier ink in the sheet); the drum only needs to make
-         everything that is not the answer quiet. */
-      n.style.opacity = Math.max(0.07, 1 - d * 0.32).toFixed(2);
-      n.classList.toggle('on', d < 0.5);
+      const ang = rel * THETA;
+      const y = RADIUS * Math.sin(ang);               /* arc height, not rows * ROW */
+      const d = Math.abs(ang);
+      n.style.transform = 'translateY(' + (centre + y - ROW / 2).toFixed(2) + 'px)'
+        + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
+        + ' scale(' + (1 - Math.min(0.28, d * 0.22)).toFixed(3) + ')';
+      /* Ink falls off with the cosine of the turn - the natural dim of a surface curving away
+         from the light, steeper than a linear fade and flat-zero at the mask. */
+      const c = Math.cos(ang);
+      n.style.opacity = (c * c * c).toFixed(3);
+      n.classList.toggle('on', Math.abs(rel) < 0.5);
     }
     sync();
   };
