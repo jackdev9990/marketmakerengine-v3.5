@@ -9,6 +9,7 @@
  */
 
 import { lucide } from './icons.js';
+import { pulse } from './haptics.js';
 
 const LS_KEY = 'orderflow.windows.v1';
 const EDGE = 6; // grab band for resizing, px
@@ -204,6 +205,7 @@ export function openWindow(opts) {
   const bClose = el('button', 'win-btn win-close');
   bClose.appendChild(lucide('x', 13));
   bClose.title = 'Close';
+  bClose.addEventListener('pointerdown', () => pulse());
   controls.append(bMin, bMax, bClose);
   head.append(titleEl, controls);
 

@@ -8,6 +8,7 @@
  */
 
 import { lucide } from './icons.js';
+import { pulse } from './haptics.js';
 
 const KEY = 'orderflow.tabs.v2';
 /* Every PANEL owns its tabs. The first panel keeps the legacy key, so nothing anyone had is
@@ -144,6 +145,7 @@ export function renderTabs(el, state, handlers) {
     x.className = 'tab-x';
     x.appendChild(lucide('x', 11));
     x.title = 'Close tab';
+    x.addEventListener('pointerdown', () => pulse());
     x.addEventListener('click', (e) => {
       e.stopPropagation();
       handlers.onClose(i);

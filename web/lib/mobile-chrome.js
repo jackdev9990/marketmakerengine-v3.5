@@ -24,6 +24,7 @@
  */
 
 import { lucide } from './icons.js';
+import { pulse } from './haptics.js';
 import { VIEWS, viewIcon } from './views.js';
 
 const el = (tag, cls, text) => {
@@ -78,6 +79,7 @@ export function renderMobileTabs(host, state, handlers) {
       x.setAttribute('role', 'button');
       x.setAttribute('aria-label', 'Close this view');
       x.appendChild(lucide('x', 13));
+      x.addEventListener('pointerdown', () => pulse());
       x.addEventListener('click', (e) => {
         e.stopPropagation();
         handlers.onClose(i);
@@ -163,6 +165,7 @@ export function openSheetShell(spec) {
   close.type = 'button';
   close.setAttribute('aria-label', 'Close');
   close.appendChild(lucide('x', 16));
+  close.addEventListener('pointerdown', () => pulse());
   close.addEventListener('click', closeSheet);
   head.appendChild(close);
   sheet.appendChild(head);

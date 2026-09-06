@@ -12,6 +12,7 @@
  */
 
 import { renderWebLinks } from './weblinks.js';
+import { pulse } from './haptics.js';
 /* THE VIEWS ARRIVE WHEN THEY ARE OPENED.
  *
  * Seven static imports here put 433 KB of source - the map, the wire, the feed, the profile
@@ -113,6 +114,7 @@ export function showNewTab(handlers, initial) {
   close.title = 'Close this tab';
   close.setAttribute('aria-label', 'Close this tab');
   close.appendChild(lucide('x', 15));
+  close.addEventListener('pointerdown', () => pulse());
   close.addEventListener('click', () => { if (handlers.onClose) handlers.onClose(); });
   host.appendChild(close);
 
@@ -361,13 +363,8 @@ async function stepNews(handlers, cat) {
        question about a coin a headline just named is what it is doing. */
     onSymbol: (sym) => handlers.onCoinPick && handlers.onCoinPick(sym),
     /* And a pill is a door onto the instrument itself, not the picker: the news view already knows
-       which market it means, so it hands over a row rather than a word to search for. It opens in
-       a TAB OF ITS OWN when the caller can do that - the feed is the page the reader is reading,
-       and a click on a ticker should not throw the headline away. */
-    onOpenMarket: (row) => {
-      if (handlers.onOpenInstrumentTab) handlers.onOpenInstrumentTab(row);
-      else if (handlers.onOpenInstrument) handlers.onOpenInstrument(row);
-    },
+       which market it means, so it hands over a row rather than a word to search for. */
+    onOpenMarket: (row) => handlers.onOpenInstrument && handlers.onOpenInstrument(row),
   });
 }
 

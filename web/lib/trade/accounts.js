@@ -42,6 +42,7 @@
  */
 import { fmtUsd, fmtSize, fmtPx } from './format.js';
 import { lucide } from '../icons.js';
+import { pulse } from '../haptics.js';
 
 const KEY_H = 'orderflow.trade.accountsHeight.v1';
 const KEY_C = 'orderflow.trade.accountsCollapsed.v1';
@@ -150,6 +151,7 @@ export function openAccounts(ctx) {
   const x = el('button', 'exacc-x');
   x.append(lucide('x', 11));
   x.title = 'Close the accounts panel';
+  x.addEventListener('pointerdown', () => pulse());
   x.addEventListener('click', () => dock.ctx.closed?.());
   sideHead.appendChild(x);
   const sideList = el('div', 'exacc-list');
