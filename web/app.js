@@ -52,7 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906p';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906q';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10077,47 +10077,62 @@ const phoneWheelChip = (node) => {
   });
 };
 
-/* THE CHIP'S MINI DRUM. While the wheel is open the chip itself stops being a label and becomes
- * a small drum: three rungs of the same list, scrolling with the big wheel frame for frame. The
- * strip floats OVER the chip (fixed, at the chip's rect) rather than inside it - the chip's own
- * chrome() repaint on settle would wipe an in-tree overlay, and this cannot be wiped. The
- * chip's own text goes transparent while the mini is up (it is still updated by onSync, so the
- * handoff on close is seamless). Slot text changes only when the drum's integer row changes;
- * the per-frame cost is one transform. */
+/* THE CHIP'S MINI DRUM. While the wheel is open the chip stops being a label and becomes the big
+ * wheel's smaller self: a black-glass barrel of FIVE rungs of the same list, spinning with the
+ * big drum frame for frame - same arc maths (R*sin of the turn), same tangent tilt, same cos^3
+ * ink - so the phone previews the whole list from the bar, like the panel does from mid-screen.
+ * It floats fixed at body level, rising from the chip's own rect, so a chip repaint on settle
+ * cannot take it down; the chip's own text goes transparent underneath (still updated by
+ * onSync, so the handoff on close is seamless). Slot content changes only when the drum's
+ * integer row changes; the per-frame cost is five transforms. */
 const chipMini = (host, values, opt = {}) => {
   if (!PHONE || !host) return { frame() {}, destroy() {} };
   const N = values.length;
-  const H = 12;   /* px per mini rung - three rungs in a ~36px chip */
+  const H = 14;            /* px per rung */
+  const ROWS = 5;          /* rungs the preview shows - the panel's own window, shrunk */
+  const R = 44;            /* barrel radius: R*THETA ~= H, so spacing matches near the centre */
+  const THETA = 0.32;      /* rad per rung - the panel's own turn rate */
   const at = (i) => values[((i % N) + N) % N];
   const mk = (tag) => document.createElement(tag);
   const box = mk('div'); box.className = 'wp-mini';
-  const strip = mk('div'); strip.className = 'wp-mini-strip';
-  const slots = [1, 0, -1].map((k) => {
-    const s = mk('span');
-    if (k === 0) s.className = 'c';
-    strip.appendChild(s);
-    return s;
-  });
-  box.appendChild(strip);
+  const slots = [];
+  for (let k = 0; k < ROWS; k++) { const s = mk('span'); box.appendChild(s); slots.push(s); }
   const r = host.getBoundingClientRect();
-  box.style.left = `${Math.round(r.left)}px`;
-  box.style.top = `${Math.round(r.top)}px`;
-  box.style.width = `${Math.round(r.width)}px`;
-  box.style.height = `${Math.round(r.height)}px`;
+  const w = Math.max(Math.round(r.width), 96);
+  const h = ROWS * H + 12;
+  box.style.width = `${w}px`;
+  box.style.height = `${h}px`;
+  box.style.left = `${Math.round(r.left + r.width / 2 - w / 2)}px`;
+  box.style.top = `${Math.round(r.bottom - h)}px`;
   document.body.appendChild(box);
   host.classList.add('wp-mini-host');
   const fmt = opt.short ?? ((v) => v);
+  const centre = h / 2;
   let lastBase = null;
+  let lastMid = null;
   return {
     frame(pos) {
       const base = Math.floor(pos);
+      const f = pos - base;
       if (base !== lastBase) {
         lastBase = base;
-        slots[0].textContent = fmt(at(base + 1));
-        slots[1].textContent = fmt(at(base));
-        slots[2].textContent = fmt(at(base - 1));
+        for (let k = 0; k < ROWS; k++) slots[k].textContent = fmt(at(base + k - 2));
       }
-      strip.style.transform = `translateY(${(-(pos - base) * H).toFixed(2)}px)`;
+      const mid = Math.round(f) + 2;   /* the rung nearest the centre line wears the strong ink */
+      if (mid !== lastMid) {
+        if (lastMid != null) slots[lastMid]?.classList.remove('c');
+        slots[mid]?.classList.add('c');
+        lastMid = mid;
+      }
+      for (let k = 0; k < ROWS; k++) {
+        const rel = k - 2 - f;
+        const ang = rel * THETA;
+        const c = Math.cos(ang);
+        slots[k].style.transform = 'translateY(' + (centre + R * Math.sin(ang) - H / 2).toFixed(2) + 'px)'
+          + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
+          + ' scale(' + (1 - Math.min(0.3, Math.abs(ang) * 0.2)).toFixed(3) + ')';
+        slots[k].style.opacity = (c * c * c).toFixed(3);
+      }
     },
     destroy() {
       box.remove();

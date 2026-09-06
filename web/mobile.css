@@ -1805,10 +1805,21 @@
   }
   /* ONLY THE WHEEL (owner's ask): the panel carries no text but the drum's own rows - no title,
      no segment, no link. Nothing to style but the drum. */
-  /* THE CHIP'S MINI DRUM: while the wheel is open the chip stops being a label and becomes a
-     small drum - its own text goes transparent (still updated by onSync underneath) and a
-     three-rung strip overlays it, scrolling with the big wheel frame for frame. Same two
-     colors: white on whatever the chip already is. */
+  /* NO LINES AROUND THE CHIPS (owner's ask): the lower bar itself is the only tab - the symbol,
+     period and tick controls sit on it as bare text, no boxes, no outlines. */
+  :root[data-mobile] .mobilebar #symBtn,
+  :root[data-mobile] .mobilebar #tfBtn,
+  :root[data-mobile] .mobilebar .sym-group,
+  :root[data-mobile] .mobilebar .tf-group,
+  :root[data-mobile] .mobilebar .stepper,
+  :root[data-mobile] .mobilebar .stepper button {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  /* THE CHIP'S MINI DRUM: while the wheel is open the chip grows the big wheel's smaller self -
+     same black glass as the mid-screen panel, five rungs of the same list on the same barrel
+     maths, rising from the chip so the whole list previews from the bar. */
   :root[data-mobile] .wp-mini-host { position: relative; color: transparent; }
   /* The chip's own labels set their own ink (.tk-base, the tick input) - the inherited
      transparent does not reach them, so hide them directly while the mini is up. */
@@ -1818,26 +1829,33 @@
      cannot take it down. */
   .wp-mini {
     position: fixed;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
     overflow: hidden;
+    border-radius: 12px;
+    border: 0;
+    background: rgba(0, 0, 0, .38);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    perspective: 240px;
     pointer-events: none;
     color: #fff;
     z-index: 40;
   }
-  .wp-mini-strip { display: flex; flex-direction: column; will-change: transform; }
-  .wp-mini-strip span {
-    height: 12px;
-    line-height: 12px;
-    font-size: 11px;
-    font-weight: var(--w-semi);
+  .wp-mini span {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 0;
+    height: 14px;
+    line-height: 14px;
+    font-size: 12px;
+    font-weight: var(--w-med);
     text-align: center;
     color: #fff;
     opacity: .38;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
   }
-  .wp-mini-strip span.c { opacity: 1; }
+  .wp-mini span.c { font-size: 14px; font-weight: var(--w-semi); }
   /* The chips are the wheel's SECOND SURFACE: a vertical drag on them spins the drum, so only
      horizontal panning is left to the bar's own scroller. */
   :root[data-mobile] .mobilebar #symBtn,
