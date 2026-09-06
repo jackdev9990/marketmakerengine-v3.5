@@ -1200,3 +1200,50 @@ OPEN in this lane:
 
 Gustav's rule (in auto-memory too): KEEP GOING - his asks, then this list, then quality gaps.
 Bar: expensive/smooth/clean, no AI tells, geometry identical across themes, PORT real DNA.
+# polish pass, 2026-09-06 (evening)
+
+Directive: whole app to TradingView-grade polish. Delivered as a token layer,
+not a repaint.
+
+## What landed (commit d36266a, live, no stamp bump needed on CSS? - polish.css
+is new so both HTML pages changed; hard refresh picks it up)
+
+1. style.css :root: three token groups added -
+   - --r-ctl: 8px (touch-layer control corner; mobile.css now spells it via token)
+   - --hairline: ink @ 10% (divider standard)
+   - --sp-1..5 = 4/8/12/16/24 (spacing grid; law for new work, legacy converges)
+2. Radius sweep (tools/_radius_sweep.py): 91 literals in 20 sheets -> token
+   rungs --r-sm(4)/--r(7)/--r-ctl(8 mobile only)/--r-surface(12). Deliberately
+   NOT tokenized: pills (999px), sheet tops (18-20px), and 1-2px window
+   furniture (crisp corner is the point). Re-run the script after adding
+   sheets; it is idempotent and prints a mixed-declaration check.
+3. web/polish.css (loads LAST, both pages): four laws -
+   - motion budget: paint properties transition on --t-tap/--ease for every
+     interactive element (union list lives there; component sheets keep their
+     own narrower lists, this one wins by order)
+   - press: :active scale(.98) dip on pressables (drum rows exempt - their
+     transform is positioning)
+   - tabular-nums on updating digit fields (.stepper .val .tfq .ps-tf
+     .pp-item .wp-item .tp-pospnl)
+   - prefers-reduced-motion answers for both.
+   New interactive component? Add its class to all three lists in polish.css.
+
+## Verification
+
+- deskshot desktop: intact. phoneshot/_wheelshot: wheel gates green
+  (snap 0px, tap-pick, outside-dismiss), 0 page errors.
+- drawshot green WITH press transform (anchor drags unaffected).
+- LEGEND GATE FAILS - bisected: fails identically with 0fc4937 CSS restored
+  to the live box, so pre-existing/data-dependent, NOT this pass. Leave a
+  future session to root-cause legshot's avwap-anchor subtest.
+
+## Gotchas for next time
+
+- tools/_radius_sweep.py rewrites files with LF and no BOM - fine for the
+  sheets, but do NOT point it at CRLF files you byte-compare.
+- bash scripts scp'd from Windows need `tr -d '\r'` before bash (again).
+- /root/bak-polish/ backup attempt failed (PowerShell ate the loop); rollback
+  = git checkout 0fc4937 -- web/ in /tmp/lc-repo && cp, which was proven to
+  work during the bisect.
+- Dependabot flag on the repo (1 moderate) surfaced on push - pre-existing,
+  unlooked-at.
