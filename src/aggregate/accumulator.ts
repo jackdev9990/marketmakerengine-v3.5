@@ -74,7 +74,9 @@ export class FootprintAccumulator {
       this.bars.set(barTime, bar);
     }
 
-    const level = Math.floor(t.price / this.tickSize) * this.tickSize;
+    /* FLOOR WITH AN EPSILON - see footprint.ts: a naked floor drops a print that divides to
+       2.9999999999999996 into the row below. Rounding artefact, not a placement. */
+    const level = Math.floor(t.price / this.tickSize + 1e-6) * this.tickSize;
     let cell = bar.cells.get(level);
     if (!cell) {
       cell = { price: level, bidVol: 0, askVol: 0, delta: 0, trades: 0 };

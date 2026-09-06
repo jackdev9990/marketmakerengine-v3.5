@@ -115,7 +115,9 @@ export function rollup(bars: readonly FootprintBar[], spec: RollupSpec): Footpri
       if (b.low < low) low = b.low;
       for (const c of b.cells) {
         // re-bucket the fine price level into the coarse one
-        const level = Math.floor(c.price / spec.targetTick) * spec.targetTick;
+        /* FLOOR WITH AN EPSILON - see footprint.ts. Binary floating point puts a quotient that is
+           genuinely an integer a hair below it, and a naked floor re-bins that print a row low. */
+        const level = Math.floor(c.price / spec.targetTick + 1e-6) * spec.targetTick;
         let cell = cells.get(level);
         if (!cell) {
           cell = { price: level, bidVol: 0, askVol: 0, delta: 0, trades: 0 };

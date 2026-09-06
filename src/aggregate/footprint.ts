@@ -53,7 +53,12 @@ export function aggregate(
       barsMap.set(barTime, bar);
     }
 
-    const level = Math.floor(t.price / tickSize) * tickSize;
+    /* FLOOR WITH AN EPSILON. The quotient is binary floating point: a print one venue tick above
+       a row boundary can divide to 2.9999999999999996, and a naked floor drops it into the row
+       BELOW - a 0.3 print landing in the 0.2 row on a 0.1 tick. Prices are exact multiples of
+       the venue tick and the tick is a whole multiple of that, so a real quotient is never
+       within 1e-6 of an integer from below; anything that close is rounding, and rounds up. */
+    const level = Math.floor(t.price / tickSize + 1e-6) * tickSize;
     let cell = bar.cells.get(level);
     if (!cell) {
       cell = { price: level, bidVol: 0, askVol: 0, delta: 0, trades: 0 };

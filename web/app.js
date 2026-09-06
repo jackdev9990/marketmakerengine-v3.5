@@ -2180,7 +2180,11 @@ async function loadBars(extraDaysBack = 0) {
       saveTabs(TABS, PANEL);
       /* Eight of the STORED GRID - see the memo on NEW_TAB_TICK_MULT. gridMult is 1 on an
          instrument whose finest grid IS the venue tick, so this is a no-op there. */
-      setTickMult(want * gridMult());
+      /* UNLESS THE HAND HAS ALREADY SPOKEN. The blank-chart multiple is why every new tab and
+         instrument switch landed on x80 on bitcoin: 8 grid rows of a dollar grid, counted in the
+         0.1 venue ticks the toolbar speaks. A multiplier the user set anywhere outranks it, so
+         the chart they open is the chart they were reading - see lastTickMult. */
+      setTickMult(lastTickMult() || want * gridMult());
       /* AND IT COUNTS AS A CHOICE, so the readable-tick guard stands down for this chart.
          That guard raises any tick that would put more than forty-five rows in the median bar,
          which on bitcoin at fifteen minutes is a live disagreement: his eight-dollar row is about
@@ -4949,6 +4953,7 @@ function draw() {
   const split = mrkWhere === 'Above Candles, behind clusters';
 
   const drawBar = (b, k, phase) => {
+    b = easeLiveBar(b); // the forming bar settles instead of snapping - see liveEase
     const geom = { ...geomBase, x: cplW + k * bw + gap / 2 - panOff, w: cw, cellH };
     let marks = null;
     if (showClusters) {
@@ -7350,6 +7355,56 @@ function stopLive() {
   chrome();
 }
 
+/* THE FORMING BAR SETTLES INSTEAD OF SNAPPING.
+ *
+ * /api/live replaces the forming bar with new totals, and the redraw those totals triggered put
+ * them on screen in one step - a cell reading 40k was 40k the frame after the print, then grew
+ * to 140k with no passage of time in between. The shape was right; the motion was not, and
+ * motion is a lot of what "does this feel alive" means.
+ *
+ * So the PREVIOUS totals ride along with the new ones for a fraction of a second and the
+ * display eases between them - ease-out cubic, a quarter of a second, the numbers arriving the
+ * way the trades did. The chart is never wrong for long: the values settle exactly, and only
+ * the FORMING bar eases, so a cell someone reads from history never moves at all. Cells are
+ * matched by price row, so a level the old bar never had fades in from its first true value
+ * rather than pretending to grow from zero. */
+const liveEase = new Map(); // bar timeStart -> { from: Map(price -> cell), cells, t0 }
+const LIVE_EASE_MS = 240;
+
+/** The eased-over-approximation of `entry.cells` at the entry's current age. */
+function easedCellsOf(entry) {
+  const k = Math.min(1, (performance.now() - entry.t0) / LIVE_EASE_MS);
+  if (k >= 1) return entry.cells;
+  const ease = 1 - Math.pow(1 - k, 3);
+  return entry.cells.map((c) => {
+    const f = entry.from.get(c.price);
+    if (!f) return c;
+    return {
+      price: c.price,
+      bidVol: f.bidVol + (c.bidVol - f.bidVol) * ease,
+      askVol: f.askVol + (c.askVol - f.askVol) * ease,
+      delta: f.delta + (c.delta - f.delta) * ease,
+      trades: (f.trades ?? 0) + ((c.trades ?? 0) - (f.trades ?? 0)) * ease,
+    };
+  });
+}
+
+/** The drawing view of a bar: its eased display totals while a settle is running, itself after. */
+function easeLiveBar(b) {
+  const e = liveEase.get(b.timeStart);
+  if (!e) return b;
+  const k = (performance.now() - e.t0) / LIVE_EASE_MS;
+  if (k >= 1) { liveEase.delete(b.timeStart); return b; }
+  return { ...b, cells: easedCellsOf(e) };
+}
+
+/** Keep frames coming until the running settles are done; the live handler only fires on data. */
+function pumpLiveEase() {
+  if (!liveEase.size) return;
+  schedule();
+  setTimeout(pumpLiveEase, 32);
+}
+
 function startLive() {
   stopLive();
   if (!cfg('data.live')) return;
@@ -7387,6 +7442,15 @@ function startLive() {
            the owner's chart read 19.4M volume on that bar, ours read 2.87M. Volume only grows
            for a fixed window, so more volume is strictly more complete. */
         if (bar.timeStart >= todayStart && bar.volume >= (S.bars[i].volume || 0)) {
+          /* THE EASE CHAINS FROM WHERE THE DISPLAY IS, not from the last totals: a burst of
+             prints one after another reads as continuous growth rather than a restart. */
+          const running = liveEase.get(bar.timeStart);
+          liveEase.set(bar.timeStart, {
+            from: new Map((running ? easedCellsOf(running) : S.bars[i].cells)
+              .map((c) => [c.price, c])),
+            cells: S.bars[i].cells,
+            t0: performance.now(),
+          });
           S.bars[i] = bar;
           replaced++;
         }
@@ -7436,6 +7500,7 @@ function startLive() {
     S.live = true;
     infoRow(S.hover != null ? Replay.visible(S.bars)[S.hover] : null);
     schedule();
+    pumpLiveEase();
   };
   /* A RECONNECT IS NOT AN OUTAGE.
    *
@@ -10132,6 +10197,24 @@ function readableTickRung() {
   return true;
 }
 
+/* THE TICK YOU CHOSE IS THE DEFAULT FOR THE NEXT CHART.
+ *
+ * A blank chart asks for eight GRID rows - which on bitcoin counts eighty exchange ticks, the
+ * "why does it open at 80" - and it asked that on every new tab and every instrument switch,
+ * whatever the user had settled on before. The last multiplier a hand set is kept here and
+ * outranks that default at the first load of any chart, so someone who reads at x20 opens at
+ * x20 the next time too. Raw localStorage: it is a preference, not chart state - clearing site
+ * data clearing it is correct. Counted in EXCHANGE ticks (the toolbar's unit), so it transfers
+ * across instruments that do not share a grid. */
+const lastTickMult = () => {
+  let v = 0;
+  try { v = Number(localStorage.getItem('orderflow.tick.lastMult')); } catch { return 0; }
+  return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+};
+const rememberTickMult = () => {
+  try { localStorage.setItem('orderflow.tick.lastMult', String(tickMult())); } catch { /* private mode */ }
+};
+
 const bumpTick = (d) => {
   S.userTick = true; // stepping is choosing - the readable-tick guard stands down
   const ladder = tickMults();
@@ -10141,6 +10224,7 @@ const bumpTick = (d) => {
   if (d > 0) i = Math.min(ladder.length - 1, ladder[i] <= cur + 1e-9 ? i + 1 : i);
   else i = Math.max(0, i - 1);
   setTickMult(ladder[i]);
+  rememberTickMult();
 };
 $('tickUp').addEventListener('click', () => bumpTick(1));
 $('tickDown').addEventListener('click', () => bumpTick(-1));
@@ -10157,6 +10241,7 @@ function commitTypedTick() {
   const got = setTickMult(Math.round(want));
   // show what was actually applied, which can differ when the grid cannot split that fine
   $('tickVal').value = got;
+  rememberTickMult();
 }
 $('tickVal').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); $('tickVal').blur(); }
@@ -10205,6 +10290,7 @@ if (PHONE) {
       onPick: (id) => {
         S.userTick = true;   // choosing is choosing - the readable-tick guard stands down
         setTickMult(Number(id));
+        rememberTickMult();
       },
     });
   });
