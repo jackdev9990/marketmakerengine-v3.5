@@ -1247,3 +1247,35 @@ is new so both HTML pages changed; hard refresh picks it up)
   work during the bisect.
 - Dependabot flag on the repo (1 moderate) surfaced on push - pre-existing,
   unlooked-at.
+# wheel 1:1 restyle + third wheel, 2026-09-06 (night)
+
+Owner brought reference screenshots (TradingView mobile). All three phone
+wheels now match it 1:1. Commit c6ea419, stamps app.js?v=20260906m.
+
+## Changes
+- wheel-picker.js: header/close GONE (spec.title is now the panel's
+  aria-label only); spec.label(value) for display text; spec.decorate(el, v)
+  for row furniture (coin dot, suffix); tap-on-row uses closest('.wp-item')
+  so decorated children hit right; steeper fade (op 1-d*.32 floor .07,
+  scale cap .34); cursor element KEPT but invisible (probe measures it).
+- mobile.css .wp-*: 280px glass, radius 20, blur 28, dim .22 (was .45),
+  view 308px = 7 rows, mask 30/70, item 18px / .on 22px semi with
+  font-size transition, wp-coin + wp-sub classes new.
+- app.js: tfWord() maps rungs to words ("15 minutes") - drum rows only,
+  values stay tokens; symbol wheel decorates rows with coinDot (first
+  letter, hue = string hash of base); TICK CHIP IS NOW THE THIRD WHEEL
+  (was openListSheet): rungs = tickMults() U current (sorted), label xN,
+  sub = absolute price, onSettle = setTickMult + rememberTickMult.
+
+## The bug worth remembering
+chrome() refuses to repaint $('tickVal') while it HAS FOCUS (anti-fight with
+typing), and a readOnly input keeps focus after the tap that opened the
+wheel -> chip froze on the old value through every settle. Fix: blur the
+input in the open handler. Any future wheel over a readOnly door needs the
+same blur.
+
+## Gates
+wheelshot: snap gap 0px, flick 15m->2h applied, tap-pick BTCPERP, outside
+dismiss. NEW tools/_tickwheel.mjs: opens centred x80 (truth), flick -> x200,
+chip follows. deskshot clean. 0 page errors everywhere. NOTE probe centre()
+now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
