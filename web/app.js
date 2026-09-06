@@ -52,7 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen } from './lib/wheel-picker.js?v=20260906m';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906n';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10030,9 +10030,55 @@ function switchInstrument(row) {
 
 /* THE PHONE'S SYMBOL DOOR IS A WHEEL (owner's ask). The catalogue for the tab's own venue, in
    the order the machine already ranks it, on an endless drum; the searchable sheet stays one
-   link away under the drum for anything that list does not carry. */
+   link away under the drum for anything that list does not carry.
+
+   THE WHEEL IS A TEMP SURFACE: it appears on PRESS on the chip (not on click, not as a modal to
+   close), lives while the gesture lives, and fades itself a beat after the drum settles. Two
+   helpers below wire every chip the same way:
+
+   - phoneOpenOnPress: press = open. The chip's own click path stands down on a phone, because
+     the click fires after the press already opened the wheel.
+   - phoneWheelChip: while the wheel is open the chip is the drum's SECOND SURFACE - its label
+     runs in sync (onSync), and a drag ON the chip spins the drum directly, forwarding synthetic
+     pointers. One wheel, two pieces of glass, one position. */
+const phoneOpenOnPress = (node, open) => {
+  node.addEventListener('pointerdown', (e) => {
+    if (!PHONE || isWheelOpen()) return;
+    open();
+  });
+};
+const phoneWheelChip = (node) => {
+  node.addEventListener('pointerdown', (e) => {
+    if (!PHONE || !isWheelOpen()) return;
+    e.preventDefault();
+    try { node.setPointerCapture(e.pointerId); } catch { /* forward anyway */ }
+    /* The press that OPENED the wheel is this same gesture when the wheel was opened by this
+       chip - forwarding it would inject a phantom tap-settle. So the drum only hears the drag
+       once the finger has actually travelled. */
+    let started = false;
+    const startY = e.clientY;
+    const mv = (ev) => {
+      if (!started) {
+        if (Math.abs(ev.clientY - startY) < 6) return;
+        started = true;
+        wheelForward('pointerdown', startY);
+      }
+      wheelForward('pointermove', ev.clientY);
+    };
+    const up = (ev) => {
+      node.removeEventListener('pointermove', mv);
+      node.removeEventListener('pointerup', up);
+      node.removeEventListener('pointercancel', up);
+      if (started) wheelForward('pointerup', ev.clientY);
+    };
+    node.addEventListener('pointermove', mv);
+    node.addEventListener('pointerup', up);
+    node.addEventListener('pointercancel', up);
+  });
+};
+
 function openPhoneSymbolWheel() {
-  if (isWheelOpen()) { closeWheelPicker(); return; }
+  if (isWheelOpen()) return;
   const rows = [];
   const seen = new Set();
   for (const pair of S.pairs) {
@@ -10054,19 +10100,6 @@ function openPhoneSymbolWheel() {
     }
   }
   if (!rows.length) return;
-  /* THE REFERENCE'S ROWS CARRY THE COIN: a round badge ahead of the symbol, tinted from the
-     asset's own name so BTC reads orange-ish and ETH blue-ish the way the eye already expects.
-     We draw no logos - a letter on the asset's hue is the honest version of the same cue. */
-  const coinDot = (sym) => {
-    const base = sym.replace(/\.(P|C)$/, '').replace(/(USDT|USDC|USD)$/, '') || sym;
-    let h = 7;
-    for (let i = 0; i < base.length; i++) h = (h * 31 + base.charCodeAt(i)) | 0;
-    const dot = document.createElement('span');
-    dot.className = 'wp-coin';
-    dot.textContent = base[0] ?? '?';
-    dot.style.background = `hsl(${Math.abs(h) % 360} 62% 45%)`;
-    return dot;
-  };
   const foot = document.createElement('div');
   const more = document.createElement('button');
   more.type = 'button';
@@ -10083,8 +10116,17 @@ function openPhoneSymbolWheel() {
   openWheelPicker({
     title: 'Symbol',
     values: rows.map((r) => r.symbol),
-    decorate: (n, sym) => n.prepend(coinDot(sym)),
     value: S.symbol,
+    transient: true,
+    onSync: (sym) => {
+      /* the chip wears the drum's centre live - the whole name in the strong half, the dim
+         settlement half empty until the real switch repaints it */
+      const btn = $('symBtn');
+      const base = btn?.querySelector('.tk-base');
+      const quote = btn?.querySelector('.tk-quote');
+      if (base) base.textContent = sym;
+      if (quote) quote.textContent = '';
+    },
     onSettle: (sym) => {
       if (sym === S.symbol) return;
       const row = rows.find((r) => r.symbol === sym);
@@ -10093,10 +10135,12 @@ function openPhoneSymbolWheel() {
     footer: foot,
   });
 }
+phoneOpenOnPress($('symBtn'), () => { if (!S.pairs.length) loadCatalogue().then(openPhoneSymbolWheel); else openPhoneSymbolWheel(); });
+phoneWheelChip($('symBtn'));
 
 $('symBtn').addEventListener('click', async () => {
+  if (PHONE) return;   // the press on the chip already opened the wheel - see phoneOpenOnPress
   if (!S.pairs.length) await loadCatalogue();
-  if (PHONE) { openPhoneSymbolWheel(); return; }
   openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
     onPick: switchInstrument,
     onFetch: instrumentFetch,
@@ -10166,7 +10210,11 @@ $('venueBtn').addEventListener('click', () => $('symBtn').click());
  * the same decision as rows of thumb-sized chips, and it was one door away from the control
  * everybody actually presses. Two doors to the same question, one of them unusable, is the
  * navigation complaint in miniature. */
-$('tfBtn').addEventListener('click', () => (PHONE ? openPhonePeriod() : api.action('period')));
+$('tfBtn').addEventListener('click', () => { if (!PHONE) api.action('period'); });
+/* The period wheel opens on PRESS and lives only while the gesture does - see phoneOpenOnPress.
+   The chip itself is the wheel's second surface: its label runs in sync, and a drag on it spins. */
+phoneOpenOnPress($('tfBtn'), openPhonePeriod);
+phoneWheelChip($('tfBtn'));
 
 /* The favourite timeframes, inline. Fixed set rather than user-curated for now: these six cover
  * what footprint traders actually run, and a curation UI is not worth its weight until someone
@@ -10459,45 +10507,39 @@ $('tickVal').addEventListener('blur', commitTypedTick);
  * readOnly rather than disabled: the value still reads at full strength, the field still carries
  * its title, and neither iOS nor Android raises a keyboard for one. The stepper either side of it
  * still steps. */
+function openPhoneTickWheel() {
+  /* THE TICK IS THE THIRD WHEEL (owner's ask: "for ticks too") - the same bare white-on-black
+     picker as the period and symbol doors, the legal rungs on the drum, plain text only. */
+  if (isWheelOpen()) return;
+  /* A readOnly input keeps focus after the press that opened this wheel, and chrome() leaves a
+     focused tick field alone so it never fights typing - which would freeze the chip on the old
+     value through every settle. Blur it; the drum owns the value now. */
+  $('tickVal').blur();
+  const cur = tickMult();
+  /* The ladder is the LEGAL rungs, and the hand-set current is not always one of them (a fresh
+     tab's default, say). The drum still has to open centred on the truth, so the current rides
+     on as its own rung when the ladder does not carry it. */
+  const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
+  openWheelPicker({
+    title: 'Row size',
+    values: rungs.map(String),
+    label: (m) => `x${m}`,
+    value: String(cur),
+    transient: true,
+    onSync: (m) => { const i = $('tickVal'); if (document.activeElement !== i) i.value = m; },
+    onSettle: (m) => {
+      const mult = Number(m);
+      if (mult === tickMult()) return;
+      S.userTick = true;   // choosing is choosing - the readable-tick guard stands down
+      setTickMult(mult);
+      rememberTickMult();
+    },
+  });
+}
 if (PHONE) {
   $('tickVal').readOnly = true;
-  $('tickVal').addEventListener('click', () => {
-    /* THE TICK IS THE THIRD WHEEL (owner's ask: "for ticks too") - the same bare picker the
-       period and symbol doors use, the legal rungs on the drum. A rung's absolute price still
-       travels with it as the row's dim suffix, which is the one thing the old sheet said that
-       the wheel itself does not. Tapping the chip while the wheel is open closes it, like the
-       other two doors. */
-    if (isWheelOpen()) { closeWheelPicker(); return; }
-    /* A readOnly input keeps focus after the tap that opened this wheel, and chrome() leaves a
-       focused tick field alone so it never fights typing - which would freeze the chip on the
-       old value through every settle. Blur it; the drum owns the value now. */
-    $('tickVal').blur();
-    const cur = tickMult();
-    /* The ladder is the LEGAL rungs, and the hand-set current is not always one of them (a fresh
-       tab's default, say). The drum still has to open centred on the truth, so the current rides
-       on as its own rung when the ladder does not carry it. */
-    const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
-    const unit = quoteUnit();
-    openWheelPicker({
-      title: 'Row size',
-      values: rungs.map(String),
-      label: (m) => `x${m}`,
-      decorate: (n, m) => {
-        const sub = document.createElement('span');
-        sub.className = 'wp-sub';
-        sub.textContent = `${+(Number(m) * exchangeTick()).toFixed(6)} ${unit}`;
-        n.appendChild(sub);
-      },
-      value: String(cur),
-      onSettle: (m) => {
-        const mult = Number(m);
-        if (mult === tickMult()) return;
-        S.userTick = true;   // choosing is choosing - the readable-tick guard stands down
-        setTickMult(mult);
-        rememberTickMult();
-      },
-    });
-  });
+  phoneOpenOnPress($('tickVal'), openPhoneTickWheel);
+  phoneWheelChip($('tickVal'));
 }
 
 const cycle = (path) => {
@@ -10742,7 +10784,7 @@ if (mobilebar && PHONE) {
     const b = e.target.closest('button');
     if (!b) return;
     const act = b.dataset.act;
-    if (act === 'symbol') $('symBtn').click();
+    if (act === 'symbol') { if (PHONE) openPhoneSymbolWheel(); else $('symBtn').click(); }
     else if (act === 'period') openPhonePeriod();
     else if (act === 'indicators') openIndicatorsMenu(chromeApi);
     else if (act === 'draw') {
@@ -10773,8 +10815,7 @@ function openPhonePeriod() {
      - so the wheel is a replacement, not a demotion. The drum fires onSettle when the snap
      lands, which is the same commitment a chip press made: the chart retunes the moment the
      wheel stops, no confirm button. */
-  if (isWheelOpen()) { closeWheelPicker(); return; }
-
+  if (isWheelOpen()) return;
   const applyTf = (label) => {
     setV(S.settings, 'chart.barType', 'Time');
     setV(S.settings, 'chart.timeframe', label);
@@ -10819,6 +10860,12 @@ function openPhonePeriod() {
     values: TF_WHEEL,
     label: tfWord,
     value: cfg('chart.timeframe'),
+    transient: true,
+    onSync: (tf) => {
+      /* the chip wears the drum's centre live - text node only, the chevron stays put */
+      const tfB = $('tfBtn');
+      if (tfB?.firstChild) tfB.firstChild.nodeValue = tf;
+    },
     onSettle: (label) => { if (label !== cfg('chart.timeframe')) applyTf(label); },
     footer: foot,
   });

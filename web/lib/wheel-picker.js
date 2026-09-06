@@ -40,12 +40,30 @@ const el = (tag, cls, text) => {
 
 let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
+let activeView = null; /* the open drum - the second surface forwards synthetic pointers here */
 
 export const isWheelOpen = () => !!root;
 
 export function closeWheelPicker() {
   if (teardown) { teardown(); teardown = null; }
   if (root) { root.remove(); root = null; }
+  activeView = null;
+}
+
+/* The reference picker is not a dialog you close - it lives only while the gesture lives. A
+   settle arms a fade; a touch anywhere on the panel disarms it. */
+function fadeOutWheelPicker() {
+  if (!root || root.classList.contains('wp-out')) return;
+  root.classList.add('wp-out');
+  setTimeout(() => closeWheelPicker(), 240);
+}
+
+/* THE SECOND SURFACE. The bottom-bar chip forwards its own drags here as synthetic pointer
+   events on the open drum - one drum, two fingers' worth of glass. Only deltas matter, so the
+   chip's clientY maps straight onto the drum's maths. */
+export function wheelForward(type, clientY) {
+  if (!activeView) return;
+  activeView.dispatchEvent(new PointerEvent(type, { bubbles: false, clientY }));
 }
 
 /**
@@ -70,6 +88,32 @@ export function openWheelPicker(spec) {
   let start = spec.values.indexOf(spec.value ?? '');
   if (start < 0) start = 0;
 
+  /* TRANSIENT MODE (spec.transient): the wheel is a temp surface, not a modal. A settle arms a
+     fade; a fresh open arms a longer one, so a stray open cleans itself up; and ANY touch on the
+     panel - or a chip drag forwarded in - disarms both, because the wheel belongs to the hand
+     that holds it. */
+  let onSettle = spec.onSettle;
+  let disarmFade = null;
+  let armStray = null;
+  if (spec.transient) {
+    let t = 0, stray = 0;
+    /* Timers are bound to THIS panel: a previous wheel's pending fade must never land on the
+       one that replaced it (a stale stray timer would close the new wheel mid-gesture). */
+    const fadeMine = () => { if (root === back) fadeOutWheelPicker(); };
+    disarmFade = () => { clearTimeout(t); clearTimeout(stray); };
+    onSettle = (v) => {
+      spec.onSettle(v);
+      clearTimeout(stray);
+      clearTimeout(t);
+      t = setTimeout(fadeMine, 1500);
+    };
+    armStray = () => {
+      clearTimeout(stray);
+      stray = setTimeout(fadeMine, 3500);
+    };
+  }
+  const drumSpec = { ...spec, onSettle };
+
   const back = el('div', 'wp-back');
   const panel = el('div', 'wp-panel');
   /* No header, no close button - the reference picker is bare: the value IS the chrome, a tap
@@ -78,7 +122,13 @@ export function openWheelPicker(spec) {
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', spec.title);
 
-  panel.appendChild(drum(spec, start));
+  const view = drum(drumSpec, start);
+  panel.appendChild(view);
+  activeView = view;
+  if (disarmFade) {
+    panel.addEventListener('pointerdown', disarmFade, true);
+    armStray();   /* a stray open - touched, never spun - cleans itself up */
+  }
 
   if (spec.footer) {
     const foot = el('div', 'wp-foot');
@@ -115,6 +165,18 @@ function drum(spec, startIndex) {
 
   const wrap = (r) => { r = ((r % N) + N) % N; return r > N / 2 ? r - N : r; };
 
+  /* The SECOND SURFACE reads this: every frame the centre names a value, the owner's chip wears
+     it - chip label and drum scroll in lockstep, one wheel in two places. Fired on index change
+     only, so a coasting drum costs a textContent per rung, not per frame. */
+  let lastSyncIdx = startIndex;
+  const sync = () => {
+    const idx = ((Math.round(pos) % N) + N) % N;
+    if (idx !== lastSyncIdx) {
+      lastSyncIdx = idx;
+      spec.onSync?.(values[idx]);
+    }
+  };
+
   const paint = () => {
     const centre = view.clientHeight / 2;
     for (let i = 0; i < N; i++) {
@@ -136,6 +198,7 @@ function drum(spec, startIndex) {
       n.style.opacity = Math.max(0.07, 1 - d * 0.32).toFixed(2);
       n.classList.toggle('on', d < 0.5);
     }
+    sync();
   };
 
   const settle = () => {
