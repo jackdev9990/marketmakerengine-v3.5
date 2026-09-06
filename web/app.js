@@ -5115,8 +5115,17 @@ function draw() {
        * read at - painted a full candle series straight through every profile, on a chart whose
        * Candle type says None. A control that is off must stay off; "the bars are too thin for
        * cells" is a reason to simplify what is drawn, never to draw something that was
-       * unchecked. */
-      drawCandle(ctx, b, geom, { ...cc, candleMode: bw < 3 ? 'HL' : 'Color Candle' });
+       * unchecked.
+       *
+       * The HL fallback used to start at THREE pixels, and between one and three it read as
+       * holes: an HL candle is ONLY its one-pixel wick, so at a 1-3px pitch neighbouring wicks
+       * no longer touched and bare background showed between every pair of candles - "when I
+       * zoom out there's holes in the chart, when I zoom in they disappear" (the holes were the
+       * same bars, the bodies just came back above 3px). Wicks only seal up below ONE pixel,
+       * where neighbouring centres round onto the same column; from one pixel up the body spans
+       * the whole cell and the candles tile edge to edge, so the body color carries the
+       * direction and the wick keeps the high-low tails. */
+      drawCandle(ctx, b, geom, { ...cc, candleMode: bw < 1 ? 'HL' : 'Color Candle' });
     }
   };
 
