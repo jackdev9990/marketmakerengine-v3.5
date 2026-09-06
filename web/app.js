@@ -52,7 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen } from './lib/wheel-picker.js';
+import { openWheelPicker, closeWheelPicker, isWheelOpen } from './lib/wheel-picker.js?v=20260906m';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10054,6 +10054,19 @@ function openPhoneSymbolWheel() {
     }
   }
   if (!rows.length) return;
+  /* THE REFERENCE'S ROWS CARRY THE COIN: a round badge ahead of the symbol, tinted from the
+     asset's own name so BTC reads orange-ish and ETH blue-ish the way the eye already expects.
+     We draw no logos - a letter on the asset's hue is the honest version of the same cue. */
+  const coinDot = (sym) => {
+    const base = sym.replace(/\.(P|C)$/, '').replace(/(USDT|USDC|USD)$/, '') || sym;
+    let h = 7;
+    for (let i = 0; i < base.length; i++) h = (h * 31 + base.charCodeAt(i)) | 0;
+    const dot = document.createElement('span');
+    dot.className = 'wp-coin';
+    dot.textContent = base[0] ?? '?';
+    dot.style.background = `hsl(${Math.abs(h) % 360} 62% 45%)`;
+    return dot;
+  };
   const foot = document.createElement('div');
   const more = document.createElement('button');
   more.type = 'button';
@@ -10070,6 +10083,7 @@ function openPhoneSymbolWheel() {
   openWheelPicker({
     title: 'Symbol',
     values: rows.map((r) => r.symbol),
+    decorate: (n, sym) => n.prepend(coinDot(sym)),
     value: S.symbol,
     onSettle: (sym) => {
       if (sym === S.symbol) return;
@@ -10163,6 +10177,17 @@ const TF_QUICK = ['1m', '5m', '15m', '1h', '4h', '1d'];
    rungs without crowding, so the wheel keeps every one the grid had. */
 const TF_WHEEL = ['1s', '5s', '15s', '30s', '1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m',
   '1h', '2h', '3h', '4h', '6h', '12h', '1d', '1w', '1M'];
+
+/* The wheel SPEAKS THE REFERENCE'S WORDS: the drum rows read "5 minutes", not "5m" - the same
+   sentence the reference's own phone interval picker shows. The values stay the compact tokens
+   everywhere else (settings, tabs, the toolbar); only the drum row spells them out. */
+const TF_UNIT_WORD = { s: 'second', m: 'minute', h: 'hour', d: 'day', w: 'week', M: 'month' };
+const tfWord = (tf) => {
+  const m = /^(\d+)([smhdwM])$/.exec(tf);
+  if (!m) return tf;
+  const word = TF_UNIT_WORD[m[2]];
+  return `${m[1]} ${word}${Number(m[1]) === 1 ? '' : 's'}`;
+};
 
 function paintTfQuick() {
   const host = $('tfQuick');
@@ -10437,22 +10462,38 @@ $('tickVal').addEventListener('blur', commitTypedTick);
 if (PHONE) {
   $('tickVal').readOnly = true;
   $('tickVal').addEventListener('click', () => {
+    /* THE TICK IS THE THIRD WHEEL (owner's ask: "for ticks too") - the same bare picker the
+       period and symbol doors use, the legal rungs on the drum. A rung's absolute price still
+       travels with it as the row's dim suffix, which is the one thing the old sheet said that
+       the wheel itself does not. Tapping the chip while the wheel is open closes it, like the
+       other two doors. */
+    if (isWheelOpen()) { closeWheelPicker(); return; }
+    /* A readOnly input keeps focus after the tap that opened this wheel, and chrome() leaves a
+       focused tick field alone so it never fights typing - which would freeze the chip on the
+       old value through every settle. Blur it; the drum owns the value now. */
+    $('tickVal').blur();
     const cur = tickMult();
-    openListSheet({
+    /* The ladder is the LEGAL rungs, and the hand-set current is not always one of them (a fresh
+       tab's default, say). The drum still has to open centred on the truth, so the current rides
+       on as its own rung when the ladder does not carry it. */
+    const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
+    const unit = quoteUnit();
+    openWheelPicker({
       title: 'Row size',
-      groups: [{
-        head: `Rows of ${exchangeTick()} ${quoteUnit()}, stacked`,
-        items: tickMults().map((m) => ({
-          id: String(m),
-          icon: null,
-          label: `x${m}`,
-          value: `${+(m * exchangeTick()).toFixed(6)} ${quoteUnit()}`,
-          on: m === cur,
-        })),
-      }],
-      onPick: (id) => {
+      values: rungs.map(String),
+      label: (m) => `x${m}`,
+      decorate: (n, m) => {
+        const sub = document.createElement('span');
+        sub.className = 'wp-sub';
+        sub.textContent = `${+(Number(m) * exchangeTick()).toFixed(6)} ${unit}`;
+        n.appendChild(sub);
+      },
+      value: String(cur),
+      onSettle: (m) => {
+        const mult = Number(m);
+        if (mult === tickMult()) return;
         S.userTick = true;   // choosing is choosing - the readable-tick guard stands down
-        setTickMult(Number(id));
+        setTickMult(mult);
         rememberTickMult();
       },
     });
@@ -10776,6 +10817,7 @@ function openPhonePeriod() {
   openWheelPicker({
     title: 'Period',
     values: TF_WHEEL,
+    label: tfWord,
     value: cfg('chart.timeframe'),
     onSettle: (label) => { if (label !== cfg('chart.timeframe')) applyTf(label); },
     footer: foot,

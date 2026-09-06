@@ -23,7 +23,6 @@
  * segment, a link to the full picker) into the panel's footer.
  */
 
-import { lucide } from './icons.js';
 import { closeSheet, isSheetOpen } from './mobile-chrome.js';
 
 const ROW = 44;          /* one value's height on the drum */
@@ -73,15 +72,11 @@ export function openWheelPicker(spec) {
 
   const back = el('div', 'wp-back');
   const panel = el('div', 'wp-panel');
-
-  const head = el('div', 'wp-head');
-  head.appendChild(el('div', 'wp-title', spec.title));
-  const close = el('button', 'wp-close');
-  close.type = 'button';
-  close.setAttribute('aria-label', 'Close');
-  close.appendChild(lucide('x', 18));
-  head.appendChild(close);
-  panel.appendChild(head);
+  /* No header, no close button - the reference picker is bare: the value IS the chrome, a tap
+     outside dismisses, and Escape still works for a desk that borrowed the phone layout. The
+     title survives only as the panel's accessible name. */
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', spec.title);
 
   panel.appendChild(drum(spec, start));
 
@@ -109,7 +104,8 @@ function drum(spec, startIndex) {
   const view = el('div', 'wp-view');
   const band = el('div', 'wp-band');
   const items = values.map((v) => {
-    const n = el('div', 'wp-item', v);
+    const n = el('div', 'wp-item', spec.label ? spec.label(v) : v);
+    if (spec.decorate) spec.decorate(n, v);   /* an icon, a dim suffix - the row's own furniture */
     band.appendChild(n);
     return n;
   });
@@ -132,8 +128,12 @@ function drum(spec, startIndex) {
       const d = Math.abs(rel);
       n.style.transform = 'translateY(' + (centre + rel * ROW - ROW / 2).toFixed(2) + 'px)'
         + ' rotateX(' + Math.max(-28, Math.min(28, rel * -14)).toFixed(1) + 'deg)'
-        + ' scale(' + (1 - Math.min(0.26, d * 0.075)).toFixed(3) + ')';
-      n.style.opacity = Math.max(0.16, 1 - d * 0.26).toFixed(2);
+        + ' scale(' + (1 - Math.min(0.34, d * 0.1)).toFixed(3) + ')';
+      /* The reference picker's fade is STEEPER than the iOS drum's: one step out is already half
+         gone, and by three steps the row is a ghost stacked behind its neighbour. The centre row
+         does the emphasizing (larger, heavier ink in the sheet); the drum only needs to make
+         everything that is not the answer quiet. */
+      n.style.opacity = Math.max(0.07, 1 - d * 0.32).toFixed(2);
       n.classList.toggle('on', d < 0.5);
     }
   };
@@ -205,8 +205,10 @@ function drum(spec, startIndex) {
     if (mode !== 'drag') return;
     mode = 'idle';
     if (Math.abs(e.clientY - dragStartY) < 6) {
-      /* A TAP ON A ROW is a request to centre it: spin the shortest way round the drum. */
-      const idx = items.indexOf(e.target);
+      /* A TAP ON A ROW is a request to centre it: spin the shortest way round the drum. closest()
+        because a decorated row carries children - the tap may land on the icon, not the row. */
+      const hit = e.target instanceof Element ? e.target.closest('.wp-item') : e.target;
+      const idx = items.indexOf(hit);
       if (idx >= 0) {
         target = Math.round(pos + wrap(idx - pos));
         mode = 'snap';          /* set directly - startSnap() would re-target the current row */
@@ -242,7 +244,6 @@ function drum(spec, startIndex) {
   requestAnimationFrame(paint);
   return view;
 }
-  close.addEventListener('click', closeWheelPicker);
   document.body.appendChild(back);
   root = back;
 

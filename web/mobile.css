@@ -1740,56 +1740,35 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, .45);
+    /* The reference picker dims LESS than a sheet: the chart stays an instrument you can still
+       read around the panel, not scenery behind a curtain. */
+    background: rgba(0, 0, 0, .22);
     animation: wp-dim .18s ease;
   }
   @keyframes wp-dim { from { opacity: 0; } to { opacity: 1; } }
+  /* THE REFERENCE PANEL IS BARE: a rounded dark glass with nothing in it but the wheel - no
+     title, no close, no separator lines through the middle. The value is the chrome. */
   .wp-panel {
-    width: min(320px, calc(100vw - 48px));
-    border-radius: 18px;
-    border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    -webkit-backdrop-filter: blur(26px) saturate(.9);
-    backdrop-filter: blur(26px) saturate(.9);
+    width: min(280px, calc(100vw - 48px));
+    border-radius: 20px;
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+    background: color-mix(in srgb, var(--panel-2) 92%, transparent);
+    -webkit-backdrop-filter: blur(28px) saturate(.9);
+    backdrop-filter: blur(28px) saturate(.9);
     box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
-    padding: 6px 12px calc(12px + env(safe-area-inset-bottom) / 2);
+    padding: 8px;
     animation: wp-pop .24s cubic-bezier(.32, .72, 0, 1);
   }
   @keyframes wp-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
-  .wp-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 6px 4px 2px 8px;
-  }
-  .wp-title {
-    font-size: var(--t-sm);
-    font-weight: var(--w-semi);
-    letter-spacing: var(--tr-label);
-    text-transform: uppercase;
-    color: var(--ink-faint);
-  }
-  .wp-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border: 0;
-    background: transparent;
-    color: var(--ink-dim);
-    cursor: pointer;
-  }
-  .wp-close:active { background: var(--sel); color: var(--ink); border-radius: 17px; }
   .wp-view {
     position: relative;
-    height: 220px;
+    height: 308px;          /* seven rows - the window the reference shows */
     overflow: hidden;
     touch-action: none;
     perspective: 700px;
     cursor: grab;
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
   }
   .wp-band { position: absolute; inset: 0; transform-style: preserve-3d; }
   .wp-item {
@@ -1800,13 +1779,20 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 17px;
+    gap: 8px;
+    font-size: 18px;
     font-weight: var(--w-med);
     color: var(--ink);
     will-change: transform, opacity;
     backface-visibility: hidden;
+    transition: font-size var(--t-tap) var(--ease);
   }
-  .wp-item.on { font-weight: var(--w-bold, 700); }
+  /* The centre row is the one emphasized thing: bigger and heavier, the way the reference's
+     selected interval reads from across a desk. The size eases over the tap interval so a snap
+     lands with a settling breath rather than a swap. */
+  .wp-item.on { font-size: 22px; font-weight: var(--w-semi); }
+  /* Invisible centre marker - the drum's geometry answer for scripts, no drawn lines: the
+     reference picker does not rule lines through its value. */
   .wp-cursor {
     position: absolute;
     left: 8px;
@@ -1814,10 +1800,31 @@
     top: 50%;
     height: 44px;
     transform: translateY(-50%);
-    border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-    border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
     pointer-events: none;
   }
+  /* The coin badge the reference hangs ahead of a symbol: a letter on the asset's hue. It is
+     the row's first child, sized to the row, and shrinks with the row's own scale transform -
+     no separate animation of its own. */
+  .wp-coin {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 11px;
+    font-weight: var(--w-semi);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  }
+  /* A rung's second voice - the tick wheel's absolute price - quiet ink beside the answer. */
+  .wp-sub {
+    font-size: 12px;
+    font-weight: var(--w-reg, 400);
+    color: var(--ink-dim);
+  }
+  .wp-item.on .wp-sub { color: var(--ink); }
   .wp-foot { padding-top: 8px; }
   .wp-seg { display: flex; gap: 6px; }
   .wp-seg button {
