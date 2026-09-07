@@ -54,8 +54,9 @@ import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { full, short, snapTextOn } from './draw.js';
-import { setTicker, assetOf } from './ticker.js';
+import { setTicker, assetOf, hueOf } from './ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
+import { PHONE } from './device.js';
 
 const LISTS_KEY = 'orderflow.watchlists.v1';
 /* The single list this feature shipped with. Read once, wrapped as the first named list, and then
@@ -275,6 +276,7 @@ let state = null;   // one mount at a time; the view owns the panel
  *        onAdd opens the instrument picker; onOpenInTab is optional and falls back to onOpen.
  */
 export function renderWatchlist(host, opts) {
+  if (PHONE) return renderWatchlistPhone(host, opts);
   closeWatchlist();
   const wrap = el('div', 'wl');
   const lists = loadLists();
@@ -1255,6 +1257,211 @@ function paintLogos() {
     rec.mark.appendChild(img);
     rec.art = true;
   }
+}
+
+/* ===================================================================== PHONE */
+/* THE PHONE WATCHLIST IS A DIFFERENT DRAWING OF THE SAME LIST. The panel above is a desktop
+   instrument - columns, sections, right-click menus, a filter field - furniture that has no
+   answer on a 390pt screen, and which the owner read as "not loading". A phone watchlist is
+   GLANCED at: the pairs saved from the instrument menu (the same favourites the pair wheel
+   rides, in saved order), one row per pair - the symbol (".P" when it is a perpetual), the
+   contract's name and venue under it, and on the right the price with its 24-hour move beneath
+   it, green or red, live. A tap opens the pair; "Add instruments" opens the picker whose star
+   saves into this list. */
+
+const PHONE_CAT = { p: null };
+const phoneCatalogue = () => {
+  PHONE_CAT.p ??= fetch('/api/catalogue').then((x) => x.json()).catch(() => null);
+  return PHONE_CAT.p;
+};
+
+const PERP_MARKETS = new Set(['linear', 'inverse', 'perp', 'swap']);
+const VENUE_NAMES = { bybit: 'Bybit', hyperliquid: 'Hyperliquid' };
+const phoneVenueName = (v) => VENUE_NAMES[v] || (String(v).charAt(0).toUpperCase() + String(v).slice(1));
+const phoneDispSym = (r) => r.symbol + (PERP_MARKETS.has(r.market) ? '.P' : '');
+const phoneDispName = (r) => (PERP_MARKETS.has(r.market)
+  ? `${r.base}${r.quote || 'USD'} Perpetual Contract`
+  : `${r.base} / ${r.quote || ''}`);
+
+function phoneFavs() {
+  try { return JSON.parse(localStorage.getItem('orderflow.favourites.v1') || '[]'); } catch { return []; }
+}
+
+function phoneMark(base) {
+  const mark = el('span', 'wlp-mark');
+  mark.dataset.base = base;
+  const ini = el('span', 'wlp-ini', assetOf(base).slice(0, 2));
+  /* The same hue-stable monogram the picker and the wheel wear: no art is a COLOURED disc, not
+     a grey box - the same two letters in the same colour every time the asset is drawn. */
+  const hue = hueOf(base);
+  ini.style.background = `linear-gradient(135deg, hsl(${hue} 60% 46%), hsl(${(hue + 36) % 360} 60% 30%))`;
+  mark.appendChild(ini);
+  return mark;
+}
+
+function phonePaintLogos() {
+  if (!state || state.dead) return;
+  for (const rec of state.cells.values()) {
+    if (rec.art || !hasArt(rec.base)) continue;
+    const img = el('img', 'wlp-logo');
+    img.src = artUrl(rec.base);
+    img.alt = '';
+    img.decoding = 'async';
+    img.addEventListener('error', () => {
+      rec.art = false;
+      forgetArt(rec.base);
+      img.remove();
+    }, { once: true });
+    rec.mark.classList.add('art');
+    rec.mark.appendChild(img);
+    rec.art = true;
+  }
+}
+
+export function renderWatchlistPhone(host, opts) {
+  closeWatchlist();
+  const wrap = el('div', 'wl wl-phone');
+  const head = el('div', 'wl-head panel-head');
+  const back = el('button', 'newtab-back');
+  back.type = 'button';
+  back.appendChild(lucide('chevronLeft', 14));
+  back.appendChild(el('span', null, 'Back'));
+  back.addEventListener('click', () => opts.onBack && opts.onBack());
+  head.appendChild(back);
+  head.appendChild(el('span', 'wlp-title', 'Watchlist'));
+  wrap.appendChild(head);
+  const body = el('div', 'wlp-body');
+  const foot = el('div', 'wlp-foot', 'Connecting');
+  wrap.appendChild(body);
+  wrap.appendChild(foot);
+  host.appendChild(wrap);
+
+  state = {
+    wrap, body, foot, opts,
+    cells: new Map(),
+    timer: null, logoTimer: null, offArt: null, ro: null,
+    logoTries: 0,
+    misses: 0, fetchedAt: 0,
+    dead: false,
+  };
+
+  const paintRows = (rows) => {
+    body.innerHTML = '';
+    state.cells.clear();
+    if (!rows.length) {
+      body.appendChild(el('div', 'wlp-empty', 'No saved pairs yet'));
+      const add = el('button', 'wlp-add');
+      add.type = 'button';
+      add.textContent = 'Add instruments';
+      add.addEventListener('click', () => {
+        opts.onAdd && opts.onAdd((row) => {
+          if (!row || !row.venueId || !row.symbol) return;
+          const favs = phoneFavs();
+          const key = `${row.venueId}:${row.symbol}`;
+          if (!favs.includes(key)) {
+            favs.push(key);
+            localStorage.setItem('orderflow.favourites.v1', JSON.stringify(favs));
+          }
+          void build();
+        });
+      });
+      body.appendChild(add);
+      return;
+    }
+    for (const r of rows) {
+      const key = `${r.venue}:${r.market}:${r.symbol}`;
+      const b = el('button', 'wlp-row');
+      b.type = 'button';
+      const base = baseOf(r.symbol);
+      const mark = phoneMark(base);
+      const id = el('span', 'wlp-id');
+      id.appendChild(el('span', 'wlp-sym', phoneDispSym(r)));
+      id.appendChild(el('span', 'wlp-name', `${phoneDispName(r)} · ${phoneVenueName(r.venue)}`));
+      const nums = el('span', 'wlp-nums');
+      const price = el('span', 'wlp-price', '–');
+      const chg = el('span', 'wlp-chg', '');
+      nums.appendChild(price);
+      nums.appendChild(chg);
+      b.appendChild(mark);
+      b.appendChild(id);
+      b.appendChild(nums);
+      b.addEventListener('click', () => opts.onOpen && opts.onOpen(r));
+      body.appendChild(b);
+      state.cells.set(key, { base, mark, price, chg, art: false });
+    }
+    phonePaintLogos();
+  };
+
+  const build = async () => {
+    const cat = await phoneCatalogue();
+    if (!state || state.dead) return;
+    const byKey = new Map();
+    for (const pair of cat?.pairs || []) {
+      for (const v of pair.venues || []) byKey.set(`${v.venueId}:${v.symbol}`, { ...v, base: pair.base, quote: pair.quote });
+    }
+    const rows = [];
+    const seen = new Set();
+    for (const key of phoneFavs()) {
+      const row = byKey.get(key);
+      const k = row ? `${row.venue}:${row.market}:${row.symbol}` : key;
+      if (!row || seen.has(k)) continue;
+      seen.add(k);
+      rows.push(row);
+    }
+    paintRows(rows);
+    const bases = [...new Set(rows.map((r) => baseOf(r.symbol)))].filter((b) => b && !hasArt(b));
+    if (bases.length) wantArt(bases);
+    /* Art confirmed by any other view on this page is this list's news too. */
+    state.offArt = onArt(phonePaintLogos);
+  };
+  void build();
+
+  const refresh = async () => {
+    if (!state || state.dead) return;
+    const mine = state;
+    try {
+      const r = await fetch('/api/tickers').then((x) => x.json());
+      if (mine.dead || state !== mine) return;
+      if (!r || !r.tickers) throw new Error('no tickers');
+      for (const [key, rec] of mine.cells) {
+        const t = r.tickers[key];
+        if (!t) { rec.price.textContent = '–'; rec.chg.textContent = ''; continue; }
+        const dp = Number.isInteger(t.dp) ? t.dp : 2;
+        rec.price.textContent = full(t.last, dp);
+        if (t.change != null && t.changePct != null) {
+          const up = t.change >= 0;
+          rec.chg.textContent = `${up ? '+' : ''}${full(t.change, dp)} ${up ? '+' : ''}${Number(t.changePct).toFixed(2)}%`;
+          rec.chg.classList.toggle('up', up);
+          rec.chg.classList.toggle('dn', !up);
+        } else {
+          rec.chg.textContent = '';
+        }
+      }
+      const at = new Date(Date.now());
+      const two = (n) => String(n).padStart(2, '0');
+      mine.foot.textContent = `Live · ${two(at.getUTCHours())}:${two(at.getUTCMinutes())}:${two(at.getUTCSeconds())} UTC`;
+      mine.foot.classList.remove('stale');
+      mine.misses = 0;
+    } catch {
+      if (!state || state.dead) return;
+      mine.misses++;
+      /* One failed poll keeps the last prices rather than blanking the list - but it SAYS so. */
+      if (mine.misses >= 2) {
+        mine.foot.textContent = 'Reconnecting…';
+        mine.foot.classList.add('stale');
+      }
+    }
+  };
+  void refresh();
+  state.timer = setInterval(refresh, 5000);
+  /* Art the server was still rendering: a few tries while the page is open, then the initials
+     stand - the same clock the desktop list keeps. */
+  state.logoTimer = setInterval(() => {
+    if (!state || state.dead) return;
+    const pending = [...new Set([...state.cells.values()].filter((c) => !c.art).map((c) => c.base).filter((b) => b && !hasArt(b)))];
+    if (!pending.length || state.logoTries++ > 10) { clearInterval(state.logoTimer); return; }
+    retryArt(pending);
+  }, 1200);
 }
 
 export function closeWatchlist() {

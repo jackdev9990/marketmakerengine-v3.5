@@ -1931,3 +1931,28 @@
   body.replay-on .dock,
   body.immersive .dock { display: none; }
 }
+
+  /* THE PHONE WATCHLIST (wl-phone): one clean list - mark, symbol + contract name on the left,
+     price and its green/red 24-hour move on the right, one row per saved pair. The desktop
+     panel keeps its own sheet in watchlist.css; nothing here reaches it. */
+  :root[data-mobile] .wl-phone .wl-head { height: 46px; padding: 0 8px; }
+  :root[data-mobile] .wlp-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+  :root[data-mobile] .wl-phone .wlp-body { flex: 1 1 auto; overflow-y: auto; padding: 4px 8px 10px; }
+  :root[data-mobile] .wlp-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 6px; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); font: inherit; text-align: left; cursor: pointer; }
+  :root[data-mobile] .wlp-row:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  :root[data-mobile] .wlp-mark { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
+  :root[data-mobile] .wlp-mark.art .wlp-ini { display: none; }
+  :root[data-mobile] .wlp-ini { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; }
+  :root[data-mobile] .wlp-logo { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+  :root[data-mobile] .wlp-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  :root[data-mobile] .wlp-sym { font-size: 14.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-mobile] .wlp-name { font-size: 11px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-mobile] .wlp-nums { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+  :root[data-mobile] .wlp-price { font-size: 14px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  :root[data-mobile] .wlp-chg { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+  :root[data-mobile] .wlp-chg.up { color: var(--buy-hi, #35c46f); }
+  :root[data-mobile] .wlp-chg.dn { color: var(--sell-hi, #e85449); }
+  :root[data-mobile] .wlp-empty { padding: 30px 12px 8px; text-align: center; color: var(--ink-dim); font-size: 13px; }
+  :root[data-mobile] .wlp-add { display: block; margin: 10px auto 0; padding: 8px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); background: none; color: var(--ink); font-size: 13px; }
+  :root[data-mobile] .wlp-foot { flex: 0 0 auto; padding: 3px 12px calc(4px + env(safe-area-inset-bottom)); font-size: 10px; color: var(--ink-faint); text-align: center; }
+  :root[data-mobile] .wlp-foot.stale { color: var(--sell-hi, #e85449); }
