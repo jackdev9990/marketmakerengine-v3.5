@@ -1338,4 +1338,12 @@ now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
   stylesheet, 0 page errors. Probes green (wheelshot/tickwheel/domtab).
 - git note: multi-line commit -m piped through ssh got mangled once; use a
   message FILE + `git commit -F /tmp/_msg.txt` (and expect a PS BOM at the
-  front of Set-Content utf8 files - 4053a4e's subject carries one).
+  front of Set-Content utf8 files - 4053a4e's subject carries one).﻿
+## wheel2q (c491d9a, stamps 20260907d) - 2026-09-07
+- TICK GLUED TOO: boot adds .stepper to the pinned .mb-start (sym, tf, tick);
+  .mb-start gap 0 + narrower padding so the three hug as one cluster (live:
+  tf.right -> stepper.x gap = 0px on a 390pt bar, start width 217).
+- Scroll strip is down to draw/style/indicators - short, scrolls freely.
+- wheelshot asserts stepperPinned + strip contents (draw/style/indicators);
+  glued check still chip-does-not-move. tickwheel (door travels with the moved
+  node) + domtab green; 0 page errors. _mrk/bar-triple.png.
