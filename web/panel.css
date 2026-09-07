@@ -300,7 +300,9 @@ body.panel .statusbar { display: none; }
  * loads after windows.css, so the rule below is the one that wins. */
 .wv-single .wv-kpis,
 .wv-single .wv-tabs { display: none; }
-.wv-single .wv-head { padding-top: 8px; padding-bottom: 8px; }
+.wv-single /* .wv-head geometry now comes from the shared .panel-head base. */
+/* .wv-head geometry now comes from the shared .panel-head base. */
+.wv-head { }
 .wv-single .wv-body { padding-top: 0; }
 
 /* ------------------------------------------------------- the book, as a panel */
@@ -653,14 +655,9 @@ body.view-page .bar { display: none; }
   background: var(--bg);
 }
 
-.fl-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-}
+/* .fl-head geometry now comes from the shared .panel-head base. */
+/* .fl-head geometry now comes from the shared .panel-head base. */
+.fl-head { gap: 12px; }
 .fl-title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
 .fl-name {
   color: var(--ink);
@@ -1647,6 +1644,20 @@ body.view-page .bar { display: none; }
    what someone grabs to move the panel - the same drag a tab starts. Nothing about it changes but
    the cursor: a header that grew a grip would be chrome invented for one gesture. */
 .panel-head.panel-handle { cursor: grab; }
+
+/* THE PANEL HEADER, ONE PATTERN SITE-WIDE: 44px tall, one ground step up, a 1px divider, the
+   back chevron on the left. Every view panel (DOM, TPO, news, flows, liqmap, wallet, watchlist)
+   stands on this box; a view may add furniture to the row but may not re-shape it. */
+.panel-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
 .panel-head.panel-handle:active { cursor: grabbing; }
 
 .sh-viewx {
@@ -1717,3 +1728,7 @@ body.view-page .bar { display: none; }
 
 /* The heading row went the way of the mark: the columns are self-evident. */
 .fl-root .fl-colhead { display: none; }
+
+/* EVERY COLUMN OF DIGITS IS TABULAR - the ladder, the tape, the level values - so a digit
+   changing width can never shift its neighbours. */
+.bookview-body, .fl-price, .fl-size, .tpf-dvalue { font-variant-numeric: tabular-nums; }

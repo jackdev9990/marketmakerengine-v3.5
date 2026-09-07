@@ -2357,3 +2357,22 @@ body.bare-chart .panel-head { padding-right: 34px; }
   box-shadow: 0 0 10px rgb(255 214 10 / .8);
 }
 .alert-toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* THE DESIGN-SYSTEM TOKENS. The spec's names, aliased onto the house tokens - one source of
+   truth, so a theme swap re-skins the contract instead of fighting it. Radius: two steps and
+   the avatar's 50%, nothing else. Depth is a background step (bg-1 -> bg-2 -> bg-3), never a
+   shadow on a flat surface. */
+:root {
+  --ds-bg-1: var(--bg);
+  --ds-bg-2: var(--panel);
+  --ds-bg-3: var(--sel);
+  --ds-text-1: var(--ink);
+  --ds-text-2: var(--ink-dim);
+  --ds-text-3: var(--ink-faint);
+  --ds-up: var(--buy-hi);
+  --ds-dn: var(--sell-hi);
+  --ds-divider: var(--line);
+  --ds-accent: #d0a05a;
+  --ds-radius-sm: var(--r-sm, 6px);
+  --ds-radius-md: var(--r-surface, 10px);
+}

@@ -33,15 +33,10 @@
 
 /* ------------------------------------------------------------------- head */
 
+/* .wl-head geometry now comes from the shared .panel-head base (panel.css). */
+/* .wl-head geometry now comes from the shared .panel-head base (panel.css). */
 .wl-head {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 6px 0 8px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
 }
 /* The list's NAME is the title, and it is a control - so it wears a chevron and lights under the
    pointer, rather than looking like a heading someone can click for no reason. */
