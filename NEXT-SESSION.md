@@ -1279,3 +1279,33 @@ wheelshot: snap gap 0px, flick 15m->2h applied, tap-pick BTCPERP, outside
 dismiss. NEW tools/_tickwheel.mjs: opens centred x80 (truth), flick -> x200,
 chip follows. deskshot clean. 0 page errors everywhere. NOTE probe centre()
 now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
+﻿
+## wheel2n (cad2a1c, stamps 20260907a) - 2026-09-07
+- Pair drum = WATCHLIST: openPhoneSymbolWheel reads orderflow.favourites.v1
+  (FAV_KEY = venueId:symbol, toggleFav in instrument-picker.js), rows in saved
+  order, deduped by symbol; empty list falls back to the tab venue catalogue.
+  Footer pill "All instruments..." (spec.footer, .wp-browse) closes the wheel
+  and opens the picker with switchInstrument onPick - the picker stays the
+  management surface.
+- Alert toast: lib/alerts.js toast() inside notify() - iOS banner top centre,
+  .alert-toast in style.css, stacked 52px apart, 6s auto-kill, tap dismisses.
+  Notification still fires alongside. Symbol prefix stripped (BTCUSD, not
+  bybit:BTCUSD).
+- New-tab size fix: showNewTab's strip-height top override now applies only
+  when the strip sits ABOVE the stage (desktop lone view). On the phone the
+  strip is at the foot and the override was pushing the page down/clip it.
+  Probe: host rect == stage rect, aligned true.
+- New-tab name fix: onView in app.js now maps ALL chooser labels to view ids
+  (news/watchlist/wallet/tpoflow were missing -> fresh News tab painted as
+  "15m News"); renderMobileTabs paints bare "New Tab" for fresh tabs (no tf
+  chip on a tab with no chart).
+- No-art marks: hueOf(key) in ticker.js (31-hash mod 360); markFor in
+  instrument-picker.js + pairMark in app.js paint a linear-gradient monogram
+  disc (hsl hue/ hue+36), .ip-initials is round now. Same asset = same colour
+  in picker, wheel, mini.
+- LESSON: node --check passes files that fail ESM parse in the browser; use
+  node --experimental-vm-modules + vm.SourceTextModule to catch it. The
+  app.js splice that day duplicated a function header and shipped a broken
+  deploy for one probe round.
+- Gates: wheelshot (fallback catalogue 1764 rows/41 art), tickwheel, domtab
+  all green, 0 page errors. _mrk/watchlist-toast.png, _mrk/newtab-phone.png.
