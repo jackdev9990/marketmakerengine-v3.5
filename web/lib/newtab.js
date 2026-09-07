@@ -34,7 +34,7 @@ const VIEW_MODULE = {
   flows: () => import('./flows-view.js'),
   wallet: () => import('./wallet-view.js'),
   book: () => import('./book-view.js'),
-  watchlist: () => import('./watchlist-view.js?v=20260907j'),
+  watchlist: () => import('./watchlist-view.js?v=20260907l'),
   news: () => import('./news-view.js'),
 };
 /* What each one is closed with. hideNewTab has to close whatever is open without importing

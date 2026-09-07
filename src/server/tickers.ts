@@ -150,40 +150,67 @@ async function bybitCategory(category: 'linear' | 'inverse' | 'spot', out: Map<s
   }
 }
 
-/* Hyperliquid publishes the mark and the PREVIOUS DAY'S price rather than a percentage, so the
-   move is computed here. Doing it client-side would mean every panel repeating the same
-   arithmetic on the same numbers. */
+/* HYPERLIQUID PUBLISHES THE MARK AND THE PREVIOUS DAY'S PRICE rather than a percentage, so the
+   move is computed here - every panel repeating that arithmetic is panels agreeing loudly.
+
+   ONE UNIVERSE IS NOT ENOUGH ANY MORE. The equities, indices, FX and metals a watchlist can hold
+   live on HIP-3 builder dexes, and a row saved from the picker spells its coin the way the
+   catalogue spells it: "BTC" for the core universe, "xyz:GOLD" for a builder's. So the fetch
+   loops the dex list - one POST per dex, a handful, with the list itself fetched once per
+   process - and each coin is filed under the key a catalogue row actually carries
+   (hyperliquid:linear:xyz:GOLD). The BTC-USD spelling this file used to emit is kept as a second
+   key, so a caller built on it keeps its number. */
+let hlDexNames: string[] | null = null;
 async function hyperliquid(out: Map<string, Ticker>): Promise<void> {
-  const res = await fetch('https://api.hyperliquid.xyz/info', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
-  });
-  if (!res.ok) return;
-  const j = (await res.json()) as any;
-  const universe = j?.[0]?.universe;
-  const ctxs = j?.[1];
-  if (!Array.isArray(universe) || !Array.isArray(ctxs)) return;
-  for (let i = 0; i < universe.length; i++) {
-    const name = universe[i]?.name;
-    const c = ctxs[i];
-    if (!name || !c) continue;
-    const last = num(c.markPx);
-    const prev = num(c.prevDayPx);
-    if (!Number.isFinite(last)) continue;
-    const symbol = `${name}-USD`;
-    const key = `hyperliquid:perp:${symbol}`;
-    out.set(key, {
-      key,
-      venue: 'hyperliquid',
-      market: 'perp',
-      symbol,
-      last,
-      changePct: Number.isFinite(prev) && prev !== 0 ? ((last - prev) / prev) * 100 : null,
-      change: Number.isFinite(prev) ? last - prev : null,
-      turnover: Number.isFinite(num(c.dayNtlVlm)) ? num(c.dayNtlVlm) : null,
-      dp: hlPrecision(last, num(universe[i]?.szDecimals)),
+  const post = async (body: unknown): Promise<any> => {
+    const res = await fetch('https://api.hyperliquid.xyz/info', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
     });
+    if (!res.ok) throw new Error(`hyperliquid info ${res.status}`);
+    return res.json();
+  };
+  if (!hlDexNames) {
+    try {
+      const dexs = (await post({ type: 'perpDexs' })) as Array<{ name?: string } | null>;
+      hlDexNames = (dexs || []).map((d) => d?.name).filter((n): n is string => !!n);
+    } catch {
+      /* the core universe is still worth pricing if the dex list will not come */
+      hlDexNames = [];
+    }
+  }
+  for (const dex of ['', ...hlDexNames]) {
+    try {
+      const j = (await post(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' })) as any;
+      const universe = j?.[0]?.universe;
+      const ctxs = j?.[1];
+      if (!Array.isArray(universe) || !Array.isArray(ctxs)) continue;
+      for (let i = 0; i < universe.length; i++) {
+        const name = universe[i]?.name;
+        const c = ctxs[i];
+        if (!name || !c) continue;
+        const last = num(c.markPx);
+        const prev = num(c.prevDayPx);
+        if (!Number.isFinite(last)) continue;
+        const ticker: Ticker = {
+          key: `hyperliquid:linear:${name}`,
+          venue: 'hyperliquid',
+          market: 'linear',
+          symbol: name,
+          last,
+          changePct: Number.isFinite(prev) && prev !== 0 ? ((last - prev) / prev) * 100 : null,
+          change: Number.isFinite(prev) ? last - prev : null,
+          turnover: Number.isFinite(num(c.dayNtlVlm)) ? num(c.dayNtlVlm) : null,
+          dp: hlPrecision(last, num(universe[i]?.szDecimals)),
+        };
+        out.set(ticker.key, ticker);
+        const legacy: Ticker = { ...ticker, key: `hyperliquid:perp:${name}-USD`, symbol: `${name}-USD` };
+        out.set(legacy.key, legacy);
+      }
+    } catch {
+      continue; /* a dex that refuses costs only its own rows */
+    }
   }
 }
 

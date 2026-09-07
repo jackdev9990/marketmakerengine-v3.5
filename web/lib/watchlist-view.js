@@ -1278,7 +1278,11 @@ const phoneCatalogue = () => {
 const PERP_MARKETS = new Set(['linear', 'inverse', 'perp', 'swap']);
 const VENUE_NAMES = { bybit: 'Bybit', hyperliquid: 'Hyperliquid' };
 const phoneVenueName = (v) => VENUE_NAMES[v] || (String(v).charAt(0).toUpperCase() + String(v).slice(1));
-const phoneDispSym = (r) => r.symbol + (PERP_MARKETS.has(r.market) ? '.P' : '');
+/* HIP-3 COINS TRAVEL DEX-PREFIXED ("xyz:GOLD") because that is their identity on the venue - but
+   the prefix is plumbing, not a name. Every place a human reads the coin, and every lookup keyed
+   by what a human would type (art, monogram), reads the bare coin. */
+const phoneBareSym = (s) => String(s ?? '').replace(/^[a-z0-9]+:/i, '');
+const phoneDispSym = (r) => phoneBareSym(r.symbol) + (PERP_MARKETS.has(r.market) ? '.P' : '');
 const phoneDispName = (r) => (PERP_MARKETS.has(r.market)
   ? `${r.base}${r.quote || 'USD'} Perpetual Contract`
   : `${r.base} / ${r.quote || ''}`);
@@ -1321,7 +1325,7 @@ function phoneAlertKeys() {
 }
 
 function phoneMark(r, alerts) {
-  const base = baseOf(r.symbol);
+  const base = baseOf(phoneBareSym(r.symbol));
   const mark = el('span', 'wlp-mark');
   mark.dataset.base = base;
   const ini = el('span', 'wlp-ini', assetOf(base).slice(0, 2));
@@ -1482,7 +1486,7 @@ export function renderWatchlistPhone(host, opts) {
       const key = `${r.venue}:${r.market}:${r.symbol}`;
       const b = el('button', 'wlp-row');
       b.type = 'button';
-      const base = baseOf(r.symbol);
+      const base = baseOf(phoneBareSym(r.symbol));
       const mark = phoneMark(r, alerts);
       const id = el('span', 'wlp-id');
       id.appendChild(el('span', 'wlp-sym', phoneDispSym(r)));
@@ -1524,7 +1528,7 @@ export function renderWatchlistPhone(host, opts) {
       rows.push(row);
     }
     paintRows(rows);
-    const bases = [...new Set(rows.map((r) => baseOf(r.symbol)))].filter((b) => b && !hasArt(b));
+    const bases = [...new Set(rows.map((r) => baseOf(phoneBareSym(r.symbol))))].filter((b) => b && !hasArt(b));
     if (bases.length) wantArt(bases);
     /* Art confirmed by any other view on this page is this list's news too. */
     state.offArt = onArt(phonePaintLogos);
