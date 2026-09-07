@@ -1326,4 +1326,16 @@ now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
   _mrk/dock-watchlist.png, _mrk/dock-chart.png.
 - OPS: /tmp on the VPS was wiped (reboot) - lc-repo re-cloned from GitHub
   with the deploy key (core.sshCommand). NOTE: piping scripts over ssh with
-  `tr -d "\r"` eats letters; use `sed -i s/\\r$//` on a scp-ed file instead.
+  `tr -d "\r"` eats letters; use `sed -i s/\\r$//` on a scp-ed file instead.﻿
+## wheel2p (4053a4e, stamps 20260907c) - 2026-09-07
+- Floating Now chip REMOVED from the phone (owner: in the way). Button in
+  chart.html, paintNowChip + setRight call + boot wiring in app.js, and every
+  .mb-now rule in mobile.css (main block, keyframes, replay rule, landscape
+  rule, dock-era rule) - gone. chrome() still dims #nowBtn by date.
+- Jump-to-now survives: hub row + chrome right-click menu ->
+  chromeApi.action(now) -> nowBtn.click().
+- Verified: dragged away from the live edge -> no chip, no .mb-now CSS in any
+  stylesheet, 0 page errors. Probes green (wheelshot/tickwheel/domtab).
+- git note: multi-line commit -m piped through ssh got mangled once; use a
+  message FILE + `git commit -F /tmp/_msg.txt` (and expect a PS BOM at the
+  front of Set-Content utf8 files - 4053a4e's subject carries one).
