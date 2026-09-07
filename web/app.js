@@ -52,7 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906r';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906s';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10076,20 +10076,22 @@ const phoneWheelDoor = (node, open) => {
   });
 };
 
-/* THE CHIP'S MINI DRUM. While the wheel is open the chip stops being a label and becomes the big
- * wheel's smaller self: a black-glass barrel of FIVE rungs of the same list, spinning with the
- * big drum frame for frame - same arc maths (R*sin of the turn), same tangent tilt, same cos^3
- * ink - so the phone previews the whole list from the bar, like the panel does from mid-screen.
- * It floats fixed at body level, rising from the chip's own rect, so a chip repaint on settle
- * cannot take it down; the chip's own text goes transparent underneath (still updated by
- * onSync, so the handoff on close is seamless). Slot content changes only when the drum's
- * integer row changes; the per-frame cost is five transforms. */
+/* THE CHIP'S MINI DRUM. While the wheel is open the chip's own label becomes the big wheel's
+ * smaller self: three rungs of the same list ON the chip, spinning with the big drum frame for
+ * frame - same arc maths (R*sin of the turn), same tangent tilt, same cos^3 ink. NO background,
+ * NO box: the lower tab itself is the only surface, the rungs are plain text in the bar's own
+ * ink, and the chip's own rect is the whole window - overflow clips the drum to the tab, so the
+ * spin lives only inside the bottom bar and the neighbouring options just peek at its edges.
+ * (Idle, the chip's label IS the drum at rest - the one option it is on.) The mini floats fixed
+ * at body level, pinned to the chip's own rect, so a chip repaint on settle cannot take it down;
+ * the chip's own text goes transparent underneath (still updated by onSync, so the handoff on
+ * close is seamless). Slot content changes only when the drum's integer row changes. */
 const chipMini = (host, values, opt = {}) => {
   if (!PHONE || !host) return { frame() {}, destroy() {} };
   const N = values.length;
-  const H = 14;            /* px per rung */
-  const ROWS = 5;          /* rungs the preview shows - the panel's own window, shrunk */
-  const R = 44;            /* barrel radius: R*THETA ~= H, so spacing matches near the centre */
+  const H = 11;            /* px per rung - three rungs fit inside the chip's own height */
+  const ROWS = 3;          /* centre + the neighbours peeking at the chip's clipped edges */
+  const R = 34;            /* barrel radius: R*THETA ~= H, so spacing matches near the centre */
   const THETA = 0.32;      /* rad per rung - the panel's own turn rate */
   const at = (i) => values[((i % N) + N) % N];
   const mk = (tag) => document.createElement(tag);
@@ -10097,16 +10099,14 @@ const chipMini = (host, values, opt = {}) => {
   const slots = [];
   for (let k = 0; k < ROWS; k++) { const s = mk('span'); box.appendChild(s); slots.push(s); }
   const r = host.getBoundingClientRect();
-  const w = Math.max(Math.round(r.width), 96);
-  const h = ROWS * H + 12;
-  box.style.width = `${w}px`;
-  box.style.height = `${h}px`;
-  box.style.left = `${Math.round(r.left + r.width / 2 - w / 2)}px`;
-  box.style.top = `${Math.round(r.bottom - h)}px`;
+  box.style.left = `${Math.round(r.left)}px`;
+  box.style.top = `${Math.round(r.top)}px`;
+  box.style.width = `${Math.round(r.width)}px`;
+  box.style.height = `${Math.round(r.height)}px`;
   document.body.appendChild(box);
   host.classList.add('wp-mini-host');
   const fmt = opt.short ?? ((v) => v);
-  const centre = h / 2;
+  const centre = r.height / 2;
   let lastBase = null;
   let lastMid = null;
   return {
@@ -10115,16 +10115,16 @@ const chipMini = (host, values, opt = {}) => {
       const f = pos - base;
       if (base !== lastBase) {
         lastBase = base;
-        for (let k = 0; k < ROWS; k++) slots[k].textContent = fmt(at(base + k - 2));
+        for (let k = 0; k < ROWS; k++) slots[k].textContent = fmt(at(base + k - 1));
       }
-      const mid = Math.round(f) + 2;   /* the rung nearest the centre line wears the strong ink */
+      const mid = Math.round(f) + 1;   /* the rung nearest the centre line wears the strong ink */
       if (mid !== lastMid) {
         if (lastMid != null) slots[lastMid]?.classList.remove('c');
         slots[mid]?.classList.add('c');
         lastMid = mid;
       }
       for (let k = 0; k < ROWS; k++) {
-        const rel = k - 2 - f;
+        const rel = k - 1 - f;
         const ang = rel * THETA;
         const c = Math.cos(ang);
         slots[k].style.transform = 'translateY(' + (centre + R * Math.sin(ang) - H / 2).toFixed(2) + 'px)'
