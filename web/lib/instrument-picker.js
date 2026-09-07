@@ -17,6 +17,7 @@ import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cach
 import { softFocus } from './device.js';
 
 const WIN_ID = 'symbols';
+let popKey = '';   /* the star just tapped - its fresh node pops in the repaint */
 const FAV_KEY = 'orderflow.favourites.v1';
 
 /* Venues in the reference's order. The ones this project can actually open are marked from the
@@ -490,13 +491,15 @@ export function openInstrumentPicker(pairs, current, handlers) {
           const on = current && r.v.venueId === current.venue && r.v.symbol === current.symbol;
           const row = el('div', 'ip-row' + (on ? ' on' : ''));
 
-          const fav = el('button', 'ip-star' + (favs.has(r.key) ? ' on' : ''));
+          const fav = el('button', 'ip-star' + (favs.has(r.key) ? ' on' : '') + (r.key === popKey ? ' pop' : ''));
           fav.appendChild(starGlyphs(12));
           fav.title = 'Favourite';
           fav.addEventListener('click', (ev) => {
             ev.stopPropagation();
             toggleFav(r.key);
+            popKey = r.key;
             paint();
+            popKey = '';
           });
           row.appendChild(fav);
 

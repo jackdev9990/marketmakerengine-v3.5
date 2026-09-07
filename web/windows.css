@@ -993,6 +993,10 @@ kbd {
 }
 .ip-star:hover { color: var(--ink); }
 .ip-star.on { color: #d0a05a; }
+/* A star just tapped pops - scale up, settle - the same tactile beat the watchlist's price
+   flash keeps. Keyed to the .pop class the picker puts on the fresh node after its repaint. */
+@keyframes ipStarPop { 40% { transform: scale(1.35); } }
+.ip-star.pop svg { animation: ipStarPop 160ms ease; }
 /* THE TICKER.
  *
  * This asked for `--mono`, which the shipping appearance defines as the UI face - so the symbol

@@ -54,7 +54,7 @@ import { lucide } from './icons.js';
 import { showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { full, short, snapTextOn } from './draw.js';
-import { setTicker, assetOf, hueOf } from './ticker.js';
+import { setTicker, assetOf } from './ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 import { PHONE } from './device.js';
 
@@ -1287,15 +1287,54 @@ function phoneFavs() {
   try { return JSON.parse(localStorage.getItem('orderflow.favourites.v1') || '[]'); } catch { return []; }
 }
 
-function phoneMark(base) {
+const FIAT = new Set(['USD', 'USDT', 'USDC', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD', 'BRL', 'AED', 'ZAR', 'TRY', 'MXN', 'SGD', 'HKD', 'SEK', 'NOK', 'PLN', 'KRW', 'INR', 'PHP', 'IDR', 'VND', 'UAH', 'RUB', 'ARS', 'CLP', 'COP']);
+const PHONE_METALS = /XAU|XAG|XPT|XPD|GOLD|SILVER|PLAT|PALL/i;
+const PHONE_COMMOD = /OIL|BRENT|WTI|NGAS|GAS|CORN|WHEAT|SOYB|SUGAR|COFFEE|COCOA|COTTON|COPPER|ALUM|NICKEL|ZINC/i;
+const PHONE_INDEX = /US30|US100|NAS100|SPX|SP500|UK100|GER40|DAX|JP225|HK50|AUS200|VIX|NIKK|CAC|IBEX|SMI|ASX|WS30/i;
+/* Neutral category colours - blue fiat, gold metals, grey commodities, purple indices, orange
+   crypto - solid discs, a white monogram on each. No third-party art is implied by the disc. */
+const PHONE_CAT_COLOR = { crypto: '#f7931a', fx: '#2f6fd0', metal: '#c9a227', comm: '#8a8f98', index: '#7a5cd0' };
+function phoneCat(r) {
+  const b = String(r.base || '').toUpperCase();
+  const q = String(r.quote || '').toUpperCase();
+  if (PHONE_METALS.test(b)) return 'metal';
+  if (PHONE_COMMOD.test(b)) return 'comm';
+  if (PHONE_INDEX.test(b) || PHONE_INDEX.test(q)) return 'index';
+  if (FIAT.has(b) && FIAT.has(q)) return 'fx';
+  return 'crypto';
+}
+
+/* Which instruments have alerts standing: the alert store is per-symbol local records
+   (orderflow.alerts.<key>), so the badge is read off the same store the chart draws from. */
+function phoneAlertKeys() {
+  const out = new Set();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith('orderflow.alerts.')) continue;
+      let items = [];
+      try { items = JSON.parse(localStorage.getItem(k) || '[]'); } catch { continue; }
+      if (Array.isArray(items) && items.some((a) => a && a.armed !== false)) out.add(k.slice('orderflow.alerts.'.length));
+    }
+  } catch { /* no storage, no badges */ }
+  return out;
+}
+
+function phoneMark(r, alerts) {
+  const base = baseOf(r.symbol);
   const mark = el('span', 'wlp-mark');
   mark.dataset.base = base;
   const ini = el('span', 'wlp-ini', assetOf(base).slice(0, 2));
-  /* The same hue-stable monogram the picker and the wheel wear: no art is a COLOURED disc, not
-     a grey box - the same two letters in the same colour every time the asset is drawn. */
-  const hue = hueOf(base);
-  ini.style.background = `linear-gradient(135deg, hsl(${hue} 60% 46%), hsl(${(hue + 36) % 360} 60% 30%))`;
+  /* CATEGORY DISC, not a grey box: a solid colour by asset class with the white monogram on it.
+     Real art replaces the disc when the cache has it (paintLogos). */
+  ini.style.background = PHONE_CAT_COLOR[phoneCat(r)] || PHONE_CAT_COLOR.crypto;
   mark.appendChild(ini);
+  const alertKey = `${r.venue}:${r.symbol}`;
+  if (alerts.has(alertKey) || alerts.has(r.symbol)) {
+    const badge = el('span', 'wlp-badge');
+    badge.appendChild(lucide('clock', 9));
+    mark.appendChild(badge);
+  }
   return mark;
 }
 
@@ -1329,6 +1368,13 @@ export function renderWatchlistPhone(host, opts) {
   back.addEventListener('click', () => opts.onBack && opts.onBack());
   head.appendChild(back);
   head.appendChild(el('span', 'wlp-title', 'Watchlist'));
+  /* The + is the picker door, always in the same corner - the empty state names it in words,
+     the filled list keeps it as one glyph. */
+  const addBtn = el('button', 'wlp-addbtn');
+  addBtn.type = 'button';
+  addBtn.setAttribute('aria-label', 'Add instruments');
+  addBtn.appendChild(lucide('plus', 16));
+  head.appendChild(addBtn);
   wrap.appendChild(head);
   const body = el('div', 'wlp-body');
   const foot = el('div', 'wlp-foot', 'Connecting');
@@ -1345,6 +1391,80 @@ export function renderWatchlistPhone(host, opts) {
     dead: false,
   };
 
+  const phoneAddFlow = () => {
+    opts.onAdd && opts.onAdd((row) => {
+      if (!row || !row.venueId || !row.symbol) return;
+      const favs = phoneFavs();
+      const key = `${row.venueId}:${row.symbol}`;
+      if (!favs.includes(key)) {
+        favs.push(key);
+        localStorage.setItem('orderflow.favourites.v1', JSON.stringify(favs));
+      }
+      void build();
+    });
+  };
+  addBtn.addEventListener('click', phoneAddFlow);
+
+  /* DRAG TO ORDER: the grip is the only drag surface, so scrolling the list and tapping a row
+     never fight it. While the hand holds the grip the row lifts and the rows between step aside;
+     on release the order is written straight into the favourites - the pair wheel reads the same
+     array, so the drum follows the list. */
+  const phoneReorder = (fromI, toI) => {
+    const recs = [...state.cells.values()];
+    const moved = recs[fromI];
+    if (!moved) return;
+    recs.splice(toI, 0, recs.splice(fromI, 1)[0]);
+    const shown = recs.map((c) => c.favKey);
+    const rest = phoneFavs().filter((k) => !shown.includes(k));
+    localStorage.setItem('orderflow.favourites.v1', JSON.stringify([...shown, ...rest]));
+    body.insertBefore(moved.node, recs[toI + 1]?.node ?? null);
+  };
+
+  const wireDrag = (row, grip) => {
+    let rows = null, from = 0, to = 0, sy = 0, active = false;
+    grip.addEventListener('pointerdown', (e) => {
+      if (!state || state.dead) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { grip.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+      rows = [...body.querySelectorAll('.wlp-row')].map((n, i) => ({ n, i, h: n.getBoundingClientRect().height }));
+      from = rows.findIndex((r) => r.n === row);
+      to = from;
+      sy = e.clientY;
+      active = true;
+      row.classList.add('dragging');
+    });
+    grip.addEventListener('pointermove', (e) => {
+      if (!active) return;
+      e.preventDefault();
+      const dy = e.clientY - sy;
+      const h = rows[from].h;
+      to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / h)));
+      row.style.transform = `translateY(${dy}px)`;
+      for (const r of rows) {
+        if (r.n === row) continue;
+        const shift = (from < to && r.i > from && r.i <= to) ? -h
+          : (from > to && r.i >= to && r.i < from) ? h : 0;
+        r.n.style.transform = shift ? `translateY(${shift}px)` : '';
+      }
+    });
+    const commit = (e) => {
+      if (!active) return;
+      active = false;
+      try { grip.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+      const h = rows[from].h;
+      row.style.transform = to === from ? '' : `translateY(${(to - from) * h}px)`;
+      setTimeout(() => {
+        row.classList.remove('dragging');
+        row.style.transform = '';
+        for (const r of rows) r.n.style.transform = '';
+        if (to !== from) phoneReorder(from, to);
+      }, 120);
+    };
+    grip.addEventListener('pointerup', commit);
+    grip.addEventListener('pointercancel', commit);
+  };
+
   const paintRows = (rows) => {
     body.innerHTML = '';
     state.cells.clear();
@@ -1353,27 +1473,17 @@ export function renderWatchlistPhone(host, opts) {
       const add = el('button', 'wlp-add');
       add.type = 'button';
       add.textContent = 'Add instruments';
-      add.addEventListener('click', () => {
-        opts.onAdd && opts.onAdd((row) => {
-          if (!row || !row.venueId || !row.symbol) return;
-          const favs = phoneFavs();
-          const key = `${row.venueId}:${row.symbol}`;
-          if (!favs.includes(key)) {
-            favs.push(key);
-            localStorage.setItem('orderflow.favourites.v1', JSON.stringify(favs));
-          }
-          void build();
-        });
-      });
+      add.addEventListener('click', phoneAddFlow);
       body.appendChild(add);
       return;
     }
+    const alerts = phoneAlertKeys();
     for (const r of rows) {
       const key = `${r.venue}:${r.market}:${r.symbol}`;
       const b = el('button', 'wlp-row');
       b.type = 'button';
       const base = baseOf(r.symbol);
-      const mark = phoneMark(base);
+      const mark = phoneMark(r, alerts);
       const id = el('span', 'wlp-id');
       id.appendChild(el('span', 'wlp-sym', phoneDispSym(r)));
       id.appendChild(el('span', 'wlp-name', `${phoneDispName(r)} · ${phoneVenueName(r.venue)}`));
@@ -1382,12 +1492,17 @@ export function renderWatchlistPhone(host, opts) {
       const chg = el('span', 'wlp-chg', '');
       nums.appendChild(price);
       nums.appendChild(chg);
+      const grip = el('span', 'wlp-grip');
+      grip.appendChild(lucide('gripVertical', 14));
+      grip.addEventListener('click', (e) => e.stopPropagation());
       b.appendChild(mark);
       b.appendChild(id);
       b.appendChild(nums);
+      b.appendChild(grip);
       b.addEventListener('click', () => opts.onOpen && opts.onOpen(r));
       body.appendChild(b);
-      state.cells.set(key, { base, mark, price, chg, art: false });
+      wireDrag(b, grip);
+      state.cells.set(key, { base, mark, price, chg, node: b, favKey: `${r.venueId}:${r.symbol}`, art: false, last: null, lastPrice: null });
     }
     phonePaintLogos();
   };
@@ -1427,7 +1542,17 @@ export function renderWatchlistPhone(host, opts) {
         const t = r.tickers[key];
         if (!t) { rec.price.textContent = '–'; rec.chg.textContent = ''; continue; }
         const dp = Number.isInteger(t.dp) ? t.dp : 2;
-        rec.price.textContent = full(t.last, dp);
+        const text = full(t.last, dp);
+        /* A VALUE THAT CHANGED SAYS SO: a faint green/red tint on the price cell, faded back out
+           over half a second - keyed to the previous value, not to the render. */
+        if (rec.lastPrice != null && text !== rec.last) {
+          rec.price.classList.remove('flash-up', 'flash-dn');
+          void rec.price.offsetWidth;
+          rec.price.classList.add(t.last >= rec.lastPrice ? 'flash-up' : 'flash-dn');
+        }
+        rec.last = text;
+        rec.lastPrice = t.last;
+        rec.price.textContent = text;
         if (t.change != null && t.changePct != null) {
           const up = t.change >= 0;
           rec.chg.textContent = `${up ? '+' : ''}${full(t.change, dp)} ${up ? '+' : ''}${Number(t.changePct).toFixed(2)}%`;
