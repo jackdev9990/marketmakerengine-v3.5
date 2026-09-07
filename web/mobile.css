@@ -633,9 +633,12 @@
   .mb-start {
     display: flex;
     align-items: center;
-    gap: 2px;
+    /* THREE GLUED, HUGGING: pair, period and tick. No gap of the row's own - the groups carry
+       just their internal padding, so the cluster reads as one instrument-and-size control, and
+       the frame is as narrow as the chips themselves allow. */
+    gap: 0;
     flex: 0 0 auto;
-    padding: 0 4px 0 6px;
+    padding: 0 2px 0 4px;
     background: linear-gradient(to left, transparent, var(--bg) 14px);
     box-shadow: 10px 0 12px -8px color-mix(in srgb, var(--bg) 90%, transparent);
   }

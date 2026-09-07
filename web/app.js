@@ -53,10 +53,10 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907c';
-import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907c';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907d';
+import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907d';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260907c';
+import * as Alerts from './lib/alerts.js?v=20260907d';
 import { openAlertList } from './lib/alert-list.js?v=20260905a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -10926,20 +10926,19 @@ if (mobilebar && PHONE) {
     const scroll = $('mbScroll');
     const bar = $('bar');
     if (scroll && bar) {
-      /* PAIRS AND PERIOD ARE GLUED - the owner's rule: the two controls that NAME the chart stand
-         still at the left edge and never slide, and everything to their RIGHT (tick, draw, style,
-         studies) is the strip that moves left-to-right. Same reasoning as mb-end below: a row
-         that can scroll must not be able to scroll the chart's identity out of the world. */
+      /* PAIR, PERIOD AND TICK ARE GLUED - the owner's rule: the three controls that NAME and SIZE
+         the chart stand still at the left edge and never slide, hugging each other, and everything
+         to their RIGHT (draw, style, studies) is the strip that moves left-to-right. Same reasoning
+         as mb-end below: a row that can scroll must not be able to scroll the chart's identity out
+         of the world - and the tick is sized as often as the period, so it belongs at the thumb
+         with the other two, not out where a scroll can lose it. */
       const start = document.createElement('div');
       start.className = 'mb-start';
-      for (const sel of ['.sym-group', '.tf-group']) {
+      for (const sel of ['.sym-group', '.tf-group', '.stepper']) {
         const node = bar.querySelector(sel);
         if (node) start.appendChild(node);
       }
       scroll.parentElement.insertBefore(start, scroll);
-      /* The tick stepper leads the scrollable strip, ahead of draw/style/studies. */
-      const step = bar.querySelector('.stepper');
-      if (step) scroll.insertBefore(step, scroll.firstChild);
       /* The toolbar has nothing left that a phone can reach, so it stands down entirely - see
          mobile.css. The class rather than a style, so the sheet owns the decision. */
       document.body.classList.add('bar-at-thumb');

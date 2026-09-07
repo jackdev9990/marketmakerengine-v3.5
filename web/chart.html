@@ -28,7 +28,7 @@
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
-<link rel="stylesheet" href="/style.css?v=20260907c">
+<link rel="stylesheet" href="/style.css?v=20260907d">
 <!-- The control system: one flat face, four roles, three heights. Loads directly after the base
      sheet because it IS the base sheet's button half - see the header in controls.css. -->
 <link rel="stylesheet" href="/controls.css">
@@ -51,7 +51,7 @@
 <!-- mobile.css LAST: media queries add no specificity, so the phone layer only wins by order.
      BUSTED like every stamp: a phone that caches this file caches every mobile fix with it -
      the "15m painted over the spinning mini" report was exactly that, old CSS on the device. -->
-<link rel="stylesheet" href="/mobile.css?v=20260907c">
+<link rel="stylesheet" href="/mobile.css?v=20260907d">
 <link rel="stylesheet" href="/polish.css">
 </head>
 <body class="panel">
@@ -283,10 +283,9 @@
 -->
 <nav class="mobilebar" id="mobilebar" hidden aria-label="Chart tools">
   <div class="mb-scroll" id="mbScroll">
-    <!-- The tick stepper is moved in here at boot, ahead of these. #symBtn and #tfBtn are NOT:
-         the owner's rule is that the pair and the period are GLUED at the left edge (a pinned
-         .mb-start the boot script builds) and never slide - only the strip to their right
-         scrolls left-to-right. -->
+    <!-- The tick stepper is ALSO moved into the glued start at boot, ahead of these. #symBtn,
+         #tfBtn and .stepper all stand in .mb-start and never slide - only the strip to their
+         right (draw, style, studies) scrolls left-to-right. -->
     <button data-act="draw" aria-label="Drawing tools"><span class="mb-ic" data-ic="pencil"></span></button>
     <!-- HOW EACH BAR IS DRAWN, in one door. Cluster type, cluster text and candle type are three
          of the four decisions an order-flow reader actually changes - the fourth is the tick,
@@ -314,6 +313,6 @@
 
 
 <script>window.__REL = '20260906a';</script>
-<script type="module" src="/app.js?v=20260907c"></script>
+<script type="module" src="/app.js?v=20260907d"></script>
 </body>
 </html>
