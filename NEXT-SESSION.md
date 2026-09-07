@@ -1308,4 +1308,22 @@ now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
   app.js splice that day duplicated a function header and shipped a broken
   deploy for one probe round.
 - Gates: wheelshot (fallback catalogue 1764 rows/41 art), tickwheel, domtab
-  all green, 0 page errors. _mrk/watchlist-toast.png, _mrk/newtab-phone.png.
+  all green, 0 page errors. _mrk/watchlist-toast.png, _mrk/newtab-phone.png.﻿
+## wheel2o (606c88a, stamps 20260907b) - 2026-09-07
+- Bottom DOCK: a second bottom row under the mobilebar - Watchlist (star),
+  Chart (candles), Menu (ellipsis), icon over its name in small white text
+  (.dock-btn/.dock-label, --dock-h 56px in mobile.css, phone media query).
+  renderDock in mobile-chrome.js; wired in paintTabs (rebuilt each paint,
+  .update() reads .newtab + isChart to light the active door).
+- Doors: Watchlist = select existing view:watchlist tab or
+  chromeApi.action(watchlistView); Chart = select last non-view non-fresh tab
+  (or tabHandlers.onAdd when none); Menu = openPhoneHub.
+- Reflow: mobilebar bottom = dock-h + safe inset (inset moved INTO the dock);
+  .stage clears both rows (56+dock+safe; view-page: dock only); mb-now and
+  objpanel lifted too; dock hidden under body.replay-on / body.immersive.
+- Gates: wheelshot/tickwheel/domtab green, 0 page errors; dock verified live
+  (chart -> Watchlist opens view tab + page, lit; -> Chart returns, bar back).
+  _mrk/dock-watchlist.png, _mrk/dock-chart.png.
+- OPS: /tmp on the VPS was wiped (reboot) - lc-repo re-cloned from GitHub
+  with the deploy key (core.sshCommand). NOTE: piping scripts over ssh with
+  `tr -d "\r"` eats letters; use `sed -i s/\\r$//` on a scp-ed file instead.
