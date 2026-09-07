@@ -24,8 +24,8 @@ export const VIEWS = [
      so `view` is only the step a tab stops on while it is still asking which instrument. */
   { action: 'liqmapView', view: 'liqmap', icon: 'vwap', label: 'Liquidation map',
     hint: 'Where the Hyperliquid ladder sits, on the chart' },
-  { action: 'bookView', view: 'book', icon: 'dom', label: 'Order book',
-    hint: 'The resting ladder and the tape' },
+  { action: 'bookView', view: 'book', icon: 'dom', label: 'DOM',
+    hint: 'The resting ladder and the tape, any pair you pick' },
   /* THE ONE ROW HERE THAT IS NOT A VIEW. TPO Flow opens a CHART wearing the reference's TPO
      chart type - same toolbar, same rail, same axis, profiles instead of candles - so `view` is
      only the step a tab stops on while it is still asking which instrument. The moment one is

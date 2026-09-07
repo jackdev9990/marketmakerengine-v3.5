@@ -52,7 +52,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906s';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906t';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -6503,7 +6503,7 @@ const bootStarted = performance.now();
      theme-boot.js, which paints this before the module graph arrives. */
   const VIEW_LABEL = {
     news: 'News', flows: 'Liquidations', watchlist: 'Watchlist', wallet: 'Wallets',
-    book: 'Order book', liqmap: 'Liquidation map', tpoflow: 'TPO Flow',
+    book: 'DOM', liqmap: 'Liquidation map', tpoflow: 'TPO Flow',
   };
   if (bs && t0 && !t0.fresh) {
     if (t0.view) bs.textContent = VIEW_LABEL[t0.view] || '';
@@ -9540,13 +9540,13 @@ const api = {
       }[name];
       const label = {
         news: 'News', flows: 'Liquidations feed', watchlist: 'Watchlist',
-        book: 'Order book',
+        book: 'DOM',
       }[view];
       pendingNewTabView = view;
       TABS.tabs.push({
         fresh: true, name: label, view, timeframe: S.timeframe || '15m', tick: S.tick || 10,
-        /* The book is per instrument; the rest are market-wide. Carrying the symbol costs
-           nothing for the others and saves the book a trip to the picker. */
+        /* The book is per instrument - the picker ALWAYS asks which pair before the ladder
+           mounts, so carrying the symbol only seeds the picker's world, it never answers it. */
         symbol: S.symbol, venue: S.venue, market: S.market, followNow: true,
       });
       TABS.active = TABS.tabs.length - 1;
@@ -9655,7 +9655,7 @@ let pendingNewTabView = null;
 /* What a view cell calls itself in the tab strip, and which views need an instrument. Both used
    to be inline ternaries at the boot site, which is why adding a view meant editing a chain. */
 const VIEW_NAMES = {
-  liqmap: 'Liquidation map', flows: 'Liquidations feed', book: 'Order book', watchlist: 'Watchlist',
+  liqmap: 'Liquidation map', flows: 'Liquidations feed', book: 'DOM', watchlist: 'Watchlist',
   news: 'News', 'news:crypto': 'Crypto News', 'news:stocks': 'Stocks News',
   'news:macro': 'Macro News', 'news:world': 'World News',
 };
@@ -9854,7 +9854,7 @@ function openNewTabPage() {
       /* A view tab that reopens on the chooser is a tab that lost the thing it was for, so the
          book remembers it is a book. The INSTRUMENT is already on the tab - the picker below
          writes it without clearing `fresh` - so a reload has everything it needs. */
-      else if (name === 'Order book') t.view = 'book';
+      else if (name === 'Order book' || name === 'DOM') t.view = 'book';
       /* A profile tab that has not chosen an instrument yet reopens on the step that asks for
          one, rather than on the chooser page - the same contract the book keeps. Once it has an
          instrument it is a chart tab carrying tpoMode, and there is no view left to remember. */
@@ -9917,6 +9917,10 @@ function openNewTabPage() {
           t.symbol = row.symbol;
           t.market = row.market;
           t.view = view;
+          /* The tab says what it shows, the way a chart tab does - "BTCUSD Bybit", the same
+             words venueLabel writes on a chart tab, not a category name. A strip of DOM tabs
+             each labelled "DOM" would be a strip you cannot tell apart. */
+          t.name = `${row.symbol} ${venueLabel(row.venue)}`;
           saveTabs(TABS, PANEL);
           S.venue = row.venue;
           S.symbol = row.symbol;

@@ -130,7 +130,7 @@ export function showNewTab(handlers, initial) {
   else if (initial === 'tpoflow') started = stepTpoFlow(handlers);
   else if (initial === 'liqmap') started = stepLiqmap(handlers);
   else if (initial === 'flows') started = stepFlows(handlers);
-  else if (initial === 'book') started = stepBook(handlers);
+  else if (initial === 'book') started = stepBook(handlers, true);
   else if (initial === 'watchlist') started = stepWatchlist(handlers);
   /* `news` is the whole wire; `news:crypto` is the same view opened on one category, which is how
      a "Crypto News" cell differs from a "News" cell without being a second implementation. */
@@ -240,7 +240,7 @@ function step1(handlers) {
       { label: 'TPO Flow', view: 'tpoflow', live: true, go: () => stepTpoFlow(handlers) },
     ]],
     ['Order flow', [
-      { label: 'Order book', view: 'book', live: true, go: () => stepBook(handlers) },
+      { label: 'DOM', view: 'book', live: true, go: () => stepBook(handlers) },
       /* THE LEVELS ON A CHART ARE AN INDICATOR, and they live in the Indicators menu with the
        * other thirty - "the liquidation heat map that is on top of the BTCUSD chart, that is
        * supposed to be an indicator in the indicator menu". A row here that quietly opened a
@@ -290,13 +290,18 @@ function step1(handlers) {
   host.appendChild(menu);
 }
 
-/* The order book, given the whole cell. It needs an instrument the way the chart does, and it
-   asks for one the same way - but picking here must NOT turn the tab into a chart, which is what
-   the chart's own picker landing does. */
-async function stepBook(handlers) {
+/* The DOM, given the whole cell. It needs an instrument the way the chart does, and it asks for
+   one EVERY time - a new DOM tab must never spawn on whatever pair the chart it was born from
+   was wearing: pick the pair, then the ladder mounts. (A tab RESTORED from a save renders
+   straight away - its instrument was already chosen; re-asking would be a chooser in the way.)
+   Picking renames the tab to the instrument - "BTCUSD Bybit" - which is the name that sticks. */
+async function stepBook(handlers, picked = false) {
   clearSteps();
-  if (handlers.onView) handlers.onView('Order book');
-  if (!handlers.bookApi || !handlers.onInstrumentForView || !handlers.bookApi().symbol()) {
+  /* The view's name goes on the tab only while it is still ASKING - after the pick the tab
+     wears the instrument (onInstrumentForView renames it), and an onView here would overwrite
+     that with the category name again. */
+  if (handlers.onView && !picked) handlers.onView(viewLabel('book', 'DOM'));
+  if (!picked || !handlers.bookApi) {
     const hint = el('div', 'newtab-hint', 'Please select an instrument…');
     host.appendChild(hint);
     const back = el('button', 'newtab-back');
@@ -306,7 +311,7 @@ async function stepBook(handlers) {
     back.addEventListener('click', () => step1(handlers));
     host.appendChild(back);
     handlers.onInstrumentForView('book', {
-      onPicked: () => { if (newTabVisible()) stepBook(handlers); },
+      onPicked: () => { if (newTabVisible()) stepBook(handlers, true); },
       onCancel: () => { if (newTabVisible()) step1(handlers); },
     });
     return;
