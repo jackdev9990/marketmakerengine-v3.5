@@ -40,6 +40,7 @@ import * as Tools from './lib/tools.js';
 import { optOf as frvpOpt } from './lib/frvp.js?v=20260905c';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts } from './lib/ticker.js';
+import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
 import * as TF from './lib/timefmt.js';
@@ -52,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906t';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906v';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10080,6 +10081,58 @@ const phoneWheelDoor = (node, open) => {
   });
 };
 
+/* THE PAIR WHEEL'S MARKS. Each rung of the BIG pair wheel wears the asset's logo on its left -
+   the same art the instrument picker uses (lib/logo-cache.js): initials in a box until the art
+   exists, then the disc. The art is asked for as a LIST for the rows on show (the window is
+   seven rows; the catalogue is thousands), a mark that lands a moment later is repainted by the
+   wheel's own poll and by the page-wide onArt ping, and the poll stops when the wheel closes. */
+const paintWheelMarks = (root) => {
+  for (const mark of root.querySelectorAll('.ip-mark:not(.art)')) {
+    const base = mark.dataset.base;
+    if (!base || !hasArt(base)) continue;
+    const img = document.createElement('img');
+    img.className = 'ip-logo';
+    img.src = artUrl(base);
+    img.alt = '';
+    img.decoding = 'async';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => { mark.classList.remove('art'); img.remove(); forgetArt(base); }, { once: true });
+    mark.classList.add('art');
+    mark.appendChild(img);
+  }
+};
+const wheelMarks = (root, rows) => {
+  if (!PHONE || !root) return () => {};
+  let tries = 0;
+  const off = onArt(() => paintWheelMarks(root));
+  const tick = () => {
+    if (!root.isConnected || tries++ > 10) { clearInterval(t); off(); return; }
+    const bases = [...new Set([...root.querySelectorAll('.ip-mark')]
+      .filter((m) => m.parentElement.style.display !== 'none' && !hasArt(m.dataset.base))
+      .map((m) => m.dataset.base))];
+    if (bases.length) { wantArt(bases.slice(0, 60)); retryArt(bases); }
+    paintWheelMarks(root);
+  };
+  tick();
+  const t = setInterval(tick, 1200);
+  return () => { clearInterval(t); off(); };
+};
+const pairMark = (sym, rows) => {
+  const row = rows.find((r) => r.symbol === sym);
+  const shown = row?.display || sym;
+  /* The art is filed under the COIN (the picker's `pair.base` rule), not the whole ticker -
+     BTCUSD's mark is bitcoin's disc. A dex market keeps its namespaced id, same as the picker. */
+  const base = String(row?.base || shown).toUpperCase();
+  const mark = document.createElement('span');
+  mark.className = 'ip-mark';
+  mark.dataset.base = row?.dex ? sym.toUpperCase() : base;
+  const ini = document.createElement('span');
+  ini.className = 'ip-initials';
+  ini.textContent = assetOf(shown).slice(0, 2);
+  mark.appendChild(ini);
+  return mark;
+};
+
 /* THE CHIP'S MINI DRUM. While the wheel is open the chip's own label becomes the big wheel's
  * smaller self: three rungs of the same list ON the chip, spinning with the big drum frame for
  * frame - same arc maths (R*sin of the turn), same tangent tilt, same cos^3 ink. NO background,
@@ -10093,9 +10146,9 @@ const phoneWheelDoor = (node, open) => {
 const chipMini = (host, values, opt = {}) => {
   if (!PHONE || !host) return { frame() {}, destroy() {} };
   const N = values.length;
-  const H = 11;            /* px per rung - three rungs fit inside the chip's own height */
+  const H = 12;            /* px per side rung; the centre rung is bulkier (14) */
   const ROWS = 3;          /* centre + the neighbours peeking at the chip's clipped edges */
-  const R = 34;            /* barrel radius: R*THETA ~= H, so spacing matches near the centre */
+  const R = 47;            /* barrel radius: R*THETA = 14.8px > the ink, so rows never touch */
   const THETA = 0.32;      /* rad per rung - the panel's own turn rate */
   const at = (i) => values[((i % N) + N) % N];
   const mk = (tag) => document.createElement(tag);
@@ -10103,9 +10156,10 @@ const chipMini = (host, values, opt = {}) => {
   const slots = [];
   for (let k = 0; k < ROWS; k++) { const s = mk('span'); box.appendChild(s); slots.push(s); }
   const r = host.getBoundingClientRect();
-  box.style.left = `${Math.round(r.left)}px`;
+  const w = Math.max(Math.round(r.width), 110);   /* bulky: the drum may be wider than its chip */
+  box.style.left = `${Math.round(r.left + r.width / 2 - w / 2)}px`;
   box.style.top = `${Math.round(r.top)}px`;
-  box.style.width = `${Math.round(r.width)}px`;
+  box.style.width = `${w}px`;
   box.style.height = `${Math.round(r.height)}px`;
   document.body.appendChild(box);
   host.classList.add('wp-mini-host');
@@ -10131,10 +10185,17 @@ const chipMini = (host, values, opt = {}) => {
         const rel = k - 1 - f;
         const ang = rel * THETA;
         const c = Math.cos(ang);
-        slots[k].style.transform = 'translateY(' + (centre + R * Math.sin(ang) - H / 2).toFixed(2) + 'px)'
+        const off = R * Math.sin(ang);
+        const h = k === mid ? 14 : H;
+        slots[k].style.transform = 'translateY(' + (centre + off - h / 2).toFixed(2) + 'px)'
           + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
           + ' scale(' + (1 - Math.min(0.3, Math.abs(ang) * 0.2)).toFixed(3) + ')';
-        slots[k].style.opacity = (c * c * c).toFixed(3);
+        /* A row crossing the centre line would cut through the centre's glyphs at this size -
+           so it dissolves as it arrives and re-inks as it departs (the 1-|off|/12 ramp), while
+           the settled neighbours keep the full cos^3 ink. */
+        const fade = Math.min(1, Math.max(0, (Math.abs(off) - 8) / 5));
+        const near = 1 - Math.min(1, Math.abs(off) / 12);
+        slots[k].style.opacity = (c * c * c * Math.max(fade, near)).toFixed(3);
       }
     },
     destroy() {
@@ -10152,7 +10213,7 @@ function openPhoneSymbolWheel() {
     for (const v of pair.venues || []) {
       if (v.venue !== S.venue || seen.has(v.symbol)) continue;
       seen.add(v.symbol);
-      rows.push(v);
+      rows.push({ ...v, base: pair.base });   /* the coin, for the row's logo mark */
     }
   }
   if (!rows.length) {
@@ -10162,7 +10223,7 @@ function openPhoneSymbolWheel() {
       for (const v of pair.venues || []) {
         if (seen.has(v.symbol)) continue;
         seen.add(v.symbol);
-        rows.push(v);
+        rows.push({ ...v, base: pair.base });
       }
     }
   }
@@ -10174,8 +10235,10 @@ function openPhoneSymbolWheel() {
     values: rows.map((r) => r.symbol),
     value: S.symbol,
     transient: true,
+    /* The pair's logo on the left of each rung - picker art, picker marks, drum-sized. */
+    decorate: (item, sym) => item.prepend(pairMark(sym, rows)),
     onFrame: mini.frame,
-    onClose: mini.destroy,
+    onClose: () => { mini.destroy(); stopMarks(); },
     onSync: (sym) => {
       /* the chip wears the drum's centre live - the whole name in the strong half, the dim
          settlement half empty until the real switch repaints it */
@@ -10191,6 +10254,8 @@ function openPhoneSymbolWheel() {
       if (row) switchInstrument(row);
     },
   });
+  /* The panel is in the document now - the mark poll can find its rows. */
+  const stopMarks = wheelMarks(document.querySelector('.wp-back'), rows);
 }
 /* The catalogue warms on the press so the scroll-start open is synchronous; the wheel itself
    opens on the scroll (phoneWheelDoor) and dies when the drum rests. */

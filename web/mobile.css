@@ -1792,6 +1792,10 @@
   /* The centre row: same white, more of it - heavier ink, one step larger. Neighbours are the
      same white at the drum's fade, so the wheel is white-on-black and nothing else. */
   .wp-item.on { font-size: 22px; font-weight: var(--w-semi); }
+  /* The pair's logo, drum-sized: the picker's own mark (.ip-mark in windows.css), scaled up to
+     sit beside the drum's 18-22px ink instead of the picker's 13px list text. */
+  .wp-item .ip-mark { width: 24px; height: 24px; }
+  .wp-item .ip-logo { width: 24px; height: 24px; }
   /* Invisible centre marker - the drum's geometry answer for scripts, no drawn lines: the
      reference picker does not rule lines through its value. */
   .wp-cursor {

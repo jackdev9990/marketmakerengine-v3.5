@@ -14,13 +14,21 @@ page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.
 
 await page.addInitScript(() => {
   localStorage.setItem('orderflow.tabs.v2', JSON.stringify({ tabs: [{ name: 'BTCUSD', venue: 'bybit', symbol: 'BTCUSD', timeframe: '15m', tickMult: 8, followNow: true, tpoMode: false, liqMode: false }], active: 0 }));
+  /* A returning reader already holds the art index (logo-cache hydrates it synchronously) - the
+     common case the wheel must paint in its first frame. */
+  localStorage.setItem('orderflow.logoart.v1', JSON.stringify({ t: Date.now(), have: ['BTC', 'ETH', 'SOL', 'XRP'] }));
 });
 await page.goto(process.env.BASE + '/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 }).catch(() => console.log('boot timeout'));
 await page.waitForTimeout(4000);
 mkdirSync('_mrk', { recursive: true });
 
-const centre = () => page.evaluate(() => document.querySelector('.wp-item.on')?.textContent ?? null);
+const centre = () => page.evaluate(() => {
+  /* The row's own text only - the logo mark's initials are a separate node now. */
+  const n = document.querySelector('.wp-item.on');
+  if (!n) return null;
+  return [...n.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join('') || n.textContent;
+});
 const open = () => page.evaluate(() => !!document.querySelector('.wp-back'));
 const cdp = await ctx.newCDPSession(page);
 
@@ -75,9 +83,12 @@ const sx = sb.x + sb.width / 2, sy = sb.y + sb.height / 2;
 await touchFlick(sx, sy, sy - 100, 150, 0);
 await page.waitForTimeout(300);
 console.log('symbol open after chip scroll:', await open(),
-  '| rows:', await page.evaluate(() => document.querySelectorAll('.wp-item').length));
+  '| rows:', await page.evaluate(() => document.querySelectorAll('.wp-item').length),
+  '| pair marks:', await page.evaluate(() => document.querySelectorAll('.wp-item .ip-mark').length),
+  '| marks with art:', await page.evaluate(() => document.querySelectorAll('.wp-item .ip-logo').length));
 
 /* pick the row one step down: tap an item below centre, let it snap, check the ticker */
+console.log('art after first ask:', await page.evaluate(() => document.querySelectorAll('.wp-item .ip-logo').length));
 await page.evaluate(() => {
   const items = [...document.querySelectorAll('.wp-item')].filter((n) => n.style.display !== 'none');
   const on = items.find((n) => n.classList.contains('on'));
