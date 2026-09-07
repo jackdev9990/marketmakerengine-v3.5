@@ -170,8 +170,13 @@
   /* The fallbacks behind Plex are the host's own, in the order that degrades least: on the
      handful of frames before the webfont lands, Segoe UI Variable is closer to Plex's metrics
      than the generic sans-serif is, so the swap moves less. */
-  --ui: 'Plex Sans', "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto,
-        "Helvetica Neue", Arial, sans-serif;
+  /* THE CLOCK APP'S OWN TYPE, FIRST. -apple-system is San Francisco on an iPhone and that is
+     the whole point: the owner wants the picker and the page to read like the Clock app 1:1,
+     and TradingView's phone app is system-faced the same way. Apple aliases are unrecognised
+     everywhere else, so Windows still lands on Segoe and Android on Plex exactly as before -
+     the stack only changes what the iPhone renders. */
+  --ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plex Sans', "Segoe UI Variable Text",
+        "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
   /* Same family for display. Plex is one design across the range; the size steps below carry the
      optical corrections that a second file would otherwise have to. */
   --ui-display: var(--ui);

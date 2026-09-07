@@ -27,9 +27,17 @@ import { closeSheet, isSheetOpen } from './mobile-chrome.js';
 
 const ROW = 44;          /* one value's height on the drum */
 const VISIBLE = 5;       /* rows the window shows; the rest exist beyond the fade */
-const FRICTION = 325;    /* ms time-constant of the coast decay - iOS's feel */
-const SNAP_TAU = 70;     /* ms time-constant of the final settle */
-const FLICK_CAP = 3.2;   /* rows/ms - a hard flick saturates here rather than spinning forever */
+/* THE COAST IS UIScrollView's, numbers and all. decelerationRate .normal (0.998 per 60fps
+   frame) decays velocity by exp(-dt/831ms) - a flick that leaves the thumb at v keeps a
+   visible tail for about a second and a half. The barrel reads a touch brisker than a list,
+   so the time-constant here is 700ms. What makes it feel native is not the decay itself but
+   THE HANDOFF: the settle's time-constant is derived from distance/speed at the moment the
+   coast ends, so the speed entering the settle equals the speed leaving the coast - one
+   exponential, re-aimed at the row, never two animations glued together. */
+const FRICTION = 700;    /* ms time-constant of the coast decay */
+const SNAP_TAU_MIN = 80; /* the settle's own tau is derived at the handoff, clamped here... */
+const SNAP_TAU_MAX = 300;/* ...and here */
+const FLICK_CAP = 0.35;  /* rows/ms - a violent thumb saturates here rather than spinning forever */
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -156,6 +164,7 @@ function drum(spec, startIndex) {
   const N = values.length;
   let pos = startIndex;          /* continuous; item i is centred when pos === i */
   let vel = 0;                   /* rows per ms, signed */
+  let glideT = 200;              /* the active settle's time-constant - derived at the handoff */
   let mode = 'idle';             /* idle | drag | coast | snap */
   let raf = 0, lastT = 0, target = 0;
   let dragStartY = 0, dragStartPos = 0, track = null, lastIndex = startIndex;
@@ -228,9 +237,16 @@ function drum(spec, startIndex) {
     }
   };
 
+  /* THE SETTLE, VELOCITY-CONTINUOUS. The coast decays speed exponentially; when it is slow
+     enough to read as "arriving", the remaining motion is re-aimed at the row with a time
+     constant T = distance/speed - the derivative of the decay at the switch is exactly the
+     coast's speed, so there is no phase change to feel, one motion that happens to end
+     precisely on a row. (This is what UIScrollView does on a snapping surface.) */
   const startSnap = () => {
     mode = 'snap';
-    target = Math.round(pos);
+    target = Math.round(pos + vel * 350);   /* the last momentum picks the row it was passing */
+    const speed = Math.max(Math.abs(vel), 0.02);
+    glideT = Math.min(SNAP_TAU_MAX, Math.max(SNAP_TAU_MIN, Math.abs(target - pos) / speed));
   };
 
   const step = (t) => {
@@ -239,11 +255,11 @@ function drum(spec, startIndex) {
     if (mode === 'coast') {
       pos += vel * dt;
       vel *= Math.exp(-dt / FRICTION);
-      if (Math.abs(vel) < 0.0025) startSnap();
+      if (Math.abs(vel) < 0.02) startSnap();
       else raf = requestAnimationFrame(step);
     } else if (mode === 'snap') {
-      pos += (target - pos) * (1 - Math.exp(-dt / SNAP_TAU));
-      if (Math.abs(target - pos) < 0.002) {
+      pos += (target - pos) * (1 - Math.exp(-dt / glideT));
+      if (Math.abs(target - pos) < 0.004) {
         pos = target;
         paint();
         mode = 'idle';
@@ -294,6 +310,9 @@ function drum(spec, startIndex) {
       const idx = items.indexOf(hit);
       if (idx >= 0) {
         target = Math.round(pos + wrap(idx - pos));
+        /* A tap has no velocity to continue - the settle time grows with the distance, the way
+           the clock's own picker eases a tapped row in from further up the drum. */
+        glideT = Math.min(SNAP_TAU_MAX, Math.max(SNAP_TAU_MIN, Math.abs(target - pos) * 90));
         mode = 'snap';          /* set directly - startSnap() would re-target the current row */
         spin();
         return;

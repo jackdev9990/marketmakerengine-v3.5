@@ -724,6 +724,9 @@
     white-space: nowrap;
   }
   :root[data-mobile] .mobilebar .tf-group .tf-quick { display: none; }
+  /* NO CARET on the period chip: the drum is the affordance, and the arrow read as a second
+     control the owner never asked for - "remove the arrow next to the timeframe selector". */
+  :root[data-mobile] .mobilebar #tfBtn svg { display: none; }
   :root[data-mobile] .mobilebar #tfBtn { min-width: 52px; justify-content: center; padding: 0 10px; }
 
   /* THE TICK IS ONE CHIP, NOT A STEPPER, on a phone.
