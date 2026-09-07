@@ -8140,7 +8140,9 @@ cv.addEventListener('pointerdown', (e) => {
     holdTimer = setTimeout(() => {
       holdTimer = 0;
       if (pointers.size !== 1) return;         // a second finger means pinch, not read
-      readout = { x: startX, y: startY };
+      /* A HOLD OVER A PINNED CROSS does not teleport it either - the hold enters the same
+         relative carrier, so the finger still controls from the cross's own position. */
+      readout = { x: startX, y: startY, rel: !!pinnedCross };
       globalThis.__dbgHold = 'fired';
       drag = null;                              // stop panning; this gesture is a readout now
       /* A short tick, where the platform offers one. The whole point of a mode change under a
@@ -8369,12 +8371,17 @@ cv.addEventListener('pointermove', (e) => {
   /* RE-GRAB: over a pinned cross, a finger that DRAGS carries the cross instead of panning.
      The hold is not required to move it - his words: he clicks a corner and the cross comes
      with the finger from wherever he touched. It enters the same readout path the hold uses,
-     so the lift pins it again at the new place. */
+     so the lift pins it again at the new place.
+     RELATIVE, at his correction: the cross must NOT jump to the finger. A pinned cross is
+     carried the way a trackpad carries a cursor - the finger's DELTA from its own touch-down
+     point is applied to where the cross sits, so touching down anywhere and dragging nudges
+     the cross from where it was. Lift and re-place to clutch: the finger is a controller,
+     not a target. */
   if (pinnedCross && !readout && crossGrab && e.pointerType === 'touch' && pointers.size === 1
       && Math.hypot(e.clientX - crossGrab.x, e.clientY - crossGrab.y) > HOLD_SLOP) {
     crossGrab.moved = true;
     drag = null;                       // this gesture carries the cross; it does not pan
-    readout = { x: e.clientX, y: e.clientY };
+    readout = { x: e.clientX, y: e.clientY, rel: true };
   }
 
   /* Marker-mode hover: the triangle at the axis is the whole alert until the pointer finds
@@ -8431,12 +8438,25 @@ cv.addEventListener('pointermove', (e) => {
     return;
   }
 
-  /* In readout mode the finger moves the CROSSHAIR, not the chart. */
+  /* In readout mode the finger moves the CROSSHAIR, not the chart.
+     Two carriers: ABSOLUTE (the hold deploy - the cross is born at the finger and follows it
+     while that gesture lasts) and RELATIVE (a PINNED cross being carried - the finger's delta
+     from its own touch-down moves the cross from where it sits, trackpad-style, so a touch
+     far from the cross never teleports it; lift and re-place to clutch). */
   if (readout) {
     const r = rectOf();
-    S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
-    readout = { x: e.clientX, y: e.clientY };
-    hoverAt(e.clientX - r.left, e.clientY - r.top);
+    if (readout.rel && pinnedCross && crossGrab) {
+      const cx = pinnedCross.x + (e.clientX - crossGrab.x);
+      const cy = pinnedCross.y + (e.clientY - crossGrab.y);
+      S.cursor = {
+        x: Math.max(0, Math.min(r.width, cx)),
+        y: Math.max(0, Math.min(r.height, cy)),
+      };
+    } else {
+      S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+      readout = { x: e.clientX, y: e.clientY };
+    }
+    hoverAt(S.cursor.x, S.cursor.y);
     /* THE PRICE YOU JUST READ IS THE PRICE AN ALERT MEANS.
      *
      * On a desktop, "Add alert" is reached by right-clicking the level you are looking at, and
