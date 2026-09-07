@@ -53,10 +53,10 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907a';
-import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907b';
+import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907b';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260907a';
+import * as Alerts from './lib/alerts.js?v=20260907b';
 import { openAlertList } from './lib/alert-list.js?v=20260905a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -938,6 +938,34 @@ function paintTabs() {
        view, which left the theme, the shortcuts and feedback unreachable while a feed was open. */
     onMenu: () => openPhoneHub(),
   });
+
+  /* THE DOCK, the second bottom row: watchlist, chart, menu - icon over name, white and plain.
+     Watchlist opens the watchlist view tab (or returns to it if one exists); Chart hands the
+     strip's own selection back the last chart tab, or makes one when the strip has none; Menu
+     is the hub the strip's "..." opens. Rebuilt with the rest of the chrome so its lit door
+     follows whichever of the two the owner is standing in. */
+  renderDock(document.getElementById('dock'), {
+    onWatchlist() {
+      const existing = TABS.tabs.findIndex((t) => t.view === 'watchlist');
+      if (existing >= 0) tabHandlers.onSelect(existing);
+      else chromeApi.action('watchlistView');
+    },
+    onChart() {
+      const cur = TABS.tabs[TABS.active];
+      if (cur && !cur.view && !cur.fresh && !document.querySelector('.newtab')) return;
+      let idx = -1;
+      for (let i = TABS.tabs.length - 1; i >= 0; i--) {
+        if (!TABS.tabs[i].view && !TABS.tabs[i].fresh) { idx = i; break; }
+      }
+      if (idx >= 0) tabHandlers.onSelect(idx);
+      else tabHandlers.onAdd();   // no chart tab anywhere - the '+' door makes one
+    },
+    onMenu: () => openPhoneHub(),
+    isChart: () => {
+      const t = TABS.tabs[TABS.active];
+      return !!(t && !t.view && !t.fresh);
+    },
+  }).update();
   /* The strip has just been drawn, so its height is knowable now. */
   syncViewTop();
 }
@@ -10892,6 +10920,7 @@ if (mobilebar && PHONE) {
      chart. paintTabs() has already run once by here and will run again on the next change; the
      row is drawn empty until then rather than absent, so nothing moves when it fills. */
   { const mt = $('mtabs'); if (mt) mt.hidden = false; }
+  { const dk = $('dock'); if (dk) dk.hidden = false; }   // the second bottom row rides the same gate
   paintTabs();
   /* THE INSTRUMENT, THE PERIOD AND THE TICK COME DOWN TO THE THUMB.
    *

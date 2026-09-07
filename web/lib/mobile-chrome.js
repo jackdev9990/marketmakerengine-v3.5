@@ -43,6 +43,48 @@ const shortSymbol = (sym) => String(sym || '')
   .slice(0, 7) || '—';
 
 /**
+ * THE DOCK: a second bottom row, under the bar it sits on, so the foot carries TWO rows - the
+ * chart's own controls above, and below them three destinations that out to be reachable from
+ * anywhere: the watchlist, the chart, the menu. Each is an icon with its name in small white
+ * text beneath it, plain, the way the wheel's words are plain. It is a different DRAWING of the
+ * same navigation the strip offers, not a second system: Watchlist opens (or returns to) the
+ * watchlist tab, Chart returns to whatever chart is running, Menu is the hub the strip's "..."
+ * opens.
+ *
+ * @param {HTMLElement} host
+ * @param {{onWatchlist:Function,onChart:Function,onMenu:Function,isChart:Function}} handlers
+ */
+export function renderDock(host, handlers) {
+  if (!host) return;
+  host.innerHTML = '';
+  const btns = {};
+  const items = [
+    ['watchlist', 'star', 'Watchlist', handlers.onWatchlist],
+    ['chart', 'candles', 'Chart', handlers.onChart],
+    ['menu', 'ellipsis', 'Menu', handlers.onMenu],
+  ];
+  for (const [key, icon, label, fn] of items) {
+    const b = el('button', 'dock-btn');
+    b.type = 'button';
+    b.dataset.dock = key;
+    b.appendChild(lucide(icon, 21));
+    b.appendChild(el('span', 'dock-label', label));
+    b.addEventListener('click', () => { if (fn) fn(); });
+    host.appendChild(b);
+    btns[key] = b;
+  }
+  return {
+    /* Which door is lit: the watchlist while a view page is up, the chart while the chart is.
+       Rebuilt with the rest of the chrome, so this just reads the live state. */
+    update() {
+      const viewOpen = !!document.querySelector('.newtab');
+      btns.watchlist.classList.toggle('on', viewOpen);
+      btns.chart.classList.toggle('on', !viewOpen && !!(handlers.isChart && handlers.isChart()));
+    },
+  };
+}
+
+/**
  * @param {HTMLElement} host
  * @param {{tabs:Array,active:number}} state
  * @param {{onSelect:Function,onClose:Function,onAdd:Function,onMenu:Function,activePeriod:Function}} handlers
