@@ -3109,3 +3109,8 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .dw-dashsample[data-dash="Dashed"], .dw-dashsample[data-dash="dashed"] { border-top-style: dashed; }
 .dw-dashsample[data-dash="Dotted"], .dw-dashsample[data-dash="dotted"] { border-top-style: dotted; }
 .dw-wrow svg { flex: 0 0 auto; }
+
+/* A BARE SHEET has no title bar: its first row is its own header (the instrument picker's
+   search pill). Everything else about the sheet - rounded top, dim, spring - stays. */
+.win.sheet.win-bare .win-head { display: none; }
+.win.sheet.win-bare .win-body { height: 100%; }

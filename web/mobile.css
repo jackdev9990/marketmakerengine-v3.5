@@ -1980,3 +1980,43 @@
   /* THE FOOT IS SILENT UNTIL IT IS NOT: a watchlist that is working needs no caption; the one
      time it has something to say is when the feed stops. */
   :root[data-mobile] .wlp-foot:empty { display: none; }
+
+  /* THE PHONE INSTRUMENT PICKER (ipp): search-first sheet - the pill is the header, text tabs,
+     contextual chips, 44px result rows with the query highlighted and a +/check to add. */
+  :root[data-mobile] .ipp-root { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
+  :root[data-mobile] .ipp-head { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 12px 12px 8px; background: var(--panel); }
+  :root[data-mobile] .ipp-search { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; background: var(--panel-2); color: var(--ink-faint); }
+  :root[data-mobile] .ipp-input { flex: 1 1 auto; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; outline: none; }
+  :root[data-mobile] .ipp-close { flex: 0 0 auto; border: 0; background: none; color: var(--ink-dim); font: inherit; font-size: 15px; cursor: pointer; padding: 4px 0 4px 4px; }
+  :root[data-mobile] .ipp-tabs { flex: 0 0 auto; display: flex; gap: 20px; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; background: var(--panel); }
+  :root[data-mobile] .ipp-tabs::-webkit-scrollbar { display: none; }
+  :root[data-mobile] .ipp-tab { flex: 0 0 auto; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 15px; color: var(--ink-dim); cursor: pointer; }
+  :root[data-mobile] .ipp-tab.on { color: var(--ink); font-weight: 700; }
+  :root[data-mobile] .ipp-chips { flex: 0 0 auto; display: flex; gap: 8px; padding: 4px 12px 8px; background: var(--panel); }
+  :root[data-mobile] .ipp-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: var(--panel-2); color: var(--ink-dim); font: inherit; font-size: 13px; cursor: pointer; }
+  :root[data-mobile] .ipp-list { flex: 1 1 auto; overflow-y: auto; padding: 0 8px 12px; }
+  :root[data-mobile] .iprow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 4px; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
+  :root[data-mobile] .iprow:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  :root[data-mobile] .iprow .ip-mark { width: 32px; height: 32px; }
+  :root[data-mobile] .iprow .ip-initials { width: 32px; height: 32px; font-size: 11px; }
+  :root[data-mobile] .iprow .ip-logo { width: 32px; height: 32px; }
+  :root[data-mobile] .iprow-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  :root[data-mobile] .iprow-sym { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-mobile] .ipp-hl { color: var(--ds-accent); }
+  :root[data-mobile] .iprow-desc { font-size: 12px; color: var(--ink-dim); }
+  :root[data-mobile] .iprow-num { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+  :root[data-mobile] .iprow-venue { font-size: 13px; font-weight: 600; color: var(--ink); }
+  :root[data-mobile] .iprow-class { font-size: 11px; color: var(--ink-faint); }
+  :root[data-mobile] .iprow-act { flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-faint); cursor: pointer; }
+  :root[data-mobile] .iprow-act.on { color: var(--ds-accent); }
+  :root[data-mobile] .ipp-empty { padding: 32px 16px; text-align: center; color: var(--ink-dim); font-size: 13px; }
+  /* THE FILTER SHEET: bottom, rounded top, centred title, Close top-right, check on the live
+     option. Flat rows, no cards - the global row pattern at 44px. */
+  :root[data-mobile] .ips-back { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, 0.5); }
+  :root[data-mobile] .ips-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483001; max-height: 72vh; overflow-y: auto; background: var(--panel-2); border-radius: var(--ds-radius-md, 10px) var(--ds-radius-md, 10px) 0 0; padding: 0 0 calc(8px + env(safe-area-inset-bottom)); }
+  :root[data-mobile] .ips-shead { position: sticky; top: 0; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; background: var(--panel-2); }
+  :root[data-mobile] .ips-stitle { font-size: 15px; font-weight: 600; color: var(--ink); }
+  :root[data-mobile] .ips-shead .ipp-close { position: absolute; right: 12px; }
+  :root[data-mobile] .ips-row { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 16px; border: 0; background: none; font: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
+  :root[data-mobile] .ips-row.on svg { color: var(--ds-accent); }
+  :root[data-mobile] .ips-row:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }

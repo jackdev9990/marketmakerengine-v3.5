@@ -14,7 +14,7 @@ import { openWindow, closeWindow } from './window.js';
 import { lucide, starGlyphs } from './icons.js';
 import { setTicker, assetOf, hueOf } from './ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
-import { softFocus } from './device.js';
+import { softFocus, PHONE } from './device.js';
 
 const WIN_ID = 'symbols';
 let popKey = '';   /* the star just tapped - its fresh node pops in the repaint */
@@ -310,6 +310,7 @@ function toggleFav(key) {
  *        somebody type it again; the search still reaches the whole catalogue from there.
  */
 export function openInstrumentPicker(pairs, current, handlers) {
+  if (PHONE) return openPhoneInstrumentPicker(pairs, current, handlers);
   let picked = false;
   artAsked = 0;      // a fresh window looks again for whatever was downloaded since the last one
   let venueId = (current && current.venue) || 'bybit';
@@ -566,5 +567,250 @@ export function openInstrumentPicker(pairs, current, handlers) {
   };
 
   paint();
+  return { close: () => closeWindow(WIN_ID) };
+}
+/* ===================================================================== PHONE */
+/* THE PHONE PICKER IS A SEARCH FIELD, not a window. The desktop grid of columns is a mouse
+   instrument; on a thumb it is a maze. Here: the search pill IS the header, one row of text
+   tabs, contextual filter chips that open a bottom sheet, and a 44px row per instrument -
+   avatar, the symbol with the query highlighted, the venue and its class on the right, and a
+   +/check that adds it to the watchlist in place. */
+
+/* ===================================================================== PHONE */
+/* THE PHONE PICKER IS A SEARCH FIELD, not a window. The desktop grid of columns is a mouse
+   instrument; on a thumb it is a maze. Here: the search pill IS the header, one row of text
+   tabs, contextual filter chips that open a bottom sheet, and a 44px row per instrument -
+   avatar, the symbol with the query highlighted, the venue and its class on the right, and a
+   +/check that adds it to the watchlist in place. */
+
+const PHONE_TYPES = [['Perp', 'Perp'], ['Spot', 'Spot'], ['Inverse', 'Inverse']];
+const phoneMarketName = (market) => (market === 'spot' ? 'Spot'
+  : market === 'inverse' ? 'Inverse perpetual' : 'Perpetual');
+const phoneTypeMatch = (fType, market) => (fType === 'Perp' ? market === 'linear' || market === 'perp'
+  : fType === 'Inverse' ? market === 'inverse'
+  : fType === 'Spot' ? market === 'spot' : true);
+/* The search term wears the accent inside the symbol it matched - the one detail that makes a
+   result list feel like it answered the question. */
+function phoneHighlight(text, needle) {
+  const n = needle.trim().toLowerCase();
+  if (!n) return [document.createTextNode(text)];
+  const i = text.toLowerCase().indexOf(n);
+  if (i < 0) return [document.createTextNode(text)];
+  return [
+    document.createTextNode(text.slice(0, i)),
+    Object.assign(el('span', 'ipp-hl'), { textContent: text.slice(i, i + n.length) }),
+    document.createTextNode(text.slice(i + n.length)),
+  ];
+}
+
+function openPhoneInstrumentPicker(pairs, current, handlers) {
+  let picked = false;
+  artAsked = 0;
+  let tab = 'All';
+  let query = (handlers && handlers.query) || '';
+  let fSource = 'All';
+  let fType = 'All';
+  const served = servedVenues(pairs);
+  const venueLabel = (id) => (VENUES.find((v) => v.id === id) || { label: id }).label;
+
+  const root = el('div', 'ipp-root');
+
+  /* THE SEARCH IS THE HEADER: a pill with a glass in it, and a plain-text Close on the right. */
+  const headRow = el('div', 'ipp-head');
+  const wrap = el('div', 'ipp-search');
+  wrap.appendChild(lucide('search', 15));
+  const search = el('input', 'ipp-input');
+  search.placeholder = 'Search';
+  search.value = query;
+  search.autocomplete = 'off';
+  search.spellcheck = false;
+  wrap.appendChild(search);
+  const close = el('button', 'ipp-close', 'Close');
+  close.type = 'button';
+  headRow.append(wrap, close);
+  root.appendChild(headRow);
+
+  /* ROW 1: category tabs - text only, weight and colour carry the state. Only classes this
+     catalogue actually holds get a tab; a tab that always answers empty is a broken promise. */
+  const tabs = el('div', 'ipp-tabs');
+  const hasClass = new Map(CLASSES.map((c) => [c, pairs.some((p) => p.venues.some((v) => (v.assetClass || 'crypto') === (CLASS_OF[c] || 'crypto')))]));
+  const tabsFor = ['All', ...CLASSES.filter((c) => c !== 'Futures' && hasClass.get(c))];
+  root.appendChild(tabs);
+
+  /* ROW 2: contextual chips, one set per category, none on All. */
+  const chips = el('div', 'ipp-chips');
+  root.appendChild(chips);
+
+  const list = el('div', 'ipp-list');
+  root.appendChild(list);
+
+  /* THE FILTER SHEET: slides from the bottom, rounded top, centred title, plain-text Close,
+     a check on the live option, dismissed by tapping out - and it never changes anything
+     unless an option was chosen. */
+  let sheet = null;
+  const closeSheet = () => {
+    if (!sheet) return;
+    sheet.back.remove();
+    sheet.node.remove();
+    sheet = null;
+  };
+  const openSheet = (title, opts, activeId, onPick) => {
+    closeSheet();
+    const back = el('div', 'ips-back');
+    const node = el('div', 'ips-sheet');
+    const shead = el('div', 'ips-shead');
+    shead.appendChild(el('span', 'ips-stitle', title));
+    const x = el('button', 'ipp-close', 'Close');
+    x.type = 'button';
+    x.addEventListener('click', closeSheet);
+    shead.appendChild(x);
+    node.appendChild(shead);
+    for (const o of opts) {
+      const r = el('button', 'ips-row' + (o.id === activeId ? ' on' : ''));
+      r.type = 'button';
+      r.appendChild(el('span', null, o.label));
+      if (o.id === activeId) r.appendChild(lucide('check', 15));
+      r.addEventListener('click', () => {
+        closeSheet();
+        onPick(o.id);
+      });
+      node.appendChild(r);
+    }
+    back.addEventListener('click', closeSheet);
+    document.body.append(back, node);
+    sheet = { back, node };
+  };
+
+  const paintTabs = () => {
+    tabs.innerHTML = '';
+    for (const c of tabsFor) {
+      const t = el('button', 'ipp-tab' + (c === tab ? ' on' : ''), c);
+      t.type = 'button';
+      /* A tab switch resets the chips that belonged to the last category - stale filters are
+         how a list silently empties. The query survives; that is the search's own state. */
+      t.addEventListener('click', () => {
+        tab = c;
+        fSource = 'All';
+        fType = 'All';
+        paintTabs();
+        paintChips();
+        repaintList();
+      });
+      tabs.appendChild(t);
+    }
+  };
+
+  const chipFor = (kind, label) => {
+    const c = el('button', 'ipp-chip');
+    c.type = 'button';
+    c.append(el('span', null, label), lucide('chevronDown', 11));
+    c.addEventListener('click', () => {
+      const opts = kind === 'source'
+        ? [{ id: 'All', label: 'All sources' }, ...VENUES.filter((v) => served.has(v.id)).map((v) => ({ id: v.id, label: v.label }))]
+        : [{ id: 'All', label: 'All types' }, ...PHONE_TYPES.map(([id, l]) => ({ id, label: l }))];
+      openSheet(kind === 'source' ? 'Sources' : 'Types', opts, kind === 'source' ? fSource : fType, (id) => {
+        if (kind === 'source') fSource = id;
+        else fType = id;
+        paintChips();
+        repaintList();
+      });
+    });
+    return c;
+  };
+  const paintChips = () => {
+    chips.innerHTML = '';
+    if (tab === 'All') return;
+    chips.appendChild(chipFor('source', fSource === 'All' ? 'All sources' : venueLabel(fSource)));
+    if (tab === 'Crypto') chips.appendChild(chipFor('type', fType === 'All' ? 'All types' : fType));
+  };
+
+  function repaintList() {
+    list.innerHTML = '';
+    const favs = favourites();
+    const needle = query.trim().toLowerCase();
+    const rows = [];
+    for (const p of pairs) {
+      for (const v of p.venues) {
+        if (tab !== 'All' && (v.assetClass || 'crypto') !== (CLASS_OF[tab] || 'crypto')) continue;
+        if (fSource !== 'All' && v.venueId !== fSource) continue;
+        if (fType !== 'All' && !phoneTypeMatch(fType, v.market)) continue;
+        if (needle && !`${p.base} ${p.quote} ${v.symbol} ${v.venue} ${p.id}`.toLowerCase().includes(needle)) continue;
+        rows.push({ pair: p, v, key: `${v.venueId}:${v.symbol}` });
+      }
+    }
+    rows.sort((a, b) => Number(b.v.local) - Number(a.v.local)
+      || (b.v.dayNotional || 0) - (a.v.dayNotional || 0)
+      || a.v.symbol.localeCompare(b.v.symbol));
+    if (!rows.length) {
+      list.appendChild(el('div', 'ipp-empty',
+        needle ? `Nothing matches "${query.trim()}".` : 'Search every market on every source.'));
+      return;
+    }
+    for (const r of rows) {
+      const on = current && r.v.venueId === current.venue && r.v.symbol === current.symbol;
+      const row = el('button', 'iprow' + (on ? ' on' : ''));
+      row.type = 'button';
+      const shown = r.v.display || r.v.symbol;
+      const base = String((r.pair && r.pair.base) || shown).toUpperCase();
+      row.appendChild(markFor(r.v.dex ? r.v.symbol.toUpperCase() : base, shown));
+      const id = el('span', 'iprow-id');
+      const sym = el('span', 'iprow-sym');
+      sym.append(...phoneHighlight(shown, needle));
+      if (shown !== r.v.symbol) sym.title = r.v.symbol;
+      id.appendChild(sym);
+      id.appendChild(el('span', 'iprow-desc', phoneMarketName(r.v.market)));
+      row.appendChild(id);
+      const num = el('span', 'iprow-num');
+      num.appendChild(el('span', 'iprow-venue', venueLabel(r.v.venueId)));
+      const ac = r.v.assetClass || 'crypto';
+      num.appendChild(el('span', 'iprow-class', (ac !== 'crypto' ? `${ac} ` : '') + (r.v.market === 'spot' ? 'spot' : 'perp')));
+      row.appendChild(num);
+      const fav = favs.has(r.key);
+      const act = el('span', 'iprow-act' + (fav ? ' on' : ''));
+      act.appendChild(lucide(fav ? 'check' : 'plus', 15));
+      act.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleFav(r.key);       /* the broadcast lands in any open watchlist */
+        const nowFav = favourites().has(r.key);
+        act.classList.toggle('on', nowFav);
+        act.innerHTML = '';
+        act.appendChild(lucide(nowFav ? 'check' : 'plus', 15));
+      });
+      row.appendChild(act);
+      row.addEventListener('click', () => {
+        if (r.v.local || r.v.onDemand) {
+          closeWindow(WIN_ID);
+          picked = true;
+          handlers.onPick({ venue: r.v.venueId, symbol: r.v.symbol, market: r.v.market });
+        } else if (r.v.hasArchive) {
+          handlers.onFetch(r.v, r.pair, row);
+        }
+      });
+      list.appendChild(row);
+    }
+    paintArt(list);
+    loadArt([...list.querySelectorAll('.ip-mark')].map((mk) => mk.dataset.base), list, true);
+  }
+
+  search.addEventListener('input', () => {
+    query = search.value;
+    repaintList();
+  });
+  close.addEventListener('click', () => closeWindow(WIN_ID));
+
+  paintTabs();
+  paintChips();
+  repaintList();
+  openWindow({
+    id: WIN_ID,
+    title: 'Select Instrument',
+    body: root,
+    bare: true,
+    onClose: () => {
+      closeSheet();
+      if (!picked && handlers.onCancel) handlers.onCancel();
+    },
+  });
+  softFocus(search);
   return { close: () => closeWindow(WIN_ID) };
 }
