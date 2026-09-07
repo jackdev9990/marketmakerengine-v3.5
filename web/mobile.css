@@ -2030,3 +2030,22 @@
 :root[data-mobile] .panel-head { padding-left: var(--mx); padding-right: var(--mx); }
 :root[data-mobile] .lstate { padding: 40px var(--mx) 40px; }
 :root[data-mobile] .lstate-sk-row { padding: 6px var(--mx); }
+
+/* NEWS ON A PHONE: the filter strip owns its own row.
+ * The category chips sat in the same flex line as the tools, so on a 390-point sheet the
+ * "All / Crypto / ..." strip and the gear row fought for width and the loser overran the
+ * hairlines above the list - the button overextending over the lines, as he put it. The strip
+ * now scrolls horizontally inside its own lane and can never push anything out of the frame. */
+:root[data-mobile] .nw-cats {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+:root[data-mobile] .nw-cats::-webkit-scrollbar { display: none; }
+:root[data-mobile] .nw-chip { flex: 0 0 auto; }
+/* The asset pill wears its face at a size a thumb can read: two more points than the inline
+   12px attribute, on its own rounded tile like the picker marks. */
+:root[data-mobile] .nw-pill-logo { width: 15px; height: 15px; border-radius: 4px; }
+:root[data-mobile] .nw-pill { gap: 5px; }

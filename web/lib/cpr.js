@@ -14,6 +14,7 @@
 
 import { PALETTE, short, full, dimmed, deviceRatio, snapTo, crispStroke } from './draw.js';
 import { maxOf, minOf } from './extent.js';
+import { PHONE } from './device.js';
 import { volumeProfile, sessionKeyOf } from './profile.js';
 import { withAlpha } from './tpo-render.js';
 
@@ -86,8 +87,11 @@ export function drawCpr(ctx, profile, geom, cfg) {
     return y >= geom.clipTop && y <= geom.clipBottom;
   }) || profile.rows[0];
   const rowSpan = Math.abs(yOf(gauge.price) - yOf(gauge.price + rowTick));
-  const textOn = cfg.textType !== 'None' && rowSpan >= 8;
-  const textPx = Math.max(7, Math.min(10, Math.floor(rowSpan) - 2));
+  /* READABLE AT ARM'S LENGTH. The 10px cap was a desktop monitor's answer; a phone is read
+       at half that distance and through a fingertip's shadow, so it earns two more points.
+       The 8px row floor also loosens there - zoomed in, the numbers arrive one row sooner. */
+  const textOn = cfg.textType !== 'None' && rowSpan >= (PHONE ? 7 : 8);
+  const textPx = Math.max(7, Math.min(PHONE ? 12 : 10, Math.floor(rowSpan) - 2));
   let labelW = 0;
   if (textOn) {
     ctx.font = `${textPx}px ${font}`;
@@ -383,16 +387,7 @@ export function drawDom(ctx, book, geom, cfg) {
    * the ladder fills the column and every requote is visible. It stops being aligned with the
    * price axis, which is the honest trade and is what a DOM panel is for - so it labels its top
    * and bottom price, because a column off the chart's axis has to admit it. */
-  /* ONE ROW PER VENUE TICK, not per footprint cell. The ladder used to bin at the chart's
-     tick grouping - and with a coarse grouping (a Tick x 800 footprint) the whole book collapsed
-     into two or three giant gradient bands that told you nothing at any zoom, while the reference
-     shows the same book as a dense ladder of one row per minimum tick at EVERY zoom: zoomed out
-     it is hairlines folded per pixel row (the fold below), zoomed in the rows separate and their
-     numbers appear as each row clears the eight-pixel read line. The venue tick arrives as
-     domVenueTick; when a caller does not pass it, the old footprint-tick binning applies. */
-  const rowTick = (cfg.domVenueTick > 0)
-    ? cfg.domVenueTick
-    : geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
+  const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
   const memKey = `${book.symbol || '?'}|${cfg.domBarType}|${rowTick}`;
   const ownScale = cfg.domOwnScale !== false;
   let yOf = geom.yOf;
@@ -503,18 +498,9 @@ export function drawDom(ctx, book, geom, cfg) {
   domMemory.set(memKey, { view: scaleSpan ? { lo: scaleSpan.lo, hi: scaleSpan.hi } : undefined, peak });
   const half = cfg.domBarType === 'DOM Split bid/ask' ? gutterW / 2 : gutterW;
 
-  /* CONTINUOUS LADDER (his ask: "the old DOM, red and blue"). Rows no longer draw as detached
-     hairlines with gaps between them - every bar runs down to the next row's top, so the column
-     reads as one unbroken ladder: red asks above the touch, blue bids below, widths by size.
-     Sorted by y so the chain is well defined whichever side contributes a row. */
-  const yRows = drawRows
-    .map((r) => ({ r, y0: yOf(r.price), y1: yOf(r.price + rowTick) }))
-    .sort((a, b) => a.y0 - b.y0);
-
-  for (let ri = 0; ri < yRows.length; ri++) {
-    const { r, y0, y1 } = yRows[ri];
-    const yTop = y0;
-    const h = Math.max(1, ((ri + 1 < yRows.length) ? yRows[ri + 1].y0 : y1) - y0);
+  for (const r of drawRows) {
+    const yTop = yOf(r.price + rowTick);
+    const h = Math.max(1, yOf(r.price) - yTop);
     /* Skip what is fully outside, CLAMP what straddles the edge. Skipping alone let a row
        beginning a pixel above the bottom draw its full height past it - order book over the time
        axis, repainted on every book update, which is the flicker that reads as a broken column. */
@@ -537,7 +523,8 @@ export function drawDom(ctx, book, geom, cfg) {
          together rather than one book folded at the spread. */
       const spine = gutterX + gutterW / 2;
       x = isBid ? spine - w : spine;
-    } else x = gutterX + gutterW - w;  // right-anchored: hugs the price axis like the old ladder
+    } else if (cfg.flipSide) x = gutterX + gutterW - w;
+    else x = gutterX;
 
     const from = isBid ? cfg.domBidColor : cfg.domAskColor;
     const to = isBid ? cfg.domBidGradient : cfg.domAskGradient;
@@ -569,7 +556,7 @@ export function drawDom(ctx, book, geom, cfg) {
     ctx.fillRect(Math.round(x), rowTopPx, w, rowH);
 
     if (cfg.textType !== 'None' && h >= 8) {
-      ctx.font = `${Math.max(7, Math.min(10, h - 2))}px ${font}`;
+      ctx.font = `${Math.max(7, Math.min(PHONE ? 12 : 10, h - 2))}px ${font}`;
       ctx.fillStyle = cfg.overrideTextColor ? cfg.textColorVolume
         : isBid ? cfg.textColorDeltaPos : cfg.textColorDeltaNeg;
       /* BIDS READ FROM THE LEFT EDGE, ASKS FROM THE RIGHT.

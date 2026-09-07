@@ -334,7 +334,10 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     }
 
     ctx.strokeStyle = PALETTE.cvd;
-    ctx.lineWidth = cfg.cvdLineWidth || 2;
+    /* THE LINE LANDS ON THE DEVICE GRID. A 2 CSS-px request at a fractional ratio smeared
+       across two device rows read as a soft grey ribbon - the exact softness he named in the
+       reference comparison. Whole device pixels, floored at one. */
+    ctx.lineWidth = Math.max(1, Math.round((cfg.cvdLineWidth || 2) * pdpr)) / pdpr;
     /* Round joins and caps, on every indicator line in this file.
      *
      * The default is a MITER join, which on a series that reverses sharply - and CVD reverses

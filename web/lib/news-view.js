@@ -28,6 +28,7 @@
  * the set of live mounts, so a caller with no handle can still shut them all down.
  */
 import { lucide } from './icons.js';
+import { PHONE } from './device.js';
 import { listState } from './list-states.js';
 import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, tone, monogram, CATS, KIND_GROUP } from './news-format.js';
@@ -170,7 +171,11 @@ export function renderNews(host, handlers = {}) {
        a preference, and a panel that opens full of dead rows because of a click last Tuesday is
        the thing this was added to prevent. */
     showDark: false,
-    pillMode: read(K.pillMode, 'both'),
+    /* A PHONE PILL IS THE ASSET AND ITS FACE, not a quote row. Two rolling numbers under every
+     headline turned the feed into a ticker tape (his words: he does not like the price and
+     percentage change underneath the news); the pill on a phone is the logo and the symbol,
+     pressable exactly as before, and the quote modes stay one setting away. */
+  pillMode: read(K.pillMode, PHONE ? 'sym' : 'both'),
     timeMode: read(K.timeMode, 'relative'),
     density: read(K.density, 'comfortable'),
     triggers: read(K.triggers, []),
@@ -506,12 +511,12 @@ export function renderNews(host, handlers = {}) {
      * price in it. Now that repaints update in place - which is what lets the digits roll - that
      * rebuild is gone, and a pill born without a quote would have kept its dot for as long as the
      * row was on screen. Both slots exist from the start and repaint fills them. */
-    if (state.pillMode !== 'price') {
+    if (state.pillMode !== 'price' && state.pillMode !== 'sym') {
       const pc = el('span', 'nw-pill-pct od');
       pc.hidden = true;
       b.appendChild(pc);
     }
-    if (state.pillMode !== 'pct') {
+    if (state.pillMode !== 'pct' && state.pillMode !== 'sym') {
       const px = el('span', 'nw-pill-px od dim');
       setNumber(px, '\u00b7');
       b.appendChild(px);
@@ -1389,7 +1394,7 @@ export function renderNews(host, handlers = {}) {
     setPanel.appendChild(el('div', 'nw-pgroup', 'Feed'));
     sectionFeed(setPanel);
     setPanel.appendChild(panelRow('Market pills', segmented(
-      [['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
+      [['sym', 'Symbol only'], ['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
       state.pillMode,
       (v) => { state.pillMode = v; write(K.pillMode, v); paintSettings(); paintPills(); },
     )));

@@ -1472,6 +1472,20 @@ try {
     localStorage.setItem('orderflow.migrated.domChartScale2', '1');
     saveSettings(S.settings);
   }
+  /* ONE SHOT, PHONE ONLY: the CPR column comes alive. Accumulate is what makes the ladder
+     READ as live - each resting order visibly GROWS its row instead of the whole column
+     flickering between snapshots - and the column's own scale keeps it a ladder rather than
+     one dominant slab, which is the "cheap" look he described. Only where he never chose:
+     an install that set these itself is untouched. */
+  if (PHONE && !localStorage.getItem('orderflow.migrated.cprPhoneLive')) {
+    localStorage.setItem('orderflow.migrated.cprPhoneLive', '1');
+    if (v(S.settings, 'cprSettings.show') === true
+      && v(S.settings, 'cprSettings.domAccumulate') !== true) {
+      setV(S.settings, 'cprSettings.domAccumulate', true);
+      setV(S.settings, 'cprSettings.domOwnScale', true);
+      saveSettings(S.settings);
+    }
+  }
   /* One-shot migration: the CPR goes back to the live book. The period is persisted, so changing
      the shipped default alone would never reach an install that never opened the picker - and the
      owner's word is explicit: the blue-and-red live DOM column is the one he reads. One shot, so
@@ -7961,6 +7975,19 @@ let timeDrag = null;
 const TOUCH_LIFT = 18;
 const liftY = (y, e) => (e && e.pointerType === 'touch' ? y - TOUCH_LIFT : y);
 let readout = null;      // { } while the crosshair is being dragged by a held finger
+/* THE CROSSHAIR THAT STAYS.
+ *
+ * A hold deploys the cross and its coordinates; that part is old. What a touch chart never had
+ * is the half every desktop chart gives for free: the cross STAYS while you go look at
+ * something else. His spec, verbatim: hold, deploy, let go - it is still there where the finger
+ * left it. Touch down somewhere else and drag - the cross moves, grabbed from wherever the
+ * touch landed. A FAST TAP - a short touch that never dragged - retires it. Two fingers still
+ * pinch and pan; while a cross is pinned, one finger carries the cross rather than the chart,
+ * which is the trade he asked for and a tap undoes in an instant. */
+let pinnedCross = null;  // { x, y } in canvas CSS pixels - where the cross is parked
+let crossGrab = null;    // { x, y, moved } while a finger is down over a pinned cross
+/* Probe surface, same grammar as the other __dbg globals. */
+globalThis.__pinState = () => pinnedCross;
 
 function cancelHold() {
   if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
@@ -8103,6 +8130,9 @@ cv.addEventListener('pointerdown', (e) => {
      for something they get by moving the mouse would be a downgrade. */
   cancelHold();
   readout = null;
+  crossGrab = (pinnedCross && e.pointerType === 'touch')
+    ? { x: e.clientX, y: e.clientY, moved: false }
+    : null;
   globalThis.__dbgDown = e.pointerType + ':' + e.button;
   if (e.pointerType === 'touch') {
     const startX = e.clientX;
@@ -8334,6 +8364,17 @@ cv.addEventListener('pointermove', (e) => {
   if (holdTimer && samples.length) {
     const s0 = samples[0];
     if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > HOLD_SLOP) cancelHold();
+  }
+
+  /* RE-GRAB: over a pinned cross, a finger that DRAGS carries the cross instead of panning.
+     The hold is not required to move it - his words: he clicks a corner and the cross comes
+     with the finger from wherever he touched. It enters the same readout path the hold uses,
+     so the lift pins it again at the new place. */
+  if (pinnedCross && !readout && crossGrab && e.pointerType === 'touch' && pointers.size === 1
+      && Math.hypot(e.clientX - crossGrab.x, e.clientY - crossGrab.y) > HOLD_SLOP) {
+    crossGrab.moved = true;
+    drag = null;                       // this gesture carries the cross; it does not pan
+    readout = { x: e.clientX, y: e.clientY };
   }
 
   /* Marker-mode hover: the triangle at the axis is the whole alert until the pointer finds
@@ -8631,9 +8672,21 @@ cv.addEventListener('pointermove', (e) => {
 const endDrag = (e) => {
   cancelHold();
   if (readout) {
-    /* Lifting ends the readout. The crosshair goes with it, because a crosshair left behind on a
-       touch chart is a line nobody can dismiss - there is no pointer to move away. */
+    /* THE PIN. Lifting used to end the readout outright - "a crosshair left behind on a touch
+       chart is a line nobody can dismiss". It is dismissable now, by the fast tap below, so
+       the reason for dropping it is gone and his ask stands: the cross stays where the finger
+       left it, coordinates and all, until he taps it away. A mouse still drops it - the
+       pointer is still over the chart and hover owns that screen. */
     readout = null;
+    if (e && e.pointerType === 'touch' && S.cursor) {
+      pinnedCross = { x: S.cursor.x, y: S.cursor.y };
+      if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
+      drag = null;
+      timeDrag = null;
+      samples = [];
+      schedule();
+      return;
+    }
     S.cursor = null;
     S.hover = null;
     S.markHover = null;
@@ -8735,7 +8788,14 @@ const endDrag = (e) => {
      to leave it standing - a dashed vertical parked on the live candle with nothing to dismiss
      it ("it's a glitch", verbatim). The readout path always cleaned up; the plain tap and the
      pan do now as well. A desktop mouse keeps its cross: the pointer is still over the chart. */
-  if (e && e.pointerType === 'touch') dropCursor();
+  if (e && e.pointerType === 'touch') {
+    /* A FAST TAP RETIRES THE PIN. A short touch that never dragged and never held is a click
+       on the chart, and over a pinned cross a click means "put this away" - his own
+       description of the gesture. dropCursor clears, and the re-apply inside it restores the
+       cross only when the pin survived this gesture. */
+    if (pinnedCross && crossGrab && !crossGrab.moved) pinnedCross = null;
+    dropCursor();
+  }
   if (wasDragging) maybeLoadMore();
 };
 cv.addEventListener('pointerup', endDrag);
@@ -8746,7 +8806,10 @@ const dropCursor = () => {
   S.cursor = null;
   S.markHover = null;
   infoRow(null);
-  schedule();
+  /* A PINNED CROSS OUTLIVES EVERY DROP. Blur, a hidden tab, a pointer that left - all of them
+     clear a hover, and all of them are wrong for a cross the owner deliberately parked. It
+     re-arms itself here, so the only thing that removes it is the fast tap. */
+  if (pinnedCross) { S.cursor = { x: pinnedCross.x, y: pinnedCross.y }; schedule(); }
 };
 cv.addEventListener('pointerleave', () => {
   endDrag();
