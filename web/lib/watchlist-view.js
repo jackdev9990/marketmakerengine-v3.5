@@ -1531,6 +1531,11 @@ export function renderWatchlistPhone(host, opts) {
   };
   void build();
 
+  /* A star toggled anywhere - the picker, the wheel footer - re-reads the list at once. */
+  const onFavs = () => { void build(); void refresh(); };
+  window.addEventListener('orderflow.favourites', onFavs);
+  state.offFavs = () => window.removeEventListener('orderflow.favourites', onFavs);
+
   const refresh = async () => {
     if (!state || state.dead) return;
     const mine = state;
@@ -1562,9 +1567,8 @@ export function renderWatchlistPhone(host, opts) {
           rec.chg.textContent = '';
         }
       }
-      const at = new Date(Date.now());
-      const two = (n) => String(n).padStart(2, '0');
-      mine.foot.textContent = `Live · ${two(at.getUTCHours())}:${two(at.getUTCMinutes())}:${two(at.getUTCSeconds())} UTC`;
+      /* Live is the expected state - the foot stays empty and invisible until it is not. */
+      mine.foot.textContent = '';
       mine.foot.classList.remove('stale');
       mine.misses = 0;
     } catch {
@@ -1578,7 +1582,8 @@ export function renderWatchlistPhone(host, opts) {
     }
   };
   void refresh();
-  state.timer = setInterval(refresh, 5000);
+  /* The server's own ticker cache turns over every 2s, so this reads fresh, not cached-stale. */
+  state.timer = setInterval(refresh, 2000);
   /* Art the server was still rendering: a few tries while the page is open, then the initials
      stand - the same clock the desktop list keeps. */
   state.logoTimer = setInterval(() => {
@@ -1596,6 +1601,7 @@ export function closeWatchlist() {
   clearInterval(state.sparkTimer);
   clearInterval(state.logoTimer);
   state.offArt?.();
+  state.offFavs?.();
   if (state.ro) state.ro.disconnect();
   state.wrap.remove();
   state = null;

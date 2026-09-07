@@ -294,6 +294,9 @@ function toggleFav(key) {
   } catch {
     /* favourites are a convenience, not worth interrupting anyone over */
   }
+  /* Same-tab localStorage writes fire no storage event, so the watchlist (and any other
+     listener) is told directly - a star lands in the list the moment it is tapped. */
+  window.dispatchEvent(new CustomEvent('orderflow.favourites'));
 }
 
 /**

@@ -1936,9 +1936,9 @@
      price and its green/red 24-hour move on the right, one row per saved pair. The desktop
      panel keeps its own sheet in watchlist.css; nothing here reaches it. */
   /* .wl-phone .wl-head geometry now comes from the shared .panel-head base. */
-  :root[data-mobile] .wlp-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+  :root[data-mobile] .wlp-title { font-size: 17px; font-weight: 700; color: var(--ink); }
   :root[data-mobile] .wl-phone .wlp-body { flex: 1 1 auto; overflow-y: auto; padding: 4px 8px 10px; }
-  :root[data-mobile] .wlp-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 4px; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); font: inherit; text-align: left; cursor: pointer; }
+  :root[data-mobile] .wlp-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 4px; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
   :root[data-mobile] .wlp-row:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   :root[data-mobile] .wlp-row.dragging { position: relative; z-index: 2; background: var(--panel, #14151d); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
   :root[data-mobile] .wlp-mark { flex: 0 0 auto; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: visible; display: grid; place-items: center; }
@@ -1965,16 +1965,18 @@
   :root[data-mobile] .wlp-grip:active { cursor: grabbing; color: var(--ink-dim); }
   :root[data-mobile] .wlp-empty { padding: 30px 12px 8px; text-align: center; color: var(--ink-dim); font-size: 13px; }
   :root[data-mobile] .wlp-add { display: block; margin: 10px auto 0; padding: 8px 16px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); background: none; color: var(--ink); font-size: 13px; }
-  :root[data-mobile] .wlp-foot { flex: 0 0 auto; padding: 3px 12px calc(4px + env(safe-area-inset-bottom)); font-size: 10px; color: var(--ink-faint); text-align: center; }
+  :root[data-mobile] .wlp-foot { flex: 0 0 auto; padding: 3px 12px calc(4px + env(safe-area-inset-bottom)); font-size: 11px; color: var(--ink-faint); text-align: center; }
   :root[data-mobile] .wlp-foot.stale { color: var(--sell-hi, #f23645); }
   /* The head's + door, and the dock's lit door wearing a dot. */
   :root[data-mobile] .wlp-addbtn { margin-left: auto; width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; }
   :root[data-mobile] .wlp-addbtn:active { background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 6px; }
-  :root[data-mobile] .dock-btn { position: relative; }
-  :root[data-mobile] .dock-btn.on::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--ink); }
-
+    
   /* THE MOTION CONTRACT: state changes ease over 160ms, nothing animates on load. */
   :root[data-mobile] .wlp-row, :root[data-mobile] .dock-btn, :root[data-mobile] .mtab,
   :root[data-mobile] .wlp-addbtn, :root[data-mobile] .wlp-add {
     transition: background-color 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out;
   }
+
+  /* THE FOOT IS SILENT UNTIL IT IS NOT: a watchlist that is working needs no caption; the one
+     time it has something to say is when the feed stops. */
+  :root[data-mobile] .wlp-foot:empty { display: none; }
