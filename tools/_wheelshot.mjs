@@ -21,6 +21,24 @@ await page.addInitScript(() => {
 await page.goto(process.env.BASE + '/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 }).catch(() => console.log('boot timeout'));
 await page.waitForTimeout(4000);
+/* THE GLUED PAIR: sym + tf pinned in .mb-start, never scroll; the strip to their right does. */
+console.log('bar pin:', JSON.stringify(await page.evaluate(() => {
+  const start = document.querySelector('.mobilebar .mb-start');
+  return {
+    symPinned: !!start?.querySelector('#symBtn'),
+    tfPinned: !!start?.querySelector('#tfBtn'),
+    stepperScrolls: !!document.querySelector('#mbScroll .stepper'),
+  };
+})));
+{
+  const before = await page.locator('#symBtn').boundingBox();
+  await page.evaluate(() => { document.getElementById('mbScroll').scrollLeft = 80; });
+  await page.waitForTimeout(300);
+  const after = await page.locator('#symBtn').boundingBox();
+  console.log('glued check (strip moved 80, chip stayed):',
+    JSON.stringify({ chipMoved: Math.abs(after.x - before.x) > 1, scrollLeft: await page.evaluate(() => document.getElementById('mbScroll').scrollLeft) }));
+  await page.evaluate(() => { document.getElementById('mbScroll').scrollLeft = 0; });
+}
 mkdirSync('_mrk', { recursive: true });
 
 const centre = () => page.evaluate(() => {

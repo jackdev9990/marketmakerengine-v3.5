@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906v';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906w';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260905a';
@@ -10869,27 +10869,30 @@ if (mobilebar && PHONE) {
     const scroll = $('mbScroll');
     const bar = $('bar');
     if (scroll && bar) {
-      /* Order is the reference's: what the chart IS, then how it is drawn. */
-      for (const sel of ['.sym-group', '.tf-group', '.stepper']) {
+      /* PAIRS AND PERIOD ARE GLUED - the owner's rule: the two controls that NAME the chart stand
+         still at the left edge and never slide, and everything to their RIGHT (tick, draw, style,
+         studies) is the strip that moves left-to-right. Same reasoning as mb-end below: a row
+         that can scroll must not be able to scroll the chart's identity out of the world. */
+      const start = document.createElement('div');
+      start.className = 'mb-start';
+      for (const sel of ['.sym-group', '.tf-group']) {
         const node = bar.querySelector(sel);
-        if (node) scroll.insertBefore(node, scroll.firstChild);
+        if (node) start.appendChild(node);
       }
-      /* And in the order they were inserted, since each went to the front. */
-      const order = ['.sym-group', '.tf-group', '.stepper'];
-      for (const sel of order) {
-        const node = scroll.querySelector(sel);
-        if (node) scroll.insertBefore(node, scroll.querySelector('button[data-act="draw"]'));
-      }
+      scroll.parentElement.insertBefore(start, scroll);
+      /* The tick stepper leads the scrollable strip, ahead of draw/style/studies. */
+      const step = bar.querySelector('.stepper');
+      if (step) scroll.insertBefore(step, scroll.firstChild);
       /* The toolbar has nothing left that a phone can reach, so it stands down entirely - see
          mobile.css. The class rather than a style, so the sheet owns the decision. */
       document.body.classList.add('bar-at-thumb');
-      /* THE ROW OPENS AT ITS LEFT END, which is where the instrument is.
+      /* THE ROW OPENS AT ITS LEFT END, which is now the tick.
        *
        * The tick value is an input, and a readOnly input is still focusable: the browser scrolled
-       * it into view on the first tap anywhere near it and left the row parked with the symbol
-       * and the period off the left edge - a bar that had silently lost the two controls it
-       * exists for. It is not a field on a phone (see the readOnly note further down), so it does
-       * not take focus either, and the row is put back to its start after the first paint. */
+       * it into view on the first tap anywhere near it and left the row parked - a bar that had
+       * silently lost the strip it exists for. It is not a field on a phone (see the readOnly note
+       * further down), so it does not take focus either, and the row is put back to its start
+       * after the first paint. */
       const tickField = $('tickVal');
       if (tickField) tickField.tabIndex = -1;
       /* Twice: once on the frame after the move, and once after the fonts have settled and the

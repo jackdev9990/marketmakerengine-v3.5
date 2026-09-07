@@ -280,7 +280,10 @@
 -->
 <nav class="mobilebar" id="mobilebar" hidden aria-label="Chart tools">
   <div class="mb-scroll" id="mbScroll">
-    <!-- #symBtn, #tfBtn and the tick stepper are moved in here at boot, ahead of these. -->
+    <!-- The tick stepper is moved in here at boot, ahead of these. #symBtn and #tfBtn are NOT:
+         the owner's rule is that the pair and the period are GLUED at the left edge (a pinned
+         .mb-start the boot script builds) and never slide - only the strip to their right
+         scrolls left-to-right. -->
     <button data-act="draw" aria-label="Drawing tools"><span class="mb-ic" data-ic="pencil"></span></button>
     <!-- HOW EACH BAR IS DRAWN, in one door. Cluster type, cluster text and candle type are three
          of the four decisions an order-flow reader actually changes - the fourth is the tick,
@@ -317,6 +320,6 @@
 </button>
 
 <script>window.__REL = '20260906a';</script>
-<script type="module" src="/app.js?v=20260906v"></script>
+<script type="module" src="/app.js?v=20260906w"></script>
 </body>
 </html>

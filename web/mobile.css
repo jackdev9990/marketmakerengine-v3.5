@@ -627,6 +627,18 @@
   /* The left hairline of glass appears only once the row has moved: at rest the bar reads as a
      bar, mid-scroll it explains itself - there is more to the right, and this is where it went. */
   .mb-scroll.scrolled { --fade-l: 18px; }
+  /* THE PINNED START, mirror of mb-end: the instrument and the period never slide - the two
+     things that name the chart are reached without looking, so they stand still on the bar's own
+     glass while the strip to their right scrolls beneath this edge. */
+  .mb-start {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    padding: 0 4px 0 6px;
+    background: linear-gradient(to left, transparent, var(--bg) 14px);
+    box-shadow: 10px 0 12px -8px color-mix(in srgb, var(--bg) 90%, transparent);
+  }
   .mb-end {
     display: flex;
     align-items: center;
