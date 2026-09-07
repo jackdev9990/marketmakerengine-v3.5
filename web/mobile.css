@@ -1815,6 +1815,12 @@
      the chip's rect) and it cannot be beaten by any ink rule. Scoped to #tfBtn - the stepper's
      +/- must stay on show while the tick wheel runs. */
   :root[data-mobile] .wp-mini-host#tfBtn { visibility: hidden; }
+  /* THE TICK CHIP TOO, the same paint-through one device later: the value's own ink rule
+     (:root[data-mobile] .mobilebar .stepper .val) out-ranked the colour-transparent, so "Tick 1"
+     printed inside the drum next to the mini's centre rung. The stepper stands down whole while
+     its mini is up - visibility cannot be beaten by ink rules and does not reach the body-level
+     mini. Scoped to the stepper: the period chip keeps its own rule above. */
+  :root[data-mobile] .wp-mini-host.stepper { visibility: hidden; }
   /* Only the period chip's chevron stands down; the stepper's +/- must stay on show. */
   :root[data-mobile] .wp-mini-host .tf-caret svg { opacity: 0; }
   /* The mini floats at body level, pinned to the chip's own rect - a chip repaint on settle
