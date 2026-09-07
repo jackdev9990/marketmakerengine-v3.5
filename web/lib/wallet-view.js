@@ -32,14 +32,11 @@
  * tiles put away, not a second implementation that will drift from this one.
  */
 
-import { lucide, starGlyphs } from './icons.js';
+import { lucide, starGlyphs } from './icons.js';import { listState } from './list-states.js';
 import { showMenuAt } from './menu.js';
 import { askText } from './ask.js';
 /* The account's own curve, ported from HyperDiscipline - see wallet-chart.js. */
 import { createWalletChart } from './wallet-chart.js';
-/* The same art the flows feed and the watchlist wear, remembered across reloads. */
-import { hasArt, wantArt, artUrl, forgetArt, onArt } from './logo-cache.js';
-/* The same art the flows feed and the watchlist wear, remembered across reloads. */
 
 /* ---- the reference's own constants, copied rather than approximated ---- */
 const COL_TMPL = 'minmax(150px, 190px) 68px 156px 1fr 138px 104px 104px 124px 116px 104px 124px';
@@ -56,12 +53,7 @@ const SORTABLE = {
 
 const TRACK_KEY = 'orderflow.trackedWallets.v1';
 const ACCOUNT_MS = 15_000;
-/* Marks were on a five second clock, and each read is a weight-20 metaAndAssetCtxs - 240 of the
-   box's 900 weight a minute for one open wallet page, paid again for every page open beside it.
-   The server now serves one read to every wallet on screen for thirty seconds, so fifteen here
-   is fresher than the shared cache can actually be - and the budget is left for the reads only
-   this page can make. */
-const MARK_MS = 15_000;
+const MARK_MS = 5000;
 const BOARD_MS = 20_000;
 const FLASH_MS = 420;
 
@@ -118,27 +110,6 @@ const el = (tag, cls, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-
-/* THE ASSET'S OWN MARK, at the head of a row - the venue's or the project's art, served from this
-   origin and remembered page-wide (see lib/logo-cache.js). An asset with no art keeps its
-   initials in the box, which is a real answer rather than a placeholder. */
-const initialsOf = (sym) => String(sym || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
-function markNode(sym) {
-  const m = el('span', 'wv-mark');
-  m.appendChild(el('i', 'wv-initials', initialsOf(sym)));
-  if (hasArt(sym)) {
-    const img = el('img', 'wv-logo');
-    img.src = artUrl(sym);
-    img.alt = '';
-    img.loading = 'lazy';
-    img.addEventListener('error', () => { forgetArt(sym); m.classList.remove('art'); }, { once: true });
-    m.appendChild(img);
-    m.classList.add('art');
-  } else {
-    wantArt([sym]);
-  }
-  return m;
-}
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
 
@@ -281,9 +252,6 @@ export function renderWalletView(host, opts = {}) {
     rows: { balances: [], orders: [], twaps: [], fills: [], funding: [], history: [], activity: [] },
     /* Which of the activity ledger's nine sub-tabs is open. */
     sub: 'all',
-    /* Rooms whose first read the server is still working on: they show a skeleton and re-poll. */
-    roomPending: {},
-    pendingTimer: 0,
     sort: { key: 'value', dir: -1 },
     boardSort: { key: null, dir: -1 },
     sig: '',            // what the current table was built from
@@ -410,8 +378,10 @@ export function renderWalletView(host, opts = {}) {
     state.boardCells.clear();
 
     if (!state.tracked.length) {
-      body.appendChild(el('div', 'wv-msg',
-        'No wallets tracked yet. Track one by address, or open one from a liquidation level.'));
+      body.appendChild(listState({
+        icon: 'search',
+        message: 'No wallets tracked yet. Track one by address, or open one from a liquidation level.',
+      }));
       return;
     }
 
@@ -672,22 +642,17 @@ export function renderWalletView(host, opts = {}) {
   const paintKpis = () => {
     const a = state.account;
     kpis.innerHTML = '';
-    /* THE HERO TILE IS THE WHOLE ACCOUNT, not just the perp clearinghouse: a wallet can hold
-       most of its worth in spot tokens while its perp account value reads zero, and a hero that
-       printed $0.00 over "Spot $91,151.61" was lying by omission. Leverage and the withdrawable
-       share stay perp-side - both are margin concepts, and spot is not margin. */
-    const perp = a ? a.accountValue : 0;
-    const spot = state.spot;
-    const value = perp + (spot != null ? spot : 0);
+    const value = a ? a.accountValue : 0;
     const wd = a ? a.withdrawable : 0;
     const ntl = a ? a.totalNtlPos : 0;
-    const lev = perp > 0 ? ntl / perp : 0;
+    const lev = value > 0 ? ntl / value : 0;
     const positions = a ? a.positions : [];
     const upnl = positions.reduce((t, p) => t + (livePnl(p) ?? 0), 0);
+    const spot = state.spot;
     kpis.appendChild(kpi('Total Value', usd(value),
-      `Perp ${usd(perp)} · Spot ${spot == null ? '--' : usd(spot)}`, { hero: true }));
+      `Perp ${usd(value)} · Spot ${spot == null ? '--' : usd(spot)}`, { hero: true }));
     kpis.appendChild(kpi('Withdrawable', usd(wd), 'Free margin available',
-      { badge: `${perp > 0 ? ((wd / perp) * 100).toFixed(2) : '0.00'}%` }));
+      { badge: `${value > 0 ? ((wd / value) * 100).toFixed(2) : '0.00'}%` }));
     /* The red badge above ten times is the reference's own threshold, sampled from Hyperdash. */
     kpis.appendChild(kpi('Leverage', usd(ntl), 'Total position value',
       { badge: `${lev.toFixed(2)}x`, red: lev >= 10 }));
@@ -904,7 +869,6 @@ export function renderWalletView(host, opts = {}) {
       const isLong = p.szi > 0;
 
       const asset = el('span', 'wv-asset');
-      asset.appendChild(markNode(ticker(p.coin)));
       const coin = el('span', 'wv-coin', ticker(p.coin));
       asset.appendChild(coin);
       const dex = dexOf(p.coin);
@@ -1020,7 +984,7 @@ export function renderWalletView(host, opts = {}) {
     if (!a) return skeleton(6);
     if (!a.positions.length) {
       const wrap = el('div', 'wv-table');
-      wrap.appendChild(el('div', 'wv-msg', 'No open positions.'));
+      wrap.appendChild(listState({ icon: 'clock', message: 'No open positions.' }));
       return wrap;
     }
     const table = buildPositions();
@@ -1047,9 +1011,9 @@ export function renderWalletView(host, opts = {}) {
     return wrap;
   }
 
-  const simpleTable = (rows, cols, cells, empty, room) => {
+  const simpleTable = (rows, cols, cells, empty) => {
     const wrap = el('div', 'wv-table');
-    if (!rows.length) { wrap.appendChild(el('div', 'wv-msg', empty)); return wrap; }
+    if (!rows.length) { wrap.appendChild(listState({ icon: 'clock', message: empty })); return wrap; }
     const tmpl = cols.map(() => '1fr').join(' ');
     const scroller = el('div', 'wv-scroll');
     const inner = el('div', 'wv-inner');
@@ -1060,17 +1024,7 @@ export function renderWalletView(host, opts = {}) {
     for (const r of rows.slice(0, 200)) {
       const row = el('div', 'wv-row');
       row.style.gridTemplateColumns = tmpl;
-      const sym = room && room.sym ? room.sym(r) : null;
       cells(r).forEach((v, i) => {
-        /* THE FIRST COLUMN OF AN ASSET ROOM carries the mark: the art when this install has it,
-           the initials when it does not - the same grammar as the flows feed and the watchlist. */
-        if (i === 0 && sym) {
-          const c = el('span', 'wv-asset');
-          c.appendChild(markNode(sym));
-          c.appendChild(el('span', 'wv-coin', typeof v === 'object' ? String(v.text) : String(v ?? '')));
-          row.appendChild(c);
-          return;
-        }
         const c = el('span', `wv-n${i ? ' right' : ''}`);
         if (v && typeof v === 'object') { c.className += ` ${v.cls || ''}`; c.textContent = v.text; }
         else c.textContent = v;
@@ -1094,14 +1048,12 @@ export function renderWalletView(host, opts = {}) {
   const ROOMS = {
     orders: {
       cols: ['Asset', 'Side', 'Size', 'Price', 'Value'],
-      sym: (o) => ticker(o.coin),
       cell: (o) => [ticker(o.coin), sideCell(o.side), sz(o.sz), px(o.px ?? o.limitPx),
         usd(Number(o.sz) * Number(o.px ?? o.limitPx), true)],
       empty: 'No open orders.',
     },
     twaps: {
       cols: ['Asset', 'Side', 'Size', 'Filled', 'Over', 'Status'],
-      sym: (t) => ticker(t.coin),
       /* Progress as a percentage rather than two raw numbers: a TWAP is read as "how far through
          is it", and the pair of figures makes that a subtraction the reader has to do. */
       cell: (t) => [ticker(t.coin), sideCell(t.side), sz(t.sz),
@@ -1111,21 +1063,18 @@ export function renderWalletView(host, opts = {}) {
     },
     fills: {
       cols: ['Asset', 'Direction', 'Size', 'Price', 'Closed PnL'],
-      sym: (f) => ticker(f.coin),
       cell: (f) => [ticker(f.coin), f.dir || '--', sz(f.sz), px(f.px),
         { text: usd(f.closedPnl, true), cls: Number(f.closedPnl) >= 0 ? 'up' : 'down' }],
       empty: 'No recent fills.',
     },
     history: {
       cols: ['Asset', 'Side', 'Size', 'Price', 'Status', 'When'],
-      sym: (o) => ticker(o.coin),
       cell: (o) => [ticker(o.coin), sideCell(o.side), sz(o.origSz || o.sz), px(o.px),
         o.status || '--', when(o.statusTime || o.time)],
       empty: 'No order history.',
     },
     balances: {
       cols: ['Asset', 'Where', 'Total', 'Available', 'Value'],
-      sym: (b) => ticker(b.coin),
       cell: (b) => [ticker(b.coin), b.kind, sz(b.total), sz(b.available),
         b.usd == null ? '--' : usd(b.usd, true)],
       empty: 'No balances.',
@@ -1185,14 +1134,14 @@ export function renderWalletView(host, opts = {}) {
         + (state.account?.positions || []).map((p) => `${p.coin}:${p.szi}`).join(',');
     }
     const rows = state.rows[state.view] || [];
-    return `${state.view}|${state.sub || ''}|${rows.length}|${state.roomPending[state.view] ? 'P' : 'p'}|${JSON.stringify(rows[0] ?? null).slice(0, 120)}`;
+    return `${state.view}|${state.sub || ''}|${rows.length}|${JSON.stringify(rows[0] ?? null).slice(0, 120)}`;
   }
 
   const paintBody = () => {
     if (state.error && !state.account && state.view === 'positions') {
       body.innerHTML = '';
       const box = el('div', 'wv-table');
-      box.appendChild(el('div', 'wv-msg', state.error));
+      box.appendChild(listState({ kind: 'error', icon: 'x', message: state.error }));
       const retry = el('button', 'wv-copy', 'Try again');
       retry.type = 'button';
       retry.addEventListener('click', () => { state.error = ''; paintBody(); void load(); });
@@ -1214,10 +1163,7 @@ export function renderWalletView(host, opts = {}) {
       return;
     }
     const room = ROOMS[state.view];
-    if (!room) { body.appendChild(el('div', 'wv-msg', 'Nothing here.')); return; }
-    /* The room's first read is still running on the server: a skeleton says "coming", where the
-       empty message would claim "nothing" - a claim the feed is not entitled to make yet. */
-    if (state.roomPending[state.view]) { body.appendChild(skeleton(5)); return; }
+    if (!room) { body.appendChild(listState({ icon: 'clock', message: 'Nothing here.' })); return; }
     let rows = room.rows ? room.rows() : (state.rows[state.view] || []);
     /* THE VENUE'S OWN SUB-TABS, on the one room that has them. A strip above the table rather than
        a filter control beside it, because that is what it is: nine views of one ledger, and the
@@ -1234,7 +1180,7 @@ export function renderWalletView(host, opts = {}) {
       body.appendChild(strip);
       rows = room.sub(rows, state.sub || 'all');
     }
-    body.appendChild(simpleTable(rows, room.cols, room.cell, room.empty, room));
+    body.appendChild(simpleTable(rows, room.cols, room.cell, room.empty));
   };
 
   /* FETCH WHAT IS ON SCREEN, not everything.
@@ -1244,16 +1190,6 @@ export function renderWalletView(host, opts = {}) {
    * being merely wasteful: it would be seven public-API calls per wallet per refresh, times a grid
    * of cells. The account read is kept unconditional only while the tiles are on screen, because
    * they are what it is for. */
-  /* A room the server is still fetching answers {pending:true} at once; re-poll on a short clock
-     rather than the fifteen-second one, so the table fills the moment the venue answers. */
-  function schedulePendingRetry() {
-    if (state.pendingTimer || state.dead) return;
-    state.pendingTimer = setTimeout(() => {
-      state.pendingTimer = 0;
-      if (!state.dead && state.mode === 'account') void load();
-    }, 3_000);
-  }
-
   async function load() {
     if (state.dead || state.mode !== 'account') return;
     try {
@@ -1309,40 +1245,23 @@ export function renderWalletView(host, opts = {}) {
              that answers with an ERROR object must not be spread into the table as rows.
              A REFUSAL IS NOT AN EMPTY TABLE: when the venue is busy the room keeps whatever it
              was showing, because "No open orders." is a claim, and we would not know it. */
-          if (rows && rows.pending) {
-            state.roomPending[room] = true;
-            schedulePendingRetry();
-            return;
-          }
-          delete state.roomPending[room];
           if (rows && rows.unavailable) return;
           state.rows[room] = Array.isArray(rows) ? rows
             : (rows && Array.isArray(rows[room]) ? rows[room] : []);
           if (room === 'balances') state.spot = spotValue(state.rows.balances);
         }).catch(() => {}));
       }
-      /* PAINT AS EACH ANSWER LANDS, not when the slowest one does. The room reads run through a
-         weight-budget queue that can hold a request for tens of seconds in a busy minute, and
-         holding the whole page's paint hostage to the slowest fetch is what turned that into a
-         skeleton that sat for half a minute while its tiles' numbers were already home. */
-      let pending = want.length;
-      const landed = () => {
-        if (state.dead || !pending) return;
-        pending -= 1;
-        if (!pending) {
-          if (state.account || !wantAccount) {
-            state.error = '';
-            state.status.textContent = 'Hyperliquid · positions every 15s, marks every 15s';
-          } else if (!state.account) {
-            state.error = 'Could not read this wallet. The venue may be rate limiting this address.';
-            state.status.textContent = 'Could not read this wallet';
-          }
-        }
-        paintKpis();
-        paintBody();
-      };
-      await Promise.all(want.map((p) => p.finally(landed)));
+      await Promise.all(want);
       if (state.dead) return;
+      if (state.account || !wantAccount) {
+        state.error = '';
+        state.status.textContent = 'Hyperliquid · positions every 15s, marks every 5s';
+      } else {
+        state.error = 'Could not read this wallet. The venue may be rate limiting this address.';
+        state.status.textContent = 'Could not read this wallet';
+      }
+      paintKpis();
+      paintBody();
     } catch {
       state.error = 'Could not read this wallet.';
       state.status.textContent = 'Could not read this wallet';
@@ -1397,7 +1316,6 @@ export function renderWalletView(host, opts = {}) {
     state.sig = '';
     state.error = '';
     state.posCells.clear();
-    state.roomPending = {};
     paintAccountHead();
     paintKpis();
     paintTabs();
@@ -1423,9 +1341,6 @@ export function renderWalletView(host, opts = {}) {
   }, BOARD_MS);
   state.markTimer = setInterval(loadMarks, MARK_MS);
   void loadMarks();
-  /* New art arrives while the page is open - the server downloads what it lacks on a slow queue -
-     so when it does, the tables rebuild once and every mark fills in place. */
-  state.offArt = onArt(() => { state.sig = ''; if (!state.dead) paintBody(); });
 
   /* A fetch in flight outlives a destroy, so the mount is marked dead as well as unhooked - a late
      response painting into a detached tree is a memory leak that also throws. */
@@ -1437,8 +1352,6 @@ export function renderWalletView(host, opts = {}) {
       clearInterval(state.timer);
       clearInterval(state.boardTimer);
       clearInterval(state.markTimer);
-      clearTimeout(state.pendingTimer);
-      if (state.offArt) state.offArt();
       if (state.ro) state.ro.disconnect();
       chart.destroy();
       root.remove();

@@ -10,7 +10,7 @@
  * none - and stops the moment the window closes.
  */
 
-import { openWindow } from './window.js';
+import { openWindow } from './window.js';import { listState } from './list-states.js';
 import { lucide } from './icons.js';
 
 const WIN_ID = 'wallet';
@@ -202,7 +202,7 @@ export function openWallet(address) {
       }
     } catch (e) {
       table.innerHTML = '';
-      table.appendChild(el('div', 'lm-empty', `Could not load orders - ${e.message}`));
+      table.appendChild(listState({ kind: 'error', icon: 'x', message: `Could not load orders - ${e.message}` }));
     }
   };
 
@@ -240,7 +240,7 @@ export function openWallet(address) {
       }
     } catch (e) {
       table.innerHTML = '';
-      table.appendChild(el('div', 'lm-empty', `Could not load TWAPs - ${e.message}`));
+      table.appendChild(listState({ kind: 'error', icon: 'x', message: `Could not load TWAPs - ${e.message}` }));
     }
   };
 
@@ -274,7 +274,7 @@ export function openWallet(address) {
       }
     } catch (e) {
       table.innerHTML = '';
-      table.appendChild(el('div', 'lm-empty', `Could not load fills - ${e.message}`));
+      table.appendChild(listState({ kind: 'error', icon: 'x', message: `Could not load fills - ${e.message}` }));
     }
   };
 
@@ -286,7 +286,7 @@ export function openWallet(address) {
       paint(acct);
     } catch (e) {
       body.innerHTML = '';
-      body.appendChild(el('div', 'lm-empty', `Could not load the account - ${e.message}`));
+      body.appendChild(listState({ kind: 'error', icon: 'x', message: `Could not load the account - ${e.message}` }));
     }
   };
 

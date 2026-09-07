@@ -51,6 +51,7 @@
  * empty watchlist is a worse first impression than a wrong one.
  */
 import { lucide } from './icons.js';
+import { listState } from './list-states.js';
 import { showMenuAt } from './menu.js';
 import { askText, askConfirm } from './ask.js';
 import { full, short, snapTextOn } from './draw.js';
@@ -705,14 +706,14 @@ function order() {
 
 function emptyState(n) {
   const { body } = state;
-  const msg = body.querySelector('.wl-empty');
+  const msg = body.querySelector('.lstate');
   if (n) { if (msg) msg.remove(); return; }
   const name = (state.lists.lists[state.lists.active] || {}).name || 'this list';
   const text = instruments().length
     ? `Nothing matches "${state.search.value.trim()}".`
     : `Nothing on ${name}. Add an instrument to start it.`;
-  if (msg) { msg.textContent = text; return; }
-  body.appendChild(el('div', 'wl-empty', text));
+  if (msg) { msg.querySelector('.lstate-msg').textContent = text; return; }
+  body.appendChild(listState({ icon: 'search', message: text }));
 }
 
 /** Write the current prices into the rows that are already on screen. */
@@ -1473,12 +1474,12 @@ export function renderWatchlistPhone(host, opts) {
     body.innerHTML = '';
     state.cells.clear();
     if (!rows.length) {
-      body.appendChild(el('div', 'wlp-empty', 'No saved pairs yet'));
-      const add = el('button', 'wlp-add');
-      add.type = 'button';
-      add.textContent = 'Add instruments';
-      add.addEventListener('click', phoneAddFlow);
-      body.appendChild(add);
+      body.appendChild(listState({
+        icon: 'squarePlus',
+        message: 'No saved pairs yet',
+        action: 'Add instruments',
+        onAction: () => phoneAddFlow(),
+      }));
       return;
     }
     const alerts = phoneAlertKeys();

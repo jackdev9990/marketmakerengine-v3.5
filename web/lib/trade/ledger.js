@@ -9,7 +9,7 @@
  * no long-press, no confirmation for a cancel - cancelling a resting order is not destructive and
  * a dialog in front of it is the reason people miss the fill.
  */
-import { fmtUsd, fmtSize, fmtPx, fmtPct } from './format.js';
+import { fmtUsd, fmtSize, fmtPx, fmtPct } from './format.js';import { listState } from '../list-states.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -224,7 +224,7 @@ export function createLedger(host, ctx, opts = {}) {
   }
 
   const cell = (text, cls) => el('span', cls ? `tp-c ${cls}` : 'tp-c', text);
-  const empty = (text) => el('div', 'tp-empty', text);
+  const empty = (text) => listState({ icon: 'search', message: text });
 
   /* ------------------------------------------------------------------ render */
   function render() {

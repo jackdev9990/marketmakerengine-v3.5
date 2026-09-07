@@ -14,7 +14,7 @@
  * row selects the drawing so the floating toolbar appears on it.
  */
 
-import * as Tools from './tools.js';
+import * as Tools from './tools.js';import { listState } from './list-states.js';
 import { askConfirm } from './ask.js';
 import { lucide } from './icons.js';
 import { stamp, displayZone } from './timefmt.js';
@@ -81,9 +81,11 @@ function paint() {
   root.appendChild(body);
 
   if (!list.length) {
-    body.appendChild(el('div', 'ot-empty',
-      'No drawings on this instrument. Drawings are stored per instrument, so this list changes '
-      + 'with the symbol.'));
+    body.appendChild(listState({
+      icon: 'cursor',
+      message: 'No drawings on this instrument. Drawings are stored per instrument, so this list changes '
+        + 'with the symbol.',
+    }));
   }
 
   /* Newest first. The thing someone is looking for is almost always the thing they just drew,

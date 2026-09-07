@@ -16,7 +16,7 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260906z';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907m';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -48,15 +48,15 @@ import { velocityOf, startGlide, startSpring, pinchAnchor, rubber } from './lib/
 import { createReplayBar } from './lib/replay-bar.js';
 import { detect as detectPatterns } from './lib/patterns.js';
 import { openTemplates } from './lib/templates.js';
-import { openObjectTree, refreshObjectTree, isObjectTreeOpen } from './lib/object-tree.js';
+import { openObjectTree, refreshObjectTree, isObjectTreeOpen } from './lib/object-tree.js?v=20260907m';
 import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907l';
-import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907l';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907m';
+import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260907l';
+import * as Alerts from './lib/alerts.js?v=20260907m';
 import { openAlertList } from './lib/alert-list.js?v=20260905a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -66,7 +66,7 @@ import { recenterWindows } from './lib/window.js';
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
-import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907l';
+import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907m';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260905a';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
@@ -82,8 +82,8 @@ import * as Liq from './lib/heatmap.js';
 import * as LiqMap from './lib/liqmap.js';
 import {
   openLiqmapPanel, openLiqDock, closeLiqDock, paintLiqDock, liqDockOpen,
-} from './lib/liqmap-panel.js';
-import { registerChartOpener, registerWalletOpener } from './lib/wallet-window.js';
+} from './lib/liqmap-panel.js?v=20260907m';
+import { registerChartOpener, registerWalletOpener } from './lib/wallet-window.js?v=20260907m';
 
 /* THE WALLET TRACKER IS A PAGE, not a panel.
  *

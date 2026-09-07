@@ -1,4 +1,4 @@
-/* Select Instrument.
+﻿/* Select Instrument.
  *
  * Laid out like the reference: search and a venue list down the left, asset-class tabs across the
  * top, and the instruments in columns by quote type, grouped by sector.
@@ -12,6 +12,7 @@
 
 import { openWindow, closeWindow } from './window.js';
 import { lucide, starGlyphs } from './icons.js';
+import { listState } from './list-states.js';
 import { setTicker, assetOf, hueOf } from './ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 import { softFocus, PHONE } from './device.js';
@@ -330,7 +331,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
     const wrap = el('div', 'im-searchwrap ip-searchwrap');
     wrap.appendChild(lucide('search', 16));
     const search = el('input', 'search im-search');
-    search.placeholder = 'Search';
+    search.placeholder = 'Instruments';
     search.value = query;
     /* Seeded, not committed: the box opens holding the coin with it selected, so typing replaces
        it and nobody has to clear someone else's text first. */
@@ -620,7 +621,7 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
   const wrap = el('div', 'ipp-search');
   wrap.appendChild(lucide('search', 15));
   const search = el('input', 'ipp-input');
-  search.placeholder = 'Search';
+  search.placeholder = 'Instruments';
   search.value = query;
   search.autocomplete = 'off';
   search.spellcheck = false;
@@ -742,8 +743,10 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
       || (b.v.dayNotional || 0) - (a.v.dayNotional || 0)
       || a.v.symbol.localeCompare(b.v.symbol));
     if (!rows.length) {
-      list.appendChild(el('div', 'ipp-empty',
-        needle ? `Nothing matches "${query.trim()}".` : 'Search every market on every source.'));
+      list.appendChild(listState({
+        icon: 'search',
+        message: needle ? `Nothing matches "${query.trim()}".` : 'Search every market on every source.',
+      }));
       return;
     }
     for (const r of rows) {

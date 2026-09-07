@@ -11,7 +11,7 @@
  * currently asking this question.
  */
 
-import { openWindow } from './window.js';
+import { openWindow } from './window.js';import { listState } from './list-states.js';
 import { summary, currentError, positionsAt, markPrice, mapData } from './liqmap.js';
 import { openWallet } from './wallet-window.js';
 
@@ -88,7 +88,7 @@ function sideBlock(side, name, unit, sz, count, usd, share, countWord) {
 function liqRows(rows, unit) {
   const wrap = el('div', 'lm-rows');
   if (!rows.length) {
-    wrap.appendChild(el('div', 'lm-empty', 'none'));
+    wrap.appendChild(listState({ icon: 'search', message: 'none' }));
     return wrap;
   }
   for (const r of rows) {
@@ -130,8 +130,11 @@ function panelBody(opts = {}) {
   const body = el('div', 'lm-root');
   const s = summary(5, Number(opts.mark));
   if (!s) {
-    body.appendChild(el('div', 'lm-empty',
-      currentError() || 'No liquidation map loaded yet. Turn on Liq Map and give the sweep a moment.'));
+    body.appendChild(listState({
+      kind: 'error',
+      icon: 'x',
+      message: currentError() || 'No liquidation map loaded yet. Turn on Liq Map and give the sweep a moment.',
+    }));
     return { body, ok: false, coin: '' };
   }
   const unit = s.coin;

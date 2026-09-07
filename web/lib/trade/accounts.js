@@ -40,7 +40,7 @@
  * the Exchange column says Paper, because a table that claims an exchange it never sent an order
  * to is the one lie this panel must not tell.
  */
-import { fmtUsd, fmtSize, fmtPx } from './format.js';
+import { fmtUsd, fmtSize, fmtPx } from './format.js';import { listState } from '../list-states.js';
 import { lucide } from '../icons.js';
 import { pulse } from '../haptics.js';
 
@@ -396,8 +396,10 @@ function render() {
 
   dock.rows.textContent = '';
   if (!list.length) {
-    dock.rows.appendChild(el('div', 'exacc-empty',
-      dock.tab === 'positions' ? 'No open positions.' : 'No resting orders.'));
+    dock.rows.appendChild(listState({
+      icon: 'clock',
+      message: dock.tab === 'positions' ? 'No open positions.' : 'No resting orders.',
+    }));
     return;
   }
 

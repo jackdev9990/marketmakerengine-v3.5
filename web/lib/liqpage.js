@@ -24,7 +24,7 @@
  * was waiting for. The layout does not change.
  */
 
-import { lucide } from './icons.js';
+import { lucide } from './icons.js';import { listState } from './list-states.js';
 import { openLiqLevel } from './liqmap-panel.js';
 import { openWallet } from './wallet-window.js';
 
@@ -187,14 +187,16 @@ export function renderLiqPage(host, opts = {}) {
     + 'theirs is forced buying. Click a level to open the wallet behind it.'));
 
   if (!map) {
-    wrap.appendChild(el('div', 'lp-empty', `Reading positions for ${ticker(coin)}…`));
+    wrap.appendChild(listState({ icon: 'clock', message: `Reading positions for ${ticker(coin)}…` }));
     return root;
   }
 
   const levels = levelsOf(map, mark);
   if (!levels.length) {
-    wrap.appendChild(el('div', 'lp-empty',
-      `No tracked account holds an open ${ticker(coin)} position with a liquidation price right now.`));
+    wrap.appendChild(listState({
+      icon: 'search',
+      message: `No tracked account holds an open ${ticker(coin)} position with a liquidation price right now.`,
+    }));
     return root;
   }
 

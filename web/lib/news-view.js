@@ -28,6 +28,7 @@
  * the set of live mounts, so a caller with no handle can still shut them all down.
  */
 import { lucide } from './icons.js';
+import { listState } from './list-states.js';
 import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, tone, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
@@ -169,7 +170,7 @@ export function renderNews(host, handlers = {}) {
        a preference, and a panel that opens full of dead rows because of a click last Tuesday is
        the thing this was added to prevent. */
     showDark: false,
-    pillMode: read(K.pillMode, 'plain'),
+    pillMode: read(K.pillMode, 'both'),
     timeMode: read(K.timeMode, 'relative'),
     density: read(K.density, 'comfortable'),
     triggers: read(K.triggers, []),
@@ -351,7 +352,7 @@ export function renderNews(host, handlers = {}) {
   stack.appendChild(older);
   root.appendChild(scroller);
 
-  const empty = el('div', 'nw-empty', 'Waiting for the first headline.');
+  const empty = listState({ icon: 'clock', message: 'Waiting for the first headline.' });
 
   const jump = el('button', 'nw-jump');
   jump.type = 'button';
@@ -363,9 +364,6 @@ export function renderNews(host, handlers = {}) {
 
   host.appendChild(root);
   root.dataset.density = state.density;
-  /* The pill grammar rides on the root as an attribute, so the stylesheet can strip or
-     restore the numbers without JS touching every pill. */
-  root.dataset.pill = state.pillMode;
 
   /* ------------------------------------------------------------- filtering */
   const passes = (n) => {
@@ -508,12 +506,12 @@ export function renderNews(host, handlers = {}) {
      * price in it. Now that repaints update in place - which is what lets the digits roll - that
      * rebuild is gone, and a pill born without a quote would have kept its dot for as long as the
      * row was on screen. Both slots exist from the start and repaint fills them. */
-    if (state.pillMode !== 'price' && state.pillMode !== 'plain') {
+    if (state.pillMode !== 'price') {
       const pc = el('span', 'nw-pill-pct od');
       pc.hidden = true;
       b.appendChild(pc);
     }
-    if (state.pillMode !== 'pct' && state.pillMode !== 'plain') {
+    if (state.pillMode !== 'pct') {
       const px = el('span', 'nw-pill-px od dim');
       setNumber(px, '\u00b7');
       b.appendChild(px);
@@ -743,7 +741,7 @@ export function renderNews(host, handlers = {}) {
     const shown = state.rows.filter(passes);
     stack.textContent = '';
     if (!shown.length) {
-      empty.textContent = state.rows.length
+      empty.querySelector('.lstate-msg').textContent = state.rows.length
         ? 'No headline matches these filters.'
         : 'Waiting for the first headline.';
       stack.appendChild(empty);
@@ -1391,9 +1389,9 @@ export function renderNews(host, handlers = {}) {
     setPanel.appendChild(el('div', 'nw-pgroup', 'Feed'));
     sectionFeed(setPanel);
     setPanel.appendChild(panelRow('Market pills', segmented(
-      [['plain', 'Symbol only'], ['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
+      [['both', 'Price and %'], ['pct', '% only'], ['price', 'Price only']],
       state.pillMode,
-      (v) => { state.pillMode = v; write(K.pillMode, v); root.dataset.pill = v; paintSettings(); paintPills(); },
+      (v) => { state.pillMode = v; write(K.pillMode, v); paintSettings(); paintPills(); },
     )));
     setPanel.appendChild(panelRow('Time', segmented(
       [['relative', 'Age'], ['absolute', 'Clock']],

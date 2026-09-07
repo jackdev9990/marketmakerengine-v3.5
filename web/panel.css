@@ -1732,3 +1732,24 @@ body.view-page .bar { display: none; }
 /* EVERY COLUMN OF DIGITS IS TABULAR - the ladder, the tape, the level values - so a digit
    changing width can never shift its neighbours. */
 .bookview-body, .fl-price, .fl-size, .tpf-dvalue { font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------------------------------------
+ * SHARED LIST STATES (.lstate) - the one empty/loading/error pattern, built by lib/list-states.js.
+ * Icon in a soft disc, one message, optional action. A skeleton (`.lstate-sk`) is the loading
+ * state: bars matching the list's own row shape, pulsing - never a spinner. Colours, radii and
+ * type come from the DS token layer; nothing here re-declares a raw value the tokens already own.
+ * ------------------------------------------------------------------------------------------- */
+.lstate { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 48px 24px; text-align: center; color: var(--ink-dim); }
+.lstate-fig { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-faint); }
+.lstate-msg { font-size: var(--t-sm, 12.5px); line-height: 1.5; max-width: 30em; }
+.lstate-act { margin-top: 2px; border: 0; border-radius: var(--ds-radius-sm, 6px); background: var(--sel, color-mix(in srgb, var(--ink) 8%, transparent)); color: var(--ink); font: inherit; font-size: var(--t-sm, 12.5px); font-weight: 600; padding: 8px 16px; cursor: pointer; }
+.lstate-act:active { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.lstate-error .lstate-fig { color: var(--sell-hi, #f23645); background: color-mix(in srgb, var(--sell-hi, #f23645) 10%, transparent); }
+.lstate-sk { padding: 8px 0; }
+.lstate-sk-row { display: flex; align-items: center; gap: 12px; padding: 6px 16px; }
+.lstate-sk-dot { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; }
+.lstate-sk-lines { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; }
+.lstate-sk-bar { height: 10px; border-radius: 5px; }
+.lstate-sk-dot, .lstate-sk-bar { background: color-mix(in srgb, var(--ink) 7%, transparent); animation: lstatePulse 1.4s ease-in-out infinite; }
+.lstate-sk-bar:last-child { width: 40%; }
+@keyframes lstatePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }

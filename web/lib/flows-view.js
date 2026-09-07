@@ -43,6 +43,7 @@
  */
 
 import { lucide } from './icons.js';
+import { listState } from './list-states.js';
 import { money, priceText, heatOf, weightOf } from './flows-format.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 
@@ -405,7 +406,7 @@ export function renderFlows(host, handlers = {}) {
   scroller.appendChild(stack);
   root.appendChild(scroller);
 
-  const empty = el('div', 'fl-empty', 'Waiting for the next liquidation.');
+  const empty = listState({ icon: 'clock', message: 'Waiting for the next liquidation.' });
   stack.appendChild(empty);
 
   /* The pill only exists while you are scrolled away from now. It is how a chat tells you the
