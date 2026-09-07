@@ -1718,15 +1718,16 @@
     animation: wp-dim .18s ease;
   }
   @keyframes wp-dim { from { opacity: 0; } to { opacity: 1; } }
-  /* TWO COLORS, the owner's words: plain WHITE text on a BLACK panel. No border, no shadow, no
-     boxes, no accents - and no glass either ("weird glass effect ... remove, make it plain"):
-     an opaque near-black surface, the same ink the app's own panels wear. */
+  /* TWO COLORS, the owner's words: plain WHITE text on a LOW-OPACITY BLACK panel. No border, no
+     shadow, no boxes, no accents - and no blur either (the glass removal stands): just a ~22%
+     black veil, so the chart reads through the wheel while it is up. "Like twenty percent or
+     twenty five, even lower maybe" - it sits at .22; nudge the alpha to taste. */
   .wp-panel {
     width: min(272px, calc(100vw - 44px));
     border-radius: 26px;
     border: 0;
     box-shadow: none;
-    background: var(--panel);
+    background: rgba(0, 0, 0, .22);
     padding: 6px;
     animation: wp-pop .24s cubic-bezier(.32, .72, 0, 1);
   }
