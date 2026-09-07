@@ -1821,6 +1821,8 @@
      its mini is up - visibility cannot be beaten by ink rules and does not reach the body-level
      mini. Scoped to the stepper: the period chip keeps its own rule above. */
   :root[data-mobile] .wp-mini-host.stepper { visibility: hidden; }
+  /* THE EMPTY WATCHLIST'S ONE RUNG: a sentence, not a symbol - dim, small, unwheel-like. */
+  :root[data-mobile] .wp-item.wp-hint { color: var(--ink-dim); font-size: 15px; font-weight: 500; letter-spacing: 0; }
   /* Only the period chip's chevron stands down; the stepper's +/- must stay on show. */
   :root[data-mobile] .wp-mini-host .tf-caret svg { opacity: 0; }
   /* The mini floats at body level, pinned to the chip's own rect - a chip repaint on settle

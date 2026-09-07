@@ -53,10 +53,10 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907d';
-import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907d';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907f';
+import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907f';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260907d';
+import * as Alerts from './lib/alerts.js?v=20260907f';
 import { openAlertList } from './lib/alert-list.js?v=20260905a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -10239,9 +10239,9 @@ function openPhoneSymbolWheel() {
   if (isWheelOpen()) return;
   /* THE DRUM IS THE WATCHLIST (owner's rule): only the pairs SAVED in the instrument menu ride
      the wheel, in saved order, across venues - the full catalogue lives behind the "All
-     instruments" door in the footer, where the star saves a pair into this drum. A watchlist
-     with nothing on it falls back to the tab venue catalogue: an empty wheel would read as
-     broken, and the fallback is the old behaviour one visit long. */
+     instruments" door in the footer, where the star saves a pair into this drum. NOTHING saved
+     means an EMPTY drum (owner's rule, tightening the old catalogue fallback away): no 1764-row
+     spill to scroll lost in, just the hint rung and the door below - save a pair and it rides. */
   let favs = [];
   try { favs = JSON.parse(localStorage.getItem('orderflow.favourites.v1') || '[]'); } catch { /* none saved yet */ }
   const byKey = new Map();
@@ -10256,16 +10256,6 @@ function openPhoneSymbolWheel() {
     seen.add(row.symbol);
     rows.push(row);
   }
-  if (!rows.length) {
-    for (const pair of S.pairs) {
-      for (const v of pair.venues || []) {
-        if (v.venue !== S.venue || seen.has(v.symbol)) continue;
-        seen.add(v.symbol);
-        rows.push({ ...v, base: pair.base });   /* the coin, for the row's logo mark */
-      }
-    }
-  }
-  if (!rows.length) return;
   /* THE DOOR BACK TO THE FULL MENU: the watchlist is the drum, the catalogue is the picker -
      one tap in the footer, the same picker that owns the stars. */
   const foot = document.createElement('div');
@@ -10283,19 +10273,24 @@ function openPhoneSymbolWheel() {
     });
   });
   foot.appendChild(browse);
-  /* ONLY THE WHEEL (owner's ask): no title, no search link - the drum is the whole menu. The
-     chip beneath wears a mini version of the same list and scrolls with it. */
-  const mini = chipMini($('symBtn'), rows.map((r) => r.symbol));
+  /* EMPTY DRUM: one dim rung that names the fix. It is not a pair - nothing syncs to the chip,
+     nothing settles, no mini rides the chip, no marks are asked for. */
+  const values = rows.length ? rows.map((r) => r.symbol) : ['No saved pairs yet'];
+  const mini = rows.length ? chipMini($('symBtn'), values) : null;
   openWheelPicker({
-    values: rows.map((r) => r.symbol),
-    value: S.symbol,
+    values,
+    value: rows.length ? S.symbol : undefined,
     transient: true,
     footer: foot,   /* "All instruments..." - the catalogue door under the watchlist drum */
-    /* The pair's logo on the left of each rung - picker art, picker marks, drum-sized. */
-    decorate: (item, sym) => item.prepend(pairMark(sym, rows)),
-    onFrame: mini.frame,
-    onClose: () => { mini.destroy(); stopMarks(); },
+    /* The pair's logo on the left of each rung - picker art, picker marks, drum-sized. The hint
+       rung only dims down: it is a sentence, not a symbol. */
+    decorate: rows.length
+      ? (item, sym) => item.prepend(pairMark(sym, rows))
+      : (item) => item.classList.add('wp-hint'),
+    onFrame: mini ? mini.frame : undefined,
+    onClose: () => { if (mini) mini.destroy(); stopMarks(); },
     onSync: (sym) => {
+      if (!rows.some((r) => r.symbol === sym)) return;   /* the hint rung never paints the chip */
       /* the chip wears the drum's centre live - the whole name in the strong half, the dim
          settlement half empty until the real switch repaints it */
       const btn = $('symBtn');
@@ -10311,7 +10306,7 @@ function openPhoneSymbolWheel() {
     },
   });
   /* The panel is in the document now - the mark poll can find its rows. */
-  const stopMarks = wheelMarks(document.querySelector('.wp-back'), rows);
+  const stopMarks = rows.length ? wheelMarks(document.querySelector('.wp-back'), rows) : () => {};
 }
 /* The catalogue warms on the press so the scroll-start open is synchronous; the wheel itself
    opens on the scroll (phoneWheelDoor) and dies when the drum rests. */
