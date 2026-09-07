@@ -1,4 +1,4 @@
-﻿/* Application wiring: state, data, layout, interaction.
+/* Application wiring: state, data, layout, interaction.
  *
  * Rendering lives in lib/draw.js and lib/panes.js, the viewport model in lib/viewport.js, the
  * settings tree in lib/settings.js, the menus in lib/menu.js. Indicator maths lives in
@@ -23,7 +23,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260906i';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907q';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';

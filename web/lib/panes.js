@@ -78,6 +78,16 @@ function fitText(ctx, text, max) {
  * Visible range, filled" states the contents of a dialog; "CVD" states what you are looking at,
  * and the dialog is one click away on the gear beside it.
  */
+
+/* THE OWNER'S NUMERALS - the Apple Clock's typography, at his word ("clean iOS like the iOS Apple
+ * clock app ... super clean simplified, professional"). The platform's own UI face - SF Pro on the
+ * iPhone, Segoe UI Variable on Windows, Roboto on Android - and never the monospace: fixed-width
+ * digits are a terminal's voice, and a pane of them reads as a console. Medium weights, one face,
+ * nothing decorated. draw.js keeps Plex Sans Tabular for the dense canvases, where its baked-in
+ * tabular figures keep columns still; the pane chrome reads at a size where the platform face is
+ * the cleaner answer. */
+const NUM_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Plex Sans Tabular", system-ui, sans-serif';
+
 export function paneFrame(ctx, pane, geom, label, rightText) {
   /* Callers used to pass a bare width; the geometry object carries the same thing plus the bar
      area the buttons are aligned to. Both shapes are accepted so nothing old breaks. */
@@ -119,8 +129,8 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   ctx.fillText(shown, paneSnap(LABEL_X, pdpr), baseY);
   let end = LABEL_X + textW(ctx, shown) + 10;
   if (rightText) {
-    /* The house numerals - Consolas via PALETTE.mono is the one face banned from this chrome. */
-    ctx.font = `600 ${labelPx}px ${PALETTE.uiNum || PALETTE.ui}`;
+    /* The house numerals - the platform face, never the mono (see NUM_FONT above). */
+    ctx.font = `600 ${labelPx}px ${NUM_FONT}`;
     const rt = fitText(ctx, rightText, limit - end - 4);
     if (rt) {
       ctx.fillStyle = PALETTE.ink;
@@ -782,9 +792,11 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
    * is worth reading too; the packing rule below then only has to stop the survivors touching. */
   const labelFits = (txt) => textW(ctx, txt) <= barW - 6;
   if (cfg.textType && cfg.textType !== 'None') {
-    ctx.font = `${PANE_FONT - 1}px ${PALETTE.mono}`;
+    /* Apple-Clock numerals: the platform face at a medium weight, quiet ink. The mono face here is
+       what made the numbers read as a readout taped over the chart rather than part of it. */
+    ctx.font = `500 ${PANE_FONT - 1}px ${NUM_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = PALETTE.ink;
+    ctx.fillStyle = PALETTE.inkDim;
     let lastRight = -Infinity;
     for (let i = 1; i < series.length; i++) {
       const o = series[i];
@@ -846,7 +858,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   if (cfg.showLastValue !== false) {
     const fmt = (v) => (cfg.shortNumbers === false ? full(v, 0) : short(v));
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+    ctx.font = `${PANE_FONT}px ${NUM_FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(fmt(hi), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
     ctx.fillText(fmt(lo), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + inner.h - 1, pdpr));
