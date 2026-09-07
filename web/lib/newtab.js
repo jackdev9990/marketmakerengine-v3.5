@@ -153,7 +153,17 @@ export function showNewTab(handlers, initial) {
    * own padding and border and a guess leaves a sliver of tab showing. */
   const strip = document.querySelector('.tabstrip');
   const stripH = strip ? Math.round(strip.getBoundingClientRect().height) : 0;
-  if (stripH > 0) host.style.top = `${stripH}px`;
+  if (stripH > 0) {
+    /* THE STRIP COUNTS ONLY WHEN IT SITS ABOVE THE PAGE. This override exists for the desktop
+       lone-view cell, whose strip rides at the top. On the phone the strip is at the FOOT - the
+       stage measurement above already ends at its top edge - and blindly re-pushing `top` by
+       the strip's height shifted the whole page down over a stage-sized bottom edge: the new
+       tab opened at the wrong size, a band of it clipped under the bar. Measured, not assumed:
+       the override applies only when the strip is actually above the stage region. */
+    const sr = strip.getBoundingClientRect();
+    const stageTop = stage ? stage.getBoundingClientRect().top : 0;
+    if (stage ? sr.bottom <= stageTop + 2 : true) host.style.top = `${stripH}px`;
+  }
   /* AFTER THE STEP HAS FINISHED, because most of them are now async: the view module is fetched
      on demand, so the header this arms did not exist yet when the step returned. Armed on the
      promise instead - which for the synchronous chooser page is one microtask later and

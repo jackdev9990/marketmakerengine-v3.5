@@ -70,12 +70,6 @@ export function add(price, lastClose, opts = {}) {
     mode: opts.mode || 'auto',
     once: opts.once !== false,
     note: opts.note || '',
-    /* The dialog collects a name, the two channel switches and an expiry, and the store used to
-       DROP every one of them - the dialog promised things the record did not carry. */
-    name: opts.name || '',
-    sound: opts.sound !== false,
-    browser: opts.browser !== false,
-    expiresAt: Number.isFinite(opts.expiresAt) ? opts.expiresAt : null,
     armed: true,
     firedAt: null,
   };
@@ -98,7 +92,6 @@ export function rearm(id) {
   if (a) {
     a.armed = true;
     a.firedAt = null;
-    a.expired = false;
     persist();
   }
 }
@@ -131,8 +124,37 @@ function beep() {
   }
 }
 
+/* THE IN-APP BANNER. A browser notification only reaches a locked phone; while the app is OPEN
+ * the owner is looking at the chart, and the alert lands as an iOS-style banner at the top - one
+ * clean pill, the symbol and the crossing, gone on its own after six seconds, tap to send it
+ * away sooner. Top centre rather than a corner label: on a phone a corner is under the thumb. */
+function toast(text) {
+  const n = document.createElement('div');
+  n.className = 'alert-toast';
+  n.setAttribute('role', 'status');
+  const dot = document.createElement('span');
+  dot.className = 'alert-toast-dot';
+  n.appendChild(dot);
+  const body = document.createElement('span');
+  body.className = 'alert-toast-text';
+  body.textContent = text;
+  n.appendChild(body);
+  /* Stacked alerts read top-down, one pill per row. */
+  const below = document.querySelectorAll('.alert-toast').length;
+  if (below > 0) n.style.marginTop = `${below * 52}px`;
+  const kill = () => { n.classList.add('out'); setTimeout(() => n.remove(), 280); };
+  n.addEventListener('click', kill, { once: true });
+  document.body.appendChild(n);
+  /* One frame in, so the entry transition always plays rather than snapping to rest. */
+  requestAnimationFrame(() => n.classList.add('in'));
+  setTimeout(() => { if (n.isConnected) kill(); }, 6000);
+}
+
 function notify(a, symbol) {
-  const text = `${symbol} crossed ${a.dir} ${a.price}`;
+  /* The stored key is venue:symbol; the banner names the market the way the chip does. */
+  const sym = String(symbol || '').includes(':') ? symbol.split(':').pop() : symbol;
+  const text = `${sym} crossed ${a.dir} ${a.price}`;
+  toast(text);
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
       new Notification('Price alert', { body: text, tag: a.id });
@@ -140,10 +162,9 @@ function notify(a, symbol) {
       /* some browsers require a service worker; the beep and title still fire */
     }
   }
-  // the tab title flashes the alert so a backgrounded tab shows it in the tab strip - in words,
-  // not a glyph: an emoji at the front of a title is exactly the cheap tell this UI avoids
+  // the tab title flashes the alert so a backgrounded tab shows it in the tab strip
   const original = document.title;
-  document.title = `Alert \u00b7 ${text}`;
+  document.title = `⚠ ${text}`;
   setTimeout(() => { document.title = original; }, 15_000);
 }
 
@@ -161,18 +182,8 @@ export function check(lastClose, prevClose, prefs = {}) {
   if (!state.items.length || !Number.isFinite(lastClose)) return 0;
   let fired = 0;
   let quiet = true;
-  let changed = false;
   for (const a of state.items) {
     if (!a.armed) continue;
-    /* An expired alert is disarmed in place rather than deleted: it keeps its stamp, the chart
-       keeps showing it dimmed, and the list can say "Expired" - deleting silently would hide
-       exactly the "did my watch end?" question the record exists to answer. */
-    if (a.expiresAt != null && Date.now() > a.expiresAt) {
-      a.armed = false;
-      a.expired = true;
-      changed = true;
-      continue;
-    }
     // crossing, not merely being beyond: an alert placed above yesterday's close must not fire
     // simply because the page loaded with price already past it and no movement at all
     const up = prevClose < a.price && lastClose >= a.price;
@@ -194,7 +205,7 @@ export function check(lastClose, prevClose, prefs = {}) {
       if (a.sound !== false && prefs.sound !== false) quiet = false;
     }
   }
-  if (fired || changed) {
+  if (fired) {
     if (!quiet) beep();
     persist();
   }
@@ -241,7 +252,6 @@ export function endDrag(refClose, snap) {
   if (a.mode === 'auto' && Number.isFinite(refClose)) a.dir = a.price >= refClose ? 'above' : 'below';
   a.armed = true;
   a.firedAt = null;
-  a.expired = false;
   persist();
   return a;
 }
@@ -284,11 +294,7 @@ export function render(ctx, g, palette, font, style = {}) {
     if (y < -20 || y > g.priceH + 20) continue;
     const col = a.armed ? (style.color || '#ffffff') : palette.inkFaint;
     const hovered = a.id === style.hoverId || a.id === dragging;
-    /* CRISP, like the reference's alerts: the line is a hairline at a whisper (0.45), not a
-       90%-alpha rule that out-inks everything on the chart - the level you drew, the VWAP and
-       the clusters all sit quieter than a line that is only waiting to ring. Fired alerts fade
-       further. The dash is the shared Dashed pattern; solid stays for the explicit pick. */
-    ctx.globalAlpha = a.id === dragging ? 0.9 : a.armed ? 0.45 : 0.3;
+    ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.45;
 
     /* MARKER MODE, HOVERED: the line and the price come back for exactly this one alert -
        the owner's spec verbatim: "hover on it and it shows the line and the price; if you
@@ -326,32 +332,24 @@ export function render(ctx, g, palette, font, style = {}) {
     }
 
     if (showLabel && (mode === 'Line' || hovered)) {
-      /* The tag lives at the RIGHT edge, beside the axis. CRISP: a compact dark chip like the
-         axis's own price tags - panel ground, hairline border in the alert colour, the price in
-         the alert colour and a tiny bell - not a solid white plate twice the height of the
-         axis's own text. Hover raises it to the full alert colour so the target is findable. */
+      /* The tag lives at the RIGHT edge, beside the axis, where a price belongs - the reference
+         puts its bell tag there and the left-hand flag it replaces was a puzzle: a label on the
+         far side of the plot from the axis that gives it meaning. A solid chip in the alert
+         colour with the ground's ink, the same grammar as the last-price tag. */
       const label = style.fmt ? style.fmt(a.price) : String(a.price);
       const tw = ctx.measureText(label).width;
-      const w = tw + 20;
-      const h = 15;
+      const w = tw + 26;
       const lx = g.plotW - w - 4;
-      const ly = Math.round(y - h / 2) + 0.5;
       ctx.setLineDash([]);
-      ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.55;
-      ctx.fillStyle = palette.panel2 || palette.bg;
+      ctx.fillStyle = col;
       if (ctx.roundRect) {
         ctx.beginPath();
-        ctx.roundRect(lx, ly, w, h, 3);
+        ctx.roundRect(lx, y - 9, w, 17, 3);
         ctx.fill();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1;
-        ctx.globalAlpha *= 0.5;
-        ctx.stroke();
-        ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.55;
-      } else ctx.fillRect(lx, ly, w, h);
-      drawLucide(ctx, 'bell', lx + 9, y - 0.5, 9, col);
-      ctx.fillStyle = hovered ? col : (palette.ink || col);
-      ctx.fillText(label, lx + 16, ly + h / 2 + 3);
+      } else ctx.fillRect(lx, y - 9, w, 17);
+      drawLucide(ctx, 'bell', lx + 11, y - 0.5, 10, palette.bg);
+      ctx.fillStyle = palette.bg;
+      ctx.fillText(label, lx + 19, y + 3);
     }
   }
   ctx.globalAlpha = 1;

@@ -1,4 +1,4 @@
-/* Application wiring: state, data, layout, interaction.
+﻿/* Application wiring: state, data, layout, interaction.
  *
  * Rendering lives in lib/draw.js and lib/panes.js, the viewport model in lib/viewport.js, the
  * settings tree in lib/settings.js, the menus in lib/menu.js. Indicator maths lives in
@@ -16,7 +16,7 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260831i';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260906z';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -39,7 +39,7 @@ import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
 import { optOf as frvpOpt } from './lib/frvp.js?v=20260905c';
 import { setPositionContext } from './lib/position-draw.js';
-import { assetOf, tickerParts } from './lib/ticker.js';
+import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
 import * as DrawBar from './lib/drawing-bar.js';
 import * as Replay from './lib/replay.js';
@@ -53,10 +53,10 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260906y';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907a';
 import { renderMobileTabs, openViewSheet, openListSheet } from './lib/mobile-chrome.js';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260905a';
+import * as Alerts from './lib/alerts.js?v=20260907a';
 import { openAlertList } from './lib/alert-list.js?v=20260905a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -3203,7 +3203,7 @@ function drawPaneChrome(list, plotW) {
  * depend on a font shipping the right symbol. */
 
 /* The overlay legend, top-left of the price pane: one row per active overlay, each with its own
- * gear - the reference's "VWAP Day ⚙" pattern. Panes carry their own gears already; this is the
+ * gear - the reference's "VWAP Day âš™" pattern. Panes carry their own gears already; this is the
  * same affordance for the indicators that live ON the price pane and so have no header of their
  * own. Rebuilt every frame from what is actually drawn, so it can never advertise a dead overlay. */
 const legendItems = [];
@@ -3870,7 +3870,7 @@ function draw() {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `12px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText(S.err || (S.loading ? 'loading…' : 'no data for this day'), 16, 30);
+    ctx.fillText(S.err || (S.loading ? 'loadingâ€¦' : 'no data for this day'), 16, 30);
     return;
   }
 
@@ -5098,7 +5098,7 @@ function draw() {
           const merged = mergeText && mergeK > 1;
           const tb = merged ? clusBarOf(b) : b;
           /* THE REFERENCE'S MERGED LADDER SPEAKS DELTA. Zoomed in, its Delta Ladder Profile
-             prints the bid×ask pair per $1 row ("15k 0" - captured off the real app); zoomed
+             prints the bidÃ—ask pair per $1 row ("15k 0" - captured off the real app); zoomed
              out to merged rows it switches to ONE signed delta per band ("+21.5k", "+34k").
              The flag tells the text pass which voice to use - the merged bar is a summary, and
              a summary of a ladder is its delta. */
@@ -5871,7 +5871,7 @@ function draw() {
          "recording since", not a glitch. */
       const firstIdx = S.oi ? S.oi.findIndex(Boolean) : -1;
       const fromNote = firstIdx > 0 && S.bars[firstIdx]
-        ? ` · from ${new Date(S.bars[firstIdx].timeStart).toISOString().slice(11, 16)} UTC`
+        ? ` Â· from ${new Date(S.bars[firstIdx].timeStart).toISOString().slice(11, 16)} UTC`
         : '';
       drawOi(ctx, pane, bars, pg, {
         source: S.oiMeta ? `${S.oiMeta.venue} ${S.oiMeta.market}${fromNote}` : cfg('oi.source'),
@@ -6820,7 +6820,7 @@ const chromeApi = {
           + 'of the period itself.',
       });
     }
-    entries.push({ sep: true }, { label: `${item.title} settings…`, action: 's', tone: 'act' });
+    entries.push({ sep: true }, { label: `${item.title} settingsâ€¦`, action: 's', tone: 'act' });
     showMenuAt({ x: r.right + 4, y: r.top }, entries, (action) => {
       if (action === 's') return openAnySettings(menu.settings);
       if (action && action.startsWith('p:')) {
@@ -7133,7 +7133,7 @@ function statusFields() {
   }
   const clock = new Date().toISOString().slice(11, 19);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  /* The chevron is drawn, not typed: the '⌄' glyph sat at whatever baseline the font chose,
+  /* The chevron is drawn, not typed: the 'âŒ„' glyph sat at whatever baseline the font chose,
      which is the kind of detail a trained eye reads as generated. */
   const CHEV = '<span class="sb-chev"></span>';
   const barLabel = periodLabel();
@@ -7170,7 +7170,7 @@ function statusFields() {
        set to "40" can be drawing $4.00 rows and $0.40 rows, and a ladder compared across that
        gap disagrees on every rung while both are right. The dollar figure was already in the
        tooltip; a number you have to hover for is a number nobody checks. */
-    sbTick: chartOnly(`Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> · <b>${esc(barLabel)}</b>`),
+    sbTick: chartOnly(`Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> Â· <b>${esc(barLabel)}</b>`),
     /* THE PROFILE'S LAYERS, reported only while a profile is on screen.
        `on` rides alongside the label so the bar can show which of the three are live without the
        chart having to send a second message or the shell having to read the settings tree. An
@@ -7240,7 +7240,7 @@ function chrome() {
   if (S.market) {
     const mkt = document.createElement('span');
     mkt.className = 'mkt';
-    mkt.textContent = ` · ${S.market}`;
+    mkt.textContent = ` Â· ${S.market}`;
     vb.append(mkt);
   }
 
@@ -7249,7 +7249,7 @@ function chrome() {
   paintTfQuick();
   /* The caret stays a caret - a DRAWN one. When a NON-TIME type runs, nothing in the quick row
    * is lit, so the label carries the state as text; the chevron is the same Lucide glyph as
-   * every other dropdown's, not a '▾' character at the font's mercy. */
+   * every other dropdown's, not a 'â–¾' character at the font's mercy. */
   {
     const tfB = $('tfBtn');
     /* A time period OUTSIDE the quick row (30m, 90m, 2h) lights nothing there, so the caret
@@ -9244,7 +9244,7 @@ const api = {
     }
     if (kind === 'addAlert') {
       const at = Number.isFinite(S.menuAt) ? S.menuAt : Replay.visible(S.bars).at(-1)?.close;
-      return Number.isFinite(at) ? `Add alert at ${full(at, 1)}…` : null;
+      return Number.isFinite(at) ? `Add alert at ${full(at, 1)}â€¦` : null;
     }
     if (kind === 'clearDrawings') {
       const n = Tools.items().length;
@@ -9582,7 +9582,7 @@ const api = {
     } else if (name === 'trackWallet') {
       /* Any Hyperliquid account, by address - the wallet inspector's front door. The liq-level
          rows open it on click; this is for the address you brought with you. */
-      askText('Track a wallet', 'Hyperliquid address (0x…)', '').then((addr) => {
+      askText('Track a wallet', 'Hyperliquid address (0xâ€¦)', '').then((addr) => {
         if (addr) openWallet(addr.trim());
       });
     } else if (name === 'shortcuts') {
@@ -9617,7 +9617,7 @@ function instrumentFetch(v, pair, row) {
       tick: 0, tf: 1,
     }),
   );
-  status.innerHTML = '<em class="fetch">starting…</em>';
+  status.innerHTML = '<em class="fetch">startingâ€¦</em>';
   es.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
@@ -9856,6 +9856,15 @@ function openNewTabPage() {
          book remembers it is a book. The INSTRUMENT is already on the tab - the picker below
          writes it without clearing `fresh` - so a reload has everything it needs. */
       else if (name === 'Order book' || name === 'DOM') t.view = 'book';
+      /* THE REMAINING VIEWS MEMORISE THEMSELVES TOO. Only the map, the feed and the book were
+         named here, and a tab that opened News carried the chooser's own label with no view id
+         behind it - so the phone strip fell through to the chart-tab path and painted the
+         stored timeframe in front of the name: "15m News", a chart that did not exist. Every
+         chooser label now lands its id, the same words the tab strip reads back. */
+      else if (name === 'News') t.view = 'news';
+      else if (name === 'Watchlist') t.view = 'watchlist';
+      else if (name === 'Wallets') t.view = 'wallet';
+      else if (name === 'TPO Flow') t.view = 'tpoflow';
       /* A profile tab that has not chosen an instrument yet reopens on the step that asks for
          one, rather than on the chooser page - the same contract the book keeps. Once it has an
          instrument it is a chart tab carrying tpoMode, and there is no view left to remember. */
@@ -10129,6 +10138,12 @@ const pairMark = (sym, rows) => {
   const ini = document.createElement('span');
   ini.className = 'ip-initials';
   ini.textContent = assetOf(shown).slice(0, 2);
+  /* The no-art monogram, same rule as the picker: a hue derived from the key, so an asset is
+     the same colour everywhere it is drawn. */
+  const hue = hueOf(mark.dataset.base);
+  ini.style.background = `linear-gradient(135deg, hsl(${hue} 60% 46%), hsl(${(hue + 36) % 360} 60% 30%))`;
+  ini.style.color = '#fff';
+  ini.style.border = 'none';
   mark.appendChild(ini);
   return mark;
 };
@@ -10207,27 +10222,52 @@ const chipMini = (host, values, opt = {}) => {
 
 function openPhoneSymbolWheel() {
   if (isWheelOpen()) return;
+  /* THE DRUM IS THE WATCHLIST (owner's rule): only the pairs SAVED in the instrument menu ride
+     the wheel, in saved order, across venues - the full catalogue lives behind the "All
+     instruments" door in the footer, where the star saves a pair into this drum. A watchlist
+     with nothing on it falls back to the tab venue catalogue: an empty wheel would read as
+     broken, and the fallback is the old behaviour one visit long. */
+  let favs = [];
+  try { favs = JSON.parse(localStorage.getItem('orderflow.favourites.v1') || '[]'); } catch { /* none saved yet */ }
+  const byKey = new Map();
+  for (const pair of S.pairs) {
+    for (const v of pair.venues || []) byKey.set(`${v.venueId}:${v.symbol}`, { ...v, base: pair.base });
+  }
   const rows = [];
   const seen = new Set();
-  for (const pair of S.pairs) {
-    for (const v of pair.venues || []) {
-      if (v.venue !== S.venue || seen.has(v.symbol)) continue;
-      seen.add(v.symbol);
-      rows.push({ ...v, base: pair.base });   /* the coin, for the row's logo mark */
-    }
+  for (const key of Array.isArray(favs) ? favs : []) {
+    const row = byKey.get(key);
+    if (!row || seen.has(row.symbol)) continue;
+    seen.add(row.symbol);
+    rows.push(row);
   }
   if (!rows.length) {
-    /* The tab's venue has no catalogue rows (a machine that serves one market, say) - the drum
-       falls back to whatever the catalogue does carry rather than opening empty. */
     for (const pair of S.pairs) {
       for (const v of pair.venues || []) {
-        if (seen.has(v.symbol)) continue;
+        if (v.venue !== S.venue || seen.has(v.symbol)) continue;
         seen.add(v.symbol);
-        rows.push({ ...v, base: pair.base });
+        rows.push({ ...v, base: pair.base });   /* the coin, for the row's logo mark */
       }
     }
   }
   if (!rows.length) return;
+  /* THE DOOR BACK TO THE FULL MENU: the watchlist is the drum, the catalogue is the picker -
+     one tap in the footer, the same picker that owns the stars. */
+  const foot = document.createElement('div');
+  foot.className = 'wp-foot-row';
+  const browse = document.createElement('button');
+  browse.type = 'button';
+  browse.className = 'wp-browse';
+  browse.textContent = 'All instruments...';
+  browse.addEventListener('click', async () => {
+    closeWheelPicker();
+    if (!S.pairs.length) await loadCatalogue();
+    openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
+      onPick: (row) => switchInstrument(row),
+      onFetch: instrumentFetch,
+    });
+  });
+  foot.appendChild(browse);
   /* ONLY THE WHEEL (owner's ask): no title, no search link - the drum is the whole menu. The
      chip beneath wears a mini version of the same list and scrolls with it. */
   const mini = chipMini($('symBtn'), rows.map((r) => r.symbol));
@@ -10235,6 +10275,7 @@ function openPhoneSymbolWheel() {
     values: rows.map((r) => r.symbol),
     value: S.symbol,
     transient: true,
+    footer: foot,   /* "All instruments..." - the catalogue door under the watchlist drum */
     /* The pair's logo on the left of each rung - picker art, picker marks, drum-sized. */
     decorate: (item, sym) => item.prepend(pairMark(sym, rows)),
     onFrame: mini.frame,
@@ -11279,7 +11320,7 @@ for (const [id, title, key] of [
  * fallback everywhere else. Two icon vocabularies on one toolbar, and the winning one was the
  * host operating system's, so on Windows the chrome wore Control Panel's gear beside Lucide's
  * drawing tools. A product that borrows the OS's icons on a web page reads as a utility someone
- * bundled, and on a Mac the same toolbar fell back to ⚙ and ✎ rendered by whatever symbol font
+ * bundled, and on a Mac the same toolbar fell back to âš™ and âœŽ rendered by whatever symbol font
  * happened to be first - which is worse, because some ship them as colour emoji.
  *
  * One set, drawn at one weight, on every platform. Same pattern the phone bar already used. */
@@ -11447,7 +11488,7 @@ if (PANEL) {
    * nothing down the left, and no control on screen to change either, because the controls are
    * what bare removes.
    *
-   * THE EVIDENCE IS THE SAVED TAB, NOT THE ONE IN MEMORY. Both cases arrive with `view=…&bare=1`,
+   * THE EVIDENCE IS THE SAVED TAB, NOT THE ONE IN MEMORY. Both cases arrive with `view=â€¦&bare=1`,
    * so the query cannot tell them apart - but a cell that was handed an instrument WROTE a tab for
    * this panel, and a view cell that has never been anything else has no record at all. loadTabs
    * hides that by falling back to a default BTCUSD tab, which names a symbol and carries no view;

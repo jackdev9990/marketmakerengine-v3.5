@@ -64,6 +64,10 @@ export function renderMobileTabs(host, state, handlers) {
 
     if (isView) {
       b.appendChild(el('span', 'mtab-label', t.name || 'View'));
+    } else if (t.fresh && !t.symbol) {
+      /* A FRESH TAB HAS NO PERIOD - there is no chart on it yet, so "15m New Tab" named a chart
+         that did not exist. The strip says New Tab, bare, until something real runs on it. */
+      b.appendChild(el('span', 'mtab-label', t.name || 'New Tab'));
     } else {
       /* The running period, not the stored one: a tab on Range bars stores a timeframe it is not
          using, and a chip that says 15m over a range chart is the tab lying about itself. */

@@ -1884,3 +1884,17 @@
   :root[data-mobile] .mobilebar #tfBtn,
   :root[data-mobile] .mobilebar .stepper { touch-action: pan-x; }
 }
+
+  /* THE WATCHLIST DRUM'S DOOR back to the full catalogue. A quiet pill under the rungs - the
+     footer is part of the picker panel, so it fades with the wheel and never fights the chart. */
+  .wp-foot-row { display: flex; justify-content: center; padding: 10px 0 4px; }
+  .wp-browse {
+    border: 0;
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    color: var(--ink-dim);
+    font: var(--w-med) 13px/1 var(--ui);
+    padding: 9px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .wp-browse:active { background: color-mix(in srgb, var(--ink) 16%, transparent); }

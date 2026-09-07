@@ -88,3 +88,12 @@ export function setTicker(host, shown, base, cls = 'tk') {
  * way (server/logos.ts); this is the client's half of the same rule. */
 export const assetOf = (base) => String(base ?? '').toUpperCase()
   .replace(/^(1000+|1M|1B|K)(?=[A-Z]{2,})/, '') || String(base ?? '');
+
+/* A STABLE HUE FOR AN ASSET WITH NO ART. The fallback mark must be the same colour every time
+ * that asset is drawn - a coin whose mark flickers between hues reads as broken - so the colour
+ * is derived from the name itself, hashed round 360. */
+export const hueOf = (key) => {
+  let h = 0;
+  for (const ch of String(key ?? '')) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+};

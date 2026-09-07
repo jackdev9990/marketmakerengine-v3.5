@@ -1019,7 +1019,7 @@ kbd {
 .ip-initials {
   width: 100%;
   height: 100%;
-  border-radius: var(--r-sm);
+  border-radius: 50%;
   background: var(--panel-2);
   border: 1px solid var(--line);
   color: var(--ink-faint);
