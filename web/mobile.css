@@ -803,7 +803,6 @@
      is drawn on every surface. The stage gives back the room it was reserving for it. */
   body.replay-on .mobilebar { display: none; }
   body.replay-on .stage { padding-bottom: 0; }
-  body.replay-on .mb-now { display: none; }
 
   /* ------------------------------------------------------------- sheets */
 
@@ -1220,45 +1219,8 @@
   body.immersive > .mtabs,
   body.immersive > header.bar { display: none; }
 
-  /* -------------------------------------------------- back to the live edge
-
-     A chip, floating above the action bar, present only while the view has left the live edge.
-     Centred rather than in a corner: it is the answer to "where did my chart go", which is not a
-     question anybody should have to find the answer to in a corner. It is `position: fixed` so it
-     never enters the stage's layout - a control that appears must not move the chart it is about.
-
-     It sits ABOVE the action bar and clear of the time axis, at the one height on a phone that is
-     both easy to reach and over nothing worth reading. */
-  .mb-now {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(66px + env(safe-area-inset-bottom));
-    z-index: 39;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: var(--m-ctl);
-    padding: 0 16px 0 12px;
-    border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-    border-radius: 20px;
-    background: color-mix(in srgb, var(--bg) 78%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(.9);
-    backdrop-filter: blur(18px) saturate(.9);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, .3);
-    color: var(--ink);
-    font: var(--w-semi) var(--t-md) var(--ui);
-    letter-spacing: var(--tr-ticker);
-    cursor: pointer;
-    animation: mbnow-in .2s ease;
-  }
-  @keyframes mbnow-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
-  .mb-now[hidden] { display: none; }
-  .mb-now:active { background: var(--sel); }
-  .mb-now .mb-ic { width: 15px; height: 15px; color: var(--ink-dim); }
-  /* A view has no live edge to go back to, and the chip belongs to the chart. */
-  body.view-page .mb-now { display: none; }
-  /* Landscape puts the action bar closer to the foot; the chip follows it. */
+  /* The floating "Now" chip is gone - owner's call, it sat in the way. "Jump to now" lives on
+     in the hub, which is where a verb you need once in a while belongs. */
 
   /* --------------------------------------------- context menus, as sheets
 
@@ -1695,7 +1657,6 @@
   .mobilebar { --mb-pad: 4px; --mb-btn: 34px; }
   .mobilebar button { height: 34px; }
   .stage { padding-bottom: calc(42px + env(safe-area-inset-bottom)); }
-  .mb-now { bottom: calc(50px + env(safe-area-inset-bottom)); height: 30px; }
   .objpanel { bottom: calc(42px + env(safe-area-inset-bottom)); }
   /* A SHEET COMES IN FROM THE SIDE HERE, NOT FROM THE BOTTOM.
    *
@@ -1952,7 +1913,6 @@
     padding-bottom: var(--mb-pad);
   }
   .stage { padding-bottom: calc(56px + var(--dock-h) + env(safe-area-inset-bottom)); }
-  .mb-now { bottom: calc(50px + var(--dock-h) + env(safe-area-inset-bottom)); }
   .objpanel { bottom: calc(42px + var(--dock-h) + env(safe-area-inset-bottom)); }
   /* A VIEW PAGE: the chart's bar stands down and the dock IS the bottom chrome. */
   body.view-page .stage { padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom)); }

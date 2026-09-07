@@ -28,7 +28,7 @@
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
-<link rel="stylesheet" href="/style.css?v=20260907b">
+<link rel="stylesheet" href="/style.css?v=20260907c">
 <!-- The control system: one flat face, four roles, three heights. Loads directly after the base
      sheet because it IS the base sheet's button half - see the header in controls.css. -->
 <link rel="stylesheet" href="/controls.css">
@@ -51,7 +51,7 @@
 <!-- mobile.css LAST: media queries add no specificity, so the phone layer only wins by order.
      BUSTED like every stamp: a phone that caches this file caches every mobile fix with it -
      the "15m painted over the spinning mini" report was exactly that, old CSS on the device. -->
-<link rel="stylesheet" href="/mobile.css?v=20260907b">
+<link rel="stylesheet" href="/mobile.css?v=20260907c">
 <link rel="stylesheet" href="/polish.css">
 </head>
 <body class="panel">
@@ -312,17 +312,8 @@
   </div>
 </nav>
 
-<!-- BACK TO THE LIVE EDGE, and only when you have left it.
-     The viewport allows a full screen of overscroll past the last bar, which is right - it is the
-     room drawings need beyond the close - but on a phone the chart then reads as blank and the
-     only route back was three taps down a menu. This is the same rule the order book's "Back to
-     price" follows: a verb that is meaningless until you are lost should not be on screen while
-     you are not. -->
-<button class="mb-now phone-only" id="mbNow" type="button" hidden>
-  <span class="mb-ic" data-ic="toEnd"></span><span>Now</span>
-</button>
 
 <script>window.__REL = '20260906a';</script>
-<script type="module" src="/app.js?v=20260907b"></script>
+<script type="module" src="/app.js?v=20260907c"></script>
 </body>
 </html>

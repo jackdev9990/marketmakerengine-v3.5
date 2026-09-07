@@ -53,10 +53,10 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907b';
-import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907b';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907c';
+import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907c';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260907b';
+import * as Alerts from './lib/alerts.js?v=20260907c';
 import { openAlertList } from './lib/alert-list.js?v=20260905a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -6998,24 +6998,12 @@ function setRight(value, why) {
   if (from !== value) {
     vpTrace = { why, at: Date.now(), from, to: value };
     globalThis.__vpTrace = vpTrace;
-    paintNowChip();
   }
 }
 
-/* THE PHONE'S "BACK TO NOW", shown only once the view has left the live edge - see the note in
- * chart.html for why it exists at all.
- *
- * It lives HERE, beside the one line that moves the right edge, rather than in chrome(). chrome()
- * repaints the toolbar and a drag does not call it: the chip was written there first and stayed
- * hidden through the entire gesture that is the only way to need it. `S.vp.right == null` IS
- * following; anything else is not, and it is the same test the desktop's lock button lights on. A
- * day other than today counts as away too - the chart is showing history, and Now brings it
- * back. */
-function paintNowChip() {
-  const chip = $('mbNow');
-  if (!chip) return;
-  chip.hidden = !PHONE || (S.vp.right == null && S.date === todayUtc());
-}
+/* THE PHONE'S FLOATING "Now" CHIP IS GONE (owner's call: it sat in the way). The verb survives -
+ * the hub's "Jump to now" row and the desktop's own Now button both route through
+ * chromeApi.action('now'), which clicks #nowBtn wherever it lives. paintNowChip died with it. */
 
 /** Run clamp and record it if IT was the thing that moved the edge. */
 function clampTraced(why) {
@@ -7331,7 +7319,6 @@ function chrome() {
   paintChrome();
   const now = $('nowBtn');
   if (now) now.classList.toggle('dim', S.date === todayUtc());
-  paintNowChip();
 }
 
 /* The cursor readout is drawn by the legend now, from S.hover, on every frame.
@@ -11211,12 +11198,6 @@ function openAlerts() {
   });
 }
 
-if ($('mbNow')) {
-  /* Its glyph comes from the shared set like every other .mb-ic - the thumb bar hydrates its own
-     in the block above, and this one lives outside that bar, so it has to ask for itself. */
-  for (const ic of $('mbNow').querySelectorAll('.mb-ic')) ic.appendChild(lucide(ic.dataset.ic, 15));
-  $('mbNow').addEventListener('click', () => $('nowBtn').click());
-}
 if ($('alertBtn')) $('alertBtn').addEventListener('click', openAlerts);
 /* The Trade button is a TOGGLE, not a door to a dialog: it opens and closes the column, and the
    toolbar shows which state it is in, the same way every other panel toggle here does. */
