@@ -17,7 +17,6 @@
  */
 
 import { PALETTE, full, DASH_PATTERNS } from './draw.js';
-import { PHONE } from './device.js';
 import { maxOf, minOf } from './extent.js';
 import { withAlpha } from './tpo-render.js';
 
@@ -364,11 +363,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
 
   for (const s of shown) {
     s.tags = [];
-    /* NAME PLATES STAY OFF A PHONE. At 390 points the plates docked at the frame owned the
-       right edge - pdOpen, pdVAL, one opaque box per level over the candles. The level is still
-       fully stated on a phone: its line, its colour, and its price on the axis. The plates
-       remain on every pointer-fine screen, where the parity lane draws them. */
-    if (s.P.labels && !PHONE) {
+      /* NAME PLATES DRAW ON A PHONE TOO. They were once dropped here - "the line, its colour and
+       its price on the axis are enough at 390 points" - but the price on the axis is opt-in, so
+       the gate could leave a phone level as a bare dash with NOTHING saying what it is. And
+       app.js docks the plates against the axis on a phone (cfg.labelSide 'Right end'), which is
+       the TradingView-mobile look, not the mid-chart clutter this gate was guarding against.
+       A level's name belongs to its line on every screen. */
+    if (s.P.labels) {
       s.tags.push({
         kind: 'label',
         text: s.label,
