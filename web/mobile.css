@@ -1841,6 +1841,13 @@
   /* The chip's own labels set their own ink (.tk-base, the tick input) - the inherited
      transparent does not reach them, so hide them directly while the mini is up. */
   :root[data-mobile] .wp-mini-host :where(span, input) { color: transparent; }
+  /* THE PERIOD CHIP IS SWALLOWED WHOLE while its mini is up. Its label is a bare text node and
+     the owner still saw "15m painted inside the spinning wheel" - a text node can carry its own
+     colour on some engine/rule combination no matter what the cascade says here, so the chip
+     itself stands down: visibility does not reach the mini (it floats at body level, pinned to
+     the chip's rect) and it cannot be beaten by any ink rule. Scoped to #tfBtn - the stepper's
+     +/- must stay on show while the tick wheel runs. */
+  :root[data-mobile] .wp-mini-host#tfBtn { visibility: hidden; }
   /* Only the period chip's chevron stands down; the stepper's +/- must stay on show. */
   :root[data-mobile] .wp-mini-host .tf-caret svg { opacity: 0; }
   /* The mini floats at body level, pinned to the chip's own rect - a chip repaint on settle

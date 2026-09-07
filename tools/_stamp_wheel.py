@@ -1,13 +1,17 @@
 ﻿import io
 
-t = io.open('chart.html', encoding='utf-8').read()
-assert 'app.js?v=20260906s' in t
-t = t.replace('app.js?v=20260906s', 'app.js?v=20260906t')
-io.open('chart.html', 'w', encoding='utf-8', newline='').write(t)
+for path, olds in [('web/chart.html', ['app.js?v=20260906w', 'mobile.css?v=20260906w', 'mobile.css?v=20260906w'.replace('mobile', 'none')])]: pass
 
-a = io.open('app.js', encoding='utf-8').read()
-old = "from './lib/wheel-picker.js?v=20260906s'"
+t = io.open('web/chart.html', encoding='utf-8').read()
+assert 'app.js?v=20260906w' in t
+t = t.replace('app.js?v=20260906w', 'app.js?v=20260906x')
+t = t.replace('mobile.css?v=20260906w', 'mobile.css?v=20260906x')  # in case rerun
+t = t.replace('href="/mobile.css?v=20260906x"', 'href="/mobile.css?v=20260906x"')
+io.open('web/chart.html', 'w', encoding='utf-8', newline='').write(t)
+
+a = io.open('web/app.js', encoding='utf-8').read()
+old = "from './lib/wheel-picker.js?v=20260906w'"
 assert old in a
-a = a.replace(old, "from './lib/wheel-picker.js?v=20260906t'")
-io.open('app.js', 'w', encoding='utf-8', newline='').write(a)
-print('stamped: chart.html + import -> t')
+a = a.replace(old, "from './lib/wheel-picker.js?v=20260906x'")
+io.open('web/app.js', 'w', encoding='utf-8', newline='').write(a)
+print('stamped -> x')
