@@ -10757,12 +10757,12 @@ function openPhoneTickWheel() {
      tab's default, say). The drum still has to open centred on the truth, so the current rides
      on as its own rung when the ladder does not carry it. */
   const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
-  /* ONLY THE WHEEL, and the stepper chip runs the mini drum while the big one is open - the
-     overlay sits on the stepper, since a readOnly input cannot carry children. */
-  const mini = chipMini($('tickVal')?.closest('.stepper') ?? $('tickVal'), rungs.map(String), { short: (m) => `x${m}` });
+  /* PLAIN NUMBERS - "please only say 10 not 10x". The x-prefix was decoration from the desktop
+     tooltip's 'multiplier' voice; on the drum a bare 10 beside the price it buys says more. */
+  const mini = chipMini($('tickVal')?.closest('.stepper') ?? $('tickVal'), rungs.map(String), { short: (m) => String(m) });
   openWheelPicker({
     values: rungs.map(String),
-    label: (m) => `x${m}`,
+    label: (m) => String(m),
     value: String(cur),
     transient: true,
     onFrame: mini.frame,
