@@ -9,6 +9,8 @@ import { openWindow, closeWindow } from './window.js';
 import { makePick } from './menu.js';
 import { colorField } from './color-field.js';
 import { lucide } from './icons.js';
+import { armHapticClose } from './haptics.js';
+import { openListSheet } from './mobile-chrome.js';
 import { saveSettings, FPBS_ROW_TYPES, FPBS_SOURCES, FPBS_CVD_TYPES, fpbsRowDefaults } from './settings.js';
 
 const WIN_ID = 'ind:fpbs';
@@ -291,6 +293,12 @@ function buildNav(S, commit, rerender) {
 /* ---------------------------------------------------------------- window */
 
 export function openFpbsDialog(api) {
+  /* THE PHONE GETS THE SHEET, not this two-pane desk. The desktop form is a mouse interface -
+     a nav column beside a page of small labelled fields - and on a 390pt screen it read as a
+     cramped table he could not navigate. The phone build keeps every control and re-houses them
+     in the app's own sheet grammar: 48pt rows, toggles, steppers, and picks that open the same
+     list sheet the period wheel uses. */
+  if (document.documentElement.hasAttribute('data-mobile')) return phoneDialog(api);
   const S = api.settings;
   const commit = (k, value) => {
     S.fpbs.fields[k].value = value;
@@ -320,5 +328,310 @@ export function openFpbsDialog(api) {
   ok.addEventListener('click', () => closeWindow(WIN_ID));
   foot.appendChild(ok);
   openWindow({ id: WIN_ID, title: 'FPBS Footprint Bar Statistics', body: root, foot, w: 760, h: 560 });
+  return true;
+}
+
+/* ------------------------------------------------------------------- phone */
+/* THE SHEET FORM. Same settings tree, the phone's own grammar: a head with back and close,
+ * groups of 48pt rows, a row per control. Picks open the list sheet; numbers step in place;
+ * colours keep the shared swatch. Nothing from the desktop form is dropped - the row slots,
+ * their every field, the global override and the honestly-dimmed shading engine are all here. */
+function phoneDialog(api) {
+  const S = api.settings;
+  const commit = (k, value) => {
+    S.fpbs.fields[k].value = value;
+    saveSettings(S);
+    api.apply();
+  };
+  let page = 'main';
+  let rerender = () => {};
+  const go = (p) => { page = p; rerender(); };
+
+  const root = el('div', 'fpb-root');
+  const head = el('div', 'fpb-head');
+  const back = el('button', 'fpb-back');
+  back.type = 'button';
+  back.setAttribute('aria-label', 'Back');
+  back.appendChild(lucide('chevronLeft', 16));
+  back.addEventListener('click', () => go('main'));
+  const title = el('div', 'fpb-title', 'FPBS');
+  const x = el('label', 'fpb-x');
+  x.setAttribute('role', 'button');
+  x.setAttribute('aria-label', 'Close');
+  x.appendChild(lucide('x', 16));
+  armHapticClose(x, () => closeWindow(WIN_ID));
+  head.append(back, title, x);
+  const main = el('div', 'fpb-main');
+  root.append(head, main);
+
+  /* ---- control rows ---- */
+  const toggleRow = (label, get, set) => {
+    const r = el('button', 'fpb-row');
+    r.type = 'button';
+    r.appendChild(el('span', 'fpb-row-label', label));
+    const tog = el('span', 'fpb-row-tog' + (get() ? ' on' : ''));
+    tog.appendChild(lucide('check', 16));
+    const paint = () => tog.classList.toggle('on', !!get());
+    r.addEventListener('click', () => { set(!get()); paint(); });
+    r.appendChild(tog);
+    return r;
+  };
+  const stepperRow = (label, get, set, lo, hi) => {
+    const r = el('div', 'fpb-row');
+    r.appendChild(el('span', 'fpb-row-label', label));
+    const st = el('span', 'fpb-stepper');
+    const minus = el('button', 'fpb-step');
+    minus.type = 'button';
+    minus.appendChild(lucide('minus', 14));
+    const val = el('span', 'fpb-step-val', String(get()));
+    const plus = el('button', 'fpb-step');
+    plus.type = 'button';
+    plus.appendChild(lucide('plus', 14));
+    const bump = (d) => {
+      const v = Math.max(lo, Math.min(hi, get() + d));
+      if (v === get()) return;
+      set(v);
+      val.textContent = String(v);
+    };
+    minus.addEventListener('click', () => bump(-1));
+    plus.addEventListener('click', () => bump(1));
+    st.append(minus, val, plus);
+    r.appendChild(st);
+    return r;
+  };
+  const pickRow = (label, options, get, set) => {
+    const norm = options.map((o) => (typeof o === 'string' ? { id: o, label: o } : o));
+    const r = el('button', 'fpb-row');
+    r.type = 'button';
+    r.appendChild(el('span', 'fpb-row-label', label));
+    const cur = norm.find((o) => o.id === get());
+    r.appendChild(el('span', 'fpb-row-val' + (cur && cur.off ? ' dim' : ''), cur ? cur.label : String(get())));
+    r.appendChild(lucide('chevronRight', 14));
+    r.addEventListener('click', () => {
+      openListSheet({
+        title: label,
+        groups: [{ items: norm.map((o) => ({ id: o.id, label: o.label, on: o.id === get(), off: o.off, why: o.off ? 'not in this build' : undefined })) }],
+        onPick: (id) => {
+          const hit = norm.find((o) => o.id === id);
+          if (hit && hit.off) return;
+          set(id);
+          rerender();
+        },
+      });
+    });
+    return r;
+  };
+  const colorRow = (label, get, set) => {
+    const r = el('div', 'fpb-row');
+    r.appendChild(el('span', 'fpb-row-label', label));
+    const cell = el('span', 'fpb-row-color');
+    cell.appendChild(colorField(get(), set));
+    r.appendChild(cell);
+    return r;
+  };
+  const noteRow = (label, why) => {
+    const r = el('div', 'fpb-row off');
+    r.appendChild(el('span', 'fpb-row-label', label));
+    r.appendChild(el('span', 'fpb-row-val', why));
+    return r;
+  };
+  const group = (label) => el('div', 'fpb-group', label);
+
+  /* ---- main page: the strip's slots, then the strip, then the override ---- */
+  function mainPage() {
+    const f = S.fpbs.fields;
+    const spec = f.rowSpec.value;
+    const m = el('div', 'fpb-page');
+    let drag = null;
+    m.appendChild(group('Rows - the strip, top to bottom'));
+    spec.forEach((row, i) => {
+      const r = el('div', 'fpb-row fpb-slot' + (row.on ? '' : ' off'));
+      r.draggable = true;
+      const grip = el('span', 'fpb-slot-grip');
+      grip.appendChild(lucide('gripVertical', 14));
+      r.appendChild(grip);
+      r.appendChild(el('span', 'fpb-row-label', rowLabel(row)));
+      const tog = el('button', 'fpb-row-tog' + (row.on ? ' on' : ''));
+      tog.type = 'button';
+      tog.appendChild(lucide('check', 16));
+      tog.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const next = spec.map((x, j) => (j === i ? { ...x, on: !x.on } : x));
+        commit('rowSpec', next);
+        rerender();
+      });
+      r.appendChild(tog);
+      r.appendChild(lucide('chevronRight', 14));
+      r.addEventListener('click', () => go(`row:${i}`));
+      r.addEventListener('dragstart', (e) => { drag = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); r.classList.add('dragging'); });
+      r.addEventListener('dragend', () => { drag = null; r.classList.remove('dragging'); });
+      r.addEventListener('dragover', (e) => { if (drag == null || drag === i) return; e.preventDefault(); r.classList.add('drop-before'); });
+      r.addEventListener('dragleave', () => r.classList.remove('drop-before'));
+      r.addEventListener('drop', (e) => {
+        e.preventDefault();
+        r.classList.remove('drop-before');
+        const from = drag;
+        drag = null;
+        if (from == null || from === i) return;
+        const next = [...spec];
+        const [moved] = next.splice(from, 1);
+        next.splice(i, 0, moved);
+        commit('rowSpec', next);
+        rerender();
+      });
+      m.appendChild(r);
+    });
+    const ins = el('button', 'fpb-row');
+    ins.type = 'button';
+    ins.appendChild(lucide('plus', 15));
+    ins.appendChild(el('span', 'fpb-row-label', 'Insert row'));
+    ins.addEventListener('click', () => {
+      const next = [...f.rowSpec.value, fpbsRowDefaults('Volume')];
+      commit('rowSpec', next);
+      go(`row:${next.length - 1}`);
+    });
+    m.appendChild(ins);
+    m.appendChild(group('Strip'));
+    m.appendChild(stepperRow('Row height', () => f.rowHeight.value, (v) => commit('rowHeight', v), 8, 50));
+    m.appendChild(stepperRow('Min width to show text', () => f.minTextWidth.value, (v) => commit('minTextWidth', v), 1, 40));
+    m.appendChild(pickRow('Text align', ['Left', 'Center', 'Right'], () => f.textAlign.value, (v) => commit('textAlign', v)));
+    m.appendChild(toggleRow('Hide zeros', () => f.hideZeros.value, (v) => commit('hideZeros', v)));
+    m.appendChild(toggleRow('Legend on the left', () => f.legendLeft.value, (v) => commit('legendLeft', v)));
+    m.appendChild(toggleRow('Show Indicator Label', () => f.showLabel.value, (v) => commit('showLabel', v)));
+    m.appendChild(toggleRow('Indicator Label Bg.', () => f.showLabelBg.value, (v) => commit('showLabelBg', v)));
+    m.appendChild(toggleRow('Show FPBS', () => f.show.value, (v) => commit('show', v)));
+
+    m.appendChild(group('Global override - every row'));
+    const sizeRow = el('div', 'fpb-row');
+    sizeRow.appendChild(el('span', 'fpb-row-label', 'Override text size'));
+    const st = el('span', 'fpb-stepper');
+    const minus = el('button', 'fpb-step');
+    minus.type = 'button';
+    minus.appendChild(lucide('minus', 14));
+    const val = el('span', 'fpb-step-val', f.overrideTextSize.value ? `${f.overrideTextSizePx.value}px` : 'off');
+    const plus = el('button', 'fpb-step');
+    plus.type = 'button';
+    plus.appendChild(lucide('plus', 14));
+    const bumpSize = (d) => {
+      if (!f.overrideTextSize.value) commit('overrideTextSize', true);
+      else commit('overrideTextSizePx', Math.max(7, Math.min(18, f.overrideTextSizePx.value + d)));
+      val.textContent = f.overrideTextSize.value ? `${f.overrideTextSizePx.value}px` : 'off';
+    };
+    minus.addEventListener('click', () => bumpSize(-1));
+    plus.addEventListener('click', () => bumpSize(1));
+    st.append(minus, val, plus);
+    sizeRow.appendChild(st);
+    m.appendChild(sizeRow);
+    m.appendChild(toggleRow('Override Show Text', () => f.overrideShowText.value, (v) => commit('overrideShowText', v)));
+    m.appendChild(toggleRow('Override Color grade steps', () => f.overrideSteps.value, (v) => commit('overrideSteps', v)));
+    m.appendChild(noteRow('Shading engine - Volatility Decay', 'needs the cluster-shade engine'));
+    m.appendChild(noteRow('Shading engine - Insignificant Noise', 'needs the cluster-shade engine'));
+    m.appendChild(noteRow('Shading engine - Noise Filter Cap', 'needs the cluster-shade engine'));
+    return m;
+  }
+  /* ---- a row slot's own page: every field the desktop form carries ---- */
+  function rowPage(idx) {
+    const f = S.fpbs.fields;
+    const spec = f.rowSpec.value;
+    const row = spec[idx];
+    if (!row) { go('main'); return el('div', 'fpb-page'); }
+    const patch = (changes, repaint) => {
+      const next = spec.map((r, i) => (i === idx ? { ...r, ...changes } : r));
+      commit('rowSpec', next);
+      if (repaint) rerender();
+    };
+    const p = el('div', 'fpb-page');
+    const signed = row.type === 'Delta' || row.type === 'CVD';
+
+    p.appendChild(group('Row'));
+    p.appendChild(toggleRow('Enable row', () => row.on, (v) => patch({ on: v }, true)));
+    p.appendChild(pickRow('Row type', FPBS_ROW_TYPES, () => row.type, (t) => {
+      const src = (FPBS_SOURCES[t] || [{ id: '' }])[0].id;
+      patch({ type: t, source: src }, true);
+      rerender();
+    }));
+    const sources = FPBS_SOURCES[row.type] || [];
+    const srcLabel = row.type === 'Volume' ? 'Volume source' : row.type === 'Delta' ? 'Delta source' : row.type === 'CVD' ? 'CVD source' : `${row.type} source`;
+    p.appendChild(pickRow(srcLabel, sources.map((o) => ({ id: o.id, label: o.id, off: !!o.off })), () => row.source, (v) => patch({ source: v }, true)));
+    if (row.type === 'CVD') {
+      p.appendChild(pickRow('CVD type', FPBS_CVD_TYPES, () => row.cvdType || 'Full data', (v) => patch({ cvdType: v }, true)));
+    }
+
+    p.appendChild(group('Colour'));
+    if (row.type === 'POC') {
+      p.appendChild(toggleRow('POC bg. grow Up / Down', () => row.pocGrow, (v) => patch({ pocGrow: v })));
+      p.appendChild(stepperRow('Sequence max steps', () => row.pocSteps ?? 8, (v) => patch({ pocSteps: v }), 1, 50));
+    } else {
+      p.appendChild(colorRow(signed ? 'Background color + (up)' : 'Background color', () => row.bgUp, (v) => patch({ bgUp: v })));
+      if (signed) p.appendChild(colorRow('Background color - (down)', () => row.bgDown, (v) => patch({ bgDown: v })));
+      p.appendChild(stepperRow('Color grade steps', () => row.steps ?? 20, (v) => patch({ steps: v }), 2, 100));
+      p.appendChild(stepperRow('Color grade stop %', () => row.stopPct ?? 90, (v) => patch({ stopPct: v }), 10, 100));
+    }
+    p.appendChild(toggleRow('Shade clusters', () => row.shadeClusters, (v) => patch({ shadeClusters: v })));
+
+    p.appendChild(group('Text'));
+    p.appendChild(toggleRow('Show text', () => row.showText !== false, (v) => patch({ showText: v }, true)));
+    p.appendChild(toggleRow('Override text color', () => row.overrideTextColor, (v) => patch({ overrideTextColor: v })));
+    p.appendChild(colorRow('Text color', () => row.textColor || '#ffffff', (v) => patch({ textColor: v })));
+    if (row.type !== 'POC') p.appendChild(toggleRow('Short numbers', () => row.shortNumbers !== false, (v) => patch({ shortNumbers: v })));
+    p.appendChild(toggleRow('Inverse cluster color', () => row.inverse, (v) => patch({ inverse: v })));
+    p.appendChild(toggleRow('Shade text as cluster', () => row.shadeText, (v) => patch({ shadeText: v })));
+    if (signed) p.appendChild(toggleRow('Show text as %', () => row.pct, (v) => patch({ pct: v }, true)));
+
+    p.appendChild(group('Cluster filter'));
+    p.appendChild(toggleRow('Enable Cluster Filter', () => row.filterOn, (v) => patch({ filterOn: v }, true)));
+    p.appendChild(stepperRow('Filter Threshold (USD)', () => row.filterUsd ?? 0, (v) => patch({ filterUsd: v }), 0, 1e9));
+    p.appendChild(toggleRow('Filter Background', () => row.filterBg, (v) => patch({ filterBg: v })));
+    p.appendChild(toggleRow('Filter Border', () => row.filterBorder, (v) => patch({ filterBorder: v })));
+    p.appendChild(stepperRow('Filter Border width', () => row.filterBorderW ?? 1, (v) => patch({ filterBorderW: v }), 1, 6));
+    p.appendChild(toggleRow('Filter Text Color', () => row.filterText, (v) => patch({ filterText: v })));
+    p.appendChild(toggleRow('Hide Clusters if Filter no pass', () => row.filterHideCells, (v) => patch({ filterHideCells: v })));
+    p.appendChild(toggleRow('Hide Text if Filter no pass', () => row.filterHideText, (v) => patch({ filterHideText: v })));
+
+    p.appendChild(group('This slot'));
+    const clone = el('button', 'fpb-row');
+    clone.type = 'button';
+    clone.appendChild(lucide('copy', 15));
+    clone.appendChild(el('span', 'fpb-row-label', 'Clone row'));
+    clone.addEventListener('click', () => {
+      const next = [...spec.slice(0, idx + 1), { ...row }, ...spec.slice(idx + 1)];
+      commit('rowSpec', next);
+      go(`row:${idx + 1}`);
+    });
+    p.appendChild(clone);
+    const ins = el('button', 'fpb-row');
+    ins.type = 'button';
+    ins.appendChild(lucide('plus', 15));
+    ins.appendChild(el('span', 'fpb-row-label', 'Insert row below'));
+    ins.addEventListener('click', () => {
+      const next = [...spec.slice(0, idx + 1), fpbsRowDefaults('Volume'), ...spec.slice(idx + 1)];
+      commit('rowSpec', next);
+      go(`row:${idx + 1}`);
+    });
+    p.appendChild(ins);
+    const del = el('button', 'fpb-row danger');
+    del.type = 'button';
+    del.appendChild(lucide('trash', 15));
+    del.appendChild(el('span', 'fpb-row-label', 'Delete row'));
+    del.addEventListener('click', () => {
+      const next = spec.filter((_, i) => i !== idx);
+      commit('rowSpec', next);
+      go(next.length ? `row:${Math.max(0, idx - 1)}` : 'main');
+    });
+    p.appendChild(del);
+    return p;
+  }
+  rerender = () => {
+    const spec = S.fpbs.fields.rowSpec.value;
+    if (page.startsWith('row:') && !spec[Number(page.slice(4))]) page = 'main';
+    const isRow = page.startsWith('row:');
+    back.style.visibility = isRow ? 'visible' : 'hidden';
+    const idx = isRow ? Number(page.slice(4)) : -1;
+    title.textContent = isRow ? rowLabel(spec[idx] || {}) : 'FPBS';
+    main.innerHTML = '';
+    main.appendChild(page === 'main' ? mainPage() : rowPage(idx));
+  };
+  rerender();
+  openWindow({ id: WIN_ID, title: 'FPBS', body: root, bare: true, onClose: () => {} });
   return true;
 }

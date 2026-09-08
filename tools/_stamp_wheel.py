@@ -9,13 +9,20 @@ def sub(path, pairs):
         t = t.replace(old, new, 1)
     io.open(path, 'w', encoding='utf-8', newline='').write(t)
 
-# t -> u recipe (session 17b: TPO phone legibility floor + zoom cap, liq dock as phone sheet).
-# panes.js untouched (stays s). style.css untouched (stays p). tpo-render.js / profile.js are
-# static unversioned lib imports - served no-cache, no stamp.
+# SESSION 19 final recipe, as it actually landed: chart.html and mobile.css ride v -> x (the w
+# stamp existed for a few minutes mid-session while panes.js was being iterated), app.js v -> x,
+# and panes.js - iterated heavily the same day, so its import stamp ends at y. fpbs-dialog.js
+# ships no-cache (unversioned import); newtab.js untouched this run. Next letter after this run:
+# chart/mobile x, panes y.
 sub('web/chart.html', [
-    ('window.__REL = \'20260907t\';', 'window.__REL = \'20260907u\';'),
-    ('/app.js?v=20260907t', '/app.js?v=20260907u'),
-    ('/mobile.css?v=20260907t', '/mobile.css?v=20260907u'),
+    ('window.__REL = \'20260907v\';', 'window.__REL = \'20260907x\';'),
+    ('/app.js?v=20260907v', '/app.js?v=20260907x'),
+    ('/mobile.css?v=20260907v', '/mobile.css?v=20260907x'),
 ])
-print('stamped -> 20260907u')
+sub('web/app.js', [
+    ("from './lib/panes.js?v=20260907s'", "from './lib/panes.js?v=20260907y'"),
+])
+print('stamped -> chart/app/mobile x, panes y')
+
+print('stamped -> chart w / panes x')
 

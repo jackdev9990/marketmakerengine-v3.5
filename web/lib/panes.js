@@ -1328,10 +1328,14 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   ctx.globalAlpha = 0.55;
   ctx.lineWidth = paneRule(pane.y, pdpr).width;
   ctx.beginPath();
+  /* THE RULES END AT THE LAST BAR, not at the plot wall. Past it is the future, where the strip
+     has nothing to say - the row hairlines used to run out across that empty right side (his
+     report: horizontal lines into the space ahead of price). */
+  const lastRight = bars.length ? Math.min(plotW, barX(bars.length - 1) + Math.max(barW, pitch) / 2) : plotW;
   for (let r = 1; r < rows.length; r++) {
     const gy = paneRule(pane.y + r * rowH, pdpr).pos;
     ctx.moveTo(0, gy);
-    ctx.lineTo(plotW, gy);
+    ctx.lineTo(lastRight, gy);
   }
   ctx.stroke();
   ctx.globalAlpha = 1;
@@ -1398,6 +1402,9 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
      low in its cell, which is the owner's "not centered in those boxes" on installs whose
      enabled panes draw in a different order. Alphabetic, once, before the first figure. */
   ctx.textBaseline = 'alphabetic';
+  /* Probe hook: when a verification probe sets __fpbsOn, each frame records the per-row text
+     decision (the zoom-out figures question has one answer and it lives here). */
+  const fpbsDbg = globalThis.__fpbsOn ? [] : null;
   slots.forEach((row, ri) => {
     const name = row.type;
     const get = rowGetter(row);
@@ -1489,40 +1496,58 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
      * A statistics row is a row. It prints its figures or it does not, and the answer comes from
      * the widest figure in it: if that one fits, every one of them does. Below that the row is a
      * heat strip, which is a state it already had and which reads as zoom rather than damage. */
-    const widestTxt = (() => {
+    /* THE ROW SIMPLIFIES ITS FIGURES BEFORE IT SHRINKS THE TYPE, AND SHRINKS THE TYPE BEFORE IT
+     * GIVES UP.
+     *
+     * The row already measured its widest figure and stepped its font down to fit - but "down to
+     * seven pixels" was the whole ladder, so a zoomed-out chart crossed from full numbers to NO
+     * numbers in one step (his report: zoomed out, the boxes are blank). Three formatters now -
+     * the full short form, two significant figures, one - each measured against the bar like
+     * before, in the widest-string sense the row always used. A row prints at a zoom that used
+     * to blank it, in fewer digits, which is what distance means on every reference tool; and
+     * because the TIER is a row decision the cells still compare against each other honestly. */
+    const fmtTiers = name === 'Time'
+      ? [(v) => hhmm(cfg.zone || 'UTC', v)]
+      : name === 'POC'
+        ? [(v) => full(v, 0)]
+        : [
+          (v) => (row.pct && mx ? `${Math.round((Math.abs(v) / mx) * 100)}%` : shortNums ? short(v) : full(v, 0)),
+          (v) => sigShort(v, 2),
+          (v) => sigShort(v, 1),
+        ];
+    let rowPx = 0;
+    let rowFmt = fmtTiers[0];
+    const widestOf = (f) => {
       let out = '';
       for (const v of vals) {
         if (v == null) continue;
-        const t = name === 'Time' ? hhmm(cfg.zone || 'UTC', v)
-          : name === 'POC' ? full(v, 0)
-            : row.pct && mx ? `${Math.round((Math.abs(v) / mx) * 100)}%`
-              : shortNums ? short(v) : full(v, 0);
-        if (t.length > out.length) out = t;
+        const t = f(v);
+        if (t && t.length > out.length) out = t;
       }
       return out;
-    })();
-    /* THE ROW SHRINKS ITS TYPE BEFORE IT GIVES UP ITS FIGURES.
-     *
-     * Rows do not hold numbers of the same length. A rebased CVD prints "-1.56M" where a volume
-     * row beside it prints "33k", so one fixed size across the strip means the long row goes
-     * silent while its neighbours are still printing - which is the ragged, half-populated
-     * texture the whole pass exists to remove, just moved from cells to rows.
-     *
-     * So each row takes the largest size that fits ITS widest value, down to seven pixels. In
-     * practice most rows land on the same size and the strip is typographically one thing; the
-     * one row carrying millions sets its own, which is honest - it has more to say per cell.
-     * Below the floor the row is a heat strip, a state it already had.
-     *
-     * Three pixels of margin: at one, "35M" and "13M" in adjacent cells fused into "35M13M" - a
-     * number that exists nowhere. */
-    let rowPx = 0;
-    if (showText && anyTextFits && widestTxt) {
-      for (let px = textPx; px >= 7; px--) {
+    };
+    if (showText && anyTextFits) {
+      outer:
+      for (let px = textPx; px >= 6; px--) {
         ctx.font = `${CELL_WEIGHT} ${px}px ${PALETTE.uiNum}`;
-        if (textW(ctx, widestTxt) <= barW - 3) { rowPx = px; break; }
+        /* The anti-fusion margin shrinks with the type: three pixels kept "35M" and "13M" apart
+           at reading sizes, but at six and seven pixels it is the difference between the last
+           figure fitting and the whole row going silent at a zoom that still has room. Cells
+           tile edge to edge down here - one pixel of air is all the seam asks for. */
+        const air = px <= 7 ? 1 : 3;
+        for (const f of fmtTiers) {
+          const w = widestOf(f);
+          if (w && textW(ctx, w) <= barW - air) { rowPx = px; rowFmt = f; break outer; }
+        }
       }
     }
     const rowPrints = rowPx > 0;
+    if (fpbsDbg) fpbsDbg.push({
+      name, barW: Math.round(barW * 10) / 10, textPx, rowPx, rowPrints,
+      showText, anyTextFits,
+      t6: fmtTiers.map((f) => { const w = widestOf(f); return w ? Math.round(textW(ctx, w) * 10) / 10 : 0; }),
+      s: fmtTiers.map((f) => widestOf(f)),
+    });
     const y = pane.y + ri * rowH;
     const signed = SIGNED.has(name);
 
@@ -1659,14 +1684,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
          difference between "1.2M" appearing on a phone bar and not appearing at all. */
       if (!rowPrints) continue;
       ctx.font = `${CELL_WEIGHT} ${rowPx}px ${PALETTE.uiNum}`;
-      const txt =
-        name === 'Time'
-          ? hhmm(cfg.zone || 'UTC', v)
-          : name === 'POC'
-            ? full(v, 0)
-            : row.pct && mx
-              ? `${Math.round((Math.abs(v) / mx) * 100)}%`
-              : shortNums ? short(v) : full(v, 0);
+      const txt = rowFmt(v);
       /* NO ABBREVIATING HERE. The row decided above whether its figures fit, from the widest one
        * it holds - so this cell's string fits by construction, and there is nothing to fall back
        * to. The fallback that used to live here is what printed "1M" beside "1.24M": two cells,
@@ -1686,6 +1704,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     }
 
   });
+  if (fpbsDbg) globalThis.__fpbsDbg = fpbsDbg;
 
   /* THE BAR RULES, DRAWN OVER THE CELLS.
    *
@@ -1725,11 +1744,11 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     /* On a phone the gutter column starts past the plot and the panel ran off the glass -
        the close X and "Volume" clipped mid-word at the screen edge. Clamped to the wall. */
     const lx = cfg.legendLeft ? 6
-      : Math.min(gutterXOf(geom, plotW), (geom.fullW ?? plotW) - wMax - 26);
+      : Math.min(gutterXOf(geom, plotW), (geom.fullW ?? plotW) - wMax - 38);
     if (cfg.showLabelBg !== false) {
       ctx.fillStyle = PALETTE.panel;
       const ly0 = snapPx(pane.y + 1);
-      ctx.fillRect(snapPx(lx - 5), ly0, snapPx(Math.ceil(wMax) + 22), snapPx(pane.y + pane.h - 1) - ly0);
+      ctx.fillRect(snapPx(lx - 5), ly0, snapPx(Math.ceil(wMax) + 32), snapPx(pane.y + pane.h - 1) - ly0);
     }
     ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
     ctx.textAlign = 'left';
@@ -1751,7 +1770,11 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     }
     ctx.fillStyle = PALETTE.inkFaint;
     names.forEach((n, ri) => {
-      ctx.fillText(n, paneSnap(lx + (ri === 0 ? 12 : 0), pdpr), paneSnap(pane.y + ri * rowH + rowH / 2 + 3, pdpr));
+      /* ONE x FOR EVERY NAME. The first name used to sit twelve pixels right of the rest to
+         clear the X - "Volume" proud of its column while Delta and CVD hugged the wall, which
+         read as a rendering glitch (his report, verbatim). The indent is now the column's own,
+         all rows on it; the X lives in the margin the indent buys, on the first line. */
+      ctx.fillText(n, paneSnap(lx + 12, pdpr), paneSnap(pane.y + ri * rowH + rowH / 2 + 3, pdpr));
     });
   }
 
@@ -1763,6 +1786,28 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
 }
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+/* A FIGURE AT n SIGNIFICANT FIGURES - the rungs the zoom tiers step down through before a row
+ * gives up its numbers (see drawFpbs). This does NOT go through short(), because short() prints
+ * every million as "x.xxM" - five glyphs no matter how few you asked for - so a "simplified"
+ * figure was the same width as the full one and the tiers never shortened M-range rows. Here the
+ * mantissa is built at the precision asked for: one significant figure prints "1M", not "1.00M".
+ * At the last rung the sign goes too: "-196k" simplified is "-200k", which is no shorter, and the
+ * cell's colour has been carrying the direction all along - what distance needs is fewer GLYPHS,
+ * not the same number wearing less precision. */
+const sigShort = (v, sig) => {
+  if (v == null || !Number.isFinite(v)) return '';
+  if (v === 0) return '0';
+  const a = sig === 1 ? Math.abs(v) : v;
+  const m = Math.abs(a);
+  const mag = Math.pow(10, Math.floor(Math.log10(m)) - (sig - 1));
+  const r = Math.round(m / mag) * mag;
+  const sign = a < 0 ? '-' : '';
+  const mant = (div, dp) => (r / div).toFixed(dp).replace(/\.0$/, '');
+  if (r >= 1e9) return sign + mant(1e9, 0) + 'B';
+  if (r >= 1e6) return sign + mant(1e6, sig - 1) + 'M';
+  if (r >= 1e3) return sign + Math.round(r / 1e3) + 'k';
+  return sign + Math.round(r);
+};
 /* HOW A SHARE OF THE SCALE BECOMES A DEPTH.
  *
  * Straight through, it does not: volume per bar is a skewed distribution, so scaling a row by any

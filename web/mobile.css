@@ -2169,3 +2169,132 @@
 }
 
 
+
+/* THE FPBS SHEET - the indicator's own settings, in the app's sheet grammar. A head with back
+   and close, groups of 48pt rows, one control per row. Same family as the picker sheet: flat
+   panel ground, hairline separators, a stepper for numbers, the shared swatch for colours. */
+:root[data-mobile] .fpb-root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+:root[data-mobile] .fpb-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 8px 0 6px;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+:root[data-mobile] .fpb-back,
+:root[data-mobile] .fpb-x {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-mobile] .fpb-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-mobile] .fpb-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+:root[data-mobile] .fpb-group {
+  padding: 18px 16px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+:root[data-mobile] .fpb-page .fpb-row {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  background: none;
+  border: 0;
+  box-shadow: inset 0 1px 0 var(--line);
+  text-align: left;
+  color: var(--ink);
+  font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-mobile] .fpb-page .fpb-row:active { background: var(--sel); }
+:root[data-mobile] .fpb-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-mobile] .fpb-row-val { flex: 0 1 auto; font-size: 14px; color: var(--ink-dim); }
+:root[data-mobile] .fpb-row-val.dim { opacity: 0.55; }
+:root[data-mobile] .fpb-row > svg { flex: 0 0 auto; color: var(--ink-dim); }
+:root[data-mobile] .fpb-row-tog {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: transparent;
+}
+:root[data-mobile] .fpb-row-tog.on { color: var(--ink); }
+:root[data-mobile] .fpb-row.off .fpb-row-label,
+:root[data-mobile] .fpb-slot.off .fpb-row-label { opacity: 0.45; }
+:root[data-mobile] .fpb-row.danger .fpb-row-label,
+:root[data-mobile] .fpb-row.danger > svg { color: var(--sell, #e5484d); }
+:root[data-mobile] .fpb-row-color { flex: 0 0 auto; display: inline-flex; align-items: center; }
+:root[data-mobile] .fpb-stepper {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+:root[data-mobile] .fpb-step {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-mobile] .fpb-step:active { background: var(--sel); }
+:root[data-mobile] .fpb-step-val {
+  min-width: 52px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-dim);
+}
+:root[data-mobile] .fpb-slot-grip { flex: 0 0 auto; display: inline-flex; color: var(--ink-dim); opacity: 0.6; }
+:root[data-mobile] .fpb-slot { touch-action: pan-y; }
+:root[data-mobile] .fpb-slot.dragging { opacity: 0.45; }
+:root[data-mobile] .fpb-slot.drop-before { box-shadow: inset 0 2px 0 var(--ink); }
