@@ -1,4 +1,4 @@
-/* VERIFY session 19b: watchlist swipe-to-reveal-delete + the crosshair tag's alert seed (+).
+﻿/* VERIFY session 19b: watchlist swipe-to-reveal-delete + the crosshair tag's alert seed (+).
    Screenshots into _mrk/s20-*.png. */
 import { chromium, devices } from 'playwright-core';
 import { readdirSync } from 'node:fs';
@@ -46,6 +46,8 @@ const tapCanvas = async (x, y) => {
 await page.evaluate(() => {
   localStorage.setItem('orderflow.favourites.v1', JSON.stringify(['bybit:BTCUSD', 'bybit:ETHUSDT']));
 });
+/* the phone watchlist pairs favourites against the catalogue - wait for the boot warm to land */
+await page.waitForFunction(() => (localStorage.getItem('orderflow.catalogue.v1') || '').length > 100, null, { timeout: 45000 });
 await page.tap('.mtabs-more').catch(() => {});
 await page.waitForTimeout(700);
 await page.evaluate(() => {
@@ -68,7 +70,7 @@ const hubHit = await page.evaluate(() => {
 });
 if (!hubHit) { console.log('FAIL watchlist row not in hub'); await browser.close(); process.exit(1); }
 await tap(hubHit.x, hubHit.y);
-await page.waitForSelector('.wlp-row', { timeout: 20000 });
+await page.waitForSelector('.wlp-row', { timeout: 45000 });
 await page.waitForTimeout(1200);
 const rows0 = await page.evaluate(() => ({
   in: document.querySelectorAll('.wlp-row .wl-in').length,
@@ -93,7 +95,7 @@ const sw = await page.evaluate(() => {
   return { t: inner ? inner.style.transform : null, swiped: row ? row.classList.contains('swiped') : false };
 });
 console.log('SWIPE:', JSON.stringify(sw));
-ok('watchlist: swipe reveals plate', sw.swiped && /-84/.test(sw.t || ''));
+ok('watchlist: swipe reveals plate', sw.swiped && /-72/.test(sw.t || ''));
 await page.screenshot({ path: '_mrk/s20-swipe.png' });
 /* ---- 3. tap Delete: the row goes, the favourites list follows ---- */
 const delHit = await page.evaluate(() => {
@@ -115,7 +117,9 @@ ok('watchlist: delete persists', !after.stored);
 /* ---- 4. the crosshair tag's +: hold -> pin -> tap the + -> silent alert ---- */
 await page.goto(process.env.BASE + '/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
-await page.waitForTimeout(3000);
+/* the phone watchlist pairs favourites against the catalogue - wait for the boot warm to land */
+await page.waitForFunction(() => (localStorage.getItem('orderflow.catalogue.v1') || '').length > 100, null, { timeout: 45000 });
+await page.waitForTimeout(1500);
 const alertsBefore = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('orderflow.alerts.')).reduce((n, k) => n + JSON.parse(localStorage.getItem(k) || '[]').length, 0));
 /* hold at the middle of the price pane: readout deploys, lifting PINS it */
 await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 150, y: 260 }] });

@@ -274,7 +274,7 @@ let state = null;   // one mount at a time; the view owns the panel
 /* The row whose delete plate is showing - one at a time, like every list that does this. A
    second slide closes the first; a tap anywhere else on the row closes its own. */
 let swiped = null;
-const SWIPE_W = 84;
+const SWIPE_W = 72;
 
 const shutSwipe = (row) => {
   row.classList.remove('swiped');
@@ -1573,8 +1573,9 @@ export function renderWatchlistPhone(host, opts) {
       const del = el('span', 'wl-del');
       del.setAttribute('role', 'button');
       del.setAttribute('aria-label', 'Delete pair');
-      del.appendChild(lucide('trash', 15));
-      del.appendChild(el('span', 'wl-del-label', 'Delete'));
+      del.appendChild(lucide('trash', 18));
+      /* NO "Delete" WORD: the plate is a red disc with the bin on it - the icon IS the label, the
+         way every swipe-to-delete list on a phone draws it. He rejected the wide text plate. */
       del.addEventListener('click', (ev) => {
         ev.stopPropagation();
         /* The same receipt the other delete plate carries - the finger's confirmation that the

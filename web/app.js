@@ -66,7 +66,7 @@ import { recenterWindows } from './lib/window.js';
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
-import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907m';
+import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907ac';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260905a';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
@@ -2713,10 +2713,13 @@ function syncLiqMode() {
         indicators: standDownIndicators(['liqmap.show']),
       }));
     } catch { /* private mode: the OFF flip leaves things as they are */ }
+    /* THE HEAT IS THE MAP. `liq.show` drives the liquidation heat columns - on this tab they are
+       not a competing overlay, they are the map's own data layer, so they ride the keep list
+       beside liqmap.show. They shipped stood down here: a new map tab opened with its heatmap
+       off and an empty ladder under the price - "liq heatmap is non working". */
     setV(S.settings, 'liqmap.show', true);
+    setV(S.settings, 'liq.show', true);
     setV(S.settings, 'liqmap.fitAxis', true);
-    /* The column takes width off the chart, so the canvas is measured again - that is what
-       onResize is for, and it is the same contract the book column keeps. */
     openLiqDock({ mark: chartLastPrice(), onResize: () => schedule() });
     setValidated('chart.clusterMode', 'Void');
     setValidated('chart.textMode', 'None');
@@ -9808,8 +9811,17 @@ const api = {
          the tab underneath stays a chart and the map is drawn in the chart's own coordinates.
          A map of the pair ALREADY ON SCREEN is a twin, not a new map - select it; another pair's
          map is a new tab, because the map is per instrument like the book. */
+      /* A MAP TAB IS DRESSED FOR LIQUIDATIONS. The tab pushed bare used to inherit the DEFAULT
+         dress, where the heatmap overlay (`liq.show`) is off - so "Liquidation map" opened as an
+         almost-empty chart with no heat under the price (his report: "liq heatmap is non
+         working"). The dress now comes with the tab: the previous chart's own overlay choices
+         carry across, and the two liquidation switches are forced on. The reuse path dresses an
+         older tab the same way, once. */
+      const dress = { ...(activeTab().shown || {}), 'liq.show': true, 'liqmap.show': true };
       const lex = TABS.tabs.findIndex((t) => t.liqMode && t.symbol === S.symbol && t.venue === S.venue);
       if (lex >= 0) {
+        const t = TABS.tabs[lex];
+        if (!t.shown || !t.shown['liq.show']) t.shown = { ...(t.shown || {}), ...dress };
         TABS.active = lex;
         saveTabs(TABS, PANEL);
         tabToState();
@@ -9820,6 +9832,7 @@ const api = {
       TABS.tabs.push({
         name: `Liq ${S.symbol}`, symbol: S.symbol, venue: S.venue, market: S.market,
         timeframe: LIQ_MODE_TF, tick: cfg('chart.tickSize'), followNow: true, liqMode: true,
+        shown: dress,
       });
       TABS.active = TABS.tabs.length - 1;
       saveTabs(TABS, PANEL);
