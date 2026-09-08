@@ -1535,8 +1535,11 @@ export function renderWatchlistPhone(host, opts) {
     }
   };
   void refresh();
-  /* The server's own ticker cache turns over every second, so this reads fresh, not cached-stale. */
-  state.timer = setInterval(refresh, 1000);
+  /* HALF-SECOND POLLS, and only a CHANGE touches the screen. He asked for the tape, not a
+     clock: a row should move when the market moves and sit still when it does not, and the
+     fastest visible cadence needs the poll well under the server's own one-second cache. The
+     server answers from cache either way, so the extra poll costs a local round trip only. */
+  state.timer = setInterval(refresh, 500);
   /* Art the server was still rendering: a few tries while the page is open, then the initials
      stand - the same clock the desktop list keeps. */
   state.logoTimer = setInterval(() => {

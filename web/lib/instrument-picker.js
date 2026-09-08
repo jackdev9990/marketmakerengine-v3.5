@@ -745,6 +745,27 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
     if (tab === 'Crypto') chips.appendChild(chipFor('type', fType === 'All' ? 'All types' : fType));
   };
 
+/* WHAT "TOP" MEANS TO A HUMAN. The All tab sorted by venue rank and then turnover, and turnover
+ * is a number only Hyperliquid publishes - inside Bybit the tie broke ALPHABETICALLY, which is
+ * how a 3,000-pair catalogue put OGUSD-M and friends on the first screen while BTC sat mid-list
+ * under a venue nobody had favourited. This is the order a person means by "the popular ones";
+ * everything the list misses still sits one search away. */
+const POPULAR = [
+  'BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'ADA', 'LINK', 'AVAX', 'XLM',
+  'TON', 'TRX', 'SUI', 'DOT', 'LTC', 'PEPE', 'SHIB', 'WIF', 'BONK', 'NEAR',
+  'APT', 'ARB', 'OP', 'INJ', 'TIA', 'SEI', 'FET', 'AAVE', 'UNI', 'RENDER',
+];
+const popRank = (base) => {
+  const i = POPULAR.indexOf(String(base || '').toUpperCase());
+  return i === -1 ? 99 : i;
+};
+/* A PHONE DOES NOT BUILD 7,466 ROWS. The wall was the scroll lag: content-visibility keeps
+ * off-screen rows cheap to PAINT, but the list itself is still seven thousand buttons the
+ * scroller has to measure, and a real iPhone stutters on it. Four hundred - every popular asset
+ * on every major venue - is the part anybody scrolls; the hint below the cut says how to reach
+ * the rest, which is a search, the thing the wall was never good at anyway. */
+const PHONE_ROWS_MAX = 400;
+
   function repaintList() {
     list.innerHTML = '';
     const favs = favourites();
@@ -761,8 +782,10 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
     }
     rows.sort((a, b) => Number(b.v.local) - Number(a.v.local)
       || venueRank(a.v.venueId) - venueRank(b.v.venueId)
+      || popRank(a.pair.base) - popRank(b.pair.base)
       || (b.v.dayNotional || 0) - (a.v.dayNotional || 0)
       || a.v.symbol.localeCompare(b.v.symbol));
+    const cut = rows.length > PHONE_ROWS_MAX ? rows.slice(0, PHONE_ROWS_MAX) : rows;
     if (!rows.length) {
       list.appendChild(listState({
         icon: 'search',
@@ -770,7 +793,7 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
       }));
       return;
     }
-    for (const r of rows) {
+    for (const r of cut) {
       const on = current && r.v.venueId === current.venue && r.v.symbol === current.symbol;
       const row = el('button', 'iprow' + (on ? ' on' : ''));
       row.type = 'button';
@@ -812,13 +835,22 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
       });
       list.appendChild(row);
     }
+    if (cut.length < rows.length) {
+      const more = el('div', 'iprow-hint',
+        `First ${cut.length} of ${rows.length.toLocaleString()} - search narrows the rest.`);
+      list.appendChild(more);
+    }
     paintArt(list);
     loadArt([...list.querySelectorAll('.ip-mark')].map((mk) => mk.dataset.base), list, true);
   }
 
+  /* Every keystroke used to re-sort the whole catalogue synchronously - the search field lagged
+   * exactly because it was answering immediately. A 140ms debounce keeps the live feel and pays
+   * for the sort once per burst of typing. */
+  let searchTimer = 0;
   search.addEventListener('input', () => {
-    query = search.value;
-    repaintList();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(repaintList, 140);
   });
   close.addEventListener('click', () => closeWindow(WIN_ID));
 

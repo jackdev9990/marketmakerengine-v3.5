@@ -7,3 +7,49 @@ export function pulse(pattern = 10) {
   if (!navigator.vibrate) return;
   try { navigator.vibrate(pattern); } catch { /* not permitted - haptics are a garnish */ }
 }
+
+/* THE iOS HAPTIC, the way HyperDiscipline shipped it (src/components/AaveUI.jsx, HapticTap).
+ *
+ * Apple disabled navigator.vibrate in Safari TABS - the only haptic that still fires on an
+ * iPhone outside an installed PWA is the native UISelectionFeedbackGenerator behind the
+ * non-standard `<input type="checkbox" switch>` + `<label for>` pair: a REAL user touch on the
+ * label toggles the hidden checkbox and iOS ticks. Confirmed there on iOS 18; the same rules
+ * hold here, because each one is load-bearing:
+ *   - `switch` set via setAttribute (it is not a real IDL attribute),
+ *   - the checkbox hidden by clip + opacity, NEVER display:none and NEVER appearance:none -
+     either kills the haptic,
+ *   - the change handler blurs immediately so focus never rests on a hidden control,
+ *   - and the visible children are pointer-events:none so the touch lands on the label itself.
+ * The element stays whatever tag it was, so every existing class and layout rule keeps holding;
+ * it simply gains a `for`. Android still gets navigator.vibrate(10) off the same change, so one
+ * arming covers both platforms. */
+let hapticSeq = 0;
+
+export function armHapticClose(node, onPress, opts = {}) {
+  if (!node || node.dataset.hapticArmed) return node;
+  node.dataset.hapticArmed = '1';
+  const id = `haptic-x-${++hapticSeq}`;
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.tabIndex = -1;
+  box.className = 'haptic-switch';
+  box.setAttribute('aria-label', 'Haptic feedback');
+  box.id = id;
+  box.addEventListener('change', (e) => {
+    e.currentTarget.blur();
+    pulse(10);
+    if (opts.stopPropagation) e.stopPropagation();
+    if (onPress) onPress();
+  });
+  node.setAttribute('for', id);
+  node.appendChild(box);
+  for (const n of node.children) {
+    if (n !== box) n.style.pointerEvents = 'none';
+  }
+  /* A closing tap must not also reach whatever wraps the close (the tab under .mtab-x). */
+  node.addEventListener('click', (e) => {
+    if (opts.stopPropagation) e.stopPropagation();
+  }, true);
+  return node;
+}
+

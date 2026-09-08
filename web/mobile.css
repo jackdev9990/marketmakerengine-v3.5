@@ -2064,17 +2064,52 @@
 /* THE PICKER SHEET IS A BOX, not a page that happens to be capped. The bare sheet had no
    resolved height, so ipp-root's height:100% resolved against the CONTENT - a 433,000px-tall
    root on the All tab: the head sat off-screen above the fold (his "little strip at the top"),
-   the list never scrolled inside its own lane, and the sheet's 1px top border read as a gray
-   line across the menu. Two anchors give every child a real height to flex inside; one flat
-   ground colour takes the seam away. */
+   the list never scrolled inside its own lane, and the sheet's 1px border read as a line across
+   the menu - and with the square head corners sitting inside the rounded sheet the top geometry
+   read as dirty. Two anchors give every child a real height to flex inside; NO border on any
+   side and overflow hidden so the corners clip to the radius; one flat ground colour. */
 :root[data-mobile] .win.sheet.win-bare {
   top: 6vh !important;
   bottom: 0 !important;
   height: auto !important;
   max-height: none !important;
-  border-top: 0 !important;
+  border: 0 !important;
+  overflow: hidden;
   background: var(--panel);
   border-radius: 18px 18px 0 0 !important;
+}
+/* THE TAP ROUND IS NOT OURS. iOS paints a grey disc behind every touched button - visible
+   exactly on the small, precise targets like a close cross, which is the "weird round thing"
+   on the close icons. Native apps do not have it; neither do we. */
+:root[data-mobile] button,
+:root[data-mobile] [role='button'],
+:root[data-mobile] label {
+  -webkit-tap-highlight-color: transparent;
+}
+/* The hidden switch-checkbox behind an armed close icon. Clip + opacity, NEVER display:none
+   and NEVER appearance:none - either one kills the iOS haptic (see lib/haptics.js). */
+:root[data-mobile] .haptic-switch {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The chooser's rows are taps, not links: a 48pt row is the app's own minimum-control rule,
+   and his thumb kept missing the smaller ones. */
+:root[data-mobile] .newtab-mrow { min-height: 48px; }
+/* The cut line under a capped list - quiet, one row, says how to reach what was cut. */
+:root[data-mobile] .iprow-hint {
+  padding: 14px 16px 18px;
+  font-size: 12px;
+  color: var(--ink-dim);
+  text-align: center;
 }
 :root[data-mobile] .win.sheet.win-bare .win-body { min-height: 0; }
 :root[data-mobile] .ipp-root { background: var(--panel); }

@@ -16,7 +16,7 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907t';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907v';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -1906,8 +1906,26 @@ function periodLabel() {
 /* ------------------------------------------------------------------- data */
 
 async function loadCatalogue() {
+  /* THE CATALOGUE IS A DAY OLD, NOT A SECOND OLD - the venues list their markets a few times a
+   * week, not a few times a minute. So it lives in localStorage once fetched, and a picker door
+   * opens on the CACHED copy the instant it is asked: the 1.3MB download plus its phone-CPU
+   * parse was a three-second blank where an instant used to be (his report, verbatim). A fresh
+   * cache answers synchronously and the network only revalidates behind it; a stale or absent
+   * one fetches as before and writes what it got. */
+  try {
+    const hit = JSON.parse(localStorage.getItem('orderflow.catalogue.v1') || 'null');
+    if (hit && Array.isArray(hit.pairs) && hit.pairs.length && Date.now() - hit.at < 45 * 60_000) {
+      S.pairs = hit.pairs;
+      return;
+    }
+  } catch { /* a corrupt cache is the same as no cache */ }
   const r = await fetch('/api/catalogue').then((x) => x.json()).catch(() => null);
   S.pairs = r?.pairs ?? [];
+  /* Write what we got, so the NEXT picker door - this session or tomorrow's - opens instantly. */
+  if (S.pairs.length) {
+    try { localStorage.setItem('orderflow.catalogue.v1', JSON.stringify({ at: Date.now(), pairs: S.pairs })); }
+    catch { /* quota: the cache is a garnish, the fetch path still works */ }
+  }
 }
 
 async function loadSymbols() {

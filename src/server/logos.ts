@@ -152,7 +152,7 @@ export function coinOf(base: string): string {
  * the queue's own pace; the marks re-appear over a couple of minutes and the rows show initials
  * until they do. Nothing is deleted: the files are simply overwritten as their coins come round.
  */
-const GENERATION = 2;
+const GENERATION = 3;
 const GEN_FILE = join(DIR, 'generation.txt');
 
 function cacheGeneration(): number {
@@ -334,6 +334,22 @@ async function download(base: string): Promise<boolean> {
     mem.set(base, { bytes: buf, type: kind.type });
     return true;
   }
+  /* THE VENUE'S NAMESPACED MARK, UNDER THE BARE NAME THE ROW ASKS FOR.
+   *
+   * Commodities, equities, indexes and FX on the HIP-3 dexes are drawn by the venue as
+   * `xyz:GOLD`, `xyz:COPPER`, `xyz:NATGAS` - and a picker row asks for the bare base, which
+   * neither source answers: a coin index has no ticker for a barrel of oil, and the venue's
+   * own bare-name path self-rejects (`GOLD.svg` is its app shell). One last try under the
+   * venue's own namespace, filed under the name the list asked for. The source still decides:
+   * a name the venue does not draw comes back as HTML and self-rejects, exactly as above. */
+  if (!dex) {
+    const ns = await grab(`https://app.hyperliquid.xyz/coins/${encodeURIComponent(`xyz:${coin}`)}.svg`);
+    if (ns && kindOf(ns)?.ext === 'svg') {
+      writeArt(base, ns, 'svg');
+      mem.set(base, { bytes: ns, type: 'image/svg+xml' });
+      return true;
+    }
+  }
   missing.add(base);
   return false;
 }
@@ -402,7 +418,7 @@ export async function warmAssetLogos(): Promise<void> {
       if (!base || seen.has(base)) continue;
       seen.add(base);
       bases.push(base);
-      if (bases.length >= 400) break;
+      if (bases.length >= 800) break;
     }
     logosFor(bases);
   } catch { /* no network at boot: every panel that asks will queue its own */ }

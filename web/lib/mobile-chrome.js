@@ -24,7 +24,7 @@
  */
 
 import { lucide } from './icons.js';
-import { pulse } from './haptics.js';
+import { pulse, armHapticClose } from './haptics.js';
 import { VIEWS, viewIcon } from './views.js';
 
 const el = (tag, cls, text) => {
@@ -119,17 +119,15 @@ export function renderMobileTabs(host, state, handlers) {
     }
 
     /* The cross, on the active tab only - see the header. It is a real 34pt target sitting
-       inside the tab rather than a 12pt glyph beside the label. */
+       inside the tab rather than a 12pt glyph beside the label. A LABEL, not a button or span:
+       the hidden switch-checkbox inside it is what fires iOS's own haptic on a real touch
+       (armHapticClose) - Apple disabled navigator.vibrate in Safari tabs. */
     if (on) {
-      const x = el('span', 'mtab-x');
+      const x = el('label', 'mtab-x');
       x.setAttribute('role', 'button');
       x.setAttribute('aria-label', 'Close this view');
       x.appendChild(lucide('x', 13));
-      x.addEventListener('pointerdown', () => pulse());
-      x.addEventListener('click', (e) => {
-        e.stopPropagation();
-        handlers.onClose(i);
-      });
+      armHapticClose(x, () => handlers.onClose(i), { stopPropagation: true });
       b.appendChild(x);
     }
 
@@ -207,12 +205,11 @@ export function openSheetShell(spec) {
 
   const head = el('div', 'msheet-head');
   head.appendChild(el('h2', 'msheet-title', spec.title || ''));
-  const close = el('button', 'msheet-close');
-  close.type = 'button';
+  /* Same haptic contract as the tab cross: a label over a hidden switch, so an iPhone ticks. */
+  const close = el('label', 'msheet-close');
   close.setAttribute('aria-label', 'Close');
   close.appendChild(lucide('x', 16));
-  close.addEventListener('pointerdown', () => pulse());
-  close.addEventListener('click', closeSheet);
+  armHapticClose(close, closeSheet);
   head.appendChild(close);
   sheet.appendChild(head);
 
