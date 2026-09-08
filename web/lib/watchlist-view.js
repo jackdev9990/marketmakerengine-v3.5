@@ -58,6 +58,7 @@ import { full, short, snapTextOn } from './draw.js';
 import { setTicker, assetOf } from './ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 import { PHONE } from './device.js';
+import { pulse } from './haptics.js';
 
 const LISTS_KEY = 'orderflow.watchlists.v1';
 /* The single list this feature shipped with. Read once, wrapped as the first named list, and then
@@ -665,6 +666,9 @@ function build() {
     del.appendChild(el('span', 'wl-del-label', 'Delete'));
     del.addEventListener('click', (ev) => {
       ev.stopPropagation();
+      /* A delete gets the same receipt a close gets - the finger's confirmation that the row
+         is gone rather than a tap that missed. */
+      pulse(18);
       if (swiped === row) swiped = null;
       remove(key);
     });
@@ -1573,6 +1577,10 @@ export function renderWatchlistPhone(host, opts) {
       del.appendChild(el('span', 'wl-del-label', 'Delete'));
       del.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        /* The same receipt the other delete plate carries - the finger's confirmation that the
+           pair is gone. This is the PHONE row builder; the desktop one at the top of the file is
+           a separate renderer, and editing one has never yet edited the other. */
+        pulse(18);
         if (swiped === b) swiped = null;
         const favs = phoneFavs().filter((k) => k !== `${r.venueId}:${r.symbol}`);
         localStorage.setItem('orderflow.favourites.v1', JSON.stringify(favs));

@@ -31,13 +31,22 @@ export function armHapticClose(node, onPress, opts = {}) {
   const id = `haptic-x-${++hapticSeq}`;
   const box = document.createElement('input');
   box.type = 'checkbox';
+  /* THE SWITCH ATTRIBUTE IS THE HAPTIC. It is not a real IDL attribute, so it goes through
+     setAttribute - and it is the one thing that makes iOS treat this checkbox as a switch and
+     fire the selection tick. It shipped MISSING once: closes worked everywhere but vibrated
+     nowhere on an iPhone, because the checkbox was a plain checkbox and plain checkboxes are
+     silent. His report: "where is the vibration when I click close icon?" */
+  box.setAttribute('switch', '');
   box.tabIndex = -1;
   box.className = 'haptic-switch';
   box.setAttribute('aria-label', 'Haptic feedback');
   box.id = id;
   box.addEventListener('change', (e) => {
     e.currentTarget.blur();
-    pulse(10);
+    /* 18, not 10: ten milliseconds is inaudible on a lot of Android motors. iOS ignores the
+       number - its tick is the native generator, fixed strength - so this only ever helped or
+       hurt the platform that was actually reading it. */
+    pulse(18);
     if (opts.stopPropagation) e.stopPropagation();
     if (onPress) onPress();
   });
