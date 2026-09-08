@@ -1940,10 +1940,10 @@
   /* THE ALERT BADGE: a small dark clock disc on the avatar's corner, only when an alert stands. */
   :root[data-mobile] .wlp-badge { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: #14151d; border: 1.5px solid var(--panel, #0d0e14); display: grid; place-items: center; color: #fff; }
   :root[data-mobile] .wlp-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  :root[data-mobile] .wlp-sym { font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-mobile] .wlp-sym { font-size: 16px; font-weight: var(--w-semi, 600); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :root[data-mobile] .wlp-name { font-size: 12.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :root[data-mobile] .wlp-nums { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-  :root[data-mobile] .wlp-price { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; padding: 0 4px; margin: 0 -4px; border-radius: 6px; }
+  :root[data-mobile] .wlp-price { font-size: 15px; font-weight: var(--w-semi, 600); color: var(--ink); font-variant-numeric: tabular-nums; padding: 0 4px; margin: 0 -4px; border-radius: 6px; }
   @keyframes wlpFlashUp { 0% { background-color: color-mix(in srgb, var(--buy-hi, #26a969) 26%, transparent); } 100% { background-color: transparent; } }
   @keyframes wlpFlashDn { 0% { background-color: color-mix(in srgb, var(--sell-hi, #f23645) 26%, transparent); } 100% { background-color: transparent; } }
   :root[data-mobile] .wlp-price.flash-up { animation: wlpFlashUp 550ms ease-out; }
@@ -1951,9 +1951,7 @@
   :root[data-mobile] .wlp-chg { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
   :root[data-mobile] .wlp-chg.up { color: var(--buy-hi, #26a969); }
   :root[data-mobile] .wlp-chg.dn { color: var(--sell-hi, #f23645); }
-  /* THE GRIP: the only drag surface on a row - the rest of the row still taps open. */
-  :root[data-mobile] .wlp-grip { flex: 0 0 auto; width: 24px; display: grid; place-items: center; color: var(--ink-faint); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-  :root[data-mobile] .wlp-grip:active { cursor: grabbing; color: var(--ink-dim); }
+  /* The grip and its rules are gone with the drag - a row is a tap, edge to edge. */
   :root[data-mobile] .wlp-empty { padding: 30px 12px 8px; text-align: center; color: var(--ink-dim); font-size: 13px; }
   :root[data-mobile] .wlp-add { display: block; margin: 10px auto 0; padding: 8px 16px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); background: none; color: var(--ink); font-size: 13px; }
   :root[data-mobile] .wlp-foot { flex: 0 0 auto; padding: 3px var(--mx, 16px) calc(4px + env(safe-area-inset-bottom)); font-size: 11px; color: var(--ink-faint); text-align: center; }
@@ -1979,14 +1977,25 @@
   :root[data-mobile] .ipp-search { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; background: var(--panel-2); color: var(--ink-faint); }
   :root[data-mobile] .ipp-input { flex: 1 1 auto; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; outline: none; }
   :root[data-mobile] .ipp-close { flex: 0 0 auto; border: 0; background: none; color: var(--ink-dim); font: inherit; font-size: 15px; cursor: pointer; padding: 4px 0 4px 4px; }
-  :root[data-mobile] .ipp-tabs { flex: 0 0 auto; display: flex; gap: 20px; padding: 14px var(--mx, 16px) 2px; overflow-x: auto; scrollbar-width: none; background: var(--panel); }
+  /* THE TABS FIT THE FRAME, AND THEY ARE TALL ENOUGH TO PRESS. Six labels at 15px with a 20px
+     gap overran a 390pt screen and became a scroll lane nobody read to the end (his report: the
+     tab does not fit); 14px with a 16px gap lands the whole set inside the margins. The old
+     4px pad made the tap target the text's own ~27px - a section that takes two taps is broken,
+     and the 700-weight active state was the "thick text" look he flagged. Resting at the
+     medium weight, active alone bold, is the iOS pattern. */
+  :root[data-mobile] .ipp-tabs { flex: 0 0 auto; display: flex; gap: 16px; padding: 6px var(--mx, 16px); overflow-x: auto; scrollbar-width: none; background: var(--panel); }
   :root[data-mobile] .ipp-tabs::-webkit-scrollbar { display: none; }
-  :root[data-mobile] .ipp-tab { flex: 0 0 auto; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 15px; color: var(--ink-dim); cursor: pointer; }
-  :root[data-mobile] .ipp-tab.on { color: var(--ink); font-weight: 700; }
+  :root[data-mobile] .ipp-tab { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 36px; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 14px; font-weight: var(--w-med, 500); color: var(--ink-dim); cursor: pointer; }
+  :root[data-mobile] .ipp-tab.on { color: var(--ink); font-weight: var(--w-semi, 600); }
   :root[data-mobile] .ipp-chips { flex: 0 0 auto; display: flex; gap: 8px; padding: 8px var(--mx, 16px) 10px; background: var(--panel); }
-  :root[data-mobile] .ipp-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: var(--panel-2); color: var(--ink-dim); font: inherit; font-size: 13px; cursor: pointer; }
+  :root[data-mobile] .ipp-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--panel-2); color: var(--ink-dim); font: inherit; font-size: 13px; font-weight: var(--w-med, 500); cursor: pointer; }
   :root[data-mobile] .ipp-list { flex: 1 1 auto; overflow-y: auto; padding: 4px 0 12px; }
-  :root[data-mobile] .iprow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px var(--mx, 16px); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
+  /* SEVEN THOUSAND ROWS ARE NOT ALL PAINTED. content-visibility skips the layout and paint of
+     everything off screen - the intrinsic size keeps the scrollbar honest at the row pitch - so
+     a flick down the All tab scrolls at the pace of a screenful instead of a wall, and a row's
+     logo, which only starts loading when the row renders, arrives with the row instead of
+     chasing it from three screens back. */
+  :root[data-mobile] .iprow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px var(--mx, 16px); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 45px; }
   :root[data-mobile] .iprow:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   :root[data-mobile] .iprow .ip-mark { width: 32px; height: 32px; }
   :root[data-mobile] .iprow .ip-initials { width: 32px; height: 32px; font-size: 11px; }
@@ -1996,7 +2005,7 @@
   :root[data-mobile] .ipp-hl { color: var(--ds-accent); }
   :root[data-mobile] .iprow-desc { font-size: 12px; color: var(--ink-dim); }
   :root[data-mobile] .iprow-num { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-  :root[data-mobile] .iprow-venue { font-size: 13px; font-weight: 600; color: var(--ink); }
+  :root[data-mobile] .iprow-venue { font-size: 13px; font-weight: var(--w-med, 500); color: var(--ink); }
   :root[data-mobile] .iprow-class { font-size: 11px; color: var(--ink-faint); }
   :root[data-mobile] .iprow-act { flex: 0 0 auto; width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-faint); cursor: pointer; }
   :root[data-mobile] .iprow-act.on { color: var(--ds-accent); }

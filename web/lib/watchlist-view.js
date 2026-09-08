@@ -1158,7 +1158,11 @@ async function refresh() {
   if (!state || state.dead) return;
   const mine = state;
   try {
-    const r = await fetch('/api/tickers').then((x) => x.json());
+    /* BOUNDED: a poll that never answers holds the row at its dashes in silence - the exact
+       "live price renders as a dash" report, from the client side. Nine seconds is past the
+       server's own upstream budget; past this the catch fires, the miss counter climbs and the
+       foot says "Stale" instead of the row pretending nothing was asked. */
+    const r = await fetch('/api/tickers', { signal: AbortSignal.timeout(9000) }).then((x) => x.json());
     if (mine.dead || state !== mine) return;
     if (!r || !r.tickers) throw new Error('no tickers');
     state.prices = r.tickers;
@@ -1410,65 +1414,10 @@ export function renderWatchlistPhone(host, opts) {
   };
   addBtn.addEventListener('click', phoneAddFlow);
 
-  /* DRAG TO ORDER: the grip is the only drag surface, so scrolling the list and tapping a row
-     never fight it. While the hand holds the grip the row lifts and the rows between step aside;
-     on release the order is written straight into the favourites - the pair wheel reads the same
-     array, so the drum follows the list. */
-  const phoneReorder = (fromI, toI) => {
-    const recs = [...state.cells.values()];
-    const moved = recs[fromI];
-    if (!moved) return;
-    recs.splice(toI, 0, recs.splice(fromI, 1)[0]);
-    const shown = recs.map((c) => c.favKey);
-    const rest = phoneFavs().filter((k) => !shown.includes(k));
-    localStorage.setItem('orderflow.favourites.v1', JSON.stringify([...shown, ...rest]));
-    body.insertBefore(moved.node, recs[toI + 1]?.node ?? null);
-  };
-
-  const wireDrag = (row, grip) => {
-    let rows = null, from = 0, to = 0, sy = 0, active = false;
-    grip.addEventListener('pointerdown', (e) => {
-      if (!state || state.dead) return;
-      e.preventDefault();
-      e.stopPropagation();
-      try { grip.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
-      rows = [...body.querySelectorAll('.wlp-row')].map((n, i) => ({ n, i, h: n.getBoundingClientRect().height }));
-      from = rows.findIndex((r) => r.n === row);
-      to = from;
-      sy = e.clientY;
-      active = true;
-      row.classList.add('dragging');
-    });
-    grip.addEventListener('pointermove', (e) => {
-      if (!active) return;
-      e.preventDefault();
-      const dy = e.clientY - sy;
-      const h = rows[from].h;
-      to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / h)));
-      row.style.transform = `translateY(${dy}px)`;
-      for (const r of rows) {
-        if (r.n === row) continue;
-        const shift = (from < to && r.i > from && r.i <= to) ? -h
-          : (from > to && r.i >= to && r.i < from) ? h : 0;
-        r.n.style.transform = shift ? `translateY(${shift}px)` : '';
-      }
-    });
-    const commit = (e) => {
-      if (!active) return;
-      active = false;
-      try { grip.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
-      const h = rows[from].h;
-      row.style.transform = to === from ? '' : `translateY(${(to - from) * h}px)`;
-      setTimeout(() => {
-        row.classList.remove('dragging');
-        row.style.transform = '';
-        for (const r of rows) r.n.style.transform = '';
-        if (to !== from) phoneReorder(from, to);
-      }, 120);
-    };
-    grip.addEventListener('pointerup', commit);
-    grip.addEventListener('pointercancel', commit);
-  };
+  /* DRAG TO ORDER IS GONE WITH THE GRIP. The six-dot handle was the only reorder surface on a
+     phone, and it read as decoration rather than as a control - so it went, and the machinery
+     below went with it. The list's order is the favourites order; the picker's + appends to
+     it, and the desktop panel still drags if a reorder is ever wanted. */
 
   const paintRows = (rows) => {
     body.innerHTML = '';
@@ -1497,16 +1446,14 @@ export function renderWatchlistPhone(host, opts) {
       const chg = el('span', 'wlp-chg', '');
       nums.appendChild(price);
       nums.appendChild(chg);
-      const grip = el('span', 'wlp-grip');
-      grip.appendChild(lucide('gripVertical', 14));
-      grip.addEventListener('click', (e) => e.stopPropagation());
+      /* NO GRIP ON A ROW. The six-dot handle read as decoration and cost the row its right edge
+         (his ask: take the dots off). The order it moved is the favourites order; a row's only
+         gesture is the tap it always was, and the numbers sit at the edge where they belong. */
       b.appendChild(mark);
       b.appendChild(id);
       b.appendChild(nums);
-      b.appendChild(grip);
       b.addEventListener('click', () => opts.onOpen && opts.onOpen(r));
       body.appendChild(b);
-      wireDrag(b, grip);
       state.cells.set(key, { base, mark, price, chg, node: b, favKey: `${r.venueId}:${r.symbol}`, art: false, last: null, lastPrice: null });
     }
     phonePaintLogos();
@@ -1545,7 +1492,8 @@ export function renderWatchlistPhone(host, opts) {
     if (!state || state.dead) return;
     const mine = state;
     try {
-      const r = await fetch('/api/tickers').then((x) => x.json());
+      /* The same bound the desktop poll keeps - see refresh in the panel half of this file. */
+      const r = await fetch('/api/tickers', { signal: AbortSignal.timeout(9000) }).then((x) => x.json());
       if (mine.dead || state !== mine) return;
       if (!r || !r.tickers) throw new Error('no tickers');
       for (const [key, rec] of mine.cells) {

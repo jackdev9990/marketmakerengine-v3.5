@@ -16,14 +16,14 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907m';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907s';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907q';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907s';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -10472,6 +10472,18 @@ $('tfBtn').addEventListener('click', () => { if (!PHONE) api.action('period'); }
 /* The period wheel opens on the SCROLL and lives only while the gesture does - see phoneWheelDoor.
    The chip itself is the wheel's second surface: its label runs in sync, and a drag on it spins. */
 phoneWheelDoor($('tfBtn'), openPhonePeriod);
+
+/* THE PAGE IS STATIONARY (the second lock - the first is the viewport meta). Safari lets a
+ * two-finger pinch zoom any document past what the meta forbids, and a zoomed sheet is a
+ * broken sheet: the picker's tabs ran off the right edge and the rows stopped meeting the
+ * margins. gesturestart / gesturechange ARE Safari's page-zoom gesture, so refusing them is
+ * the lock that always holds. Android needs no more than the meta; a desktop wheel-zoom never
+ * reaches this branch (PHONE). */
+if (PHONE) {
+  for (const ev of ['gesturestart', 'gesturechange']) {
+    document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  }
+}
 
 /* The favourite timeframes, inline. Fixed set rather than user-curated for now: these six cover
  * what footprint traders actually run, and a curation UI is not worth its weight until someone

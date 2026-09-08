@@ -66,6 +66,17 @@ const TTL_MS = 2000;
  * live one. Past that it does go to dashes, because a delisted instrument must eventually stop
  * printing a number. */
 const CARRY_MS = 120_000;
+/* HOW LONG ONE UPSTREAM CALL MAY RUN BEFORE IT IS WRITTEN OFF.
+ *
+ * fetch() has no opinion about a server that accepts the connection and then says nothing - it
+ * waits, on the order of minutes, and everything downstream of the answer waits with it. This
+ * route is polled every two seconds by every watchlist on the page, and the single-flight
+ * promise below means they ALL wait on the same round - so one stalled Bybit connection used
+ * to hold every row of every watchlist at its dashes at once: not an error anywhere, just a
+ * list that never filled, for as long as the stall lasted. Eight seconds is past every
+ * upstream this file reads under normal load, and short enough that a dead one costs a round,
+ * not a visit. AbortError lands in the same allSettled/catch paths a refusal already does. */
+const UPSTREAM_MS = 8000;
 let cache: { at: number; rows: Map<string, Ticker>; alias: Map<string, string> } | null = null;
 let inflight: Promise<{ rows: Map<string, Ticker>; alias: Map<string, string> }> | null = null;
 /** Every key this process has ever priced, with when it was last priced. */
@@ -116,7 +127,11 @@ function hlPrecision(last: number, szDecimals: number): number {
 }
 
 async function bybitCategory(category: 'linear' | 'inverse' | 'spot', out: Map<string, Ticker>): Promise<void> {
-  const res = await fetch(`https://api.bybit.com/v5/market/tickers?category=${category}`);
+  /* The timeout is the whole point of UPSTREAM_MS: this call is the one the whole route waits
+     behind, so it is the one that must be incapable of waiting forever. */
+  const res = await fetch(`https://api.bybit.com/v5/market/tickers?category=${category}`, {
+    signal: AbortSignal.timeout(UPSTREAM_MS),
+  });
   if (!res.ok) return;
   const j = (await res.json()) as any;
   if (j.retCode !== 0 || !j.result?.list) return;
@@ -167,6 +182,7 @@ async function hyperliquid(out: Map<string, Ticker>): Promise<void> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(UPSTREAM_MS),
     });
     if (!res.ok) throw new Error(`hyperliquid info ${res.status}`);
     return res.json();
@@ -261,6 +277,15 @@ export async function tickers(): Promise<{ tickers: Record<string, Ticker>; alia
       if (out.size) cache = { at: Date.now(), rows: out, alias };
       return cache ?? { rows: out, alias };
     })().finally(() => { inflight = null; });
+  }
+  /* A REFRESH IN FLIGHT DOES NOT HOLD THE ANSWER HOSTAGE. The single-flight promise means every
+     panel shares one upstream round - which is right when the round lands and wrong the moment
+     it stalls: callers were queued on a promise with no deadline. Whatever cache exists, even
+     one well past its TTL, goes out NOW, and the running round lands in the cache for the next
+     ask two seconds later. Only a process holding nothing at all waits once, bounded by the
+     per-call timeouts above. */
+  if (cache) {
+    return { tickers: Object.fromEntries(cache.rows), alias: Object.fromEntries(cache.alias) };
   }
   const r = await inflight;
   return { tickers: Object.fromEntries(r.rows), alias: Object.fromEntries(r.alias) };

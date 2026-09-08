@@ -254,15 +254,19 @@ function paintArt(root) {
 function loadArt(bases, root, again) {
   /* Whatever is already known goes in first, without asking anyone. */
   paintArt(root);
-  /* Bounded: the window shows what it shows, and the whole catalogue is 3,000 pairs. */
-  const want = [...new Set(bases)].filter((b) => b && !hasArt(b)).slice(0, 180);
+  /* Bounded, but bounded WIDE: the All tab is a seven-thousand-row wall, and the marks ask as
+     one names-only batch per 120 - so 180 names covered under a quarter of the wall, and a fast
+     scroll kept finding rows the ask never reached (his report: the logos are not there yet
+     when he gets there). 400 is four batched requests; the retry budget below now outlives a
+     slow first answer instead of giving up mid-wall. */
+  const want = [...new Set(bases)].filter((b) => b && !hasArt(b)).slice(0, 400);
   if (!want.length) return;
   wantArt(want);
   /* Keep looking for a few seconds while the window is open - the server downloads what it did
      not have behind this answer, and a mark that appears a moment later is the point of asking
      twice. It stops: a list that polls forever is a list polling another company's CDN through
      ours. This request never leaves the machine. */
-  if (again && artAsked++ < 8) {
+  if (again && artAsked++ < 12) {
     setTimeout(() => {
       if (!root.isConnected) return;
       retryArt(want);
@@ -570,13 +574,6 @@ export function openInstrumentPicker(pairs, current, handlers) {
   paint();
   return { close: () => closeWindow(WIN_ID) };
 }
-/* ===================================================================== PHONE */
-/* THE PHONE PICKER IS A SEARCH FIELD, not a window. The desktop grid of columns is a mouse
-   instrument; on a thumb it is a maze. Here: the search pill IS the header, one row of text
-   tabs, contextual filter chips that open a bottom sheet, and a 44px row per instrument -
-   avatar, the symbol with the query highlighted, the venue and its class on the right, and a
-   +/check that adds it to the watchlist in place. */
-
 /* ===================================================================== PHONE */
 /* THE PHONE PICKER IS A SEARCH FIELD, not a window. The desktop grid of columns is a mouse
    instrument; on a thumb it is a maze. Here: the search pill IS the header, one row of text
