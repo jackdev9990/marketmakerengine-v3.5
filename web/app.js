@@ -918,6 +918,38 @@ function paintTabs() {
   };
   renderTabs(document.getElementById('tabs'), TABS, tabHandlers);
 
+  /* "+ -> New chart" MAKES A CHART, not the start page.
+   *
+   * The sheet's chart answer used to push a `fresh` tab, which is the desktop's view-chooser in
+   * phone clothes - his report: "+ opens a page, then New chart opens THE PAGE AGAIN, I click
+   * chart two times". The chooser is a decision he already made when the chart was new. The last
+   * real chart tab's instrument, period, tick and dress carry across (the same inheritance the
+   * desktop picker's new-tab door gives), the chart TYPE does not; a phone that has never had a
+   * chart at all is the one case the chooser still answers honestly. */
+  function openChartTabNow() {
+    let src = -1;
+    for (let i = TABS.tabs.length - 1; i >= 0; i--) {
+      if (!TABS.tabs[i].view && !TABS.tabs[i].fresh) { src = i; break; }
+    }
+    if (src >= 0) {
+      TABS.tabs.push({ ...TABS.tabs[src], name: '', tpoMode: false, liqMode: false, view: undefined });
+    } else if (S.symbol && S.venue) {
+      TABS.tabs.push({
+        name: '', symbol: S.symbol, venue: S.venue, market: S.market,
+        timeframe: S.timeframe || '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true,
+      });
+    } else {
+      tabHandlers.onAdd();   // no chart anywhere and no instrument to inherit: the chooser's call
+      return;
+    }
+    TABS.active = TABS.tabs.length - 1;
+    saveTabs(TABS, PANEL);
+    tabToState();
+    S.autofit = true;
+    paintTabs();
+    loadBars();
+  }
+
   /* THE SAME RECORD, THROUGH THE SAME HANDLERS, in the phone's own row.
    *
    * Not a second tab system: renderMobileTabs is a different DRAWING of `TABS`, and every verb it
@@ -928,10 +960,11 @@ function paintTabs() {
     activePeriod: tabHandlers.activePeriod,
     onSelect: tabHandlers.onSelect,
     onClose: tabHandlers.onClose,
-    /* "+" asks WHAT, then opens it through the doors that already exist. 'chartTab' is the
-       strip's own add; everything else is a view action the hub already calls. */
+    /* "+" asks WHAT, then opens it through the doors that already exist. 'chartTab' makes a
+       chart NOW (openChartTabNow above) - the fresh start page was a second page he had to
+       click through; everything else is a view action the hub already calls. */
     onAdd: () => openViewSheet((id) => {
-      if (id === 'chartTab') tabHandlers.onAdd();
+      if (id === 'chartTab') openChartTabNow();
       else chromeApi.action(id);
     }),
     /* The same hub the thumb bar opens. The thumb bar belongs to the chart and stands down on a
@@ -958,7 +991,7 @@ function paintTabs() {
         if (!TABS.tabs[i].view && !TABS.tabs[i].fresh) { idx = i; break; }
       }
       if (idx >= 0) tabHandlers.onSelect(idx);
-      else tabHandlers.onAdd();   // no chart tab anywhere - the '+' door makes one
+      else openChartTabNow();   // no chart tab anywhere - the '+' door makes one, not the chooser
     },
     onMenu: () => openPhoneHub(),
     isChart: () => {
@@ -9687,6 +9720,17 @@ const api = {
         TABS.tabs.push({ fresh: true, name: 'TPO', view: 'tpoflow',
           timeframe: TPO_MODE_TF, tick: cfg('chart.tickSize'), followNow: true });
       } else {
+        /* A TPO chart of the pair already dressed is a twin - select it; another pair is a new
+           tab, the same per-instrument rule the map and the book keep. */
+        const tex = TABS.tabs.findIndex((t) => t.tpoMode && t.symbol === S.symbol && t.venue === S.venue);
+        if (tex >= 0) {
+          TABS.active = tex;
+          saveTabs(TABS, PANEL);
+          tabToState();
+          paintTabs();
+          loadBars();
+          return;
+        }
         TABS.tabs.push({
           name: `TPO ${S.symbol}`, symbol: S.symbol, venue: S.venue, market: S.market,
           timeframe: TPO_MODE_TF, tick: cfg('chart.tickSize'), followNow: true, tpoMode: true,
@@ -9704,11 +9748,27 @@ const api = {
        * The map and the tracked-wallet board each grew their own copy of this eight-line dance;
        * the news feed, the liquidation feed, the book and the watchlist had no door at all
        * outside the tab strip's "+", which a phone does not show. Same flow as the '+': a FRESH
-       * tab, because cloning the chart never shows the page that hosts a view. */
+       * tab, because cloning the chart never shows the page that hosts a view.
+       *
+       * A VIEW THAT IS ALREADY OPEN SWITCHES TO IT instead of spawning a twin - the dock's
+       * watchlist door has reused its tab since the dock was built, and the sheet/hub doors
+       * pushing a second News, second feed, second watchlist every pick was a strip that filled
+       * with copies of the same page (his "find more flaws" round). The book is per instrument:
+       * a DOM for ANOTHER pair is a new tab; a second DOM for the one on screen is a copy. */
       const view = {
         newsView: 'news', flowsView: 'flows', watchlistView: 'watchlist',
         bookView: 'book',
       }[name];
+      const exist = TABS.tabs.findIndex((t) => t.view === view
+        && (view !== 'book' || (t.symbol === S.symbol && t.venue === S.venue)));
+      if (exist >= 0) {
+        TABS.active = exist;
+        saveTabs(TABS, PANEL);
+        tabToState();
+        paintTabs();
+        draw();
+        return;
+      }
       const label = {
         news: 'News', flows: 'Liquidations feed', watchlist: 'Watchlist',
         book: 'DOM',
@@ -9728,7 +9788,18 @@ const api = {
     } else if (name === 'liqmapView') {
       /* THE MAP IS A CHART TAB NOW. This door used to push a `view: 'liqmap'` record and mount a
          canvas of its own; it opens the same instrument as a chart dressed for liquidations, so
-         the tab underneath stays a chart and the map is drawn in the chart's own coordinates. */
+         the tab underneath stays a chart and the map is drawn in the chart's own coordinates.
+         A map of the pair ALREADY ON SCREEN is a twin, not a new map - select it; another pair's
+         map is a new tab, because the map is per instrument like the book. */
+      const lex = TABS.tabs.findIndex((t) => t.liqMode && t.symbol === S.symbol && t.venue === S.venue);
+      if (lex >= 0) {
+        TABS.active = lex;
+        saveTabs(TABS, PANEL);
+        tabToState();
+        paintTabs();
+        loadBars();
+        return;
+      }
       TABS.tabs.push({
         name: `Liq ${S.symbol}`, symbol: S.symbol, venue: S.venue, market: S.market,
         timeframe: LIQ_MODE_TF, tick: cfg('chart.tickSize'), followNow: true, liqMode: true,
@@ -9740,7 +9811,17 @@ const api = {
       loadBars();
     } else if (name === 'trackedWallets') {
       /* The LIST, not one account: a fresh tab standing on the tracked board, the same door the
-         map and the feed open through. */
+         map and the feed open through. A board that is already open just gets selected - the
+         same no-twins rule the other view doors keep. */
+      const wex = TABS.tabs.findIndex((t) => t.view === 'wallet' || t.view === 'wallet:');
+      if (wex >= 0) {
+        TABS.active = wex;
+        saveTabs(TABS, PANEL);
+        tabToState();
+        paintTabs();
+        draw();
+        return;
+      }
       pendingNewTabView = 'wallet:';
       pendingWalletView = 'wallet:';
       TABS.tabs.push({ fresh: true, name: 'Wallets', timeframe: '15m', tick: 10, followNow: true });

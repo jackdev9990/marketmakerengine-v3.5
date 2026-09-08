@@ -9,19 +9,20 @@ def sub(path, pairs):
         t = t.replace(old, new, 1)
     io.open(path, 'w', encoding='utf-8', newline='').write(t)
 
-# SESSION 19c recipe, as it actually landed: the bottom bar rebuild (end cluster into the scroll
-# row, glued start sticky) and the marker label side following the setting on every screen.
-# chart.html __REL y -> z, app.js v y -> z, watchlist.css y -> z (chart.html's reference moved
-# with it), mobile.css y -> z. panes.js STAYS y, watchlist-view.js STAYS y - untouched this run.
-# markers.js ships unversioned through opt() (no-cache), like fpbs-dialog.js - its comment fix
-# needed no stamp.
-# Next letters after this run: chart/app/mobile/watchlist on z, panes + watchlist-view on y.
+# SESSION 19d recipe, as it actually landed: the "+" sheet makes a chart in ONE step
+# (openChartTabNow - no fresh start page), and every view door (news/flows/watchlist/book/
+# wallets/liq map/TPO) now SELECTS an already-open tab instead of spawning twins.
+# chart.html __REL z -> aa, app.js z -> aa, watchlist.css z -> aa. mobile.css and markers.js
+# untouched this run (markers.js stays unversioned no-cache; the z stamp existed for ~30
+# minutes before aa replaced it - aa is the stamp that shipped to the owner).
+# NEXT: the single-letter wheel is DEAD - aa is two letters and the next roll is ab, ac...
+# update this recipe accordingly (plain string replace, no letter math anywhere).
 sub('web/chart.html', [
-    ('window.__REL = \'20260907y\';', 'window.__REL = \'20260907z\';'),
-    ('/app.js?v=20260907y', '/app.js?v=20260907z'),
-    ('/mobile.css?v=20260907y', '/mobile.css?v=20260907z'),
-    ('/watchlist.css?v=20260907y', '/watchlist.css?v=20260907z'),
+    ('window.__REL = \'20260907z\';', 'window.__REL = \'20260907aa\';'),
+    ('/app.js?v=20260907z', '/app.js?v=20260907aa'),
+    ('/watchlist.css?v=20260907z', '/watchlist.css?v=20260907aa'),
 ])
-print('stamped -> chart/app/mobile/watchlist z')
+print('stamped -> chart/app/watchlist aa')
+
 
 

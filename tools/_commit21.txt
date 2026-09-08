@@ -1,0 +1,25 @@
+session 19c: marker labels back to the left end; the bottom bar scrolls to its end cluster
+
+Two phone reports, both fixed at the root:
+
+- Auto-marker name tags sat at the RIGHT end of their dashed lines on a phone.
+  app.js forced cfg.labelSide 'Right end' on PHONE (the TradingView-mobile docking,
+  its own earlier decision). Sent back: `mrk.labelSide` (default Left end) rules
+  on every screen now; per-level overrides still win. Verified live: pdLow's tag
+  prints at the left end of its line.
+
+- The bottom bar's end cluster (more / undo / full screen) was untouchable: the
+  glued start (instrument + period + tick, ~300pt) and the pinned end (~130pt)
+  were wider than a 390pt screen together, so the pinned cluster hung half off
+  the edge. The end cluster now RIDES the scroll row (chart.html: .mb-end moved
+  inside .mb-scroll) and the glued start pins from inside it with position:
+  sticky (app.js boots .mb-start into the scroller, not beside it; mobile.css:
+  opaque ground, hairline on the cluster, scroll padding 150 -> 10). Scrolling
+  right reaches full screen fully on-screen; scrolling left brings the glued
+  start home. His words: "supposed to be scrollable left to right".
+
+markers.js: stale comment updated (no code change; unversioned import, no stamp).
+Stamps: chart/app/mobile/watchlist -> 20260907z; panes + watchlist-view stay y.
+_verify21.mjs (new): 6 PASS - sticky start in scroller, end cluster in row, row
+scrolls, full screen reachable at scroll end, glued start returns, 0 errors.
+_verify19 (14 PASS) and _verify20 (6 PASS) still green.
