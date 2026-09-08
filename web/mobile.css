@@ -2049,3 +2049,88 @@
    12px attribute, on its own rounded tile like the picker marks. */
 :root[data-mobile] .nw-pill-logo { width: 15px; height: 15px; border-radius: 4px; }
 :root[data-mobile] .nw-pill { gap: 5px; }
+
+/* ================================================================== SESSION 17 */
+
+/* ONE CLOSE PER TAB. A fresh tab drew its own X on the page (newtab-close) and every view head
+   drew a back chevron (newtab-back) - both sat a few points under the close the tab bar already
+   owns, and two X-looking glyphs on one screen read as two ways to lose the tab (his report,
+   twice: the chooser and the Web directory). The tab bar's X is the only close; the dock and the
+   view bar are the navigation, so neither of these ever carried a job the bar cannot do. The
+   newtab WIZARD's back (instrument steps) is not inside a panel-head and stays. */
+:root[data-mobile] .newtab-close { display: none !important; }
+:root[data-mobile] .panel-head .newtab-back { display: none !important; }
+
+/* THE PICKER SHEET IS A BOX, not a page that happens to be capped. The bare sheet had no
+   resolved height, so ipp-root's height:100% resolved against the CONTENT - a 433,000px-tall
+   root on the All tab: the head sat off-screen above the fold (his "little strip at the top"),
+   the list never scrolled inside its own lane, and the sheet's 1px top border read as a gray
+   line across the menu. Two anchors give every child a real height to flex inside; one flat
+   ground colour takes the seam away. */
+:root[data-mobile] .win.sheet.win-bare {
+  top: 6vh !important;
+  bottom: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  border-top: 0 !important;
+  background: var(--panel);
+  border-radius: 18px 18px 0 0 !important;
+}
+:root[data-mobile] .win.sheet.win-bare .win-body { min-height: 0; }
+:root[data-mobile] .ipp-root { background: var(--panel); }
+:root[data-mobile] .ipp-head { background: var(--panel); }
+:root[data-mobile] .ipp-tabs { background: var(--panel); }
+:root[data-mobile] .ipp-list { min-height: 0; }
+
+/* THE TICK SAYS IT IN THE DIGITS. The old flash painted a colour square BEHIND the price on
+   every change - a box blinking at glance rate, which is exactly the thing he flagged. The
+   replacement keeps the direction and loses the box: the number itself tints, then eases back
+   to ink, so a fast list reads as colour moving through digits, the way a tape does. */
+@keyframes wlpTickUp { 0% { color: var(--buy-hi, #26a969); } 100% { color: var(--ink); } }
+@keyframes wlpTickDn { 0% { color: var(--sell-hi, #f23645); } 100% { color: var(--ink); } }
+:root[data-mobile] .wlp-price { transition: color 240ms ease-out; }
+:root[data-mobile] .wlp-price.flash-up { animation: wlpTickUp 900ms ease-out; }
+:root[data-mobile] .wlp-price.flash-dn { animation: wlpTickDn 900ms ease-out; }
+
+/* NEWS CATEGORIES AS TEXT TABS. The pills were boxes fighting the headlines for attention; the
+   system's own tab grammar - dim text at rest, white and heavier when chosen - is what the
+   reference's news strip does and what he means by clean. Same lane, same scroll, no boxes. */
+:root[data-mobile] .nw-cats { gap: 20px; }
+:root[data-mobile] .nw-chip {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  min-height: 36px;
+  padding: 4px 0;
+  font-weight: var(--w-med, 500);
+  color: var(--ink-dim);
+}
+:root[data-mobile] .nw-chip.on { color: var(--ink); font-weight: var(--w-semi, 600); }
+
+/* THE LIQUIDATION COLUMN IS A BOTTOM SHEET ON A PHONE. The dock is a 240pt column beside the
+   chart - on a 390pt screen that is the whole screen, and the chart it exists to annotate
+   vanished behind its own summary (his report: totals, top longs, top shorts, and no chart).
+   Out of the flex flow and pinned to the foot at under half the height, it summaries OVER the
+   chart instead of instead of it, and the canvas keeps the full width - it was measured at open
+   with the column gone, because the CSS pulls it out of the flow before that measure runs. */
+:root[data-mobile] .liqpanel {
+  position: absolute !important;
+  top: auto !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: 42vh !important;
+  max-height: 42vh !important;
+  border-radius: 14px 14px 0 0 !important;
+  box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.45);
+}
+:root[data-mobile] .liqpanel-grip { display: none; }
+:root[data-mobile] .liqpanel-body {
+  height: calc(42vh - 8px) !important;
+  max-height: calc(42vh - 8px) !important;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+

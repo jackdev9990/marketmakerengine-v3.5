@@ -16,7 +16,7 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907s';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907t';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -2471,7 +2471,12 @@ const DRESS_PATHS = [...new Set([...INDICATORS, ...RAIL].map((i) => i.path))]
    flips it - so it is applied from both places rather than only where the view is fitted. */
 function applyZoomCeiling() {
   const perSession = Math.max(1, Math.round(1440 / tfMinutes()));
-  S.vp.maxCount = cfg('tpo.chartMode') ? perSession * TPO_MODE_MAX_PROFILES : 0;
+  /* A phone caps the TPO zoom-out at FOUR sessions, not twelve. Twelve sessions in 390 points
+     is eight points a session; every profile collapses to a sub-pixel sliver and the chart
+     reads as EMPTY - the "no historical data" report over a field that had days of it. Four is
+     the most that stays legible at that width; the older days come back as the view gives them
+     room, one pan at a time. */
+  S.vp.maxCount = cfg('tpo.chartMode') ? perSession * (PHONE ? 4 : TPO_MODE_MAX_PROFILES) : 0;
   /* The deep-zoom latch is a SETTING, and the viewport reads the ceiling from the flag - so the
      flag has to ride along wherever the ceiling is applied, which covers every load and mode
      change without a second place to forget. */
@@ -11731,7 +11736,13 @@ else {
   let asked = false;
   const late = () => { if (asked) return; asked = true; void loadCatalogue(); };
   onBootDone(late);
-  setTimeout(late, 6000);
+  /* The picker's doors await this fetch, so the earlier it starts the less a first open waits:
+     6s of grace was a pause he could feel on the + sheet's map and TPO doors. 2.5s is still past
+     the first frame, and the press on the + itself is the earliest hint of intent - warm there. */
+  setTimeout(late, 2500);
+  $('mtabs').addEventListener('pointerdown', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.mtabs-add')) late();
+  }, { capture: true });
 }
 await loadBars();
 infoRow(null);

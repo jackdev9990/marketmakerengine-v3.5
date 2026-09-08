@@ -1535,8 +1535,8 @@ export function renderWatchlistPhone(host, opts) {
     }
   };
   void refresh();
-  /* The server's own ticker cache turns over every 2s, so this reads fresh, not cached-stale. */
-  state.timer = setInterval(refresh, 2000);
+  /* The server's own ticker cache turns over every second, so this reads fresh, not cached-stale. */
+  state.timer = setInterval(refresh, 1000);
   /* Art the server was still rendering: a few tries while the page is open, then the initials
      stand - the same clock the desktop list keeps. */
   state.logoTimer = setInterval(() => {

@@ -974,10 +974,27 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
     const fits = s.maxCount * want > room ? Math.max(0.35, room / s.maxCount) : want;
     if (!frameCellW || fits < frameCellW) frameCellW = fits;
   }
+  /* READABLE OR NOT AT ALL.
+   *
+   * The frame cell is a minimum over every session on screen, so on a narrow chart - a phone
+   * with a dozen sessions in view - that minimum collapses to a fraction of a pixel, and every
+   * profile becomes a sub-pixel sliver: drawn, technically, and indistinguishable from an empty
+   * chart. Which is precisely the report that came back - "I can't scroll into history, no
+   * historical data" - over a field that was full of it. A floor fixes the arithmetic; the
+   * sessions that cannot honestly fit at that floor are skipped rather than smeared, because a
+   * profile drawn at half a pixel is not a smaller profile, it is no profile. Zoomed out that
+   * far, the newest session stays readable and the older ones return as the view gives them
+   * room - which is what every reference TPO board does at depth. */
+  frameCellW = Math.max(frameCellW || 0, 2);
+  const legible = (i) => {
+    const { room } = slotOf(i);
+    return sessions[i].maxCount * frameCellW <= room + 6;
+  };
 
   for (let i = 0; i < sessions.length; i++) {
     const s = sessions[i];
     if (!s.rows.length) continue;
+    if (!legible(i)) continue;
     const next = sessions[i + 1];
     const nextX = next ? geom.barX(next.firstIndex) - geom.barW / 2 : geom.barsW;
 

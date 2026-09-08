@@ -257,9 +257,9 @@ function loadArt(bases, root, again) {
   /* Bounded, but bounded WIDE: the All tab is a seven-thousand-row wall, and the marks ask as
      one names-only batch per 120 - so 180 names covered under a quarter of the wall, and a fast
      scroll kept finding rows the ask never reached (his report: the logos are not there yet
-     when he gets there). 400 is four batched requests; the retry budget below now outlives a
-     slow first answer instead of giving up mid-wall. */
-  const want = [...new Set(bases)].filter((b) => b && !hasArt(b)).slice(0, 400);
+     when he gets there). The whole catalogue's unique bases ask once at open - a dozen coalesced
+     names-only requests - and the retry budget below outlives a slow first answer. */
+  const want = [...new Set(bases)].filter((b) => b && !hasArt(b)).slice(0, 900);
   if (!want.length) return;
   wantArt(want);
   /* Keep looking for a few seconds while the window is open - the server downloads what it did
@@ -601,6 +601,21 @@ function phoneHighlight(text, needle) {
   ];
 }
 
+/* THE VENUES IN THE ORDER A WATCHER RANKS THEM. The All tab sorts by turnover, and turnover is
+ * a field only Hyperliquid publishes - so the top of the list was every Hyperliquid perp while
+ * Bybit and Binance, the venues people actually mean by "the popular one", read alphabetically
+ * from the middle down (his report, verbatim). Venue rank sits between "what is stored" and
+ * "what turns over": local first, then the majors' venues, then the rest by their own numbers. */
+const VENUE_RANK = new Map([
+  ['bybit', 0], ['bybit-spot', 1],
+  ['binance-um', 2], ['binance-cm', 3], ['binance-spot', 4],
+  ['bitget-futures', 5], ['bitget-spot', 6],
+  ['okx-futures', 7], ['okx-spot', 8],
+  ['coinbase', 9], ['bitmex', 10],
+  ['hyperliquid', 11],
+]);
+const venueRank = (id) => VENUE_RANK.get(id) ?? 20;
+
 function openPhoneInstrumentPicker(pairs, current, handlers) {
   let picked = false;
   artAsked = 0;
@@ -641,6 +656,14 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
 
   const list = el('div', 'ipp-list');
   root.appendChild(list);
+  /* Art that arrived while the hand was scrolling goes in when the flick settles - the ask at
+     open covers the whole catalogue, and every other view on the page broadcasts new art, but a
+     scroll is not a reason to rebuild seven thousand rows. */
+  let artTimer = 0;
+  list.addEventListener('scroll', () => {
+    clearTimeout(artTimer);
+    artTimer = setTimeout(() => paintArt(list), 180);
+  }, { passive: true });
 
   /* THE FILTER SHEET: slides from the bottom, rounded top, centred title, plain-text Close,
      a check on the live option, dismissed by tapping out - and it never changes anything
@@ -737,6 +760,7 @@ function openPhoneInstrumentPicker(pairs, current, handlers) {
       }
     }
     rows.sort((a, b) => Number(b.v.local) - Number(a.v.local)
+      || venueRank(a.v.venueId) - venueRank(b.v.venueId)
       || (b.v.dayNotional || 0) - (a.v.dayNotional || 0)
       || a.v.symbol.localeCompare(b.v.symbol));
     if (!rows.length) {

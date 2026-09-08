@@ -51,11 +51,12 @@ export interface Ticker {
  * A caller that knows its market should always pass it. */
 /* HOW OFTEN THE NUMBER IS ALLOWED TO BE NEW.
  *
- * A watchlist is read at a glance, so this is not a tape - but five seconds is long enough that
- * the price on the row is visibly behind the price on the chart beside it, and two panels of the
- * same product disagreeing is the one thing a glance must never have to resolve. Two seconds is
- * one bulk call per venue in that window however many panels are open. */
-const TTL_MS = 2000;
+ * A watchlist is read at a glance, so this is not a tape - but the owner asked for a row that
+ * moves like a ticker, and two seconds reads as a stall next to every other number on the
+ * screen. One second is one bulk call per venue in that window however many panels are open;
+ * the per-call timeouts and the carry below keep a refusing venue from turning that cadence
+ * into a stall. */
+const TTL_MS = 1000;
 /* HOW LONG A PRICE OUTLIVES THE VENUE THAT STOPPED ANSWERING.
  *
  * A refused round used to blank every row of that venue: Hyperliquid rate-limits this box for
