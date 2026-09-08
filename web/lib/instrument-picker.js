@@ -849,6 +849,11 @@ const PHONE_ROWS_MAX = 400;
    * for the sort once per burst of typing. */
   let searchTimer = 0;
   search.addEventListener('input', () => {
+    /* THE VALUE HAS TO LAND IN `query` - the debounce only schedules the repaint. This shipped
+       without the assignment once: the field accepted text, the list answered nothing, and the
+       400-row wall never narrowed - a search that did not search. The desktop picker's own
+       listener (up top) is the shape this one is supposed to mirror. */
+    query = search.value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(repaintList, 140);
   });

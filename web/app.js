@@ -16,7 +16,7 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907v';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907ab';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -918,14 +918,11 @@ function paintTabs() {
   };
   renderTabs(document.getElementById('tabs'), TABS, tabHandlers);
 
-  /* "+ -> New chart" MAKES A CHART, not the start page.
-   *
-   * The sheet's chart answer used to push a `fresh` tab, which is the desktop's view-chooser in
-   * phone clothes - his report: "+ opens a page, then New chart opens THE PAGE AGAIN, I click
-   * chart two times". The chooser is a decision he already made when the chart was new. The last
-   * real chart tab's instrument, period, tick and dress carry across (the same inheritance the
-   * desktop picker's new-tab door gives), the chart TYPE does not; a phone that has never had a
-   * chart at all is the one case the chooser still answers honestly. */
+  /* THE DOCK'S CHART DOOR: back to MY chart. Cloning the last real chart's instrument, period,
+     tick and dress (chart type off, like the desktop picker's new-tab door) is right here - the
+     dock means "where I was", and asking a question there would be friction. The + sheet is the
+     door for something NEW, and it asks instead (sheetNewChart below).
+     A phone that has never had a chart at all is the one case that still lands on the chooser. */
   function openChartTabNow() {
     let src = -1;
     for (let i = TABS.tabs.length - 1; i >= 0; i--) {
@@ -950,6 +947,25 @@ function paintTabs() {
     loadBars();
   }
 
+  /* "+ -> New chart" OPENS THE INSTRUMENTS MENU. The first cut of this cloned the running chart
+     - one tap fewer than the chooser-page detour it replaced, but the market was still MY
+     decision made FOR him: "it opens a new btcusd chart? instruments menu?". So the ask is back,
+     in the picker he already knows - and what the pick returns is a REAL chart tab (the
+     onOpenInstrumentTab dance: cloned for its period, openInstrumentRow writes the instrument,
+     never a fresh chooser page). Two taps, both real decisions, zero pages. */
+  async function sheetNewChart() {
+    if (!S.pairs.length) await loadCatalogue();
+    openInstrumentPicker(S.pairs, null, {
+      onPick: (row) => {
+        TABS.tabs.push({ ...activeTab(), name: '', fresh: true, tpoMode: false, liqMode: false, view: undefined });
+        TABS.active = TABS.tabs.length - 1;
+        saveTabs(TABS, PANEL);
+        openInstrumentRow(row);
+      },
+      onFetch: instrumentFetch,
+    });
+  }
+
   /* THE SAME RECORD, THROUGH THE SAME HANDLERS, in the phone's own row.
    *
    * Not a second tab system: renderMobileTabs is a different DRAWING of `TABS`, and every verb it
@@ -960,11 +976,12 @@ function paintTabs() {
     activePeriod: tabHandlers.activePeriod,
     onSelect: tabHandlers.onSelect,
     onClose: tabHandlers.onClose,
-    /* "+" asks WHAT, then opens it through the doors that already exist. 'chartTab' makes a
-       chart NOW (openChartTabNow above) - the fresh start page was a second page he had to
-       click through; everything else is a view action the hub already calls. */
+    /* "+" asks WHAT, then opens it through the doors that already exist. 'chartTab' opens the
+       instruments menu (sheetNewChart above) and the pick lands as a real chart tab - not a
+       clone he never asked for, not the chooser page; everything else is a view action the hub
+       already calls. */
     onAdd: () => openViewSheet((id) => {
-      if (id === 'chartTab') openChartTabNow();
+      if (id === 'chartTab') sheetNewChart();
       else chromeApi.action(id);
     }),
     /* The same hub the thumb bar opens. The thumb bar belongs to the chart and stands down on a

@@ -40,11 +40,32 @@ async function pick(label) {
   }, label);
   await page.waitForTimeout(1200);
 }
+/* "+ -> New chart": the instruments menu opens; search and tap the first row */
+async function pickNewChart(query) {
+  await page.click('.mtabs-add');
+  await page.waitForSelector('.msheet-row', { timeout: 8000 });
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll('.msheet-row')].find((r) => (r.textContent || '').includes('New chart'));
+    if (!row) throw new Error('no New chart row');
+    row.click();
+  });
+  await page.waitForSelector('.ipp-input', { timeout: 15000 });
+  await page.fill('.ipp-input', query);
+  await page.waitForTimeout(700);
+  await page.evaluate(() => {
+    const row = document.querySelector('button.iprow');
+    if (!row) throw new Error('no picker row');
+    row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    row.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    row.click();
+  });
+  await page.waitForTimeout(1500);
+}
 
-await pick('New chart');
+await pickNewChart('ethusdt');
 let s = await state();
 console.log('after New chart:', JSON.stringify(s));
-ok('+ -> New chart adds a REAL chart (no fresh, no chooser)', s.n === 2 && s.last && !s.last.fresh && !s.last.view && s.last.symbol === 'BTCUSD');
+ok('+ -> New chart: instruments menu, pick lands a REAL chart', s.n === 2 && s.last && !s.last.fresh && !s.last.view && /ETH/i.test(s.last.symbol || ''));
 const chooserGone = await page.evaluate(() => !document.querySelector('.newtab') || document.querySelector('.newtab').hidden);
 ok('no start page after + -> New chart', chooserGone);
 
@@ -56,9 +77,9 @@ await pick('Watchlist');
 s = await state();
 ok('+ -> Watchlist again SWITCHES, no twin tab', s.n === 3 && s.active === 2);
 
-await pick('New chart');
+await pickNewChart('btcusd');
 s = await state();
-ok('+ -> New chart again adds another real chart', s.n === 4 && s.last && !s.last.fresh && !s.last.view);
+ok('+ -> New chart again: another real chart via the menu', s.n === 4 && s.last && !s.last.fresh && !s.last.view && /BTC/i.test(s.last.symbol || ''));
 
 /* the strip's active tab is the new chart and the stage is a chart (no .newtab overlay) */
 const surface = await page.evaluate(() => ({
