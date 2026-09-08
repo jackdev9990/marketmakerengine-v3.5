@@ -283,26 +283,84 @@ const shutSwipe = (row) => {
   if (swiped === row) swiped = null;
 };
 
-/* SWIPE-TO-DELETE, the phone list's grammar: a horizontal slide pulls the row's contents left
- * and a delete plate waits underneath at the right edge. Vertical belongs to the panel's own
- * scroll - the gesture is not claimed until the finger has said which way it means. */
-function attachSwipe(row, inner) {
+/* SWIPE-TO-DELETE and DRAG-TO-REORDER, one finger, two verdicts: a horizontal slide pulls the
+ * row's contents left over its delete plate; a STILL press held ~400ms lifts the row into the
+ * reorder flow (a tick of haptic, then the row follows the finger, the list scrolling blocked
+ * for the gesture's life); vertical motion before the hold means "scroll" and stays the list's
+ * own. The gesture is not claimed until the finger has said which way it means. */
+function attachSwipe(row, inner, onOrder) {
   let from = null;
   let swiping = false;
   let dx = 0;
+  /* the drag half */
+  let holdTimer = null;
+  let dragging = false;
+  let pointerId = null;
+  let dragFromPrev = null;   /* the sibling above when the lift began - did the row land elsewhere? */
+  const stopHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+  const touchVeto = (ev) => {
+    /* Chrome hands a touch's moves to the SCROLL machine and stops sending pointermove, so the
+       reorder is driven from here - the one touch listener that is still listening. The veto
+       keeps the list from scrolling while the row is in the air. */
+    ev.preventDefault();
+    if (!dragging) return;
+    const t = ev.touches[0];
+    if (!t) return;
+    const under = document.elementFromPoint(t.clientX, t.clientY);
+    const over = under && under.closest('.wlp-row');
+    const row = ev.currentTarget;
+    if (over && over !== row) {
+      const r = over.getBoundingClientRect();
+      const after = t.clientY > r.top + r.height / 2;
+      row.parentNode.insertBefore(row, after ? over.nextSibling : over);
+    }
+  };
+  const unblockScroll = () => {
+    row.removeEventListener('touchmove', touchVeto);
+  };
+
   row.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     if (e.target.closest('.wl-del')) return;
     from = { x: e.clientX, y: e.clientY };
     dx = swiped === row ? -SWIPE_W : 0;
     inner.style.transition = 'none';
+    /* A HOLD elects the drag - but only a STILL hold: the timer dies the moment the finger
+       travels, because a moving press is a scroll or a swipe asking to be born instead. */
+    if (onOrder) {
+      pointerId = e.pointerId;
+      stopHold();
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        dragging = true;
+        swiping = false;
+        dragFromPrev = row.previousElementSibling;
+        try { row.setPointerCapture(pointerId); } catch { /* the finger may already be gone */ }
+        row.classList.add('dragging');
+        pulse(18);
+        row.addEventListener('touchmove', touchVeto, { passive: false });
+      }, 400);
+    }
   });
   row.addEventListener('pointermove', (e) => {
-    if (!from) return;
+    if (from == null) return;
     const ddx = e.clientX - from.x;
     const ddy = e.clientY - from.y;
+    if (dragging) {
+      /* REORDER BY PASSING: the row is re-inserted wherever the finger's midpoint crossing
+         says, exactly the desktop's grammar - the DOM is the order, no shadow ghost to track. */
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const over = under && under.closest('.wlp-row');
+      if (over && over !== row && !over.classList.contains('wlp-colhead')) {
+        const r = over.getBoundingClientRect();
+        const after = e.clientY > r.top + r.height / 2;
+        row.parentNode.insertBefore(row, after ? over.nextSibling : over);
+      }
+      return;
+    }
     if (!swiping) {
       if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
       if (Math.abs(ddx) <= Math.abs(ddy)) { from = null; inner.style.transition = ''; return; }
       swiping = true;
       row.classList.add('swiping');
@@ -312,9 +370,21 @@ function attachSwipe(row, inner) {
     inner.style.transform = `translateX(${dx}px)`;
   });
   const finish = () => {
-    if (!from) return;
+    if (from == null) return;
     from = null;
+    stopHold();
     inner.style.transition = '';
+    if (dragging) {
+      dragging = false;
+      row.classList.remove('dragging');
+      unblockScroll();
+      const moved = row.previousElementSibling !== dragFromPrev;
+      dragFromPrev = null;
+      /* A hold is a hold, not a tap: whatever the finger meant, the pair does not open. */
+      row.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
+      if (onOrder && moved) onOrder();
+      return;
+    }
     if (!swiping) return;
     swiping = false;
     row.classList.remove('swiping');
@@ -1543,10 +1613,20 @@ export function renderWatchlistPhone(host, opts) {
   };
   addBtn.addEventListener('click', phoneAddFlow);
 
-  /* DRAG TO ORDER IS GONE WITH THE GRIP. The six-dot handle was the only reorder surface on a
-     phone, and it read as decoration rather than as a control - so it went, and the machinery
-     below went with it. The list's order is the favourites order; the picker's + appends to
-     it, and the desktop panel still drags if a reorder is ever wanted. */
+  /* DRAG TO ORDER IS BACK, WITHOUT THE GRIP. The six-dot handle read as decoration, so the
+     handle is not coming back - the hold is the handle now: press a row, keep it still ~400ms,
+     and it lifts (one haptic tick) into the reorder flow; the drop writes the favourites order.
+     The list's order is still the favourites order; the picker's + still appends to it. */
+  const persistPhoneOrder = () => {
+    const favByNode = new Map();
+    for (const rec of state.cells.values()) favByNode.set(rec.node, rec.favKey);
+    const ordered = [...body.querySelectorAll('.wlp-row')]
+      .map((n) => favByNode.get(n))
+      .filter(Boolean);
+    const rest = phoneFavs().filter((k) => !ordered.includes(k));
+    localStorage.setItem('orderflow.favourites.v1', JSON.stringify([...ordered, ...rest]));
+    window.dispatchEvent(new Event('orderflow.favourites'));
+  };
 
   const paintRows = (rows) => {
     body.innerHTML = '';
@@ -1606,7 +1686,7 @@ export function renderWatchlistPhone(host, opts) {
         if (swiped === b) { shutSwipe(b); return; }
         opts.onOpen && opts.onOpen(r);
       });
-      attachSwipe(b, inner);
+      attachSwipe(b, inner, persistPhoneOrder);
       body.appendChild(b);
       state.cells.set(key, { base, mark, price, chg, node: b, favKey: `${r.venueId}:${r.symbol}`, art: false, last: null, lastPrice: null });
     }

@@ -66,7 +66,7 @@ import { recenterWindows } from './lib/window.js';
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
-import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907ac';
+import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907ad';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260905a';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
@@ -3327,7 +3327,7 @@ function drawPaneChrome(list, plotW) {
  * depend on a font shipping the right symbol. */
 
 /* The overlay legend, top-left of the price pane: one row per active overlay, each with its own
- * gear - the reference's "VWAP Day Ã¢Å¡â„¢" pattern. Panes carry their own gears already; this is the
+ * gear - the reference's "VWAP Day ⚙" pattern. Panes carry their own gears already; this is the
  * same affordance for the indicators that live ON the price pane and so have no header of their
  * own. Rebuilt every frame from what is actually drawn, so it can never advertise a dead overlay. */
 const legendItems = [];
@@ -4000,7 +4000,7 @@ function draw() {
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.font = `12px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
-    ctx.fillText(S.err || (S.loading ? 'loadingÃ¢â‚¬Â¦' : 'no data for this day'), 16, 30);
+    ctx.fillText(S.err || (S.loading ? 'loading…' : 'no data for this day'), 16, 30);
     return;
   }
 
@@ -5222,7 +5222,7 @@ function draw() {
           const merged = mergeText && mergeK > 1;
           const tb = merged ? clusBarOf(b) : b;
           /* THE REFERENCE'S MERGED LADDER SPEAKS DELTA. Zoomed in, its Delta Ladder Profile
-             prints the bidÃƒâ€”ask pair per $1 row ("15k 0" - captured off the real app); zoomed
+             prints the bid×ask pair per $1 row ("15k 0" - captured off the real app); zoomed
              out to merged rows it switches to ONE signed delta per band ("+21.5k", "+34k").
              The flag tells the text pass which voice to use - the merged bar is a summary, and
              a summary of a ladder is its delta. */
@@ -5995,7 +5995,7 @@ function draw() {
          "recording since", not a glitch. */
       const firstIdx = S.oi ? S.oi.findIndex(Boolean) : -1;
       const fromNote = firstIdx > 0 && S.bars[firstIdx]
-        ? ` Ã‚Â· from ${new Date(S.bars[firstIdx].timeStart).toISOString().slice(11, 16)} UTC`
+        ? ` · from ${new Date(S.bars[firstIdx].timeStart).toISOString().slice(11, 16)} UTC`
         : '';
       drawOi(ctx, pane, bars, pg, {
         source: S.oiMeta ? `${S.oiMeta.venue} ${S.oiMeta.market}${fromNote}` : cfg('oi.source'),
@@ -6965,7 +6965,7 @@ const chromeApi = {
           + 'of the period itself.',
       });
     }
-    entries.push({ sep: true }, { label: `${item.title} settingsÃ¢â‚¬Â¦`, action: 's', tone: 'act' });
+    entries.push({ sep: true }, { label: `${item.title} settings…`, action: 's', tone: 'act' });
     showMenuAt({ x: r.right + 4, y: r.top }, entries, (action) => {
       if (action === 's') return openAnySettings(menu.settings);
       if (action && action.startsWith('p:')) {
@@ -7266,7 +7266,7 @@ function statusFields() {
   }
   const clock = new Date().toISOString().slice(11, 19);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  /* The chevron is drawn, not typed: the 'Ã¢Å’â€ž' glyph sat at whatever baseline the font chose,
+  /* The chevron is drawn, not typed: the '⌄' glyph sat at whatever baseline the font chose,
      which is the kind of detail a trained eye reads as generated. */
   const CHEV = '<span class="sb-chev"></span>';
   const barLabel = periodLabel();
@@ -7303,7 +7303,7 @@ function statusFields() {
        set to "40" can be drawing $4.00 rows and $0.40 rows, and a ladder compared across that
        gap disagrees on every rung while both are right. The dollar figure was already in the
        tooltip; a number you have to hover for is a number nobody checks. */
-    sbTick: chartOnly(`Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> Ã‚Â· <b>${esc(barLabel)}</b>`),
+    sbTick: chartOnly(`Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> · <b>${esc(barLabel)}</b>`),
     /* THE PROFILE'S LAYERS, reported only while a profile is on screen.
        `on` rides alongside the label so the bar can show which of the three are live without the
        chart having to send a second message or the shell having to read the settings tree. An
@@ -7373,7 +7373,7 @@ function chrome() {
   if (S.market) {
     const mkt = document.createElement('span');
     mkt.className = 'mkt';
-    mkt.textContent = ` Ã‚Â· ${S.market}`;
+    mkt.textContent = ` · ${S.market}`;
     vb.append(mkt);
   }
 
@@ -7382,7 +7382,7 @@ function chrome() {
   paintTfQuick();
   /* The caret stays a caret - a DRAWN one. When a NON-TIME type runs, nothing in the quick row
    * is lit, so the label carries the state as text; the chevron is the same Lucide glyph as
-   * every other dropdown's, not a 'Ã¢â€“Â¾' character at the font's mercy. */
+   * every other dropdown's, not a '▾' character at the font's mercy. */
   {
     const tfB = $('tfBtn');
     /* A time period OUTSIDE the quick row (30m, 90m, 2h) lights nothing there, so the caret
@@ -9467,7 +9467,7 @@ const api = {
     }
     if (kind === 'addAlert') {
       const at = Number.isFinite(S.menuAt) ? S.menuAt : Replay.visible(S.bars).at(-1)?.close;
-      return Number.isFinite(at) ? `Add alert at ${full(at, 1)}Ã¢â‚¬Â¦` : null;
+      return Number.isFinite(at) ? `Add alert at ${full(at, 1)}…` : null;
     }
     if (kind === 'clearDrawings') {
       const n = Tools.items().length;
@@ -9863,7 +9863,7 @@ const api = {
     } else if (name === 'trackWallet') {
       /* Any Hyperliquid account, by address - the wallet inspector's front door. The liq-level
          rows open it on click; this is for the address you brought with you. */
-      askText('Track a wallet', 'Hyperliquid address (0xÃ¢â‚¬Â¦)', '').then((addr) => {
+      askText('Track a wallet', 'Hyperliquid address (0x…)', '').then((addr) => {
         if (addr) openWallet(addr.trim());
       });
     } else if (name === 'shortcuts') {
@@ -9898,7 +9898,7 @@ function instrumentFetch(v, pair, row) {
       tick: 0, tf: 1,
     }),
   );
-  status.innerHTML = '<em class="fetch">startingÃ¢â‚¬Â¦</em>';
+  status.innerHTML = '<em class="fetch">starting…</em>';
   es.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
@@ -11603,7 +11603,7 @@ for (const [id, title, key] of [
  * fallback everywhere else. Two icon vocabularies on one toolbar, and the winning one was the
  * host operating system's, so on Windows the chrome wore Control Panel's gear beside Lucide's
  * drawing tools. A product that borrows the OS's icons on a web page reads as a utility someone
- * bundled, and on a Mac the same toolbar fell back to Ã¢Å¡â„¢ and Ã¢Å“Å½ rendered by whatever symbol font
+ * bundled, and on a Mac the same toolbar fell back to ⚙ and ✎ rendered by whatever symbol font
  * happened to be first - which is worse, because some ship them as colour emoji.
  *
  * One set, drawn at one weight, on every platform. Same pattern the phone bar already used. */
@@ -11771,7 +11771,7 @@ if (PANEL) {
    * nothing down the left, and no control on screen to change either, because the controls are
    * what bare removes.
    *
-   * THE EVIDENCE IS THE SAVED TAB, NOT THE ONE IN MEMORY. Both cases arrive with `view=Ã¢â‚¬Â¦&bare=1`,
+   * THE EVIDENCE IS THE SAVED TAB, NOT THE ONE IN MEMORY. Both cases arrive with `view=…&bare=1`,
    * so the query cannot tell them apart - but a cell that was handed an instrument WROTE a tab for
    * this panel, and a view cell that has never been anything else has no record at all. loadTabs
    * hides that by falling back to a default BTCUSD tab, which names a symbol and carries no view;

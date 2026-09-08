@@ -441,6 +441,21 @@ export function bandOf(candleLo, candleHi, awayCap = 0.12, trim = 0.08) {
   if (Number.isFinite(candleLo)) lo = Math.min(lo, candleLo);
   if (Number.isFinite(candleHi)) hi = Math.max(hi, candleHi);
   if (!(hi > lo)) return null;
+  /* THE CANDLES KEEP A QUARTER OF THE AXIS. The ladder runs by per cents around the mark and the
+     candles by fractions of one - at the ladder's natural scale the candles compressed into a
+     sliver at the bottom edge, and the map read as confetti with no chart in it (his report:
+     "can't see the ... candles"). When the ladder outgrows ~3.5x the candle range, the band is
+     drawn back toward the mark until the candles own 28% of it: nearest levels survive, the far
+     reach does not, and the chart is a chart again. */
+  if (Number.isFinite(candleLo) && Number.isFinite(candleHi) && candleHi > candleLo) {
+    const span = hi - lo;
+    const minShare = 0.28;
+    if (span > 0 && candleHi - candleLo < minShare * span) {
+      const k = ((candleHi - candleLo) / minShare) / span;
+      lo = mark - (mark - lo) * k;
+      hi = mark + (hi - mark) * k;
+    }
+  }
   const pad = (hi - lo) * 0.04;
   return [lo - pad, hi + pad];
 }
