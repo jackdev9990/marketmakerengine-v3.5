@@ -166,7 +166,7 @@
     "verify:refcard": "node tools/verify-refcard.mjs"
   },
   "devDependencies": {
-    "@nktkas/hyperliquid": "^0.32.2",
+    "@nktkas/hyperliquid": "^0.33.3",
     "@phosphor-icons/core": "^2.1.1",
     "@types/node": "^22.10.2",
     "canvas": "^3.2.3",

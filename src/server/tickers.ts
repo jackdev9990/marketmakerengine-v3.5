@@ -196,7 +196,14 @@ async function hyperliquid(out: Map<string, Ticker>): Promise<void> {
       hlDexNames = [];
     }
   }
+  /* AND THE WHOLE LOOP IS ON A CLOCK. Each dex ask is bounded above, but the loop is
+     sequential - with a builder-dex list N long, one cold round could stack N timeouts into a
+     single answer, and the first caller after a boot waits through all of them. Seven seconds
+     from the loop's start, dexes that have not answered yet simply miss this round; the carry
+     (CARRY_MS) holds their rows from the last round that did answer. */
+  const started = Date.now();
   for (const dex of ['', ...hlDexNames]) {
+    if (Date.now() - started > 7000) break;
     try {
       const j = (await post(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' })) as any;
       const universe = j?.[0]?.universe;
