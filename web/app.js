@@ -3138,6 +3138,9 @@ const PANE_GROUP = { vol: 'vol', tc: 'tc', dbars: 'dbars', oi: 'oi', nl: 'nl', n
 const PANE_CHIP = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
 const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : PANE_CHIP[id] || id);
 let paneHits = [];
+/* The + on the crosshair's price tag - its hit box, in canvas coordinates, set while the tag is
+   drawn and cleared with the frame. See the pointerdown handler for the other half. */
+let cursorPlusHit = null;
 let paneDrag = null;
 /* How near the seam counts as ON it, for the grab and for the cursor alike. */
 const COL_SEAM_PX = 6;
@@ -3929,6 +3932,8 @@ function draw() {
      way to find a pane header's screen position on the canvas. One closure per frame, read only. */
   globalThis.__panes = () => ({ list: L.list, timeY: L.timeY, axisW: AXIS_W, plotW });
   globalThis.__hit = (x, y) => paneHitAt(x, y);
+  /* The + hit box belongs to this frame's crosshair tag; the tag sets it if it draws. */
+  cursorPlusHit = null;
 
   /* Replay withholds the future rather than dimming it: a dimmed bar still shows where price
    * went, which defeats the exercise. Applied once, HERE, upstream of the viewport - so the price
@@ -6283,7 +6288,7 @@ function draw() {
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
         if (cfg('grid.showMouseCoordinate')) {
-          axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink);
+          axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink, null, null, false, true);
         }
       }
       const hb = Replay.visible(S.bars)[S.hover];
@@ -6695,7 +6700,7 @@ function axisTagH(sizeOverride) {
   return (hpx % 2 ? hpx + 1 : hpx) / grid.dpr;
 }
 
-function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare) {
+function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare, plus) {
   /* The axis font is the default; a caller that owns its own label size may say so. The VWAP does
      - the reference gives its window a "Font size labels" control, and a level you size positions
      off is exactly the one someone wants bigger than the axis furniture around it. */
@@ -6729,12 +6734,33 @@ function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare) {
     }
   }
 
+  let tx = left + 5;
+  if (plus) {
+    /* THE ALERT SEED. A small + on the tag's left edge: tapping it drops an alert at exactly the
+       tagged price - no dialog, no form; the line appears and can be dragged or edited later.
+       The hit box is registered alongside (cursorPlusHit), same space the pointer handlers use. */
+    const cxx = left + 12;
+    const cyy = top + h / 2;
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = Math.max(1, grid.hair * 1.5);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cxx - 3.5, cyy);
+    ctx.lineTo(cxx + 3.5, cyy);
+    ctx.moveTo(cxx, cyy - 3.5);
+    ctx.lineTo(cxx, cyy + 3.5);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+    tx = left + 21;
+    cursorPlusHit = { x: left, y: top, w: 22, h };
+  }
+
   ctx.fillStyle = fg;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   const m = ctx.measureText(text);
   const cap = m.actualBoundingBoxAscent > 0 ? m.actualBoundingBoxAscent : size * 0.72;
-  ctx.fillText(text, grid.snap(left + 5), grid.snap(top + (h + cap) / 2));
+  ctx.fillText(text, grid.snap(tx), grid.snap(top + (h + cap) / 2));
 }
 
 /* The axis tag's outline: square against the axis it is welded to, rounded on the two corners
@@ -8149,6 +8175,28 @@ cv.addEventListener('pointerdown', (e) => {
     /* The TPO width stepper the profile layer draws on the chart. Same contract as a legend row:
        the renderer says where its targets are, the chart routes the press. */
     if (tpoControlAt(e.clientX - r0.left, e.clientY - r0.top, e.shiftKey)) return;
+  }
+
+  /* THE PLUS ON THE CROSSHAIR'S PRICE TAG. Held readout or pinned cross, the price label on the
+     axis carries a small + on its left edge: a press on it drops an alert at exactly the tagged
+     price - no dialog, no form. The line appears where the + stands and from there it is the
+     ordinary alert: draggable along the axis, editable through its own dialog. Checked before
+     the cross grab, or the tap that meant "alert here" would first drag the cross to the +. */
+  if (cursorPlusHit) {
+    const rc = rectOf();
+    const cx = e.clientX - rc.left;
+    const cy = e.clientY - rc.top;
+    if (cx >= cursorPlusHit.x - 4 && cx <= cursorPlusHit.x + cursorPlusHit.w + 4
+      && cy >= cursorPlusHit.y - 6 && cy <= cursorPlusHit.y + cursorPlusHit.h + 6) {
+      const gp = S.toolGeom
+        ? S.toolGeom.priceOfY(Math.max(0, Math.min(S.toolGeom.priceH, cy)))
+        : null;
+      if (gp != null) {
+        Alerts.add(gp, S.bars.at(-1)?.close ?? gp);
+        if (navigator.vibrate) { try { navigator.vibrate(10); } catch { /* not permitted */ } }
+      }
+      return;
+    }
   }
 
   /* The first thing any new touch does is cancel the old glide. A chart still coasting when you

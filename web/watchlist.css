@@ -124,21 +124,53 @@
 
 .wl-body { flex: 1 1 auto; min-height: 0; overflow: auto; outline: 0; }
 .wl-row {
-  display: flex;
+  position: relative;
+  overflow: hidden;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px 0 8px;
   height: 28px;
   font: var(--t-md) var(--ui);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   user-select: none;
+  /* Horizontal belongs to the swipe; vertical stays the panel's own scroll. Without this the
+     browser claims the first horizontal pixels for a scroll attempt nobody wanted. */
+  touch-action: pan-y;
 }
+/* The row's contents ride one inner box so they can SLIDE over the delete plate that waits
+   underneath - the plate is a child of the row, the slide is a transform on the box above it. */
+.wl-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 8px;
+  width: 100%;
+  height: 100%;
+  background: var(--panel);
+  transition: transform 160ms var(--ease);
+}
+.wl-row.swiping .wl-in { transition: none; }
+.wl-del {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 12px 0 0;
+  background: var(--sell, #ef5350);
+  color: #fff;
+  border: 0;
+  cursor: pointer;
+  font: var(--t-md) var(--ui);
+  -webkit-tap-highlight-color: transparent;
+}
+.wl-del:active { filter: brightness(1.12); }
 /* `display: flex` on the row beats the browser's own `[hidden] { display: none }`, so the filter
    set hidden on rows that then stayed on screen - the search box looked broken while doing exactly
    what it was told. Any class that sets display has to answer hidden itself. */
 .wl-row[hidden] { display: none; }
-.wl-row:hover { background: var(--sel); }
+.wl-row:hover .wl-in { background: var(--sel); }
 /* The row the panel is standing on is RINGED rather than filled, so a selection and a hover can be
    read at the same time - which is what keyboard navigation over a list under a pointer needs. */
 .wl-row.on { box-shadow: inset 0 0 0 1px var(--line-2); }

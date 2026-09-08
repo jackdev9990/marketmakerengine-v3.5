@@ -270,6 +270,61 @@ function drawSpark(cv, pts) {
 }
 
 let state = null;   // one mount at a time; the view owns the panel
+/* The row whose delete plate is showing - one at a time, like every list that does this. A
+   second slide closes the first; a tap anywhere else on the row closes its own. */
+let swiped = null;
+const SWIPE_W = 84;
+
+const shutSwipe = (row) => {
+  row.classList.remove('swiped');
+  const i = row.querySelector('.wl-in');
+  if (i) i.style.transform = '';
+  if (swiped === row) swiped = null;
+};
+
+/* SWIPE-TO-DELETE, the phone list's grammar: a horizontal slide pulls the row's contents left
+ * and a delete plate waits underneath at the right edge. Vertical belongs to the panel's own
+ * scroll - the gesture is not claimed until the finger has said which way it means. */
+function attachSwipe(row, inner) {
+  let from = null;
+  let swiping = false;
+  let dx = 0;
+  row.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (e.target.closest('.wl-del')) return;
+    from = { x: e.clientX, y: e.clientY };
+    dx = swiped === row ? -SWIPE_W : 0;
+    inner.style.transition = 'none';
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    const ddx = e.clientX - from.x;
+    const ddy = e.clientY - from.y;
+    if (!swiping) {
+      if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
+      if (Math.abs(ddx) <= Math.abs(ddy)) { from = null; inner.style.transition = ''; return; }
+      swiping = true;
+      row.classList.add('swiping');
+      if (swiped && swiped !== row) shutSwipe(swiped);
+    }
+    dx = Math.max(-SWIPE_W, Math.min(0, (swiped === row ? -SWIPE_W : 0) + ddx));
+    inner.style.transform = `translateX(${dx}px)`;
+  });
+  const finish = () => {
+    if (!from) return;
+    from = null;
+    inner.style.transition = '';
+    if (!swiping) return;
+    swiping = false;
+    row.classList.remove('swiping');
+    const open = dx < -SWIPE_W / 2;
+    inner.style.transform = open ? `translateX(${-SWIPE_W}px)` : '';
+    row.classList.toggle('swiped', open);
+    swiped = open ? row : null;
+  };
+  row.addEventListener('pointerup', finish);
+  row.addEventListener('pointercancel', finish);
+}
 
 /**
  * @param {HTMLElement} host
@@ -579,6 +634,7 @@ function markFor(base) {
 function build() {
   const { body } = state;
   body.innerHTML = '';
+  swiped = null;
   state.cells.clear();
 
   /* THE VENUE IS ONLY NAMED WHEN IT DISAMBIGUATES. A row that says BTCUSD and a row that says
@@ -597,6 +653,23 @@ function build() {
     row.tabIndex = -1;
     row.title = `${r.symbol} on ${r.venue}${r.market ? ` (${r.market})` : ''}`;
 
+    /* THE SWIPE REVEALS THE DELETE. The row's contents slide left inside an overflow-hidden row
+       and a delete plate waits underneath at the right edge - the grammar every list on a phone
+       speaks, and the delete this panel otherwise offered only through a context menu a finger
+       cannot reach. `startDrag` arbitrates: a horizontal gesture slides, a vertical one reorders. */
+    const inner = el('div', 'wl-in');
+    const del = el('button', 'wl-del');
+    del.type = 'button';
+    del.setAttribute('aria-label', `Delete ${r.symbol}`);
+    del.appendChild(lucide('trash', 15));
+    del.appendChild(el('span', 'wl-del-label', 'Delete'));
+    del.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (swiped === row) swiped = null;
+      remove(key);
+    });
+    row.append(del, inner);
+
     const base = baseOf(r.symbol);
     const sym = el('span', 'wl-sym');
     const mark = markFor(base);
@@ -606,24 +679,35 @@ function build() {
        BNBUSDT at one weight is one texture; given the join, it is three names. */
     sym.appendChild(setTicker(el('span', 'wl-name'), r.symbol, base));
     if ((seen.get(r.symbol) || 0) > 1) sym.appendChild(el('span', 'wl-venue', r.venue));
-    row.appendChild(sym);
+    inner.appendChild(sym);
 
     const last = el('span', 'wl-last', '–');
-    row.appendChild(last);
+    inner.appendChild(last);
     const chg = el('span', 'wl-chg', '–');
-    row.appendChild(chg);
+    inner.appendChild(chg);
     const pct = el('span', 'wl-pct', '–');
-    row.appendChild(pct);
+    inner.appendChild(pct);
 
     const sparkCell = el('span', 'wl-spark');
     const cv = document.createElement('canvas');
     sparkCell.appendChild(cv);
-    row.appendChild(sparkCell);
+    inner.appendChild(sparkCell);
 
     const vol = el('span', 'wl-vol', '–');
-    row.appendChild(vol);
+    inner.appendChild(vol);
 
-    row.addEventListener('click', () => { select(key); open(r); });
+    row.addEventListener('click', () => {
+      /* A tap on an opened row closes it rather than trading instruments - the plate is in the
+         way of the thing the tap meant, so the first tap puts it away. */
+      if (swiped === row) {
+        inner.style.transform = '';
+        row.classList.remove('swiped');
+        swiped = null;
+        return;
+      }
+      select(key);
+      open(r);
+    });
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1108,35 +1192,75 @@ function onKey(e) {
  * asking someone to arrange rows they cannot all see, into an order the next sort discards. */
 function startDrag(e, key) {
   if (e.button !== 0 || state.prefs.sort || state.filter) return;
+  /* The delete plate is a button, not a handle - a press on it must not slide the row away
+     from under the very tap that means "delete". */
+  if (e.target.closest('.wl-del')) return;
   const rec = state.cells.get(key);
   if (!rec) return;
+  const row = rec.row;
+  const inner = row.querySelector('.wl-in');
   const from = { x: e.clientX, y: e.clientY };
-  let armed = false;
+  /* Swipe and reorder share one finger, so the gesture's DIRECTION elects the mode: horizontal
+     slides the row over its delete plate, vertical lifts it into the reorder flow. Until one
+     wins, nothing has been decided - a tap stays a tap. */
+  let mode = null;
+  let dx = 0;
+  const base = swiped === row ? SWIPE_W : 0;
+
+  const shut = (r) => {
+    r.classList.remove('swiped');
+    const i = r.querySelector('.wl-in');
+    if (i) i.style.transform = '';
+  };
 
   const move = (ev) => {
-    if (!armed) {
-      if (Math.abs(ev.clientY - from.y) < 4 && Math.abs(ev.clientX - from.x) < 4) return;
-      armed = true;
-      /* A FOLDED SECTION CANNOT BE DRAGGED FOLDED. Its rows are off screen and positional, so
-         moving the heading alone would leave them behind under whatever heading they landed
-         under - the one arrangement the record cannot describe. It opens, then it moves. */
-      if (rec.sec && state.folded.has(rec.sec)) toggleSection(rec.sec);
-      rec.row.classList.add('dragging');
-      state.wrap.classList.add('wl-dragging');
+    const dxT = ev.clientX - from.x;
+    const dyT = ev.clientY - from.y;
+    if (!mode) {
+      if (Math.abs(dxT) < 8 && Math.abs(dyT) < 4) return;
+      if (Math.abs(dxT) > Math.abs(dyT) * 1.2 && inner) {
+        mode = 'swipe';
+        if (swiped && swiped !== row) shut(swiped);
+        row.classList.add('swiping');
+      } else if (Math.abs(dyT) >= 4 || !inner) {
+        mode = 'reorder';
+        /* A FOLDED SECTION CANNOT BE DRAGGED FOLDED. Its rows are off screen and positional, so
+           moving the heading alone would leave them behind under whatever heading they landed
+           under - the one arrangement the record cannot describe. It opens, then it moves. */
+        if (rec.sec && state.folded.has(rec.sec)) toggleSection(rec.sec);
+        row.classList.add('dragging');
+        state.wrap.classList.add('wl-dragging');
+      } else return;
+    }
+    if (mode === 'swipe') {
+      dx = Math.max(-SWIPE_W, Math.min(0, base + dxT));
+      inner.style.transform = `translateX(${dx}px)`;
+      return;
     }
     const under = document.elementFromPoint(ev.clientX, ev.clientY);
     const over = under && under.closest('.wl-row');
-    if (!over || over === rec.row || over.classList.contains('wl-colhead')) return;
+    if (!over || over === row || over.classList.contains('wl-colhead')) return;
     const r = over.getBoundingClientRect();
     const after = ev.clientY > r.top + r.height / 2;
-    state.body.insertBefore(rec.row, after ? over.nextSibling : over);
+    state.body.insertBefore(row, after ? over.nextSibling : over);
   };
 
   const up = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
-    if (!armed) return;
-    rec.row.classList.remove('dragging');
+    window.removeEventListener('pointercancel', up);
+    if (mode === 'swipe') {
+      row.classList.remove('swiping');
+      const open = dx < -SWIPE_W / 2;
+      inner.style.transform = open ? `translateX(${-SWIPE_W}px)` : '';
+      row.classList.toggle('swiped', open);
+      swiped = open ? row : null;
+      /* A swipe is a click that travelled: swallow the click it would otherwise fire. */
+      row.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
+      return;
+    }
+    if (mode !== 'reorder') { if (swiped && swiped !== row) shut(swiped); return; }
+    row.classList.remove('dragging');
     state.wrap.classList.remove('wl-dragging');
     /* The DOM is the order now, so the stored list is read back off it rather than tracked in
        parallel - two records of one order is how they end up disagreeing. */
@@ -1145,11 +1269,12 @@ function startDrag(e, key) {
     saveWatchlist(state.rows);
     order();
     /* A drag is a click that travelled: swallow the click it would otherwise fire. */
-    rec.row.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
+    row.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
   };
 
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
 }
 
 /* ------------------------------------------------------------------ data */
@@ -1421,6 +1546,7 @@ export function renderWatchlistPhone(host, opts) {
 
   const paintRows = (rows) => {
     body.innerHTML = '';
+    swiped = null;
     state.cells.clear();
     if (!rows.length) {
       body.appendChild(listState({
@@ -1436,6 +1562,22 @@ export function renderWatchlistPhone(host, opts) {
       const key = `${r.venue}:${r.market}:${r.symbol}`;
       const b = el('button', 'wlp-row');
       b.type = 'button';
+      /* THE SWIPE REVEALS THE DELETE - the same plate-under-slide as every list on a phone. The
+         plate is a span (a button inside a button is HTML nobody should have to parse); the row
+         keeps its tap, and a tap on an opened row closes the plate instead of trading. */
+      const inner = el('span', 'wl-in');
+      const del = el('span', 'wl-del');
+      del.setAttribute('role', 'button');
+      del.setAttribute('aria-label', 'Delete pair');
+      del.appendChild(lucide('trash', 15));
+      del.appendChild(el('span', 'wl-del-label', 'Delete'));
+      del.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (swiped === b) swiped = null;
+        const favs = phoneFavs().filter((k) => k !== `${r.venueId}:${r.symbol}`);
+        localStorage.setItem('orderflow.favourites.v1', JSON.stringify(favs));
+        window.dispatchEvent(new Event('orderflow.favourites'));
+      });
       const base = baseOf(phoneBareSym(r.symbol));
       const mark = phoneMark(r, alerts);
       const id = el('span', 'wlp-id');
@@ -1449,10 +1591,13 @@ export function renderWatchlistPhone(host, opts) {
       /* NO GRIP ON A ROW. The six-dot handle read as decoration and cost the row its right edge
          (his ask: take the dots off). The order it moved is the favourites order; a row's only
          gesture is the tap it always was, and the numbers sit at the edge where they belong. */
-      b.appendChild(mark);
-      b.appendChild(id);
-      b.appendChild(nums);
-      b.addEventListener('click', () => opts.onOpen && opts.onOpen(r));
+      inner.append(mark, id, nums);
+      b.append(del, inner);
+      b.addEventListener('click', () => {
+        if (swiped === b) { shutSwipe(b); return; }
+        opts.onOpen && opts.onOpen(r);
+      });
+      attachSwipe(b, inner);
       body.appendChild(b);
       state.cells.set(key, { base, mark, price, chg, node: b, favKey: `${r.venueId}:${r.symbol}`, art: false, last: null, lastPrice: null });
     }

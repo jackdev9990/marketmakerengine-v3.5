@@ -1929,8 +1929,12 @@
   /* .wl-phone .wl-head geometry now comes from the shared .panel-head base. */
   :root[data-mobile] .wlp-title { font-size: 17px; font-weight: 700; color: var(--ink); }
   :root[data-mobile] .wl-phone .wlp-body { flex: 1 1 auto; overflow-y: auto; padding: var(--gap-sec, 24px) 0 12px; }
-  :root[data-mobile] .wlp-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--mx, 16px); background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
-  :root[data-mobile] .wlp-row:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  :root[data-mobile] .wlp-row { position: relative; overflow: hidden; touch-action: pan-y; width: 100%; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
+  :root[data-mobile] .wlp-row .wl-in { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--mx, 16px); background: var(--bg); transition: transform 160ms ease-out; }
+  :root[data-mobile] .wlp-row.swiping .wl-in { transition: none; }
+  :root[data-mobile] .wlp-row:active .wl-in { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  :root[data-mobile] .wlp-row .wl-del { position: absolute; top: 0; right: 0; bottom: 0; width: 84px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 14px 0 0; background: var(--sell-hi, #f23645); color: #fff; border: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
+  :root[data-mobile] .wlp-row .wl-del:active { filter: brightness(1.12); }
   :root[data-mobile] .wlp-row.dragging { position: relative; z-index: 2; background: var(--panel, #14151d); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
   :root[data-mobile] .wlp-mark { flex: 0 0 auto; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: visible; display: grid; place-items: center; }
   :root[data-mobile] .wlp-mark.art .wlp-ini { display: none; }
