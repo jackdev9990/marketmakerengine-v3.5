@@ -616,17 +616,22 @@
      A right padding the width of the cluster lets the final icon scroll fully into the clear,
      and the mask below is the affordance the fade alone never was. */
   .mb-scroll {
-    padding-right: 150px;
+    padding-right: 10px;
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l, 0px));
     mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l, 0px));
   }
   /* The left hairline of glass appears only once the row has moved: at rest the bar reads as a
      bar, mid-scroll it explains itself - there is more to the right, and this is where it went. */
   .mb-scroll.scrolled { --fade-l: 18px; }
-  /* THE PINNED START, mirror of mb-end: the instrument and the period never slide - the two
-     things that name the chart are reached without looking, so they stand still on the bar's own
-     glass while the strip to their right scrolls beneath this edge. */
+  /* THE PINNED START, welded from INSIDE the scroller: the instrument and the period never
+     slide - the two things that name the chart are reached without looking. `position: sticky`
+     pins them to the left edge of the row while the verbs scroll beneath, and - the reason this
+     replaced a pinned sibling - the end cluster is no longer squeezed off a 390-point screen by
+     the start's width. The ground is opaque so content passing under never shows through. */
   .mb-start {
+    position: sticky;
+    left: 0;
+    z-index: 2;
     display: flex;
     align-items: center;
     /* THREE GLUED, HUGGING: pair, period and tick. No gap of the row's own - the groups carry
@@ -634,20 +639,21 @@
        the frame is as narrow as the chips themselves allow. */
     gap: 0;
     flex: 0 0 auto;
-    padding: 0 2px 0 4px;
-    background: linear-gradient(to left, transparent, var(--bg) 14px);
+    padding: 0 6px 0 4px;
+    background: var(--bg);
     box-shadow: 10px 0 12px -8px color-mix(in srgb, var(--bg) 90%, transparent);
   }
+  /* THE END CLUSTER RIDES THE ROW: more, undo and full screen are reached by scrolling right,
+     which is the behaviour he asked for by name. A hairline on its left says where the verbs
+     stop and the navigation begins. */
   .mb-end {
     display: flex;
     align-items: center;
     gap: 2px;
     flex: 0 0 auto;
     padding: 0 6px 0 4px;
-    /* The glass under it is the bar's, so what scrolls past goes UNDER these rather than
-       through them; the hairline says where the row ends. */
-    background: linear-gradient(to right, transparent, var(--bg) 14px);
-    box-shadow: -10px 0 12px -8px color-mix(in srgb, var(--bg) 90%, transparent);
+    margin-left: 4px;
+    border-left: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
   }
   .mobilebar button {
     flex: 0 0 auto;

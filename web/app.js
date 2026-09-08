@@ -4930,17 +4930,11 @@ function draw() {
              it is on the scale two inches to its right - see priceText in markers.js. */
           S.priceDp)
         : null;
-      /* ON A PHONE THE NAME TAG SITS AGAINST THE AXIS, which is the one thing about these levels
-       * that changes with the screen.
-       *
-       * The left end is right on a desktop and the owner settled it there himself: the price axis
-       * and its tags are already on the right, and the left end of a level line is empty. On a
-       * 390-point phone there is no empty left end - the plot is 300 points wide, eight levels
-       * print eight name tags down the middle of it, and the chart is read through them. The
-       * reference for a phone is TradingView's own app, which prints the name hard against the
-       * scale with the price tag beside it on the scale, and that is what he sent a picture of.
-       * Per-level overrides still win: this is the chart-wide answer they resolve against. */
-      if (PHONE && mcfg) mcfg.labelSide = 'Right end';
+      /* LABEL SIDE FOLLOWS THE SETTING on every screen now. There was a phone override here -
+       * "Right end", tags hard against the axis, TradingView's phone picture - and the owner has
+       * sent it back: the tags belong at the LEFT end of their dashed lines, where the level
+       * starts, not parked on the scale. `mrk.labelSide` (default Left end) rules everywhere;
+       * per-level overrides still win over it. */
       /* One bar per completed day, fetched once per instrument, joined to the chart's own bars at
          the live edge. Without it the month levels were the high and low of whatever the chart
          happened to have loaded - a week, on a 15m chart - and the previous week and previous
@@ -11095,18 +11089,19 @@ if (mobilebar && PHONE) {
     const bar = $('bar');
     if (scroll && bar) {
       /* PAIR, PERIOD AND TICK ARE GLUED - the owner's rule: the three controls that NAME and SIZE
-         the chart stand still at the left edge and never slide, hugging each other, and everything
-         to their RIGHT (draw, style, studies) is the strip that moves left-to-right. Same reasoning
-         as mb-end below: a row that can scroll must not be able to scroll the chart's identity out
-         of the world - and the tick is sized as often as the period, so it belongs at the thumb
-         with the other two, not out where a scroll can lose it. */
+         the chart stand still at the left edge and never slide, hugging each other. They are a
+         STICKY child of the scroller now, not a sibling beside it: on a 390-point phone the
+         glued start plus a pinned end cluster were wider than the screen together, and the end
+         cluster - undo, full screen - hung half off the edge, untouchable (his report). Sticky
+         keeps the three visually welded to the left while the strip they sit in scrolls the
+         verbs - and now the whole rest of the row - left-to-right under them. */
       const start = document.createElement('div');
       start.className = 'mb-start';
       for (const sel of ['.sym-group', '.tf-group', '.stepper']) {
         const node = bar.querySelector(sel);
         if (node) start.appendChild(node);
       }
-      scroll.parentElement.insertBefore(start, scroll);
+      scroll.insertBefore(start, scroll.firstChild);
       /* The toolbar has nothing left that a phone can reach, so it stands down entirely - see
          mobile.css. The class rather than a style, so the sheet owns the decision. */
       document.body.classList.add('bar-at-thumb');

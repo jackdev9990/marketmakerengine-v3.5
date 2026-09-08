@@ -365,10 +365,10 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     s.tags = [];
       /* NAME PLATES DRAW ON A PHONE TOO. They were once dropped here - "the line, its colour and
        its price on the axis are enough at 390 points" - but the price on the axis is opt-in, so
-       the gate could leave a phone level as a bare dash with NOTHING saying what it is. And
-       app.js docks the plates against the axis on a phone (cfg.labelSide 'Right end'), which is
-       the TradingView-mobile look, not the mid-chart clutter this gate was guarding against.
-       A level's name belongs to its line on every screen. */
+       the gate could leave a phone level as a bare dash with NOTHING saying what it is. (App.js
+       briefly docked the plates against the axis on a phone - cfg.labelSide 'Right end' - and
+       has sent them back: the setting rules on every screen now.) A level's name belongs to its
+       line on every screen. */
     if (s.P.labels) {
       s.tags.push({
         kind: 'label',

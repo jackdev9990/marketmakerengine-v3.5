@@ -9,26 +9,19 @@ def sub(path, pairs):
         t = t.replace(old, new, 1)
     io.open(path, 'w', encoding='utf-8', newline='').write(t)
 
-# SESSION 19 final recipe, as it actually landed: chart.html, mobile.css and watchlist.css ride
-# to y (w and x existed for minutes mid-session while panes.js and the watchlist swipe were being
-# iterated), app.js v -> y, panes.js s -> y (iterated heavily the same day), watchlist-view.js
-# v -> y (its own import stamp lives in newtab.js - newtab.js itself is stamped by chart.html's
-# __REL fetch chain). fpbs-dialog.js ships no-cache (unversioned import).
-# Next letters after this run: everything on y -> z.
+# SESSION 19c recipe, as it actually landed: the bottom bar rebuild (end cluster into the scroll
+# row, glued start sticky) and the marker label side following the setting on every screen.
+# chart.html __REL y -> z, app.js v y -> z, watchlist.css y -> z (chart.html's reference moved
+# with it), mobile.css y -> z. panes.js STAYS y, watchlist-view.js STAYS y - untouched this run.
+# markers.js ships unversioned through opt() (no-cache), like fpbs-dialog.js - its comment fix
+# needed no stamp.
+# Next letters after this run: chart/app/mobile/watchlist on z, panes + watchlist-view on y.
 sub('web/chart.html', [
-    ('window.__REL = \'20260907v\';', 'window.__REL = \'20260907y\';'),
-    ('/app.js?v=20260907v', '/app.js?v=20260907y'),
-    ('/mobile.css?v=20260907v', '/mobile.css?v=20260907y'),
-    ('/watchlist.css?v=20260907m', '/watchlist.css?v=20260907y'),
+    ('window.__REL = \'20260907y\';', 'window.__REL = \'20260907z\';'),
+    ('/app.js?v=20260907y', '/app.js?v=20260907z'),
+    ('/mobile.css?v=20260907y', '/mobile.css?v=20260907z'),
+    ('/watchlist.css?v=20260907y', '/watchlist.css?v=20260907z'),
 ])
-sub('web/app.js', [
-    ("from './lib/panes.js?v=20260907s'", "from './lib/panes.js?v=20260907y'"),
-])
-sub('web/lib/newtab.js', [
-    ("import('./watchlist-view.js?v=20260907v')", "import('./watchlist-view.js?v=20260907y')"),
-])
-print('stamped -> chart/app/mobile/watchlist y, panes y')
+print('stamped -> chart/app/mobile/watchlist z')
 
-
-print('stamped -> chart w / panes x')
 

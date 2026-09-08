@@ -45,7 +45,7 @@
 <link rel="stylesheet" href="/theme-familiar.css">
 <link rel="stylesheet" href="/theme-tv.css">
 <link rel="stylesheet" href="/panel.css?v=20260907m">
-<link rel="stylesheet" href="/watchlist.css?v=20260907y">
+<link rel="stylesheet" href="/watchlist.css?v=20260907z">
 <link rel="stylesheet" href="/trade.css">
 <link rel="stylesheet" href="/accounts.css">
 <link rel="stylesheet" href="/ticket.css">
@@ -299,25 +299,21 @@
          timeframe. -->
     <button data-act="style" aria-label="Chart style"><span class="mb-ic" data-ic="layers"></span></button>
     <button data-act="indicators" aria-label="Indicators"><span class="mb-ic" data-ic="studies"></span></button>
-  </div>
-  <!-- PINNED, not scrolled off. Undo and full screen are the two verbs you reach for without
-       looking, and a row that can scroll can scroll them out of the world. They sit against the
-       right edge over the bar's own glass, which is where his circle is.
-       THE ELLIPSIS JOINS THEM, and this is the fix for the bar's one real navigation bug: "more"
-       was the LAST thing in the scroll row, which on a 390-point phone put it at x=396 - off the
-       screen entirely, under the pinned cluster's fade, with nothing to say the row scrolled.
-       The door to every view, alert, theme and setting in the app was invisible by default. It
-       belongs with undo and fullscreen: the three verbs that are reached for without looking,
-       which on this app means the hub most of all. -->
-  <div class="mb-end">
-    <button data-act="more" aria-label="Chart tools"><span class="mb-ic" data-ic="ellipsis"></span></button>
-    <button data-act="undo" aria-label="Undo"><span class="mb-ic" data-ic="undo"></span></button>
-    <button data-act="full" aria-label="Full screen"><span class="mb-ic" data-ic="maximize"></span></button>
+    <!-- THE END CLUSTER SCROLLS WITH THE ROW now - it used to be a pinned group beside the
+         scroller, and on a 390-point phone the glued start plus the pinned end were wider than
+         the screen together, so undo and full screen hung half off the edge, untouchable (his
+         report). In the row they are reached by scrolling right, exactly as he described it;
+         the glued start stays welded to the left over them via position: sticky. -->
+    <div class="mb-end">
+      <button data-act="more" aria-label="Chart tools"><span class="mb-ic" data-ic="ellipsis"></span></button>
+      <button data-act="undo" aria-label="Undo"><span class="mb-ic" data-ic="undo"></span></button>
+      <button data-act="full" aria-label="Full screen"><span class="mb-ic" data-ic="maximize"></span></button>
+    </div>
   </div>
 </nav>
 
 
-<script>window.__REL = '20260907y';</script>
-<script type="module" src="/app.js?v=20260907y"></script>
+<script>window.__REL = '20260907z';</script>
+<script type="module" src="/app.js?v=20260907z"></script>
 </body>
 </html>
