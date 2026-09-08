@@ -1,4 +1,39 @@
-# liquiditycharts.xyz - where things stand, 2026-09-06 (OI/FPBS restyle + phone arrows + tap-glitch fix)
+# liquiditycharts.xyz - where things stand, 2026-09-08 (map heat, drag, plate, mojibake)
+
+## 09-08 (latest) - 19g+19h: MAP CARRIES ITS HEAT, DRAG BACK, PLATE ONLY ON SWIPE, MOJIBAKE (live stamp 20260907ad)
+
+- STAMPS: chart.html __REL + app.js?v=ad, mobile.css?v=ad, windows.css?v=ad (had sat on m
+  through changes), newtab.js?v=ad inside app.js, watchlist-view.js?v=ad inside newtab.js.
+  liqmap.js / markers.js / haptics.js unversioned no-cache. _stamp_wheel.py NOT yet rewritten
+  for the two-letter roll - do it before the next bump (ac->ad was manual replaces).
+- 19g (9955dc4) MAP: + -> Liquidation map pushes the tab DRESSED - shown carries the previous
+  chart's overlay choices with liq.show + liqmap.show forced on; syncLiqMode keeps liq.show on
+  (it drives Liq.render / lib/heatmap.js /api/liquidity - the map's own data layer; it shipped
+  stood down by the indicator sweep = "heatmap non working"). Reuse path dresses old map tabs
+  once. WATCHLIST PLATE: .wl-in got position:relative (absolute plate painted ABOVE the static
+  inner = red Delete visible on every row at rest), plate visibility:hidden unless
+  .swiping/.swiped, 72px, bin icon only (no Delete word), SWIPE_W 72.
+- 19h (e053db8) DRAG: phone watchlist reorder restored WITHOUT a grip - press + hold still
+  ~400ms lifts the row (.dragging + pulse(18)), drop writes favourites order
+  (persistPhoneOrder: DOM -> orderflow.favourites.v1 -> 'orderflow.favourites' event).
+  KEY CHROME FACT: for touch pointers Chrome stops sending pointermove (scroll machine takes
+  the gesture, no pointercancel under pan-y) - the reorder MUST run from a vetoed touchmove
+  listener ({passive:false} + preventDefault, attached at engage). Horizontal still swipes,
+  vertical-before-hold still scrolls, a hold never opens the pair (capture-once click swallow).
+  attachSwipe(row, inner, onOrder) is the single phone gesture arbiter.
+- 19h MAP CANDLES: bandOf (liqmap.js) now draws the ladder band back toward the mark until the
+  candles own 28% of the axis (minShare 0.28) - fitAxis +/-12% had squeezed them into a 2%
+  sliver ("can't see the candles").
+- 19h MOJIBAKE: app.js carried 30 double-encoded UTF-8 runs - the canvas loading line drew
+  garbage ("loading in weird characters"). tools/_fix_moji.py repairs any run whose
+  cp1252/latin-1 re-encode round-trips to valid UTF-8; shell/tools/windows.css scanned clean.
+  GOTCHA: PowerShell Get-Content SHOWS utf-8 files as mojibake - judge with python repr.
+- VERIFY: _verify25.mjs (drag DOM+favs changed, rest-plate hidden, 0 errors) + 19/20/21/22/23
+  all green. Taste knobs if he wants tuning: hold 400ms, disc 52px, candle share 0.28.
+  Probe gotcha: after + -> New chart the PICKER is open - pick via .ipp-input + button.iprow
+  before touching the dock. CDP trace tool: _trace25.mjs.
+- OPEN: owner reload (close+reopen tab) for ad; catalogue latency; ws watchlist feed; liq sheet
+  drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot flag.
 
 ## 09-06 (latest) - MOBILE SYMBOL + PERIOD WHEELS (live stamp app.js?v=20260906k)
 
@@ -27,7 +62,6 @@
   target manually. Backups /root/web_{app.js,chart.html,mobile.css}.bak-wheel. period-sheet.js is
   now unused by the phone path (left in place, harmless); instrument picker still the deep door.
 
-
 ## 09-06 (later) - ZOOM-OUT HOLES FIXED (live stamp app.js?v=20260906j)
 
 - "When I zoom out there's holes in the chart, when I zoom in they disappear." Root cause: the
@@ -48,7 +82,6 @@
 - Backups /root/{app.js,chart.html}.bak-holes; chart.html stamp 20260906i -> 20260906j (app.js
   only; lib is no-cache, panes.js unchanged). New probes: _zoomshot _holscan _holsteps _frops
   _winops _zoomfix_patch.
-
 
 ## 09-06 - SHIPPED (commit 246a4a2, live stamp app.js?v=20260906i)
 
@@ -198,7 +231,6 @@ verify:undef, audit:layout ("every view fits at every width"), verify:watchlist 
 NOTE ON A FLAKE: verify:watchlist's "24h line" failed 0/5 twice mid-session and passed 5/5 five
 times around it with an unchanged tree - it is upstream-timing dependent (sparks fetch venue
 data). Re-run before believing it; do not "fix" the watchlist for its sake.
-
 
 ## SHIPPED AND LIVE 08-23 (prod 6bfb09c + a242124)
 
@@ -1142,7 +1174,6 @@ deploy.sh. Every restart is a real "disconnected" for him (grace cannot save a p
 fetching when the service drops). Since 1f1fc0c, HTML stamps the build onto every script/css
 URL - the stale-cached-app.js class is dead for good after one ordinary refresh.
 
-
 BATCH DEPLOYS DURING MARKET HOURS. 246 restarts in one day each cut a hole in today's live
 tape. The seed+floor heals any gap up to 1000 trades (Bybit's recent-trade cap), so a quick
 restart on inverse BTCUSD is near-free - but heavy linear symbols print 100+/s and ANY restart
@@ -1279,71 +1310,3 @@ wheelshot: snap gap 0px, flick 15m->2h applied, tap-pick BTCPERP, outside
 dismiss. NEW tools/_tickwheel.mjs: opens centred x80 (truth), flick -> x200,
 chip follows. deskshot clean. 0 page errors everywhere. NOTE probe centre()
 now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
-﻿
-## wheel2n (cad2a1c, stamps 20260907a) - 2026-09-07
-- Pair drum = WATCHLIST: openPhoneSymbolWheel reads orderflow.favourites.v1
-  (FAV_KEY = venueId:symbol, toggleFav in instrument-picker.js), rows in saved
-  order, deduped by symbol; empty list falls back to the tab venue catalogue.
-  Footer pill "All instruments..." (spec.footer, .wp-browse) closes the wheel
-  and opens the picker with switchInstrument onPick - the picker stays the
-  management surface.
-- Alert toast: lib/alerts.js toast() inside notify() - iOS banner top centre,
-  .alert-toast in style.css, stacked 52px apart, 6s auto-kill, tap dismisses.
-  Notification still fires alongside. Symbol prefix stripped (BTCUSD, not
-  bybit:BTCUSD).
-- New-tab size fix: showNewTab's strip-height top override now applies only
-  when the strip sits ABOVE the stage (desktop lone view). On the phone the
-  strip is at the foot and the override was pushing the page down/clip it.
-  Probe: host rect == stage rect, aligned true.
-- New-tab name fix: onView in app.js now maps ALL chooser labels to view ids
-  (news/watchlist/wallet/tpoflow were missing -> fresh News tab painted as
-  "15m News"); renderMobileTabs paints bare "New Tab" for fresh tabs (no tf
-  chip on a tab with no chart).
-- No-art marks: hueOf(key) in ticker.js (31-hash mod 360); markFor in
-  instrument-picker.js + pairMark in app.js paint a linear-gradient monogram
-  disc (hsl hue/ hue+36), .ip-initials is round now. Same asset = same colour
-  in picker, wheel, mini.
-- LESSON: node --check passes files that fail ESM parse in the browser; use
-  node --experimental-vm-modules + vm.SourceTextModule to catch it. The
-  app.js splice that day duplicated a function header and shipped a broken
-  deploy for one probe round.
-- Gates: wheelshot (fallback catalogue 1764 rows/41 art), tickwheel, domtab
-  all green, 0 page errors. _mrk/watchlist-toast.png, _mrk/newtab-phone.png.﻿
-## wheel2o (606c88a, stamps 20260907b) - 2026-09-07
-- Bottom DOCK: a second bottom row under the mobilebar - Watchlist (star),
-  Chart (candles), Menu (ellipsis), icon over its name in small white text
-  (.dock-btn/.dock-label, --dock-h 56px in mobile.css, phone media query).
-  renderDock in mobile-chrome.js; wired in paintTabs (rebuilt each paint,
-  .update() reads .newtab + isChart to light the active door).
-- Doors: Watchlist = select existing view:watchlist tab or
-  chromeApi.action(watchlistView); Chart = select last non-view non-fresh tab
-  (or tabHandlers.onAdd when none); Menu = openPhoneHub.
-- Reflow: mobilebar bottom = dock-h + safe inset (inset moved INTO the dock);
-  .stage clears both rows (56+dock+safe; view-page: dock only); mb-now and
-  objpanel lifted too; dock hidden under body.replay-on / body.immersive.
-- Gates: wheelshot/tickwheel/domtab green, 0 page errors; dock verified live
-  (chart -> Watchlist opens view tab + page, lit; -> Chart returns, bar back).
-  _mrk/dock-watchlist.png, _mrk/dock-chart.png.
-- OPS: /tmp on the VPS was wiped (reboot) - lc-repo re-cloned from GitHub
-  with the deploy key (core.sshCommand). NOTE: piping scripts over ssh with
-  `tr -d "\r"` eats letters; use `sed -i s/\\r$//` on a scp-ed file instead.﻿
-## wheel2p (4053a4e, stamps 20260907c) - 2026-09-07
-- Floating Now chip REMOVED from the phone (owner: in the way). Button in
-  chart.html, paintNowChip + setRight call + boot wiring in app.js, and every
-  .mb-now rule in mobile.css (main block, keyframes, replay rule, landscape
-  rule, dock-era rule) - gone. chrome() still dims #nowBtn by date.
-- Jump-to-now survives: hub row + chrome right-click menu ->
-  chromeApi.action(now) -> nowBtn.click().
-- Verified: dragged away from the live edge -> no chip, no .mb-now CSS in any
-  stylesheet, 0 page errors. Probes green (wheelshot/tickwheel/domtab).
-- git note: multi-line commit -m piped through ssh got mangled once; use a
-  message FILE + `git commit -F /tmp/_msg.txt` (and expect a PS BOM at the
-  front of Set-Content utf8 files - 4053a4e's subject carries one).﻿
-## wheel2q (c491d9a, stamps 20260907d) - 2026-09-07
-- TICK GLUED TOO: boot adds .stepper to the pinned .mb-start (sym, tf, tick);
-  .mb-start gap 0 + narrower padding so the three hug as one cluster (live:
-  tf.right -> stepper.x gap = 0px on a 390pt bar, start width 217).
-- Scroll strip is down to draw/style/indicators - short, scrolls freely.
-- wheelshot asserts stepperPinned + strip contents (draw/style/indicators);
-  glued check still chip-does-not-move. tickwheel (door travels with the moved
-  node) + domtab green; 0 page errors. _mrk/bar-triple.png.
