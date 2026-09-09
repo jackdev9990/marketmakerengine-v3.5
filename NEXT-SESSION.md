@@ -1,5 +1,20 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (the wheel is scroll-born again)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (automarker labels reach every device)
 
+## 09-09 (latest) - 19r: AUTOMARKER LABELS - a migration that reaches every device (live stamp 20260907ap)
+
+- OWNER: "labels on automarkers still glitched and doesnt show by default on default settings".
+  First verified the engine is innocent: a FRESH-default boot draws plates (labels/bordered ship
+  true; tools/_fresh_mrk.mjs + _mrk/s32-fresh-default.png). The break was stored state on
+  devices whose 19m flag had SPENT - no older migration could touch them again.
+- FIX: new unconditional one-shot mrkLabelsBack2 (app.js after mrkLabelsBack): all six groups
+  labels:true + labelsBordered:true. PLUS mrkPrevDay gains high + low (both the migration and
+  the shipped default in settings-exo.js - Exocharts shows the previous day's high and low, the
+  defaults never carried them, so they read as "missing by default").
+- VERIFY: NEW _verify31.mjs - seeds the exact stuck device (six groups bare text, pd high/low
+  off, mrkLabelsBack SPENT), boots, asserts flag plants + all six groups labels/bordered true +
+  pdHigh/pdLow true + 18 levels live + plates in _mrk/s31-labels-back.png. 28/29/30 green (v29's
+  older gate still passes). STAMPS ao->ap (chart __REL + app.js?v; settings-exo.js is bare/
+  no-cache). COMMIT adc8422.
 ## 09-09 (latest) - 19q: THE WHEEL IS SCROLL-BORN AGAIN (live stamp 20260907ao)
 
 - OWNER: "now its not the scroll wheel? now i have to click to engage it? i should be scroll
