@@ -1,5 +1,23 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (the wheel is the iPhone Clock picker)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (the old grip drag is back)
 
+## 09-09 (latest) - 19p: THE OLD GRIP DRAG IS BACK on the phone watchlist (live stamp 20260907an)
+
+- OWNER: "add back the old drag and drop system i had on watchlist it was like better and
+  smoother than this new one". The old system = the six-dot grip drag removed at cd44fbf
+  ("grip off"); the "new one" was 19h's 400ms-still-hold lift. Found the original diff with
+  `git show cd44fbf -- web/lib/watchlist-view.js` and restored it adapted to today's rows.
+- THE GRIP: .wlp-grip (lucide gripVertical 14, dim ink) at each row's right edge inside .wl-in.
+  Press the dots -> the row lifts AT ONCE, follows the finger 1:1 (translateY), the rows
+  between step aside one row-height; release settles 120ms then phoneReorder writes the
+  favourites order (cells order -> localStorage + orderflow.favourites event + DOM re-insert).
+- THE HOLD IS GONE: attachSwipe is swipe-to-delete only (holdTimer/dragVeto/dragFromPrev/
+  pointerId all deleted, onOrder param dropped). Vertical drag on the row body scrolls the
+  list again. The grip is the only drag surface, so scroll/tap/swipe never fight it.
+  touch-action:none on the grip keeps Chrome's scroll machine off the gesture.
+- STAMPS am->an; watchlist-view lib ai->aj (newtab.js import line changed, so newtab bumped).
+- VERIFY: v25 §3 rewritten (grip drag the last row's dots; DOM order + favourites persist).
+  20/25/27/28/30 green. GOTCHA: a 404 console error right after `systemctl restart` was a
+  warmup blip - re-run on the warm service before chasing it. COMMIT e26e14c.
 ## 09-09 (latest) - 19o: THE WHEEL IS THE IPHONE CLOCK PICKER (live stamp 20260907am)
 
 - OWNER: "the scroll wheel or spinning it doesnt look good because its outside the lower tab and
