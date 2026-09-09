@@ -1,4 +1,28 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (badge circle, smooth swipe)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (clock-app delete, rest drums, alarm badge)
+
+## 09-09 (later) - 19j: SQUARE CLOCK-APP DELETE + WHEEL PRE-SHOW AT REST + ALARM-CLOCK BADGE (live stamp 20260907ag)
+
+- OWNER: delete should be SQUARE and feel iOS-clock-app smooth; the period/tick chips should
+  PRE-SHOW the wheel's options without touching; the badge should be an ALARM clock (two bells
+  on top), not a plain clock.
+- DELETE: .wl-del IS the plate now - flat red slab 72px x full row height, radius 0, white bin
+  centred. swipeTo rubber-bands past the edges (0.15 resistance); settle 300ms
+  cubic-bezier(.32,.72,0,1); swiping shadow and held :active tint removed (both read as flicker).
+- REST DRUMS: restDrumsSync (app.js after chipMini) - tf + tick chips carry an always-on 3-rung
+  preview of the wheel's list (barrel maths THETA .32 / R 47), 56px box rising above the bar,
+  body-level fixed, pointer-events:none. Stands down while the wheel is open (chipMini owns the
+  chip) and for non-Time bar types on tf. Synced from chrome() + wheel onClose wrappers.
+  .wp-rest CSS z 44; .wp-rest-host hides the chip label (color:transparent tfBtn; .stepper .val
+  visibility:hidden - +/- stay live). TF_WHEEL wraps: the preview shows the wrap rung.
+- BADGE: authored 'alarmClock' icon in icons.js AUTHORED section (24-grid stroke: bells, top bar,
+  circle, one hand) - gen-icons.mjs DOES NOT EXIST in the workspace, hand edits are the path.
+- BOOT BUG: restDrumPaint referenced `box` not `d.box` -> ReferenceError, chart never came up.
+  node --check does not catch references - the probe boot gate does. tools/_bootcheck.mjs kept.
+- VERIFY: _verify27.mjs (drums 10m/15m/30m + tick neighbours; badge 5 parts + circle; slab flat
+  red radius 0 full height; 0 errors) + 26/25/20 green. GOTCHA: fresh-tab tick is the
+  readable-tick default (10 for BTCUSD 15m), not the tab seed's tickMult - don't assert '1'.
+- STAMPS af->ag. COMMIT aa84043. OPEN: owner reload for ag; taste knobs (drum height/opacity,
+  rubber-band 0.15, slab 300ms); _stamp_wheel.py still manual; carry-overs stand.
 
 ## 09-09 (latest) - 19i: ALERT BADGE = ITS OWN WHITE CIRCLE OFF THE LOGO; SWIPE ON THE VETOED TOUCHMOVE (live stamp 20260907af)
 
