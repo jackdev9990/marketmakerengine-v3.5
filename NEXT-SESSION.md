@@ -1,4 +1,59 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (trash haptic, rest drums, clock-app delete)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (menu rebuilt as the Analysis hub)
+
+## 09-09 (latest) - 19n: PHONE MENU REBUILT AS THE ANALYSIS HUB (live stamp 20260907al)
+
+- OWNER brought a prompt spec: clone TradingView's mobile "Analysis hub" bottom sheet 1:1 - the
+  visual system, spacing and feel, with our order-flow content. The old hub (a row list borrowed
+  from openListSheet) is gone: web/lib/hub.js is now its OWN surface (.ahub-*), phone-only.
+- THE SHEET: true-black #0a0a0a, 16px top radius, grab bar, 28px bold "Menu" title, circular
+  #2c2c2e X (haptic-armed). Content: 2-wide hero pair (Indicators / Price alert), the ONE
+  gradient Trade CTA directly under it (magenta->blue 1.5px border via ::before inset trick,
+  double chevron; routes to the DOM view), then uppercase groups CHART/TOOLS/VIEWS/INFO as
+  3-wide grids of flat #1c1c1e cards (icon 24 over 12px label), hairline dividers, scrollable
+  body. disabled:true renders a card at 45% opacity, never hidden (none disabled yet).
+- INTERACTION: slide-up 320ms cubic-bezier(.32,.72,0,1); drag-to-dismiss on grab+header
+  (follows finger 1:1, dismiss past 110px or on a fling, else springs); dim tap + Escape close;
+  tiles pulse(10) then closeHub() then onPick. API unchanged: openHub(onPick), isHubOpen
+  (now its own DOM check - no longer aliased to isSheetOpen), closeHub.
+- APP.JS: one new route `if (id === 'trade') return chromeApi.action('bookView')`. Everything
+  else is the same door table. STAMPS ak->al (chart __REL + app.js?v + mobile.css?v; hub.js is
+  no-cache). CSS: .ahub-* block at the end of mobile.css.
+- VERIFY: NEW _verify30.mjs - structure (black/radius/title 28px/1x2+4x3 grids/26 cards/CTA
+  chevrons/X armed), Period tile closes hub and opens the phone wheel, X closes, 0 errors.
+  20/25/27/28 green. BUG CAUGHT BY PROBE: hub.js el() helper dropped its text arg - every
+  label rendered empty (node --check passes; the probe is the boot gate). COMMIT 1505b8c.
+- NOTE: the CTA sits UNDER the hero pair, not above - spec order is grid, then CTA, then
+  groups (first version had it on top; fixed after the screenshot read).
+## 09-09 (later-4) - 19m: AUTOMARKER NAME PLATES RESTORED on stuck installs (live stamp 20260907ak)
+
+- OWNER: "fix the labels for automarkers - they arent there on mobile, its just white text no
+  label". His phone froze in the bare-text era (labels off / unbordered) and the CONDITIONAL
+  one-shot migrations (mrkMatch, mrkBoxesBack) had already spent their flags there - nothing
+  could reach the device again.
+- FIX: new unconditional migration orderflow.migrated.mrkLabelsBack (app.js after mrkBoxesBack):
+  all six marker groups -> labels:true + labelsBordered:true, no conditions; choices made after
+  it runs stick as always. Group flags only - per-level position overrides untouched.
+- VERIFY: _verify29.mjs (kept) - seeds the stuck state into settings.v7 + the old flags, boots,
+  asserts migration ran, six groups true, __mrkDiag levels live, 0 errors; screenshot shows
+  dVAH/dPOC bordered plates at the frame. 20/25/28 green. STAMPS aj->ak. COMMIT 3e9886c.
+- LESSON: one-shot migrations with CONDITIONS strand installs that froze halfway - when the
+  owner asks for a default back, move it unconditionally under a NEW flag.
+
+## 09-09 (later-3) - 19l: REST DRUMS FOLLOW THE VIEW - no stray wheel on the watchlist (live stamp 20260907aj)
+
+- OWNER: "the scroll wheel is kinda glitched and it appeared on watchlist for some reason". Both
+  were the 19j rest drums: they float at body level z 44, the view sheet covers the chart bar but
+  sits UNDER them (stray wheels over the watchlist), and on wheel-open they stood beside the
+  spinning chipMini until the next chrome() (doubled drum = the glitch).
+- FIX: restDrumsSync now hides on body.view-page AND while isWheelOpen(); the two wheel doors
+  call restDrumsSync() right after openWheelPicker (instant step-down); a 250ms poll sweeps
+  transitions chrome() is not around for. Back on the chart they return.
+- STAMPS ai->aj (chart __REL + app.js?v only - partial rolls fine when the other files are
+  byte-identical). VERIFY: NEW _verify28.mjs - the full drum lifecycle (chart on, hidden while
+  the wheel spins, hidden on the watchlist, back on return). PROBE NOTES: the phone wheel opens
+  by CHIP SCROLL - a plain #tfBtn.click() opens nothing; dismiss by dispatching pointerdown on
+  .wp-back (its target===back handler); .wp-panel removal is synchronous on close.
+  20/25/27 green, 0 errors. COMMIT b4a62ac.
 
 ## 09-09 (later still) - 19k: THE TRASH VIBRATES ON BOTH PHONES (live stamp 20260907ai)
 
