@@ -58,7 +58,7 @@ import { full, short, snapTextOn } from './draw.js';
 import { setTicker, assetOf } from './ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
 import { PHONE } from './device.js';
-import { pulse } from './haptics.js';
+import { pulse, armHapticClose } from './haptics.js';
 
 const LISTS_KEY = 'orderflow.watchlists.v1';
 /* The single list this feature shipped with. Read once, wrapped as the first named list, and then
@@ -292,6 +292,7 @@ function attachSwipe(row, inner, onOrder) {
   let from = null;
   let swiping = false;
   let dx = 0;
+  let wasOpen = false;   /* did this gesture begin on an already-open plate? */
   /* the drag half */
   let holdTimer = null;
   let dragging = false;
@@ -371,6 +372,7 @@ function attachSwipe(row, inner, onOrder) {
     if (e.target.closest('.wl-del')) return;
     from = { x: e.clientX, y: e.clientY };
     dx = swiped === row ? -SWIPE_W : 0;
+    wasOpen = swiped === row;
     inner.style.transition = 'none';
     row.addEventListener('touchmove', onTouchMove, { passive: false });
     /* A HOLD elects the drag - but only a STILL hold: the timer dies the moment the finger
@@ -413,6 +415,9 @@ function attachSwipe(row, inner, onOrder) {
     swiping = false;
     row.classList.remove('swiping');
     const open = dx < -SWIPE_W / 2;
+    /* THE OPEN TICK: the plate snapping open gets a short buzz (Android; iOS's tab haptics only
+       fire from the switch trick, which the trash itself carries) - the finger feels the latch. */
+    if (open && !wasOpen) pulse(12);
     inner.style.transform = open ? `translateX(${-SWIPE_W}px)` : '';
     row.classList.toggle('swiped', open);
     swiped = open ? row : null;
@@ -1678,23 +1683,25 @@ export function renderWatchlistPhone(host, opts) {
          plate is a span (a button inside a button is HTML nobody should have to parse); the row
          keeps its tap, and a tap on an opened row closes the plate instead of trading. */
       const inner = el('span', 'wl-in');
-      const del = el('span', 'wl-del');
-      del.setAttribute('role', 'button');
+      /* A LABEL, not a span: the iOS haptic trick (armHapticClose) only works when the tap target
+         is a real <label for=checkbox> - a span with a for attribute is inert, the box never
+         toggles, and neither the tick nor the delete ever fires. */
+      const del = el('label', 'wl-del');
       del.setAttribute('aria-label', 'Delete pair');
       del.appendChild(lucide('trash', 18));
       /* NO "Delete" WORD: the plate is a red disc with the bin on it - the icon IS the label, the
          way every swipe-to-delete list on a phone draws it. He rejected the wide text plate. */
-      del.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        /* The same receipt the other delete plate carries - the finger's confirmation that the
-           pair is gone. This is the PHONE row builder; the desktop one at the top of the file is
-           a separate renderer, and editing one has never yet edited the other. */
+      /* THE TRASH VIBRATES (owner ask). pulse() is Android-only - on an iPhone the only haptic
+         Safari still fires in a tab is the switch-checkbox selection tick behind armHapticClose,
+         the same one the close icons use: label = the whole plate, change = the receipt.
+         stopPropagation so the tap never reaches the row and opens the pair instead. */
+      armHapticClose(del, () => {
         pulse(18);
         if (swiped === b) swiped = null;
         const favs = phoneFavs().filter((k) => k !== `${r.venueId}:${r.symbol}`);
         localStorage.setItem('orderflow.favourites.v1', JSON.stringify(favs));
         window.dispatchEvent(new Event('orderflow.favourites'));
-      });
+      }, { stopPropagation: true });
       const base = baseOf(phoneBareSym(r.symbol));
       const mark = phoneMark(r, alerts);
       const id = el('span', 'wlp-id');
