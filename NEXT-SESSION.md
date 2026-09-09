@@ -1,4 +1,17 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (clock-app delete, rest drums, alarm badge)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (trash haptic, rest drums, clock-app delete)
+
+## 09-09 (later still) - 19k: THE TRASH VIBRATES ON BOTH PHONES (live stamp 20260907ai)
+
+- OWNER: vibration when tapping the trash after the slide. pulse() was Android-only - the plate
+  is now armed with armHapticClose (iOS switch-checkbox tick + Android 18ms), and a swipe that
+  SNAPS a plate open pulses(12) (the latch tick).
+- THE TRAP: arming a <span> with the haptic switch is INERT - for only works on a real <label>,
+  so the box never toggled: no haptic AND no delete (delete lives in the change handler now).
+  Plate is el('label','wl-del') like mtab-x/msheet-close; label-in-button works despite invalid
+  nesting - verified. Stamps went ag->ah (broken) ->ai (fixed); always run the delete probe
+  before shipping an arming change. tools/_dbg_del.mjs kept (logs click/change through the
+  label->checkbox chain; the box is clip 0x0 pe:none and can only be reached via the label).
+- COMMIT a5569d3. VERIFY 20/25/26/27 green, 0 errors.
 
 ## 09-09 (later) - 19j: SQUARE CLOCK-APP DELETE + WHEEL PRE-SHOW AT REST + ALARM-CLOCK BADGE (live stamp 20260907ag)
 
