@@ -1,5 +1,29 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (menu rebuilt as the Analysis hub)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (the wheel is the iPhone Clock picker)
 
+## 09-09 (latest) - 19o: THE WHEEL IS THE IPHONE CLOCK PICKER (live stamp 20260907am)
+
+- OWNER: "the scroll wheel or spinning it doesnt look good because its outside the lower tab and
+  it looks cheap and when i scroll left to right its delayed. do the apple scroll wheel like the
+  one in my iphones clock APP". He asked whether public code exists - the real UIPickerView
+  technique (a rotateX cylinder with UIScrollView momentum) is widely published AND was already
+  what wheel-picker.js ran; what was wrong was the PRESENTATION around it, not the physics.
+- REMOVED, THE CHEAP PART: the rest drums (.wp-rest) that floated above the period/tick chips
+  and the chipMini lockstep drum while the wheel was up - chip, mini, forwarding, pan-x veto,
+  preventDefault: all gone (app.js cut by tools/_wheel19o.py, CSS by _wheel19o_css.py).
+- THE DELAY WAS THE VETO: chips carried touch-action:pan-x and the door preventDefault'ed the
+  press; the bar's native horizontal scroll fought it. phoneWheelDoor is now a plain CLICK door
+  - tap opens, bar scrolls natively.
+- CLOCK MODEL: the wheel STAYS up once open (transient auto-fade + stray timers deleted from
+  wheel-picker.js; fadeOutWheelPicker/wheelForward/activeView removed); tap outside dismisses;
+  tap a row centres it. Physics untouched (coast decay 700ms, velocity-continuous settle).
+- THE BAND: .wp-cursor now draws the iOS selection band (1px hairlines top/bottom rgba .16 +
+  5% white fill); panel 320px wide (was 272), radius 16 (was 26).
+- STAMPS al->am (chart __REL + app.js?v + mobile.css?v), wheel-picker lib m->n.
+- VERIFY: v28 REWRITTEN as the clock-wheel lifecycle (tap opens, band drawn, stays open 1.5s,
+  drag settles on a new rung the chip wears, outside tap dismisses). LESSON: assert the VALUE
+  CHANGED, not which rung - a fling legally lands several rungs on (first run failed on 30m
+  when the momentum took 4h). v27 drum section inverted (drums asserted GONE). 20/25/27/28/30
+  green, 0 errors. COMMIT a62354e.
 ## 09-09 (latest) - 19n: PHONE MENU REBUILT AS THE ANALYSIS HUB (live stamp 20260907al)
 
 - OWNER brought a prompt spec: clone TradingView's mobile "Analysis hub" bottom sheet 1:1 - the
