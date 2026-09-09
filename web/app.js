@@ -66,7 +66,7 @@ import { recenterWindows } from './lib/window.js';
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
-import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907af';
+import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907ag';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260905a';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
@@ -7433,6 +7433,7 @@ function chrome() {
     // the archive range belongs where someone asks how far back this goes, not in the toolbar
     di.title = `${set.first} to ${set.last}  (${set.days} days on disk)`;
   }
+  restDrumsSync();
   paintChrome();
   const now = $('nowBtn');
   if (now) now.classList.toggle('dim', S.date === todayUtc());
@@ -10501,6 +10502,89 @@ const chipMini = (host, values, opt = {}) => {
   };
 };
 
+/* THE WHEEL AT REST (owner ask: "it should pre show so i should be able to see the scroll wheels
+ * options even while im not clicking or dragging it"). The period and tick chips each carry a
+ * small always-on drum: three rungs of the SAME list the big wheel spins - where you are, and the
+ * two rungs a flick would take you to, in the same barrel maths the panel draws. The preview
+ * floats at body level over the chip (a chip repaint on settle cannot take it down), is
+ * pointer-transparent (the chip beneath keeps its tap and its +/- steppers), and stands down
+ * while its wheel is open - the spinning chipMini owns the chip then - or when the chip's text
+ * is not a rung of the list at all (a non-Time bar type on the period chip). */
+var REST_THETA = 0.32;   /* rad per rung - the wheel's own turn rate (var: hoisted, because
+                            chrome() can run while this part of the module is still evaluating) */
+var REST_R = 47;         /* barrel radius, same as the mini drum's */
+function restDrumEnsure(key, host) {
+  restDrumsSync.map ||= {};
+  let d = restDrumsSync.map[key];
+  if (d) { d.host = host; return d; }
+  const box = document.createElement('div');
+  box.className = 'wp-rest';
+  const slots = [];
+  for (let k = 0; k < 3; k++) { const s = document.createElement('span'); box.appendChild(s); slots.push(s); }
+  document.body.appendChild(box);
+  return (restDrumsSync.map[key] = { box, slots, host, values: [], cur: null, on: false });
+}
+function restDrumPaint(d, values, cur) {
+  const r = d.host.getBoundingClientRect();
+  if (!r.width) return restDrumOff(d);
+  d.box.style.display = '';
+  d.host.classList.add('wp-rest-host');
+  const N = values.length;
+  const idx = Math.max(0, values.indexOf(cur));
+  const at = (i) => values[((i % N) + N) % N];   /* the drum loops - the preview shows the wrap */
+  const w = Math.max(Math.round(r.width), 56);
+  const H = 56;
+  const top = Math.round(r.bottom - 4 - H);      /* sits in the bar, rises just above it */
+  d.box.style.left = `${Math.round(r.left + r.width / 2 - w / 2)}px`;
+  d.box.style.top = `${top}px`;
+  d.box.style.width = `${w}px`;
+  d.box.style.height = `${H}px`;
+  const centre = H / 2;
+  for (let k = 0; k < 3; k++) {
+    const rel = k - 1;
+    const ang = rel * REST_THETA;
+    const c = Math.cos(ang);
+    const off = REST_R * Math.sin(ang);
+    const s = d.slots[k];
+    const txt = at(idx + rel);
+    if (s.textContent !== txt) s.textContent = txt;
+    s.classList.toggle('c', k === 1);
+    s.style.transform = 'translateY(' + (centre + off - 6).toFixed(2) + 'px)'
+      + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
+      + ' scale(' + (1 - Math.min(0.3, Math.abs(ang) * 0.2)).toFixed(3) + ')';
+    s.style.opacity = (k === 1 ? 1 : c * c * c * 0.42).toFixed(3);
+  }
+}
+function restDrumOff(d) {
+  d.box.style.display = 'none';
+  d.host.classList.remove('wp-rest-host');
+}
+function restDrumsSync() {
+  if (!PHONE || !document.documentElement.hasAttribute('data-mobile')) return;
+  if (!restDrumsSync.wired) {
+    restDrumsSync.wired = true;
+    window.addEventListener('resize', () => restDrumsSync());
+  }
+  const specs = [];
+  if (!isWheelOpen() && cfg('chart.barType') === 'Time') {
+    specs.push(['tf', $('tfBtn'), TF_WHEEL, cfg('chart.timeframe')]);
+  }
+  if (!isWheelOpen()) {
+    const cur = tickMult();
+    const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
+    const host = $('tickVal')?.closest('.stepper') ?? $('tickVal');
+    if (host) specs.push(['tick', host, rungs.map(String), String(cur)]);
+  }
+  for (const [key, host, values, cur] of specs) {
+    if (!host) continue;
+    restDrumPaint(restDrumEnsure(key, host), values, cur);
+  }
+  /* drums whose chip stood down this pass hide with it */
+  for (const [key, d] of Object.entries(restDrumsSync.map || {})) {
+    if (!specs.some(([k]) => k === key)) restDrumOff(d);
+  }
+}
+
 function openPhoneSymbolWheel() {
   if (isWheelOpen()) return;
   /* THE DRUM IS THE WATCHLIST (owner's rule): only the pairs SAVED in the instrument menu ride
@@ -10981,7 +11065,7 @@ function openPhoneTickWheel() {
     value: String(cur),
     transient: true,
     onFrame: mini.frame,
-    onClose: mini.destroy,
+    onClose: () => { mini.destroy(); restDrumsSync(); },
     onSync: (m) => { const i = $('tickVal'); if (document.activeElement !== i) i.value = m; },
     onSettle: (m) => {
       const mult = Number(m);
@@ -11289,7 +11373,7 @@ function openPhonePeriod() {
     value: cfg('chart.timeframe'),
     transient: true,
     onFrame: mini.frame,
-    onClose: mini.destroy,
+    onClose: () => { mini.destroy(); restDrumsSync(); },
     onSync: (tf) => {
       /* the chip wears the drum's centre live - text node only, the chevron stays put */
       const tfB = $('tfBtn');

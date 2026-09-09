@@ -316,7 +316,12 @@ function attachSwipe(row, inner, onOrder) {
     if (swiped && swiped !== row) shutSwipe(swiped);
   };
   const swipeTo = (x) => {
-    dx = Math.max(-SWIPE_W, Math.min(0, (swiped === row ? -SWIPE_W : 0) + (x - from.x)));
+    const raw = (swiped === row ? -SWIPE_W : 0) + (x - from.x);
+    /* iOS RUBBER-BAND: past either edge the row keeps following the finger, with resistance -
+       a hard clamp reads as the row hitting a wall (the cheap feel); resistance reads as elastic. */
+    dx = raw < -SWIPE_W ? -SWIPE_W + (raw + SWIPE_W) * 0.15
+      : raw > 0 ? raw * 0.15
+      : raw;
     inner.style.transform = `translateX(${dx}px)`;
   };
   const onMove = (x, y) => {
@@ -1563,7 +1568,7 @@ function phoneMark(r, alerts) {
   const alertKey = `${r.venue}:${r.symbol}`;
   if (alerts.has(alertKey) || alerts.has(r.symbol)) {
     const badge = el('span', 'wlp-badge');
-    badge.appendChild(lucide('clock', 9));
+    badge.appendChild(lucide('alarmClock', 9));
     mark.appendChild(badge);
   }
   return mark;

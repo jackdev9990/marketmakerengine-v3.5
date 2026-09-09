@@ -1849,6 +1849,36 @@
     backface-visibility: hidden;
   }
   .wp-mini span.c { font-weight: var(--w-semi); }
+  /* THE WHEEL AT REST: the chip's pre-shown drum - three rungs of the list the wheel spins,
+     readable before anyone touches it. Pointer-transparent so the chip keeps its tap and its
+     steppers; taller than the bar and rising above it so the neighbours read as options, not
+     as a sliver. The chip's own label stands down while the drum shows (text only - the
+     stepper's +/- stay live). */
+  :root[data-mobile] .wp-rest {
+    position: fixed;
+    overflow: hidden;
+    perspective: 220px;
+    pointer-events: none;
+    color: #fff;
+    z-index: 44;
+  }
+  :root[data-mobile] .wp-rest span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 12px;
+    line-height: 12px;
+    font-size: 11px;
+    font-weight: var(--w-med);
+    text-align: center;
+    color: #fff;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+  :root[data-mobile] .wp-rest span.c { font-size: 13px; font-weight: var(--w-semi); }
+  :root[data-mobile] #tfBtn.wp-rest-host { color: transparent; }
+  :root[data-mobile] .wp-rest-host.stepper .val { visibility: hidden; }
   /* The chips are the wheel's SECOND SURFACE: a vertical drag on them spins the drum, so only
      horizontal panning is left to the bar's own scroller. */
   :root[data-mobile] .mobilebar #symBtn,
@@ -1936,16 +1966,19 @@
   :root[data-mobile] .wlp-title { font-size: 17px; font-weight: 700; color: var(--ink); }
   :root[data-mobile] .wl-phone .wlp-body { flex: 1 1 auto; overflow-y: auto; padding: var(--gap-sec, 24px) 0 12px; }
   :root[data-mobile] .wlp-row { position: relative; overflow: hidden; touch-action: pan-y; width: 100%; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
-  :root[data-mobile] .wlp-row .wl-in { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--mx, 16px); background: var(--bg); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+  :root[data-mobile] .wlp-row .wl-in { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--mx, 16px); background: var(--bg); transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }
   :root[data-mobile] .wlp-row.swiping .wl-in { transition: none; will-change: transform; }
-  :root[data-mobile] .wlp-row:active .wl-in { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  :root[data-mobile] .wlp-row:not(.swiping):not(.swiped):active .wl-in { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   /* THE PLATE ONLY EXISTS UNDER THE ROW. It is absolutely positioned, and an absolutely
      positioned element paints ABOVE a static sibling - which is exactly what the inner was, so
      the red plate showed through every row BEFORE any swipe (his report: "it says red big icons
      delete" by default). `position: relative` on the inner puts it back on top; the plate then
      appears only when the swipe pulls the row off it. Icon only - a red disc with the bin - no
      Delete word; the swipe itself is the sentence. */
-  :root[data-mobile] .wlp-row .wl-del { position: absolute; top: 0; right: 0; bottom: 0; width: 72px; display: flex; align-items: center; justify-content: center; background: transparent; color: #fff; border: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; visibility: hidden; }
+  /* THE DELETE IS A SQUARE SLAB, iOS Clock style: the revealed 72px is flat red, full row
+     height, the white bin centred in it - no floating disc, no rounding, the same plain
+     red rectangle a swiped alarm reveals. The whole 72px stays the hit target. */
+  :root[data-mobile] .wlp-row .wl-del { position: absolute; top: 0; right: 0; bottom: 0; width: 72px; display: flex; align-items: center; justify-content: center; background: var(--sell-hi, #f23645); color: #fff; border: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; visibility: hidden; }
   /* Belt over the braces: even if the row's inner arithmetic leaves a sliver of the plate
      uncovered at rest, a hidden plate cannot peek. It exists visually only while the finger
      drags the row across it, and stays while the row rests open. */
@@ -1954,9 +1987,7 @@
   /* THE BIN RIDES A DISC, not a slab: a 52px red circle centred in the 72px reveal - the whole
      72px stays the hit target, but the paint is a floating disc over the row's ground, the way
      a clean list does it. The icon sits above the disc's paint layer. */
-  :root[data-mobile] .wlp-row .wl-del::before { content: ''; position: absolute; width: 52px; height: 52px; border-radius: 50%; background: var(--sell-hi, #f23645); }
-  :root[data-mobile] .wlp-row .wl-del svg { position: relative; }
-  :root[data-mobile] .wlp-row.swiping .wl-in { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+  :root[data-mobile] .wlp-row.swiping .wl-in { box-shadow: none; }
   :root[data-mobile] .wlp-row .wl-del:active { filter: brightness(1.12); }
   :root[data-mobile] .wlp-row.dragging { position: relative; z-index: 2; background: var(--panel, #14151d); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
   :root[data-mobile] .wlp-mark { flex: 0 0 auto; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: visible; display: grid; place-items: center; }
