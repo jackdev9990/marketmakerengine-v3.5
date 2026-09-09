@@ -1,6 +1,6 @@
-/* VERIFY session 19j: (1) the delete plate is a square red slab, not a disc, (2) the alert badge
-   wears the ALARM-CLOCK glyph (bells - more parts than the plain clock), (3) the period and tick
-   chips pre-show their wheel neighbours at rest (.wp-rest drums), (4) swipe still settles.
+/* VERIFY session 19j/19o: (1) the delete plate is a square red slab, not a disc, (2) the alert
+   badge wears the ALARM-CLOCK glyph (bells - more parts than the plain clock), (3) the rest
+   drums are GONE (19o removed them - the chip is just a chip again), (4) swipe still settles.
    Screenshots _mrk/s27-*.png. */
 import { chromium, devices } from 'playwright-core';
 import { readdirSync } from 'node:fs';
@@ -29,17 +29,10 @@ await page.waitForFunction(() => document.body.classList.contains('chart-ready')
 await page.waitForTimeout(3000);
 const ok = (name, cond) => console.log((cond ? 'PASS' : 'FAIL') + ' ' + name);
 
-/* 1. rest drums: two, showing the neighbours each side of the current rung */
-const drums = await page.evaluate(() => {
-  return [...document.querySelectorAll('.wp-rest')].map((b) => ({
-    shown: b.style.display !== 'none',
-    rungs: [...b.querySelectorAll('span')].map((s) => s.textContent),
-  }));
-});
-console.log('DRUMS:', JSON.stringify(drums));
-ok('two rest drums pre-shown', drums.length === 2 && drums.every((d) => d.shown));
-ok('period drum shows 10m / 15m / 30m', !!drums[0] && drums[0].rungs.join('|') === '10m|15m|30m');
-ok('tick drum shows a centre rung with two different neighbours', !!drums[1] && drums[1].rungs[1] !== '' && drums[1].rungs[0] !== drums[1].rungs[1] && drums[1].rungs[2] !== drums[1].rungs[1]);
+/* 1. rest drums are GONE (19o): the chip is a plain chip again */
+const drums = await page.evaluate(() => document.querySelectorAll('.wp-rest').length);
+console.log('DRUMS:', drums);
+ok('no rest drums on the chart', drums === 0);
 await page.screenshot({ path: '_mrk/s27-rest.png' });
 
 /* 2. open the watchlist, then the badge wears the alarm-clock glyph (bells = extra parts) */

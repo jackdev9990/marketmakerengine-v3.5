@@ -1,6 +1,6 @@
-/* VERIFY session 19l: the rest drums follow the view - visible on the chart, GONE on the
-   watchlist (no stray wheel floating over it), hidden while their own wheel spins, back on
-   return. Screenshots _mrk/s28-*.png. */
+/* VERIFY session 19o: the wheel is the CLOCK PICKER - tap opens, it STAYS open, a tap outside
+   dismisses, the band is drawn, the rest drums and the chip mini are gone, and the value lands.
+   Screenshot _mrk/s28-wheel.png. */
 import { chromium, devices } from 'playwright-core';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,67 +18,62 @@ await page.addInitScript(() => {
     tabs: [{ name: 'BTCUSD', venue: 'bybit', symbol: 'BTCUSD', timeframe: '15m', tickMult: 1, followNow: true }],
     active: 0,
   }));
-  localStorage.setItem('orderflow.favourites.v1', JSON.stringify(['bybit:BTCUSD', 'bybit:ETHUSDT']));
 });
 await page.goto(process.env.BASE + '/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(2500);
 const ok = (name, cond) => console.log((cond ? 'PASS' : 'FAIL') + ' ' + name);
-const drumState = () => page.evaluate(() => [...document.querySelectorAll('.wp-rest')].map((b) => b.style.display !== 'none'));
 
-/* 1. chart tab: drums on */
-await page.waitForFunction(() => document.querySelectorAll('.wp-rest').length === 2, null, { timeout: 20000 });
-ok('chart: both rest drums pre-shown', (await drumState()).every(Boolean));
-await page.screenshot({ path: '_mrk/s28-chart.png' });
+/* 1. no chip drums at rest */
+const rest = await page.evaluate(() => document.querySelectorAll('.wp-rest').length);
+ok('rest drums are gone from the bar', rest === 0);
 
-/* 2. wheel open (chip scroll gesture - taps open nothing on phone): drums step down; back on close */
-const chipHit = await page.evaluate(() => {
-  const b = document.querySelector('#tfBtn');
-  const g = b.getBoundingClientRect();
+/* 2. a TAP on the period chip opens the wheel (no scroll needed) */
+await page.tap('#tfBtn');
+await page.waitForSelector('.wp-panel', { timeout: 6000 });
+const band = await page.evaluate(() => {
+  const c = document.querySelector('.wp-cursor');
+  const cs = getComputedStyle(c);
+  return { top: cs.borderTopWidth, fill: cs.backgroundColor };
+});
+console.log('BAND:', JSON.stringify(band));
+ok('clock band drawn: hairlines + faint fill', band.top === '1px' && band.fill !== 'rgba(0, 0, 0, 0)');
+await page.screenshot({ path: '_mrk/s28-wheel.png' });
+
+/* 3. it STAYS open - the transient auto-fade is gone */
+await page.waitForTimeout(1500);
+const still = await page.evaluate(() => !!document.querySelector('.wp-panel'));
+ok('wheel still open 1.5s after settling (no auto-fade)', still);
+
+/* 4. a drag spins the drum and the snap lands on the next rung (15m -> 30m) */
+const cdp = await context.newCDPSession(page);
+const v = await page.evaluate(() => {
+  const g = document.querySelector('.wp-view').getBoundingClientRect();
   return { x: g.x + g.width / 2, y: g.y + g.height / 2 };
 });
-const cdp2 = await context.newCDPSession(page);
-await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: chipHit.x, y: chipHit.y }] });
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: v.x, y: v.y }] });
 await page.waitForTimeout(60);
-for (let i = 1; i <= 4; i++) {
-  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: chipHit.x, y: chipHit.y - 12 * i }] });
+for (let i = 1; i <= 5; i++) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: v.x, y: v.y - 26 * i }] });
   await page.waitForTimeout(40);
 }
-await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-await page.waitForSelector('.wp-panel', { timeout: 6000 }).catch(() => {});
-await page.waitForTimeout(500);
-const wheelUp = await page.evaluate(() => !!document.querySelector('.wp-panel'));
-const onWheel = await drumState();
-console.log('WHEEL-UP:', wheelUp, 'DRUMS-WHILE-WHEEL:', JSON.stringify(onWheel));
-ok('wheel open: rest drums hidden', wheelUp && (onWheel.length === 0 || onWheel.every((v) => !v)));
-await page.screenshot({ path: '_mrk/s28-wheel.png' });
-/* outside pointerdown on the backdrop dismisses the wheel */
-await page.evaluate(() => {
-  const back = document.querySelector('.wp-back');
-  back?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-});
-await page.waitForTimeout(600);
-const wheelDown = await page.evaluate(() => !document.querySelector('.wp-panel'));
-const afterClose = await drumState();
-console.log('WHEEL-CLOSED:', wheelDown, 'DRUMS-AFTER:', JSON.stringify(afterClose));
-ok('wheel closed: drums return', wheelDown && afterCache(afterClose));
-function afterCache(s) { return s.length === 2 && s.every(Boolean); }
-/* 3. watchlist view: no stray wheel over the list */
-await page.tap('#dock .dock-btn:nth-child(1)').catch(() => {});
-await page.waitForSelector('.wlp-row', { timeout: 30000 });
-await page.waitForTimeout(900);
-const onView = await drumState();
-console.log('DRUMS-ON-WATCHLIST:', JSON.stringify(onView));
-ok('watchlist: no stray drums floating over the list', onView.length === 0 || onView.every((v) => !v));
-await page.screenshot({ path: '_mrk/s28-watchlist.png' });
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await page.waitForTimeout(2200);
+const after = await page.evaluate(() => ({
+  open: !!document.querySelector('.wp-panel'),
+  chip: document.querySelector('#tfBtn')?.textContent.trim(),
+}));
+console.log('AFTER-DRAG:', JSON.stringify(after));
+ok('drag settles the wheel on a new rung and the chip wears it', after.open && after.chip !== '15m' && /^\d+[mhd]$/.test(after.chip));
 
-/* 4. back to the chart: drums return */
-await page.tap('#dock .dock-btn:nth-child(2)').catch(() => {});
-await page.waitForTimeout(1200);
-const back = await drumState();
-console.log('DRUMS-BACK-ON-CHART:', JSON.stringify(back));
-ok('back on chart: both drums return', back.length === 2 && back.every(Boolean));
-await page.screenshot({ path: '_mrk/s28-return.png' });
+/* 5. a tap OUTSIDE dismisses it */
+await page.evaluate(() => {
+  const b = document.querySelector('.wp-back');
+  b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+});
+await page.waitForTimeout(500);
+const gone = await page.evaluate(() => !document.querySelector('.wp-panel'));
+ok('tap outside dismisses the wheel', gone);
 
 console.log('ERRORS:', errs.length, errs.slice(0, 3).join(' | '));
 ok('zero page errors', errs.length === 0);

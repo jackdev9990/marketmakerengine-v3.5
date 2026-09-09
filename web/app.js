@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907m';
+import { openWheelPicker, closeWheelPicker, isWheelOpen } from './lib/wheel-picker.js?v=20260907n';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
@@ -7453,7 +7453,6 @@ function chrome() {
     // the archive range belongs where someone asks how far back this goes, not in the toolbar
     di.title = `${set.first} to ${set.last}  (${set.days} days on disk)`;
   }
-  restDrumsSync();
   paintChrome();
   const now = $('nowBtn');
   if (now) now.classList.toggle('dim', S.date === todayUtc());
@@ -10344,51 +10343,16 @@ function switchInstrument(row) {
   loadBars();
 }
 
-/* THE PHONE'S SYMBOL DOOR IS A WHEEL (owner's ask). The catalogue for the tab's own venue, in
-   the order the machine already ranks it, on an endless drum; the searchable sheet stays one
-   link away under the drum for anything that list does not carry.
-
-   THE WHEEL IS A TEMP SURFACE: it is born of the SCROLL on the chip (not a tap, not a modal to
-   close), lives only while the gesture lives, and fades itself out once the drum comes to rest.
-   One helper wires every chip the same way:
-
-   - phoneWheelDoor: the chip's PRESS does not open the wheel - the SCROLL does. The menu is born
-     the moment the finger actually travels (6px), so it exists only while the gesture lives:
-     keep spinning, or lift, and when the drum comes to rest the wheel fades itself out
-     (transient mode in wheel-picker.js). A plain tap never opens anything. While the wheel is
-     open the chip is the drum's SECOND SURFACE - its label runs in sync (onSync), and a drag ON
-     the chip spins the drum directly, forwarding synthetic pointers. One wheel, two pieces of
-     glass, one position. */
+/* THE CLOCK DOOR (owner's 19o ask): a TAP on the chip opens the picker, the way the iPhone
+ * clock's alarm wheel is simply there. No scroll-born menu, no 6px travel detection, no chip
+ * forwarding - and the chip keeps its native gestures: the pan-x touch-action veto and the
+ * pointerdown preventDefault are GONE (that veto was the "left to right is delayed" report),
+ * so the bar's horizontal scroll runs native again. The wheel stays up once open - it is not
+ * transient any more - and a tap outside dismisses it. The door cannot open twice. */
 const phoneWheelDoor = (node, open) => {
-  node.addEventListener('pointerdown', (e) => {
-    if (!PHONE) return;
-    e.preventDefault();
-    try { node.setPointerCapture(e.pointerId); } catch { /* forward anyway */ }
-    const startY = e.clientY;
-    let started = false;
-    if (isWheelOpen()) {   /* pressing an open wheel's chip: the drag forwards from the press */
-      started = true;
-      wheelForward('pointerdown', startY);
-    }
-    const mv = (ev) => {
-      if (!started) {
-        if (Math.abs(ev.clientY - startY) < 6) return;
-        started = true;
-        open();   /* born of the scroll - the drum's rest takes it away again */
-        wheelForward('pointerdown', startY);
-      }
-      wheelForward('pointermove', ev.clientY);
-    };
-    const up = (ev) => {
-      node.removeEventListener('pointermove', mv);
-      node.removeEventListener('pointerup', up);
-      node.removeEventListener('pointercancel', up);
-      if (started) wheelForward('pointerup', ev.clientY);
-      /* a release with no scroll behind it: nothing was ever opened, nothing to close */
-    };
-    node.addEventListener('pointermove', mv);
-    node.addEventListener('pointerup', up);
-    node.addEventListener('pointercancel', up);
+  node.addEventListener('click', () => {
+    if (!PHONE || isWheelOpen()) return;
+    open();
   });
 };
 
@@ -10450,168 +10414,6 @@ const pairMark = (sym, rows) => {
   return mark;
 };
 
-/* THE CHIP'S MINI DRUM. While the wheel is open the chip's own label becomes the big wheel's
- * smaller self: three rungs of the same list ON the chip, spinning with the big drum frame for
- * frame - same arc maths (R*sin of the turn), same tangent tilt, same cos^3 ink. NO background,
- * NO box: the lower tab itself is the only surface, the rungs are plain text in the bar's own
- * ink, and the chip's own rect is the whole window - overflow clips the drum to the tab, so the
- * spin lives only inside the bottom bar and the neighbouring options just peek at its edges.
- * (Idle, the chip's label IS the drum at rest - the one option it is on.) The mini floats fixed
- * at body level, pinned to the chip's own rect, so a chip repaint on settle cannot take it down;
- * the chip's own text goes transparent underneath (still updated by onSync, so the handoff on
- * close is seamless). Slot content changes only when the drum's integer row changes. */
-const chipMini = (host, values, opt = {}) => {
-  if (!PHONE || !host) return { frame() {}, destroy() {} };
-  const N = values.length;
-  const H = 12;            /* px per side rung; the centre rung is bulkier (14) */
-  const ROWS = 3;          /* centre + the neighbours peeking at the chip's clipped edges */
-  const R = 47;            /* barrel radius: R*THETA = 14.8px > the ink, so rows never touch */
-  const THETA = 0.32;      /* rad per rung - the panel's own turn rate */
-  const at = (i) => values[((i % N) + N) % N];
-  const mk = (tag) => document.createElement(tag);
-  const box = mk('div'); box.className = 'wp-mini';
-  const slots = [];
-  for (let k = 0; k < ROWS; k++) { const s = mk('span'); box.appendChild(s); slots.push(s); }
-  const r = host.getBoundingClientRect();
-  const w = Math.max(Math.round(r.width), 110);   /* bulky: the drum may be wider than its chip */
-  box.style.left = `${Math.round(r.left + r.width / 2 - w / 2)}px`;
-  box.style.top = `${Math.round(r.top)}px`;
-  box.style.width = `${w}px`;
-  box.style.height = `${Math.round(r.height)}px`;
-  document.body.appendChild(box);
-  host.classList.add('wp-mini-host');
-  const fmt = opt.short ?? ((v) => v);
-  const centre = r.height / 2;
-  let lastBase = null;
-  let lastMid = null;
-  return {
-    frame(pos) {
-      const base = Math.floor(pos);
-      const f = pos - base;
-      if (base !== lastBase) {
-        lastBase = base;
-        for (let k = 0; k < ROWS; k++) slots[k].textContent = fmt(at(base + k - 1));
-      }
-      const mid = Math.round(f) + 1;   /* the rung nearest the centre line wears the strong ink */
-      if (mid !== lastMid) {
-        if (lastMid != null) slots[lastMid]?.classList.remove('c');
-        slots[mid]?.classList.add('c');
-        lastMid = mid;
-      }
-      for (let k = 0; k < ROWS; k++) {
-        const rel = k - 1 - f;
-        const ang = rel * THETA;
-        const c = Math.cos(ang);
-        const off = R * Math.sin(ang);
-        const h = k === mid ? 14 : H;
-        slots[k].style.transform = 'translateY(' + (centre + off - h / 2).toFixed(2) + 'px)'
-          + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
-          + ' scale(' + (1 - Math.min(0.3, Math.abs(ang) * 0.2)).toFixed(3) + ')';
-        /* A row crossing the centre line would cut through the centre's glyphs at this size -
-           so it dissolves as it arrives and re-inks as it departs (the 1-|off|/12 ramp), while
-           the settled neighbours keep the full cos^3 ink. */
-        const fade = Math.min(1, Math.max(0, (Math.abs(off) - 8) / 5));
-        const near = 1 - Math.min(1, Math.abs(off) / 12);
-        slots[k].style.opacity = (c * c * c * Math.max(fade, near)).toFixed(3);
-      }
-    },
-    destroy() {
-      box.remove();
-      host.classList.remove('wp-mini-host');
-    },
-  };
-};
-
-/* THE WHEEL AT REST (owner ask: "it should pre show so i should be able to see the scroll wheels
- * options even while im not clicking or dragging it"). The period and tick chips each carry a
- * small always-on drum: three rungs of the SAME list the big wheel spins - where you are, and the
- * two rungs a flick would take you to, in the same barrel maths the panel draws. The preview
- * floats at body level over the chip (a chip repaint on settle cannot take it down), is
- * pointer-transparent (the chip beneath keeps its tap and its +/- steppers), and stands down
- * while its wheel is open - the spinning chipMini owns the chip then - or when the chip's text
- * is not a rung of the list at all (a non-Time bar type on the period chip). */
-var REST_THETA = 0.32;   /* rad per rung - the wheel's own turn rate (var: hoisted, because
-                            chrome() can run while this part of the module is still evaluating) */
-var REST_R = 47;         /* barrel radius, same as the mini drum's */
-function restDrumEnsure(key, host) {
-  restDrumsSync.map ||= {};
-  let d = restDrumsSync.map[key];
-  if (d) { d.host = host; return d; }
-  const box = document.createElement('div');
-  box.className = 'wp-rest';
-  const slots = [];
-  for (let k = 0; k < 3; k++) { const s = document.createElement('span'); box.appendChild(s); slots.push(s); }
-  document.body.appendChild(box);
-  return (restDrumsSync.map[key] = { box, slots, host, values: [], cur: null, on: false });
-}
-function restDrumPaint(d, values, cur) {
-  const r = d.host.getBoundingClientRect();
-  if (!r.width) return restDrumOff(d);
-  d.box.style.display = '';
-  d.host.classList.add('wp-rest-host');
-  const N = values.length;
-  const idx = Math.max(0, values.indexOf(cur));
-  const at = (i) => values[((i % N) + N) % N];   /* the drum loops - the preview shows the wrap */
-  const w = Math.max(Math.round(r.width), 56);
-  const H = 56;
-  const top = Math.round(r.bottom - 4 - H);      /* sits in the bar, rises just above it */
-  d.box.style.left = `${Math.round(r.left + r.width / 2 - w / 2)}px`;
-  d.box.style.top = `${top}px`;
-  d.box.style.width = `${w}px`;
-  d.box.style.height = `${H}px`;
-  const centre = H / 2;
-  for (let k = 0; k < 3; k++) {
-    const rel = k - 1;
-    const ang = rel * REST_THETA;
-    const c = Math.cos(ang);
-    const off = REST_R * Math.sin(ang);
-    const s = d.slots[k];
-    const txt = at(idx + rel);
-    if (s.textContent !== txt) s.textContent = txt;
-    s.classList.toggle('c', k === 1);
-    s.style.transform = 'translateY(' + (centre + off - 6).toFixed(2) + 'px)'
-      + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
-      + ' scale(' + (1 - Math.min(0.3, Math.abs(ang) * 0.2)).toFixed(3) + ')';
-    s.style.opacity = (k === 1 ? 1 : c * c * c * 0.42).toFixed(3);
-  }
-}
-function restDrumOff(d) {
-  d.box.style.display = 'none';
-  d.host.classList.remove('wp-rest-host');
-}
-function restDrumsSync() {
-  if (!PHONE || !document.documentElement.hasAttribute('data-mobile')) return;
-  if (!restDrumsSync.wired) {
-    restDrumsSync.wired = true;
-    window.addEventListener('resize', () => restDrumsSync());
-    /* THE WATCHLIST IS A VIEW-PAGE: the chart's bar is covered by the view sheet, and a drum
-       pinned above the bar would float over the watchlist - he saw "the wheel appear on the
-       watchlist for some reason". body.view-page flips on every view open/close, the drums
-       follow it, and the poll catches transitions chrome() is not around for. */
-    setInterval(() => restDrumsSync(), 250);
-  }
-  const viewUp = document.body.classList.contains('view-page');
-  const wheel = isWheelOpen();
-  const specs = [];
-  if (!wheel && !viewUp && cfg('chart.barType') === 'Time') {
-    specs.push(['tf', $('tfBtn'), TF_WHEEL, cfg('chart.timeframe')]);
-  }
-  if (!wheel && !viewUp) {
-    const cur = tickMult();
-    const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
-    const host = $('tickVal')?.closest('.stepper') ?? $('tickVal');
-    if (host) specs.push(['tick', host, rungs.map(String), String(cur)]);
-  }
-  for (const [key, host, values, cur] of specs) {
-    if (!host) continue;
-    restDrumPaint(restDrumEnsure(key, host), values, cur);
-  }
-  /* drums whose chip stood down this pass hide with it */
-  for (const [key, d] of Object.entries(restDrumsSync.map || {})) {
-    if (!specs.some(([k]) => k === key)) restDrumOff(d);
-  }
-}
-
 function openPhoneSymbolWheel() {
   if (isWheelOpen()) return;
   /* THE DRUM IS THE WATCHLIST (owner's rule): only the pairs SAVED in the instrument menu ride
@@ -10653,19 +10455,16 @@ function openPhoneSymbolWheel() {
   /* EMPTY DRUM: one dim rung that names the fix. It is not a pair - nothing syncs to the chip,
      nothing settles, no mini rides the chip, no marks are asked for. */
   const values = rows.length ? rows.map((r) => r.symbol) : ['No saved pairs yet'];
-  const mini = rows.length ? chipMini($('symBtn'), values) : null;
   openWheelPicker({
     values,
     value: rows.length ? S.symbol : undefined,
-    transient: true,
     footer: foot,   /* "All instruments..." - the catalogue door under the watchlist drum */
     /* The pair's logo on the left of each rung - picker art, picker marks, drum-sized. The hint
        rung only dims down: it is a sentence, not a symbol. */
     decorate: rows.length
       ? (item, sym) => item.prepend(pairMark(sym, rows))
       : (item) => item.classList.add('wp-hint'),
-    onFrame: mini ? mini.frame : undefined,
-    onClose: () => { if (mini) mini.destroy(); stopMarks(); },
+    onClose: () => { stopMarks(); },
     onSync: (sym) => {
       if (!rows.some((r) => r.symbol === sym)) return;   /* the hint rung never paints the chip */
       /* the chip wears the drum's centre live - the whole name in the strong half, the dim
@@ -10685,8 +10484,7 @@ function openPhoneSymbolWheel() {
   /* The panel is in the document now - the mark poll can find its rows. */
   const stopMarks = rows.length ? wheelMarks(document.querySelector('.wp-back'), rows) : () => {};
 }
-/* The catalogue warms on the press so the scroll-start open is synchronous; the wheel itself
-   opens on the scroll (phoneWheelDoor) and dies when the drum rests. */
+/* The catalogue warms on the press so the tap-open is synchronous. */
 $('symBtn').addEventListener('pointerdown', () => { if (!S.pairs.length) loadCatalogue(); });
 phoneWheelDoor($('symBtn'), () => { if (!S.pairs.length) loadCatalogue().then(openPhoneSymbolWheel); else openPhoneSymbolWheel(); });
 
@@ -11085,14 +10883,11 @@ function openPhoneTickWheel() {
   const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
   /* PLAIN NUMBERS - "please only say 10 not 10x". The x-prefix was decoration from the desktop
      tooltip's 'multiplier' voice; on the drum a bare 10 beside the price it buys says more. */
-  const mini = chipMini($('tickVal')?.closest('.stepper') ?? $('tickVal'), rungs.map(String), { short: (m) => String(m) });
   openWheelPicker({
     values: rungs.map(String),
     label: (m) => String(m),
     value: String(cur),
-    transient: true,
-    onFrame: mini.frame,
-    onClose: () => { mini.destroy(); restDrumsSync(); },
+    onClose: () => {},
     onSync: (m) => { const i = $('tickVal'); if (document.activeElement !== i) i.value = m; },
     onSettle: (m) => {
       const mult = Number(m);
@@ -11102,7 +10897,6 @@ function openPhoneTickWheel() {
       rememberTickMult();
     },
   });
-  restDrumsSync();   /* the rest drums step down while the wheel owns the chip */
 }
 if (PHONE) {
   $('tickVal').readOnly = true;
@@ -11394,14 +11188,11 @@ function openPhonePeriod() {
     paintTfQuick();
     chrome();
   };
-  const mini = chipMini($('tfBtn'), TF_WHEEL);
   openWheelPicker({
     values: TF_WHEEL,
     label: tfWord,
     value: cfg('chart.timeframe'),
-    transient: true,
-    onFrame: mini.frame,
-    onClose: () => { mini.destroy(); restDrumsSync(); },
+    onClose: () => {},
     onSync: (tf) => {
       /* the chip wears the drum's centre live - text node only, the chevron stays put */
       const tfB = $('tfBtn');
@@ -11409,9 +11200,6 @@ function openPhonePeriod() {
     },
     onSettle: (label) => { if (label !== cfg('chart.timeframe')) applyTf(label); },
   });
-  /* the rest drums step down the moment the wheel is up - a static drum under the spinning
-     mini is a doubled, glitched drum */
-  restDrumsSync();
 }
 
 /* HOW THE BAR IS DRAWN, as one sheet.

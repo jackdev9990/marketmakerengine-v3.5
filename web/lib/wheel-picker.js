@@ -18,6 +18,11 @@
  * - the app is told on every SETTLE - when the snap lands - so a value applies the moment it
  *   stops, the same commitment a chip press made, without a confirm button.
  *
+ * 19o, THE CLOCK MODEL (owner's ask): a TAP on the chip opens the wheel and it STAYS up - no
+ * transient auto-fade; the alarm picker is simply there until a tap outside dismisses it. The
+ * chip mini drums and the second-surface forwarding are gone: the chip-level drum was the
+ * cheap-looking, laggy part, and the chip's native gestures are restored to it.
+ *
  * It is a component, not a feature: it knows nothing about symbols or timeframes. The caller
  * hands in values, the current one, and an onSettle, and paints its own extras (a bar-type
  * segment, a link to the full picker) into the panel's footer.
@@ -48,7 +53,6 @@ const el = (tag, cls, text) => {
 
 let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
-let activeView = null; /* the open drum - the second surface forwards synthetic pointers here */
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
 
 export const isWheelOpen = () => !!root;
@@ -56,26 +60,9 @@ export const isWheelOpen = () => !!root;
 export function closeWheelPicker() {
   if (teardown) { teardown(); teardown = null; }
   if (root) { root.remove(); root = null; }
-  activeView = null;
   const spec = activeSpec;
   activeSpec = null;
   spec?.onClose?.();
-}
-
-/* The reference picker is not a dialog you close - it lives only while the gesture lives. A
-   settle arms a fade; a touch anywhere on the panel disarms it. */
-function fadeOutWheelPicker() {
-  if (!root || root.classList.contains('wp-out')) return;
-  root.classList.add('wp-out');
-  setTimeout(() => closeWheelPicker(), 240);
-}
-
-/* THE SECOND SURFACE. The bottom-bar chip forwards its own drags here as synthetic pointer
-   events on the open drum - one drum, two fingers' worth of glass. Only deltas matter, so the
-   chip's clientY maps straight onto the drum's maths. */
-export function wheelForward(type, clientY) {
-  if (!activeView) return;
-  activeView.dispatchEvent(new PointerEvent(type, { bubbles: false, clientY }));
 }
 
 /**
@@ -101,34 +88,6 @@ export function openWheelPicker(spec) {
   if (start < 0) start = 0;
   activeSpec = spec;
 
-  /* TRANSIENT MODE (spec.transient): the wheel lives only while the hand lives. It is born of the
-     chip scroll that opened it; a touch anywhere on the panel - or a chip drag forwarded in -
-     holds it up while the finger is down; and when the drum comes to REST it fades itself out,
-     a short beat after, so the landed row is seen. A stray open - the panel up with nobody
-     spinning it - cleans itself up too. */
-  let onSettle = spec.onSettle;
-  let onIdle = null;
-  let disarmFade = null;
-  let armStray = null;
-  if (spec.transient) {
-    let t = 0, stray = 0;
-    /* Timers are bound to THIS panel: a previous wheel's pending fade must never land on the
-       one that replaced it (a stale stray timer would close the new wheel mid-gesture). */
-    const fadeMine = () => { if (root === back) fadeOutWheelPicker(); };
-    disarmFade = () => { clearTimeout(t); clearTimeout(stray); };
-    onSettle = (v) => { spec.onSettle(v); clearTimeout(stray); };
-    /* THE DRUM CAME TO REST - the reason the menu existed is over. */
-    onIdle = () => {
-      clearTimeout(t);
-      t = setTimeout(fadeMine, 400);
-    };
-    armStray = () => {
-      clearTimeout(stray);
-      stray = setTimeout(fadeMine, 3500);
-    };
-  }
-  const drumSpec = { ...spec, onSettle, onIdle };
-
   const back = el('div', 'wp-back');
   const panel = el('div', 'wp-panel');
   /* No header, no close button - the reference picker is bare: the value IS the chrome, a tap
@@ -137,15 +96,8 @@ export function openWheelPicker(spec) {
   panel.setAttribute('role', 'dialog');
   if (spec.title) panel.setAttribute('aria-label', spec.title);
 
-  const view = drum(drumSpec, start);
+  const view = drum(spec, start);
   panel.appendChild(view);
-  activeView = view;
-  if (disarmFade) {
-    panel.addEventListener('pointerdown', disarmFade, true);
-    /* Synthetic forwards from the chip don't bubble - the drum itself must hold the wheel up. */
-    view.addEventListener('pointerdown', disarmFade, true);
-    armStray();   /* a stray open - touched, never spun - cleans itself up */
-  }
 
   if (spec.footer) {
     const foot = el('div', 'wp-foot');
@@ -264,7 +216,7 @@ function drum(spec, startIndex) {
         paint();
         mode = 'idle';
         settle();
-        spec.onIdle?.();   /* the drum is at rest - transient mode fades the wheel from here */
+        spec.onIdle?.();   /* the drum is at rest */
         return;
       }
       raf = requestAnimationFrame(step);

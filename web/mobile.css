@@ -1729,8 +1729,8 @@
      black veil, so the chart reads through the wheel while it is up. "Like twenty percent or
      twenty five, even lower maybe" - it sits at .22; nudge the alpha to taste. */
   .wp-panel {
-    width: min(272px, calc(100vw - 44px));
-    border-radius: 26px;
+    width: min(320px, calc(100vw - 24px));
+    border-radius: 16px;
     border: 0;
     box-shadow: none;
     background: rgba(0, 0, 0, .22);
@@ -1784,6 +1784,11 @@
     height: 44px;
     transform: translateY(-50%);
     pointer-events: none;
+    /* THE CLOCK PICKER'S BAND: the two hairlines and the faint fill the iOS UIPickerView
+       rules around the selected row - the one drawn thing on the drum. */
+    border-top: 1px solid rgba(255, 255, 255, .16);
+    border-bottom: 1px solid rgba(255, 255, 255, .16);
+    background: rgba(255, 255, 255, .05);
   }
   /* ONLY THE WHEEL (owner's ask): the panel carries no text but the drum's own rows - no title,
      no segment, no link. Nothing to style but the drum. */
@@ -1800,90 +1805,8 @@
     background: transparent;
     box-shadow: none;
   }
-  /* THE CHIP'S MINI DRUM: while the wheel is open the chip's own label becomes the big wheel's
-     smaller self - three rungs ON the chip, no background, no box: the lower tab is the only
-     surface and the rungs wear the bar's own ink. (Only the mid-screen panel keeps the glass.) */
-  :root[data-mobile] .wp-mini-host { position: relative; color: transparent; }
-  /* The chip's own labels set their own ink (.tk-base, the tick input) - the inherited
-     transparent does not reach them, so hide them directly while the mini is up. */
-  :root[data-mobile] .wp-mini-host :where(span, input) { color: transparent; }
-  /* THE PERIOD CHIP IS SWALLOWED WHOLE while its mini is up. Its label is a bare text node and
-     the owner still saw "15m painted inside the spinning wheel" - a text node can carry its own
-     colour on some engine/rule combination no matter what the cascade says here, so the chip
-     itself stands down: visibility does not reach the mini (it floats at body level, pinned to
-     the chip's rect) and it cannot be beaten by any ink rule. Scoped to #tfBtn - the stepper's
-     +/- must stay on show while the tick wheel runs. */
-  :root[data-mobile] .wp-mini-host#tfBtn { visibility: hidden; }
-  /* THE TICK CHIP TOO, the same paint-through one device later: the value's own ink rule
-     (:root[data-mobile] .mobilebar .stepper .val) out-ranked the colour-transparent, so "Tick 1"
-     printed inside the drum next to the mini's centre rung. The stepper stands down whole while
-     its mini is up - visibility cannot be beaten by ink rules and does not reach the body-level
-     mini. Scoped to the stepper: the period chip keeps its own rule above. */
-  :root[data-mobile] .wp-mini-host.stepper { visibility: hidden; }
   /* THE EMPTY WATCHLIST'S ONE RUNG: a sentence, not a symbol - dim, small, unwheel-like. */
   :root[data-mobile] .wp-item.wp-hint { color: var(--ink-dim); font-size: 15px; font-weight: 500; letter-spacing: 0; }
-  /* Only the period chip's chevron stands down; the stepper's +/- must stay on show. */
-  :root[data-mobile] .wp-mini-host .tf-caret svg { opacity: 0; }
-  /* The mini floats at body level, pinned to the chip's own rect - a chip repaint on settle
-     cannot take it down, and the chip's rect is the drum's whole window: nothing leaves the tab. */
-  .wp-mini {
-    position: fixed;
-    overflow: hidden;
-    perspective: 220px;
-    pointer-events: none;
-    color: #fff;
-    z-index: 40;
-  }
-  .wp-mini span {
-    position: absolute;
-    left: 4px;
-    right: 4px;
-    top: 0;
-    height: 11px;
-    line-height: 11px;
-    font-size: 11px;
-    font-weight: var(--w-med);
-    text-align: center;
-    color: #fff;
-    will-change: transform, opacity;
-    backface-visibility: hidden;
-  }
-  .wp-mini span.c { font-weight: var(--w-semi); }
-  /* THE WHEEL AT REST: the chip's pre-shown drum - three rungs of the list the wheel spins,
-     readable before anyone touches it. Pointer-transparent so the chip keeps its tap and its
-     steppers; taller than the bar and rising above it so the neighbours read as options, not
-     as a sliver. The chip's own label stands down while the drum shows (text only - the
-     stepper's +/- stay live). */
-  :root[data-mobile] .wp-rest {
-    position: fixed;
-    overflow: hidden;
-    perspective: 220px;
-    pointer-events: none;
-    color: #fff;
-    z-index: 44;
-  }
-  :root[data-mobile] .wp-rest span {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    height: 12px;
-    line-height: 12px;
-    font-size: 11px;
-    font-weight: var(--w-med);
-    text-align: center;
-    color: #fff;
-    will-change: transform, opacity;
-    backface-visibility: hidden;
-  }
-  :root[data-mobile] .wp-rest span.c { font-size: 13px; font-weight: var(--w-semi); }
-  :root[data-mobile] #tfBtn.wp-rest-host { color: transparent; }
-  :root[data-mobile] .wp-rest-host.stepper .val { visibility: hidden; }
-  /* The chips are the wheel's SECOND SURFACE: a vertical drag on them spins the drum, so only
-     horizontal panning is left to the bar's own scroller. */
-  :root[data-mobile] .mobilebar #symBtn,
-  :root[data-mobile] .mobilebar #tfBtn,
-  :root[data-mobile] .mobilebar .stepper { touch-action: pan-x; }
 }
 
   /* THE WATCHLIST DRUM'S DOOR back to the full catalogue. A quiet pill under the rungs - the
