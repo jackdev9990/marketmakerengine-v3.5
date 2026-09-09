@@ -54,7 +54,8 @@ const badge = await page.evaluate(() => {
   return { parts: b.childNodes.length, circled: !!b.querySelector('circle') };
 });
 console.log('BADGE:', JSON.stringify(badge));
-ok('badge svg is the alarm clock (bells: extra parts)', !!badge && badge.parts >= 5 && badge.circled);
+ok('badge svg is the alarm clock (three circles: body + two bells)', !!badge && badge.parts === 3 && badge.circled);
+await page.locator('.wlp-row', { hasText: 'BTCUSD.P' }).first().locator('.wlp-mark').screenshot({ path: '_mrk/s27-badge-closeup.png' }).catch(() => {});
 
 /* 3. square red slab: swipe the ETH row open, inspect the plate */
 const cdp = await context.newCDPSession(page);

@@ -135,10 +135,10 @@ export const ICONS = {
   /* AUTHORED - the instruments no general icon set contains, on our own 24 grid.
      See tools/gen-icons.mjs. */
   candles: ["M8.5 3.5v3.5", "M8.5 17v3.5", { r: [6, 7, 5, 10, 0.8] }, "M15.5 5v2.5", "M15.5 15.5v3.5", { r: [13, 7.5, 5, 8, 0.8] }],
-  /* THE ALARM CLOCK - a clock with the two bells on top (the owner: "same shape as an alarm
-     clock with two circles on the top of it, its the wrong shape rn cause its just a circle").
-     The bells are the tell at badge size; one hand keeps the face from reading as a dot. */
-  alarmClock: ["M9.6 2.4h4.8", "M5.4 3.1 2.9 5.6", "M18.6 3.1l2.5 2.5", { c: [12, 13.4, 7.3] }, "M12 9.8v3.6"],
+  /* THE ALARM CLOCK - the owner's spec, twice refined: "a circle and then two small circles at
+     the top like that". The silhouette IS the icon: the big face, and the two bell discs sitting
+     on its shoulders. No hands, no bar - at badge size the two ears are the whole read. */
+  alarmClock: [{ c: [12, 14, 7] }, { c: [7.2, 6.6, 2.4] }, { c: [16.8, 6.6, 2.4] }],
   dotCursor: [{ c: [12, 12, 2.5], f: 1 }],
   cross: ["M12 3v6", "M12 15v6", "M3 12h6", "M15 12h6"],
   trend: ["M6.2 17.8L17.8 6.2", { c: [5, 19, 1], f: 1 }, { c: [19, 5, 1], f: 1 }],
