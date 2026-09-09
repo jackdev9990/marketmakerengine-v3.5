@@ -1850,6 +1850,26 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: LABELS BACK, AGAIN - and this time nothing behind it can undo it. 19m's
+ * mrkLabelsBack already spent its flag on every install that saw it, so a device that has slid
+ * back into bare text since (any path that wrote labels off after the flag was planted) has no
+ * migration left to save it - which is exactly the "still glitched, doesn't show by default"
+ * report. New flag, total sweep: every period's name plates on and bordered. And the previous
+ * day gains its high and low - the reference shows both, and the defaults never carried them.
+ * Re-picking anything afterwards sticks, as with every migration. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkLabelsBack2')) {
+    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
+      setV(S.settings, `${g}.labels`, true);
+      setV(S.settings, `${g}.labelsBordered`, true);
+    }
+    setV(S.settings, 'mrkPrevDay.high', true);
+    setV(S.settings, 'mrkPrevDay.low', true);
+    localStorage.setItem('orderflow.migrated.mrkLabelsBack2', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the ladder goes PALE - the reference's documented model, where a cell runs
  * from near-white toward the base colour and opacity carries nothing. Installs still holding the
  * short-lived dark-wash low (#232838) move to the pale table with the owner's POC-border style;

@@ -826,7 +826,7 @@ function markerGroups() {
      * is exactly what the reference terminal draws on the owner's own chart: dOpen dHigh dLow
      * dPOC dVAH dVAL, and pdOpen pdVAH pdVAL. */
     mrkDay: periodGroup('Developing day', 'd', C.day, ['open', 'high', 'low', 'poc', 'vah', 'val']),
-    mrkPrevDay: periodGroup('Previous day', 'pd', C.prevDay, ['open', 'vah', 'val']),
+    mrkPrevDay: periodGroup('Previous day', 'pd', C.prevDay, ['open', 'high', 'low', 'vah', 'val']),
     mrkWeek: periodGroup('Developing week', 'w', C.week, ['high', 'low', 'vah', 'val'], false),
     mrkPrevWeek: periodGroup('Previous week', 'pw', C.prevWeek, ['open', 'high', 'low'], false),
     mrkMonth: periodGroup('Developing month', 'm', C.month, ['open'], false),
@@ -1098,11 +1098,13 @@ function cprGroups() {
            reference terminal runs both composite columns and a volume pane, and a new chart that
            arrives without them is one he has to dress every time. */
         show: bool('Show CPR', true),
-        /* THE LIVE BOOK, and this is the second reversal, back to where the column started.
-           The traded profile graded blue could not be told apart from "a CPR that is wrong" -
-           the owner's words were that the right one is the live DOM column, blue and red, the
-           book moving. Traded-volume periods remain one pick away for anyone who wants them. */
-        period: pick('Profile period', 'Live DOM', CPR_PERIODS,
+        /* THE TRADED PROFILE, NOT THE LIVE BOOK, and this is a reversal.
+           It was defaulted to Live DOM on the argument that the column exists to BE the order
+           book moving. The owner asked for "the CPR that we had before, the old one" - the
+           visible-range traded profile this shipped with. A live book is a different instrument
+           from a composite of what traded, and the one he reads is the second. Live DOM is one
+           pick away for anyone who wants the first. */
+        period: pick('Profile period', 'Visible range', CPR_PERIODS,
           'Traded-volume periods come from the chart cells; Live DOM streams the book.'),
         domBarType: pick('DOM bar type', 'DOM Single', DOM_BAR_TYPES),
         /* OFF by default: the column belongs to the chart's price axis.
@@ -1122,10 +1124,10 @@ function cprGroups() {
           'On, each row shows the depth UP TO that price - the curve a taker eats through - rather ' +
           'than the size resting at that one level.'),
         domBid: bool('DOM profile bid, color / gradient', true),
-        domBidColor: color('DOM bid colour', '#3b82d6'),
+        domBidColor: color('DOM bid colour', C.vwap),
         domBidGradient: color('DOM bid gradient', '#a8c6ff'),
         domAsk: bool('DOM profile ask, color / gradient', true),
-        domAskColor: color('DOM ask colour', '#ef5350'),
+        domAskColor: color('DOM ask colour', C.sell),
         domAskGradient: color('DOM ask gradient', '#f2a3a0'),
         domRotateGradient: bool('DOM profile Rotate gradient', false, 'Gradient runs down the row instead of along it.'),
         domTipGradient: bool('DOM profile Tip gradient', false, 'Fades the far end of each row instead of the near one.'),
