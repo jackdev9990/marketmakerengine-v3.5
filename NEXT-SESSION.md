@@ -21,6 +21,9 @@
 - VERIFY: _verify27.mjs (drums 10m/15m/30m + tick neighbours; badge 5 parts + circle; slab flat
   red radius 0 full height; 0 errors) + 26/25/20 green. GOTCHA: fresh-tab tick is the
   readable-tick default (10 for BTCUSD 15m), not the tab seed's tickMult - don't assert '1'.
+- 19j.1 (71d8ae8, no stamp - icons.js is no-cache): badge glyph refined to his silhouette
+  spec - three circles (body + two bell discs on the shoulders), hands/bar dropped;
+  closeup _mrk/s27-badge-closeup.png.
 - STAMPS af->ag. COMMIT aa84043. OPEN: owner reload for ag; taste knobs (drum height/opacity,
   rubber-band 0.15, slab 300ms); _stamp_wheel.py still manual; carry-overs stand.
 
