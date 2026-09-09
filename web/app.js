@@ -10564,12 +10564,19 @@ function restDrumsSync() {
   if (!restDrumsSync.wired) {
     restDrumsSync.wired = true;
     window.addEventListener('resize', () => restDrumsSync());
+    /* THE WATCHLIST IS A VIEW-PAGE: the chart's bar is covered by the view sheet, and a drum
+       pinned above the bar would float over the watchlist - he saw "the wheel appear on the
+       watchlist for some reason". body.view-page flips on every view open/close, the drums
+       follow it, and the poll catches transitions chrome() is not around for. */
+    setInterval(() => restDrumsSync(), 250);
   }
+  const viewUp = document.body.classList.contains('view-page');
+  const wheel = isWheelOpen();
   const specs = [];
-  if (!isWheelOpen() && cfg('chart.barType') === 'Time') {
+  if (!wheel && !viewUp && cfg('chart.barType') === 'Time') {
     specs.push(['tf', $('tfBtn'), TF_WHEEL, cfg('chart.timeframe')]);
   }
-  if (!isWheelOpen()) {
+  if (!wheel && !viewUp) {
     const cur = tickMult();
     const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
     const host = $('tickVal')?.closest('.stepper') ?? $('tickVal');
@@ -11075,6 +11082,7 @@ function openPhoneTickWheel() {
       rememberTickMult();
     },
   });
+  restDrumsSync();   /* the rest drums step down while the wheel owns the chip */
 }
 if (PHONE) {
   $('tickVal').readOnly = true;
@@ -11381,6 +11389,9 @@ function openPhonePeriod() {
     },
     onSettle: (label) => { if (label !== cfg('chart.timeframe')) applyTf(label); },
   });
+  /* the rest drums step down the moment the wheel is up - a static drum under the spinning
+     mini is a doubled, glitched drum */
+  restDrumsSync();
 }
 
 /* HOW THE BAR IS DRAWN, as one sheet.
