@@ -283,23 +283,16 @@ const shutSwipe = (row) => {
   if (swiped === row) swiped = null;
 };
 
-/* SWIPE-TO-DELETE and DRAG-TO-REORDER, one finger, two verdicts: a horizontal slide pulls the
- * row's contents left over its delete plate; a STILL press held ~400ms lifts the row into the
- * reorder flow (a tick of haptic, then the row follows the finger, the list scrolling blocked
- * for the gesture's life); vertical motion before the hold means "scroll" and stays the list's
- * own. The gesture is not claimed until the finger has said which way it means. */
-function attachSwipe(row, inner, onOrder) {
+/* SWIPE-TO-DELETE, one finger: a horizontal slide pulls the row's contents left over its
+ * delete plate; vertical motion means "scroll" and stays the list's own. The gesture is not
+ * claimed until the finger has said which way it means. (Reorder moved back to the grip - see
+ * wireDrag: the owner found the old grip drag smoother than the 400ms hold, and the hold is
+ * gone with it.) */
+function attachSwipe(row, inner) {
   let from = null;
   let swiping = false;
   let dx = 0;
   let wasOpen = false;   /* did this gesture begin on an already-open plate? */
-  /* the drag half */
-  let holdTimer = null;
-  let dragging = false;
-  let pointerId = null;
-  let dragFromPrev = null;   /* the sibling above when the lift began - did the row land elsewhere? */
-  const stopHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
-
   /* ONE GESTURE, TWO MOUTHS. Chrome hands a touch's moves to the scroll machine and stops
      sending pointermove - which used to kill a swipe mid-slide and spring the row back while
      the finger was still down (the glitchy slide). So on a touch the gesture is read from the
@@ -307,7 +300,6 @@ function attachSwipe(row, inner, onOrder) {
      feeding mouse and pen. Both mouths write into the same state, one verdict per gesture. */
   const elect = (ddx, ddy) => {
     if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return null;
-    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
     if (Math.abs(ddx) <= Math.abs(ddy)) return 'scroll';
     return 'swipe';
   };
@@ -337,24 +329,8 @@ function attachSwipe(row, inner, onOrder) {
   };
   const stopTouch = () => row.removeEventListener('touchmove', onTouchMove);
 
-  /* The reorder half needs the same veto: preventDefault keeps the list from scrolling while
-     the row is in the air, and elementFromPoint turns the finger's midpoint into an insert. */
-  const dragVeto = (ev) => {
-    if (ev.cancelable) ev.preventDefault();
-    const t = ev.touches[0];
-    if (!t) return;
-    const under = document.elementFromPoint(t.clientX, t.clientY);
-    const over = under && under.closest('.wlp-row');
-    if (over && over !== row) {
-      const r = over.getBoundingClientRect();
-      const after = t.clientY > r.top + r.height / 2;
-      row.parentNode.insertBefore(row, after ? over.nextSibling : over);
-    }
-  };
-  /* Attached at pointerdown, removed when the gesture ends. It runs the swipe on a touch and
-     hands off to the drag veto once the hold has elected the reorder. */
+  /* Attached at pointerdown, removed when the gesture ends. It runs the swipe on a touch. */
   const onTouchMove = (ev) => {
-    if (dragging) { dragVeto(ev); return; }
     if (from == null) return;
     const t = ev.touches[0];
     if (!t) return;
@@ -375,21 +351,6 @@ function attachSwipe(row, inner, onOrder) {
     wasOpen = swiped === row;
     inner.style.transition = 'none';
     row.addEventListener('touchmove', onTouchMove, { passive: false });
-    /* A HOLD elects the drag - but only a STILL hold: the timer dies the moment the finger
-       travels, because a moving press is a scroll or a swipe asking to be born instead. */
-    if (onOrder) {
-      pointerId = e.pointerId;
-      stopHold();
-      holdTimer = setTimeout(() => {
-        holdTimer = null;
-        dragging = true;
-        swiping = false;
-        dragFromPrev = row.previousElementSibling;
-        try { row.setPointerCapture(pointerId); } catch { /* the finger may already be gone */ }
-        row.classList.add('dragging');
-        pulse(18);
-      }, 400);
-    }
   });
   row.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return;   /* the touchmove mouth owns touch */
@@ -398,19 +359,8 @@ function attachSwipe(row, inner, onOrder) {
   const finish = () => {
     if (from == null) return;
     from = null;
-    stopHold();
     stopTouch();
     inner.style.transition = '';
-    if (dragging) {
-      dragging = false;
-      row.classList.remove('dragging');
-      const moved = row.previousElementSibling !== dragFromPrev;
-      dragFromPrev = null;
-      /* A hold is a hold, not a tap: whatever the finger meant, the pair does not open. */
-      row.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
-      if (onOrder && moved) onOrder();
-      return;
-    }
     if (!swiping) return;
     swiping = false;
     row.classList.remove('swiping');
@@ -1646,19 +1596,68 @@ export function renderWatchlistPhone(host, opts) {
   };
   addBtn.addEventListener('click', phoneAddFlow);
 
-  /* DRAG TO ORDER IS BACK, WITHOUT THE GRIP. The six-dot handle read as decoration, so the
-     handle is not coming back - the hold is the handle now: press a row, keep it still ~400ms,
-     and it lifts (one haptic tick) into the reorder flow; the drop writes the favourites order.
-     The list's order is still the favourites order; the picker's + still appends to it. */
-  const persistPhoneOrder = () => {
-    const favByNode = new Map();
-    for (const rec of state.cells.values()) favByNode.set(rec.node, rec.favKey);
-    const ordered = [...body.querySelectorAll('.wlp-row')]
-      .map((n) => favByNode.get(n))
-      .filter(Boolean);
-    const rest = phoneFavs().filter((k) => !ordered.includes(k));
-    localStorage.setItem('orderflow.favourites.v1', JSON.stringify([...ordered, ...rest]));
+  /* DRAG TO ORDER IS BACK ON THE GRIP (owner's 19p ask: the old drag was smoother than the
+     400ms hold). The grip is the only drag surface, so scrolling the list, tapping a row and
+     swiping it never fight the reorder: a press on the dots lifts the row AT ONCE and the rows
+     between step aside; on release the order is written into the favourites - the pair wheel
+     reads the same list. touch-action:none on the grip keeps Chrome's scroll machine from
+     claiming the touch, so pointermove keeps feeding the drag with no veto needed. */
+  const phoneReorder = (fromI, toI) => {
+    const recs = [...state.cells.values()];
+    const moved = recs[fromI];
+    if (!moved || fromI === toI) return;
+    recs.splice(toI, 0, recs.splice(fromI, 1)[0]);
+    const shown = recs.map((c) => c.favKey);
+    const rest = phoneFavs().filter((k) => !shown.includes(k));
+    localStorage.setItem('orderflow.favourites.v1', JSON.stringify([...shown, ...rest]));
+    body.insertBefore(moved.node, recs[toI + 1]?.node ?? null);
     window.dispatchEvent(new Event('orderflow.favourites'));
+  };
+
+  const wireDrag = (row, grip) => {
+    let rows = null, from = 0, to = 0, sy = 0, active = false;
+    grip.addEventListener('pointerdown', (e) => {
+      if (!state || state.dead) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { grip.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+      rows = [...body.querySelectorAll('.wlp-row')].map((n, i) => ({ n, i, h: n.getBoundingClientRect().height }));
+      from = rows.findIndex((r) => r.n === row);
+      to = from;
+      sy = e.clientY;
+      active = true;
+      row.classList.add('dragging');
+      pulse(12);
+    });
+    grip.addEventListener('pointermove', (e) => {
+      if (!active) return;
+      e.preventDefault();
+      const dy = e.clientY - sy;
+      const h = rows[from].h;
+      to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / h)));
+      row.style.transform = `translateY(${dy}px)`;
+      for (const r of rows) {
+        if (r.n === row) continue;
+        const shift = (from < to && r.i > from && r.i <= to) ? -h
+          : (from > to && r.i >= to && r.i < from) ? h : 0;
+        r.n.style.transform = shift ? `translateY(${shift}px)` : '';
+      }
+    });
+    const commit = (e) => {
+      if (!active) return;
+      active = false;
+      try { grip.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+      const h = rows[from].h;
+      row.style.transform = to === from ? '' : `translateY(${(to - from) * h}px)`;
+      setTimeout(() => {
+        row.classList.remove('dragging');
+        row.style.transform = '';
+        for (const r of rows) r.n.style.transform = '';
+        if (to !== from) phoneReorder(from, to);
+      }, 120);
+    };
+    grip.addEventListener('pointerup', commit);
+    grip.addEventListener('pointercancel', commit);
   };
 
   const paintRows = (rows) => {
@@ -1712,16 +1711,20 @@ export function renderWatchlistPhone(host, opts) {
       const chg = el('span', 'wlp-chg', '');
       nums.appendChild(price);
       nums.appendChild(chg);
-      /* NO GRIP ON A ROW. The six-dot handle read as decoration and cost the row its right edge
-         (his ask: take the dots off). The order it moved is the favourites order; a row's only
-         gesture is the tap it always was, and the numbers sit at the edge where they belong. */
-      inner.append(mark, id, nums);
+      /* THE GRIP IS BACK (owner's 19p ask: the old drag was better). Six dots at the row's
+         right edge - the only reorder surface, so scroll, tap and swipe keep the rest of the
+         row to themselves. */
+      const grip = el('span', 'wlp-grip');
+      grip.appendChild(lucide('gripVertical', 14));
+      grip.addEventListener('click', (e) => e.stopPropagation());
+      inner.append(mark, id, nums, grip);
       b.append(del, inner);
       b.addEventListener('click', () => {
         if (swiped === b) { shutSwipe(b); return; }
         opts.onOpen && opts.onOpen(r);
       });
-      attachSwipe(b, inner, persistPhoneOrder);
+      attachSwipe(b, inner);
+      wireDrag(b, grip);
       body.appendChild(b);
       state.cells.set(key, { base, mark, price, chg, node: b, favKey: `${r.venueId}:${r.symbol}`, art: false, last: null, lastPrice: null });
     }

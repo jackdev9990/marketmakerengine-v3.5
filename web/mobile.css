@@ -1913,6 +1913,19 @@
   :root[data-mobile] .wlp-row.swiping .wl-in { box-shadow: none; }
   :root[data-mobile] .wlp-row .wl-del:active { filter: brightness(1.12); }
   :root[data-mobile] .wlp-row.dragging { position: relative; z-index: 2; background: var(--panel, #14151d); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+  /* THE GRIP IS BACK (19p): the six-dot handle is the only reorder surface again - the owner
+     found the old grip drag smoother than the 400ms hold, which is gone. touch-action none
+     keeps the scroll machine from claiming the gesture, so pointermove feeds the raw drag. */
+  :root[data-mobile] .wlp-grip {
+    flex: 0 0 auto;
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    padding: 0 3px;
+    color: var(--ink-dim, #8a8f98);
+    touch-action: none;
+    cursor: grab;
+  }
   :root[data-mobile] .wlp-mark { flex: 0 0 auto; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: visible; display: grid; place-items: center; }
   :root[data-mobile] .wlp-mark.art .wlp-ini { display: none; }
   /* The art is rounded ITSELF, not by clipping the mark: overflow:hidden here used to shear the

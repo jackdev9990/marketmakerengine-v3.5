@@ -1,5 +1,6 @@
-/* VERIFY session 19h: (1) liq map candles own a readable share of the axis, (2) the loading text
-   draws clean, (3) long-press drag reorders the phone watchlist and persists, (4) the plate is a
+/* VERIFY session 19h/19p: (1) liq map candles own a readable share of the axis, (2) the loading text
+   draws clean, (3) GRIP drag reorders the phone watchlist and persists (the old system is back -
+   press the six dots, no hold), (4) the plate is a
    disc. Screenshots in _mrk/s25-*.png. */
 import { chromium, devices } from 'playwright-core';
 import { readdirSync } from 'node:fs';
@@ -56,10 +57,12 @@ await page.evaluate(() => {
 const loadTxt = await page.evaluate(() => document.body.innerText.match(/loading[^\n]{0,20}/i)?.[0] || '');
 console.log('LOADING TEXT:', JSON.stringify(loadTxt));
 await page.waitForTimeout(4000);
-/* 3. watchlist: long-press drag the LAST row upward, expect order swapped + saved */
+/* 3. watchlist: GRIP-drag the LAST row upward (press the dots, drag, release - no hold),
+       expect order swapped + saved */
 await page.waitForFunction(() => (localStorage.getItem('orderflow.catalogue.v1') || '').length > 100, null, { timeout: 45000 });
 await page.tap('#dock .dock-btn:nth-child(1)').catch(() => {});
 await page.waitForSelector('.wlp-row', { timeout: 30000 });
+await page.waitForSelector('.wlp-grip', { timeout: 10000 });
 await page.waitForTimeout(1500);
 const before = await page.evaluate(() => ({
   dom: [...document.querySelectorAll('.wlp-row .wlp-sym')].map((n) => n.textContent),
@@ -68,13 +71,12 @@ const before = await page.evaluate(() => ({
 console.log('BEFORE:', JSON.stringify(before));
 const cdp = await context.newCDPSession(page);
 const rowHit = await page.evaluate(() => {
-  const rows = [...document.querySelectorAll('.wlp-row')];
-  const r = rows[rows.length - 1]; /* drag the LAST row upward */
-  const g = r.getBoundingClientRect();
-  return { x: g.x + Math.min(g.width / 2, 120), y: g.y + g.height / 2, h: g.height };
+  const grips = [...document.querySelectorAll('.wlp-grip')];
+  const g = grips[grips.length - 1].getBoundingClientRect(); /* drag the LAST row's grip upward */
+  return { x: g.x + g.width / 2, y: g.y + g.height / 2, h: g.height };
 });
 await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rowHit.x, y: rowHit.y }] });
-await page.waitForTimeout(600);
+await page.waitForTimeout(80);
 for (let i = 1; i <= 6; i++) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: rowHit.x, y: rowHit.y - (rowHit.h + 6) * (i / 6) }] });
   await page.waitForTimeout(60);
