@@ -1,4 +1,4 @@
-﻿/* The new-tab page: what a "+" gives you before an instrument is chosen.
+/* The new-tab page: what a "+" gives you before an instrument is chosen.
  *
  * The reference tool's flow, which the owner asked for by number: (1) a fresh tab opens BLANK with
  * the view types on it, (2) choosing Chart shows "Please select Instrument", (3) the instrument
@@ -34,7 +34,7 @@ const VIEW_MODULE = {
   flows: () => import('./flows-view.js?v=20260907m'),
   wallet: () => import('./wallet-view.js?v=20260907m'),
   book: () => import('./book-view.js'),
-  watchlist: () => import('./watchlist-view.js?v=20260907ad'),
+  watchlist: () => import('./watchlist-view.js?v=20260907af'),
   news: () => import('./news-view.js?v=20260907o'),
 };
 /* What each one is closed with. hideNewTab has to close whatever is open without importing
@@ -312,7 +312,7 @@ async function stepBook(handlers, picked = false) {
      that with the category name again. */
   if (handlers.onView && !picked) handlers.onView(viewLabel('book', 'DOM'));
   if (!picked || !handlers.bookApi) {
-    const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+    const hint = el('div', 'newtab-hint', 'Please select an instrument…');
     host.appendChild(hint);
     const back = el('button', 'newtab-back');
     back.type = 'button';
@@ -347,7 +347,7 @@ async function stepBook(handlers, picked = false) {
 function stepTpoFlow(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('TPO Flow');
-  const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
   host.appendChild(hint);
   const back = el('button', 'newtab-back');
   back.type = 'button';
@@ -465,7 +465,7 @@ async function stepFlows(handlers) {
 function stepLiqmap(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView(viewLabel('liqmap', 'Liquidation map'));
-  const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
   host.appendChild(hint);
   const back = el('button', 'newtab-back');
   back.type = 'button';
@@ -494,7 +494,7 @@ function step2(handlers) {
   /* Slim, like the reference: a quiet prompt and a way back - no boxed tile standing in an
      empty room. The picker opens itself; CANCELLING it returns to the menu instead of
      stranding this page ("only a single box and Back underneath - I don't want that flow"). */
-  const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
   host.appendChild(hint);
   const back = el('button', 'newtab-back');
   back.type = 'button';

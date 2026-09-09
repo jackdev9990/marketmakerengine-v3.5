@@ -298,25 +298,67 @@ function attachSwipe(row, inner, onOrder) {
   let pointerId = null;
   let dragFromPrev = null;   /* the sibling above when the lift began - did the row land elsewhere? */
   const stopHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
-  const touchVeto = (ev) => {
-    /* Chrome hands a touch's moves to the SCROLL machine and stops sending pointermove, so the
-       reorder is driven from here - the one touch listener that is still listening. The veto
-       keeps the list from scrolling while the row is in the air. */
-    ev.preventDefault();
-    if (!dragging) return;
+
+  /* ONE GESTURE, TWO MOUTHS. Chrome hands a touch's moves to the scroll machine and stops
+     sending pointermove - which used to kill a swipe mid-slide and spring the row back while
+     the finger was still down (the glitchy slide). So on a touch the gesture is read from the
+     vetoed touchmove listener - the one mouth Chrome cannot silence - and pointermove keeps
+     feeding mouse and pen. Both mouths write into the same state, one verdict per gesture. */
+  const elect = (ddx, ddy) => {
+    if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return null;
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    if (Math.abs(ddx) <= Math.abs(ddy)) return 'scroll';
+    return 'swipe';
+  };
+  const beginSwipe = () => {
+    swiping = true;
+    row.classList.add('swiping');
+    if (swiped && swiped !== row) shutSwipe(swiped);
+  };
+  const swipeTo = (x) => {
+    dx = Math.max(-SWIPE_W, Math.min(0, (swiped === row ? -SWIPE_W : 0) + (x - from.x)));
+    inner.style.transform = `translateX(${dx}px)`;
+  };
+  const onMove = (x, y) => {
+    if (from == null) return;
+    if (!swiping) {
+      const verdict = elect(x - from.x, y - from.y);
+      if (verdict == null) return;
+      if (verdict === 'scroll') { from = null; inner.style.transition = ''; stopTouch(); return; }
+      beginSwipe();
+    }
+    swipeTo(x);
+  };
+  const stopTouch = () => row.removeEventListener('touchmove', onTouchMove);
+
+  /* The reorder half needs the same veto: preventDefault keeps the list from scrolling while
+     the row is in the air, and elementFromPoint turns the finger's midpoint into an insert. */
+  const dragVeto = (ev) => {
+    if (ev.cancelable) ev.preventDefault();
     const t = ev.touches[0];
     if (!t) return;
     const under = document.elementFromPoint(t.clientX, t.clientY);
     const over = under && under.closest('.wlp-row');
-    const row = ev.currentTarget;
     if (over && over !== row) {
       const r = over.getBoundingClientRect();
       const after = t.clientY > r.top + r.height / 2;
       row.parentNode.insertBefore(row, after ? over.nextSibling : over);
     }
   };
-  const unblockScroll = () => {
-    row.removeEventListener('touchmove', touchVeto);
+  /* Attached at pointerdown, removed when the gesture ends. It runs the swipe on a touch and
+     hands off to the drag veto once the hold has elected the reorder. */
+  const onTouchMove = (ev) => {
+    if (dragging) { dragVeto(ev); return; }
+    if (from == null) return;
+    const t = ev.touches[0];
+    if (!t) return;
+    if (swiping) {
+      /* the veto is the point: with it Chrome keeps its hands off the touch mid-slide */
+      if (ev.cancelable) ev.preventDefault();
+      swipeTo(t.clientX);
+    } else {
+      onMove(t.clientX, t.clientY);
+    }
   };
 
   row.addEventListener('pointerdown', (e) => {
@@ -325,6 +367,7 @@ function attachSwipe(row, inner, onOrder) {
     from = { x: e.clientX, y: e.clientY };
     dx = swiped === row ? -SWIPE_W : 0;
     inner.style.transition = 'none';
+    row.addEventListener('touchmove', onTouchMove, { passive: false });
     /* A HOLD elects the drag - but only a STILL hold: the timer dies the moment the finger
        travels, because a moving press is a scroll or a swipe asking to be born instead. */
     if (onOrder) {
@@ -338,46 +381,22 @@ function attachSwipe(row, inner, onOrder) {
         try { row.setPointerCapture(pointerId); } catch { /* the finger may already be gone */ }
         row.classList.add('dragging');
         pulse(18);
-        row.addEventListener('touchmove', touchVeto, { passive: false });
       }, 400);
     }
   });
   row.addEventListener('pointermove', (e) => {
-    if (from == null) return;
-    const ddx = e.clientX - from.x;
-    const ddy = e.clientY - from.y;
-    if (dragging) {
-      /* REORDER BY PASSING: the row is re-inserted wherever the finger's midpoint crossing
-         says, exactly the desktop's grammar - the DOM is the order, no shadow ghost to track. */
-      const under = document.elementFromPoint(e.clientX, e.clientY);
-      const over = under && under.closest('.wlp-row');
-      if (over && over !== row && !over.classList.contains('wlp-colhead')) {
-        const r = over.getBoundingClientRect();
-        const after = e.clientY > r.top + r.height / 2;
-        row.parentNode.insertBefore(row, after ? over.nextSibling : over);
-      }
-      return;
-    }
-    if (!swiping) {
-      if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
-      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-      if (Math.abs(ddx) <= Math.abs(ddy)) { from = null; inner.style.transition = ''; return; }
-      swiping = true;
-      row.classList.add('swiping');
-      if (swiped && swiped !== row) shutSwipe(swiped);
-    }
-    dx = Math.max(-SWIPE_W, Math.min(0, (swiped === row ? -SWIPE_W : 0) + ddx));
-    inner.style.transform = `translateX(${dx}px)`;
+    if (e.pointerType === 'touch') return;   /* the touchmove mouth owns touch */
+    onMove(e.clientX, e.clientY);
   });
   const finish = () => {
     if (from == null) return;
     from = null;
     stopHold();
+    stopTouch();
     inner.style.transition = '';
     if (dragging) {
       dragging = false;
       row.classList.remove('dragging');
-      unblockScroll();
       const moved = row.previousElementSibling !== dragFromPrev;
       dragFromPrev = null;
       /* A hold is a hold, not a tap: whatever the finger meant, the pair does not open. */
@@ -395,6 +414,10 @@ function attachSwipe(row, inner, onOrder) {
   };
   row.addEventListener('pointerup', finish);
   row.addEventListener('pointercancel', finish);
+  /* Belt over braces: if the pointer pair is never delivered (a claimed touch on an old webview),
+     the touch's own end still snaps the row. finish() is guarded - a plain tap falls through. */
+  row.addEventListener('touchend', finish);
+  row.addEventListener('touchcancel', finish);
 }
 
 /**

@@ -1936,8 +1936,8 @@
   :root[data-mobile] .wlp-title { font-size: 17px; font-weight: 700; color: var(--ink); }
   :root[data-mobile] .wl-phone .wlp-body { flex: 1 1 auto; overflow-y: auto; padding: var(--gap-sec, 24px) 0 12px; }
   :root[data-mobile] .wlp-row { position: relative; overflow: hidden; touch-action: pan-y; width: 100%; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
-  :root[data-mobile] .wlp-row .wl-in { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--mx, 16px); background: var(--bg); transition: transform 160ms ease-out; }
-  :root[data-mobile] .wlp-row.swiping .wl-in { transition: none; }
+  :root[data-mobile] .wlp-row .wl-in { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--mx, 16px); background: var(--bg); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+  :root[data-mobile] .wlp-row.swiping .wl-in { transition: none; will-change: transform; }
   :root[data-mobile] .wlp-row:active .wl-in { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   /* THE PLATE ONLY EXISTS UNDER THE ROW. It is absolutely positioned, and an absolutely
      positioned element paints ABOVE a static sibling - which is exactly what the inner was, so
@@ -1961,11 +1961,15 @@
   :root[data-mobile] .wlp-row.dragging { position: relative; z-index: 2; background: var(--panel, #14151d); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
   :root[data-mobile] .wlp-mark { flex: 0 0 auto; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: visible; display: grid; place-items: center; }
   :root[data-mobile] .wlp-mark.art .wlp-ini { display: none; }
-  :root[data-mobile] .wlp-mark.art { overflow: hidden; }
+  /* The art is rounded ITSELF, not by clipping the mark: overflow:hidden here used to shear the
+     alert badge clean off - the badge lives on this same box and must be able to leave it. */
   :root[data-mobile] .wlp-ini { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; }
-  :root[data-mobile] .wlp-logo { width: 40px; height: 40px; object-fit: cover; }
-  /* THE ALERT BADGE: a small dark clock disc on the avatar's corner, only when an alert stands. */
-  :root[data-mobile] .wlp-badge { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: #14151d; border: 1.5px solid var(--panel, #0d0e14); display: grid; place-items: center; color: #fff; }
+  :root[data-mobile] .wlp-logo { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; }
+  /* THE ALERT BADGE: its own little circle, pinned over the avatar's top-right corner and hanging
+     off it - white face, black clock, ringed in the row's ground so it reads as a separate disc,
+     never as a mark printed on the logo. Only when an alert stands. */
+  :root[data-mobile] .wlp-badge { position: absolute; top: -3px; right: -3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; border: 2px solid var(--bg, #0d0e14); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); display: grid; place-items: center; color: #0e0f13; z-index: 2; }
+  :root[data-mobile] .wlp-badge svg { width: 9px; height: 9px; stroke-width: 2.75; }
   :root[data-mobile] .wlp-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   :root[data-mobile] .wlp-sym { font-size: 16px; font-weight: var(--w-semi, 600); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :root[data-mobile] .wlp-name { font-size: 12.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
