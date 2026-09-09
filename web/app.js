@@ -1830,6 +1830,26 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: THE LABELS ARE THE LABELS - name plates ON, boxed, every period.
+ *
+ * Installs are still out there (his phone among them) holding the bare-text era: labels off,
+ * or on but unbordered, stuck behind one-shot flags this migration can no longer reach because
+ * they were conditional and already spent. He asked for the labels back - "they aren't there on
+ * mobile, it's just white text, no label" - and the shipped default for both is ON. This one
+ * moves unconditionally, so whatever halfway state a device froze in, it lands on the default;
+ * anything chosen AFTER this runs sticks as always. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkLabelsBack')) {
+    const groups = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth'];
+    for (const g of groups) {
+      setV(S.settings, `${g}.labels`, true);
+      setV(S.settings, `${g}.labelsBordered`, true);
+    }
+    localStorage.setItem('orderflow.migrated.mrkLabelsBack', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: the ladder goes PALE - the reference's documented model, where a cell runs
  * from near-white toward the base colour and opacity carries nothing. Installs still holding the
  * short-lived dark-wash low (#232838) move to the pale table with the owner's POC-border style;
