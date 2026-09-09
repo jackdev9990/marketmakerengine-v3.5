@@ -1,4 +1,29 @@
-# liquiditycharts.xyz - where things stand, 2026-09-08 (map heat, drag, plate, mojibake)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (badge circle, smooth swipe)
+
+## 09-09 (latest) - 19i: ALERT BADGE = ITS OWN WHITE CIRCLE OFF THE LOGO; SWIPE ON THE VETOED TOUCHMOVE (live stamp 20260907af)
+
+- OWNER: "the watchlist slide is glitched and looks cheap"; "the alarm clock logo on btc - i
+  cant see it cause the circle frame blocks the clock icon; it should be its own circle outside
+  the btc logo circle, white background, black clock, top right corner of the logo".
+- SLIDE: swipe was pointermove-only; Chrome claims the touch mid-gesture and stops pointermove
+  (the 19h finding) -> pointercancel -> row sprang back with the finger down. Now the swipe runs
+  on the vetoed touchmove attached at pointerdown (dragVeto takes over when the 400ms hold
+  elects the drag); pointermove handles mouse/pen; touchend/touchcancel call finish() too.
+  Release snap 220ms cubic-bezier(.22,1,.36,1); .swiping promotes its layer (will-change).
+  preventDefault gated on ev.cancelable (else Chrome console-warns 4x per swipe).
+- BADGE: .wlp-mark.art overflow:hidden sheared the badge off every logo with art - it was never
+  a z-order problem. Art now rounds itself (.wlp-logo border-radius:50%); the badge is a 17px
+  white disc, black 9px clock (stroke 2.75), top/right -3px so it hangs OFF the 40px avatar,
+  2px --bg ring + soft shadow + z-index 2 = reads as its own circle. No badge = no alert.
+- STAMPS ad->af (two rounds: ae badge/css, af cancelable-guard): chart __REL/app.js/mobile.css,
+  app.js->newtab af, newtab->watchlist-view af. PS -replace on Raw + -NoNewline for the roll.
+- VERIFY: NEW tools/_verify26.mjs - badge white+outside-circle, real-touch swipe samples the
+  transform every step (TRACK 0,-28,-42,-56,-70,-72; first sample is the election step - don't
+  assert xs[0]<0), settles swiped/-72/no .swiping, 0 errors. 20/25 green. GOTCHA: probe
+  screenshots land in _mrk/ relative to CWD (liquiditycharts.xyz/_mrk), not tools/_mrk.
+- COMMIT 3f760bf. OPEN: owner reload for af; taste knobs (badge size/overhang, snap 220ms);
+  _stamp_wheel.py still manual; carry-overs stand (catalogue latency, ws watchlist feed, liq
+  sheet drag-collapse, wallet board styling, COPPER/NATGAS logos).
 
 ## 09-08 (latest) - 19g+19h: MAP CARRIES ITS HEAT, DRAG BACK, PLATE ONLY ON SWIPE, MOJIBAKE (live stamp 20260907ad)
 
