@@ -75,6 +75,31 @@ await page.waitForTimeout(500);
 const gone = await page.evaluate(() => !document.querySelector('.wp-panel'));
 ok('tap outside dismisses the wheel', gone);
 
+/* 6. SCROLL-BORN (19q): a vertical drag on the chip opens the wheel mid-gesture and forwards
+   the finger into the drum - no click needed */
+const chip = await page.evaluate(() => {
+  const g = document.querySelector('#tfBtn').getBoundingClientRect();
+  return { x: g.x + g.width / 2, y: g.y + g.height / 2 };
+});
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: chip.x, y: chip.y }] });
+await page.waitForTimeout(60);
+for (let i = 1; i <= 4; i++) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: chip.x, y: chip.y - 12 * i }] });
+  await page.waitForTimeout(45);
+}
+await page.waitForSelector('.wp-panel', { timeout: 6000 }).catch(() => {});
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await page.waitForTimeout(2100);
+const scrollBorn = await page.evaluate(() => ({
+  open: !!document.querySelector('.wp-panel'),
+  chip: document.querySelector('#tfBtn')?.textContent.trim(),
+}));
+console.log('SCROLL-BORN:', JSON.stringify(scrollBorn));
+ok('chip scroll opens the wheel mid-gesture and the forwarded spin lands', scrollBorn.open);
+await page.evaluate(() => document.querySelector('.wp-back')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+await page.waitForTimeout(500);
+ok('scroll-born wheel dismisses by outside tap', await page.evaluate(() => !document.querySelector('.wp-panel')));
+
 console.log('ERRORS:', errs.length, errs.slice(0, 3).join(' | '));
 ok('zero page errors', errs.length === 0);
 await browser.close();

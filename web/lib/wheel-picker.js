@@ -54,15 +54,25 @@ const el = (tag, cls, text) => {
 let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
+let activeView = null; /* the open drum - the chip forwards its scroll into this (see wheelForward) */
 
 export const isWheelOpen = () => !!root;
 
 export function closeWheelPicker() {
   if (teardown) { teardown(); teardown = null; }
   if (root) { root.remove(); root = null; }
+  activeView = null;
   const spec = activeSpec;
   activeSpec = null;
   spec?.onClose?.();
+}
+
+/* THE SECOND SURFACE (back by owner ask, 19q). The bottom-bar chip forwards its own scroll here
+   as synthetic pointer events on the open drum - one wheel, two pieces of glass. Only deltas
+   matter, so the chip's clientY maps straight onto the drum's maths. */
+export function wheelForward(type, clientY) {
+  if (!activeView) return;
+  activeView.dispatchEvent(new PointerEvent(type, { bubbles: false, clientY }));
 }
 
 /**
@@ -98,6 +108,7 @@ export function openWheelPicker(spec) {
 
   const view = drum(spec, start);
   panel.appendChild(view);
+  activeView = view;
 
   if (spec.footer) {
     const foot = el('div', 'wp-foot');

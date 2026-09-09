@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen } from './lib/wheel-picker.js?v=20260907n';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907o';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
@@ -10343,16 +10343,81 @@ function switchInstrument(row) {
   loadBars();
 }
 
-/* THE CLOCK DOOR (owner's 19o ask): a TAP on the chip opens the picker, the way the iPhone
- * clock's alarm wheel is simply there. No scroll-born menu, no 6px travel detection, no chip
- * forwarding - and the chip keeps its native gestures: the pan-x touch-action veto and the
- * pointerdown preventDefault are GONE (that veto was the "left to right is delayed" report),
- * so the bar's horizontal scroll runs native again. The wheel stays up once open - it is not
- * transient any more - and a tap outside dismisses it. The door cannot open twice. */
+/* THE WHEEL DOOR, 19q: SCROLL-BORN again (owner: "i should be scroll it should be scroll like
+ * old one") with the clean clock wheel kept. A VERTICAL scroll on the chip - 6px, one election -
+ * opens the wheel MID-GESTURE and forwards the finger into the drum, so the wheel is already
+ * spinning as it arrives and the hand never lifts. A tap still opens too; and a HORIZONTAL move
+ * is never claimed by this door - it vetoes nothing until the direction is known, which is why
+ * the bar's left-right scroll stays native-fast (19o's fix stands; the old door's blanket
+ * pan-x + pointerdown preventDefault are what made it lag). While the wheel is open the chip is
+ * its second surface: the forwarded drag spins the drum directly. The wheel still stays up after
+ * the spin (no transient fade) and a tap outside dismisses it. */
 const phoneWheelDoor = (node, open) => {
   node.addEventListener('click', () => {
     if (!PHONE || isWheelOpen()) return;
     open();
+  });
+  node.addEventListener('pointerdown', (e) => {
+    if (!PHONE || e.button !== 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let started = false;
+    let lastY = startY;
+    if (isWheelOpen()) {   /* pressing an open wheel's chip: the drag forwards from the press */
+      started = true;
+      wheelForward('pointerdown', startY);
+    }
+    /* THE TOUCH MOUTH. Chrome stops sending a touch's moves once its scroll machine claims it -
+       so this listener is {passive:false} and starts preventDefaulting the moment the vertical
+       direction is elected. Before that moment nothing is vetoed: a horizontal move hands the
+       gesture back untouched and the bar's scroll stays fast. */
+    const onTouchMove = (ev) => {
+      const t = ev.touches[0];
+      if (!t) return;
+      lastY = t.clientY;
+      if (!started) {
+        const dx = t.clientX - startX;
+        const dy = t.clientY - startY;
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (Math.abs(dx) > Math.abs(dy)) return;   /* horizontal: the bar's own scroll */
+        started = true;
+        open();
+        wheelForward('pointerdown', startY);
+      }
+      if (ev.cancelable) ev.preventDefault();
+      wheelForward('pointermove', t.clientY);
+    };
+    const onTouchEnd = () => {
+      node.removeEventListener('touchmove', onTouchMove);
+      node.removeEventListener('touchend', onTouchEnd);
+      node.removeEventListener('touchcancel', onTouchEnd);
+      if (started) wheelForward('pointerup', lastY);
+    };
+    node.addEventListener('touchmove', onTouchMove, { passive: false });
+    node.addEventListener('touchend', onTouchEnd);
+    node.addEventListener('touchcancel', onTouchEnd);
+    /* THE POINTER MOUTH (mouse and pen - the touch mouth never fires for them). Vertical travel
+       elects, as the touch mouth does; horizontal does nothing. */
+    const mv = (ev) => {
+      if (ev.pointerType === 'touch') return;
+      if (!started) {
+        if (Math.abs(ev.clientY - startY) < 6) return;
+        started = true;
+        open();
+        wheelForward('pointerdown', startY);
+      }
+      lastY = ev.clientY;
+      wheelForward('pointermove', ev.clientY);
+    };
+    const up = (ev) => {
+      node.removeEventListener('pointermove', mv);
+      node.removeEventListener('pointerup', up);
+      node.removeEventListener('pointercancel', up);
+      if (started && ev.pointerType !== 'touch') wheelForward('pointerup', ev.clientY);
+    };
+    node.addEventListener('pointermove', mv);
+    node.addEventListener('pointerup', up);
+    node.addEventListener('pointercancel', up);
   });
 };
 
