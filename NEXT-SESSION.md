@@ -1,5 +1,22 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (the old grip drag is back)
+# liquiditycharts.xyz - where things stand, 2026-09-09 (the wheel is scroll-born again)
 
+## 09-09 (latest) - 19q: THE WHEEL IS SCROLL-BORN AGAIN (live stamp 20260907ao)
+
+- OWNER: "now its not the scroll wheel? now i have to click to engage it? i should be scroll
+  like old one but cleaner one i mean". 19o kept only the tap door; the scroll-born gesture and
+  the second-surface forwarding went with it. BOTH ARE BACK, cleaned up:
+- phoneWheelDoor (app.js ~10346): a VERTICAL scroll on the chip (6px, direction elected) opens
+  the wheel MID-GESTURE and forwards the finger into the drum via wheelForward (restored in
+  wheel-picker.js with activeView, lib ?v n->o) - the wheel arrives already spinning, hand never
+  lifts. Tap still opens; press-while-open forwards from the press.
+- THE 19o DELAY FIX STANDS: no blanket pan-x, no pointerdown preventDefault. The veto is the
+  attachSwipe pattern - {passive:false} touchmove at pointerdown, preventDefault only AFTER the
+  vertical election; horizontal hands the gesture back, bar scroll stays native-fast. Touch
+  drives via the vetoed touchmove, mouse/pen via pointermove.
+- The wheel itself unchanged: clock band, stays up (no transient), outside tap dismisses.
+- STAMPS an->ao (chart __REL + app.js?v; lib bump rides the import).
+- VERIFY: v28 + two checks (chip drag opens mid-gesture, forwarded spin lands 15m->1d, outside
+  tap dismisses). 20/25/27/28/30 green, 0 errors. COMMIT a076532.
 ## 09-09 (latest) - 19p: THE OLD GRIP DRAG IS BACK on the phone watchlist (live stamp 20260907an)
 
 - OWNER: "add back the old drag and drop system i had on watchlist it was like better and
