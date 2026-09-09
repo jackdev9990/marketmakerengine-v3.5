@@ -11459,6 +11459,9 @@ function openPhoneHub() {
     if (id === 'candleMode') return $('candleBtn')?.click();
     if (id === 'settings') return openAnySettings('chart');
     if (id === 'indicators') return openIndicatorsMenu(chromeApi);
+    /* THE HUB'S GRADIENT CTA: the one card the reference paints with colour - the connect/trade
+       door. Ours goes to the DOM, the order flow trade surface, the same view the dock reaches. */
+    if (id === 'trade') return chromeApi.action('bookView');
     if (id === 'theme') return $('themeBtn')?.click();
     if (id === 'frvp') return chromeApi.setTool('frvp');
     if (id === 'alerts') return chromeApi.action('addAlert');
