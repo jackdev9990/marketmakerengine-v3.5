@@ -3141,7 +3141,7 @@ function layout(H) {
       return rows ? cfg('fpbs.rowHeight') * rows + 2 : HEADER_ONLY;
     },
   };
-  const LABEL = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch', fpbs: 'FPBS' };
+  const LABEL = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'Open Interest', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch', fpbs: 'FPBS' };
   for (const id of paneOrder()) {
     if (cfg(`${id}.show`)) add(id, HEIGHT[id](), LABEL[id]);
   }
@@ -3245,7 +3245,7 @@ function infoNote(msg) {
 const PANE_GROUP = { vol: 'vol', tc: 'tc', dbars: 'dbars', oi: 'oi', nl: 'nl', ns: 'ns', fpbs: 'fpbs', btPane: 'btPane', rsi: 'rsi', macd: 'macd', stoch: 'stoch' };
 /* The short name the settings chip wears, per pane. FPBS reads its own settable label - the strip
  * is the one pane people rename ("Stats", "Flow") because it is the one they keep open. */
-const PANE_CHIP = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'OI', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
+const PANE_CHIP = { vol: 'Volume', tc: 'Trade Count', dbars: 'DBars', oi: 'Open Interest', nl: 'NL', ns: 'NS', btPane: 'Big Trades', rsi: 'RSI', macd: 'MACD', stoch: 'Stoch' };
 const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : PANE_CHIP[id] || id);
 let paneHits = [];
 /* The + on the crosshair's price tag - its hit box, in canvas coordinates, set while the tag is
@@ -6010,7 +6010,13 @@ function draw() {
   {
     ctx.font = `600 ${cfg('chart.indicatorLabelFontSize') || 11}px ${PALETTE.uiNum || PALETTE.ui}`;
     const m = {};
-    for (const pane of L.list) m[pane.id] = 2 + 22 + ctx.measureText(paneChipLabel(pane.id)).width + 8;
+    for (const pane of L.list) {
+      /* Measure the label the chip actually DRAWS: on the phone every pane but FPBS draws a bare
+         gear (paneFrame carries the name), so counting the phantom label left a blank gap the
+         width of "Volume" between the gear and the header text. */
+      const lbl = PHONE ? (pane.id === 'fpbs' ? paneChipLabel(pane.id) : '') : paneChipLabel(pane.id);
+      m[pane.id] = 2 + 22 + ctx.measureText(lbl).width + 8;
+    }
     pg.chipW = m;
   }
 

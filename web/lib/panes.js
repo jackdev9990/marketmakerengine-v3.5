@@ -600,13 +600,10 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
      the number never changed as the cursor moved across the chart. */
   const at = geom && Number.isInteger(geom.hoverIndex) ? geom.hoverIndex : -1;
   const readOi = (at >= 0 && at < series.length && series[at]) ? series[at] : lastOi;
-  /* The venue stays in the header, because open interest is published per venue and this pane is
-     often showing a DIFFERENT symbol's OI than the chart's - dropping it would be dropping a
-     caveat, not a decoration. The text-type setting goes; it is a setting. */
-  const oiSource =
-    `${cfg.source === 'binance-um' ? 'Binance USD-M' : cfg.source === 'binance-cm' ? 'Binance COIN-M'
-      : cfg.source}${cfg.sourceSymbol ? ' ' + cfg.sourceSymbol : ''}`;
-  const headerEnd = paneFrame(ctx, pane, geom, oiSource,
+  /* THE HEADER SAYS WHAT THE PANE IS (owner: the venue-and-symbol string read as gibberish on
+     the strip - "make it say open interest"). The venue still lives in the OI settings, where
+     it is a decision someone made, not a caption to decode. */
+  const headerEnd = paneFrame(ctx, pane, geom, 'Open Interest',
     readOi ? short(readOi.close) : '');
 
   if (!oiBars || !oiBars.some(Boolean)) {
@@ -1413,7 +1410,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     const steps = cfg.overrideSteps ? gSteps : (row.steps ?? gSteps);
     const stop = ((row.stopPct ?? cfg.colorGradeStopPct ?? 90) / 100) || gStop;
     const showText = cfg.overrideShowText ? true : row.showText !== false;
-    const shortNums = row.shortNumbers !== false;
+    /* row.shortNumbers is retired here: the ruling is full numbers or none at all */
     const upCol = row.bgUp || (name === 'Volume' ? FPBS_VOL_HIGH : PALETTE.buy);
     const downCol = row.bgDown || PALETTE.sell;
     const inverse = !!row.inverse;
@@ -1496,24 +1493,18 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
      * A statistics row is a row. It prints its figures or it does not, and the answer comes from
      * the widest figure in it: if that one fits, every one of them does. Below that the row is a
      * heat strip, which is a state it already had and which reads as zoom rather than damage. */
-    /* THE ROW SIMPLIFIES ITS FIGURES BEFORE IT SHRINKS THE TYPE, AND SHRINKS THE TYPE BEFORE IT
-     * GIVES UP.
-     *
-     * The row already measured its widest figure and stepped its font down to fit - but "down to
-     * seven pixels" was the whole ladder, so a zoomed-out chart crossed from full numbers to NO
-     * numbers in one step (his report: zoomed out, the boxes are blank). Three formatters now -
-     * the full short form, two significant figures, one - each measured against the bar like
-     * before, in the widest-string sense the row always used. A row prints at a zoom that used
-     * to blank it, in fewer digits, which is what distance means on every reference tool; and
-     * because the TIER is a row decision the cells still compare against each other honestly. */
+    /* FULL NUMBERS OR NO NUMBERS (owner's ruling, replacing the three-formatter ladder): the
+     * rows used to step down through abbreviated forms as the zoom tightened - decimals near,
+     * two significant figures further, one further still - and the same row changed what its
+     * digits MEANT as it shrank, which read as a glitch. Now a row prints its true figures for
+     * as long as they fit and, past that, is only its colour boxes: the abbreviation ladder is
+     * gone. The font still steps down first; that was never the complaint. */
     const fmtTiers = name === 'Time'
       ? [(v) => hhmm(cfg.zone || 'UTC', v)]
       : name === 'POC'
         ? [(v) => full(v, 0)]
         : [
-          (v) => (row.pct && mx ? `${Math.round((Math.abs(v) / mx) * 100)}%` : shortNums ? short(v) : full(v, 0)),
-          (v) => sigShort(v, 2),
-          (v) => sigShort(v, 1),
+          (v) => (row.pct && mx ? `${Math.round((Math.abs(v) / mx) * 100)}%` : full(v, 0)),
         ];
     let rowPx = 0;
     let rowFmt = fmtTiers[0];
