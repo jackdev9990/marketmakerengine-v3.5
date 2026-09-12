@@ -60,6 +60,39 @@ const el = (tag, cls, text) => {
 
 let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
+
+/* 20e, THE IPHONE'S TICK. navigator.vibrate does not exist on iOS Safari, and a web tab cannot
+ * reach the Taptic Engine mid-scroll - period (haptics.js's label-switch trick needs a real
+ * touch on a label, which a moving drum never is). But the iOS Clock timer the owner named does
+ * not only buzz - it CLICKS. A 12ms whisper of square wave per rung, through the WebAudio
+ * context that the wheel's opening tap just unlocked, is the same 1:1 feedback on the one
+ * channel an iPhone still has open. Desktop keeps its silence: armTick's maxTouchPoints guard
+ * means a mouse wheel on a desk ticks nothing, and an Android - which has the real haptic -
+ * never arms the context either. */
+let tickCtx = null;
+const armTick = () => {
+  if (tickCtx || navigator.vibrate || !(navigator.maxTouchPoints > 0)) return;
+  try {
+    tickCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (tickCtx.state === 'suspended') tickCtx.resume().catch(() => { /* next tap */ });
+  } catch { /* a tick is a garnish, like the buzz it backs up */ }
+};
+const tick = () => {
+  if (!tickCtx || tickCtx.state !== 'running') return;
+  try {
+    const t = tickCtx.currentTime;
+    const o = tickCtx.createOscillator();
+    const g = tickCtx.createGain();
+    o.type = 'square';
+    o.frequency.value = 1900;
+    g.gain.setValueAtTime(0.025, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+    o.connect(g).connect(tickCtx.destination);
+    o.start(t);
+    o.stop(t + 0.014);
+  } catch { /* garnish */ }
+};
+
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
 let activeView = null; /* the open drum - the chip forwards its scroll into this (see wheelForward) */
 let transient = false; /* 19t: a scroll-born wheel closes itself once the drum rests after the lift */
@@ -100,6 +133,7 @@ export function wheelForward(type, clientY) {
  */
 export function openWheelPicker(spec) {
   closeWheelPicker();
+  armTick();   /* 20e - the opening tap is a user gesture: the one moment iOS lets audio unlock */
   /* One surface at a time, whichever grammar: a sheet under this panel would be two things to
      dismiss for one tap outside. */
   if (isSheetOpen()) closeSheet();
@@ -186,11 +220,15 @@ function drum(spec, startIndex) {
       /* 20c, THE SELECTION TICK (owner: vibrate "on each option I scroll over, like the iOS
          Clock timer - 1 to 1, not 0.3 to 1"). iOS fires UISelectionFeedbackGenerator exactly
          here - once per RUNG the drum passes, not once per gesture and not on a timer - so the
-         tick lives on the index change, where one crossing IS one tick by construction. 3ms is
-         the light end of a selection tick on Android's motor; iOS Safari cannot be reached
-         from a web tab mid-scroll (its only channel is the label-switch trick, which needs a
-         real touch on a label - see haptics.js), so there the wheel stays silent, honestly. */
-      pulse(3);
+         tick lives on the index change, where one crossing IS one tick by construction.
+         20e, OWNER FELT NOTHING: 3ms is below what any phone motor can render - the codebase
+         already knew 10 is inaudible on a lot of Android motors (see armHapticClose), and 15
+         is the felt end of a selection tick. And where the motor cannot be reached at all -
+         an iPhone, whose Safari drops navigator.vibrate entirely and cannot be vibrated from a
+         web tab mid-scroll - the Clock's OTHER half carries it: a whisper click per rung
+         through the audio context the wheel's opening tap unlocked (armTick below). */
+      pulse(15);
+      tick();
       spec.onSync?.(values[idx]);
     }
     spec.onFrame?.(pos);
