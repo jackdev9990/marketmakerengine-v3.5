@@ -1784,10 +1784,9 @@
     height: 44px;
     transform: translateY(-50%);
     pointer-events: none;
-    /* THE CLOCK PICKER'S BAND: the two hairlines and the faint fill the iOS UIPickerView
-       rules around the selected row - the one drawn thing on the drum. */
-    border-top: 1px solid rgba(255, 255, 255, .12);
-    border-bottom: 1px solid rgba(255, 255, 255, .12);
+    /* THE OWNER TOOK THE BAND'S HAIRLINES (19y: "two gray horizontal lines in the middle,
+       above and below it - I don't want that thing"). What stays is nothing: the selection is
+       named by the type alone - bigger, bolder, centred - the way the panel already read. */
   }
   /* ONLY THE WHEEL (owner's ask): the panel carries no text but the drum's own rows - no title,
      no segment, no link. Nothing to style but the drum. */
@@ -2390,6 +2389,9 @@
   :root[data-mobile] .wp-rest span.c { font-size: 13px; font-weight: var(--w-semi); }
   :root[data-mobile] #tfBtn.wp-rest-host { color: transparent; }
   :root[data-mobile] .wp-rest-host.stepper .val { visibility: hidden; }
+  /* the pair chip joins the drum carriers (19y): its name stands down while its drum shows,
+     exactly as the period and tick chips' labels do */
+  :root[data-mobile] #symBtn.wp-rest-host, :root[data-mobile] #symBtn.wp-rest-host * { color: transparent !important; }
   /* ============ 19x: THE CHROME FOLLOWS THE THEME ============ */
 
   /* THE ANALYSIS HUB WEARS THE THEME (owner: "when I changed theme, the menu didn't change").

@@ -1,0 +1,19 @@
+session 19b: watchlist swipe-to-delete + alert seed on the crosshair price tag
+
+WATCHLIST (phone): swipe a row left and a red Delete plate slides out from under it - the
+grammar every list on a phone speaks. The plate is a child of the row behind a sliding inner
+box; the gesture is direction-arbitrated (horizontal slides, vertical stays the panel's own
+scroll and the desktop drag-to-reorder), one row open at a time, a tap on an opened row closes
+it, and Delete removes the pair from the favourites list and re-renders. Applies to both the
+phone watchlist (renderWatchlistPhone, .wlp-row) and the desktop panel's rows (.wl-row).
+
+ALERT SEED: the crosshair's price tag on the axis now carries a small + on its left edge.
+While the readout is held or the cross is pinned, a press on the + drops an alert at exactly
+the tagged price - no dialog, no form. The line appears at that level and from there it is the
+ordinary alert: draggable along the axis, editable through its own dialog. The hit is checked
+before the cross grab, so the tap that means "alert here" never drags the cross instead.
+
+Probe hooks unchanged (__panes/__hit/__fpbsOn). Verified live (iPhone 13 emulation):
+tools/_verify20.mjs - swipe reveal, delete removes + persists, + adds an alert (0 -> 1),
+0 page errors; tools/_verify19.mjs still 14 PASS. Screenshots _mrk/s20-*.png.
+Stamps: chart/app/watchlist.css -> 20260907y, watchlist-view -> y (via newtab.js import).

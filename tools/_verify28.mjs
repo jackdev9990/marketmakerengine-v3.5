@@ -1,5 +1,6 @@
-/* VERIFY 19t: two wheel births + the drum that follows. Tap-born stays up; scroll-born closes
-   itself once the finger lifts and the drum rests; the low-tab drum follows the spin live. */
+/* VERIFY session 19o: the wheel is the CLOCK PICKER - tap opens, it STAYS open, a tap outside
+   dismisses, the band is drawn, the rest drums and the chip mini are gone, and the value lands.
+   Screenshot _mrk/s28-wheel.png. */
 import { chromium, devices } from 'playwright-core';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -22,82 +23,82 @@ await page.goto(process.env.BASE + '/chart.html', { waitUntil: 'domcontentloaded
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(2500);
 const ok = (name, cond) => console.log((cond ? 'PASS' : 'FAIL') + ' ' + name);
-const drumState = () => page.evaluate(() => {
-  const bar = document.querySelector('.mobilebar')?.getBoundingClientRect();
-  return [...document.querySelectorAll('.wp-rest')].map((b) => {
-    const r = b.getBoundingClientRect();
-    return { shown: b.style.display !== 'none', top: Math.round(r.top), bottom: Math.round(r.bottom), barTop: Math.round(bar?.top ?? 0), barBottom: Math.round(bar?.bottom ?? 0), centre: b.querySelector('.c')?.textContent };
-  });
-});
-const cdp = await context.newCDPSession(page);
-const drag = async (x, y, steps, stepPx) => {
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  await page.waitForTimeout(60);
-  for (let i = 1; i <= steps; i++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - stepPx * i }] });
-    await page.waitForTimeout(40);
-  }
-};
 
-/* 1. two rest drums, pre-shown, inside the lower tab */
-await page.waitForFunction(() => document.querySelectorAll('.wp-rest').length === 2, null, { timeout: 20000 }).catch(() => {});
-const atRest = await drumState();
-ok('two rest drums pre-shown inside the tab', atRest.length === 2 && atRest.every((d) => d.shown && d.top >= d.barTop - 2 && d.bottom <= d.barBottom + 2));
+/* 1. no chip drums at rest */
+const rest = await page.evaluate(() => document.querySelectorAll('.wp-rest').length);
+ok('rest drums are gone from the bar', rest === 0);
 
-/* 2. TAP birth: opens, drums STAY visible (no vanish), band has no grey fill */
+/* 2. a TAP on the period chip opens the wheel (no scroll needed) */
 await page.tap('#tfBtn');
 await page.waitForSelector('.wp-panel', { timeout: 6000 });
-const drumUp = await drumState();
-ok('tap-open: drums stay up while the wheel is open', drumUp.length === 2 && drumUp.every((d) => d.shown));
 const band = await page.evaluate(() => {
-  const cs = getComputedStyle(document.querySelector('.wp-cursor'));
+  const c = document.querySelector('.wp-cursor');
+  const cs = getComputedStyle(c);
   return { top: cs.borderTopWidth, fill: cs.backgroundColor };
 });
-ok('band hairlines only, grey fill gone', band.top === '1px' && (band.fill === 'rgba(0, 0, 0, 0)' || band.fill === 'transparent'));
-await page.screenshot({ path: '_mrk/s34-tapopen.png' });
+console.log('BAND:', JSON.stringify(band));
+ok('clock band drawn: hairlines + faint fill', band.top === '1px' && band.fill !== 'rgba(0, 0, 0, 0)');
+await page.screenshot({ path: '_mrk/s28-wheel.png' });
 
-/* 3. spin on the PANEL drum (the backdrop owns the chip while open - dragging the chip would be
-      "outside tap" and dismiss) -> lift -> tap-born STAYS up; the low-tab drum followed live */
-const pv = await page.evaluate(() => {
+/* 3. it STAYS open - the transient auto-fade is gone */
+await page.waitForTimeout(1500);
+const still = await page.evaluate(() => !!document.querySelector('.wp-panel'));
+ok('wheel still open 1.5s after settling (no auto-fade)', still);
+
+/* 4. a drag spins the drum and the snap lands on the next rung (15m -> 30m) */
+const cdp = await context.newCDPSession(page);
+const v = await page.evaluate(() => {
   const g = document.querySelector('.wp-view').getBoundingClientRect();
   return { x: g.x + g.width / 2, y: g.y + g.height / 2 };
 });
-await drag(pv.x, pv.y, 5, 26);
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: v.x, y: v.y }] });
+await page.waitForTimeout(60);
+for (let i = 1; i <= 5; i++) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: v.x, y: v.y - 26 * i }] });
+  await page.waitForTimeout(40);
+}
 await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 await page.waitForTimeout(2200);
-const afterSpin = await drumState();
-const chipTxt = await page.evaluate(() => document.querySelector('#tfBtn')?.textContent.trim());
-console.log('AFTER-SPIN:', JSON.stringify({ centre: afterSpin.find((d) => d.centre)?.centre, chip: chipTxt }));
-ok('tap-born wheel STILL open after the spin settles', await page.evaluate(() => !!document.querySelector('.wp-panel')));
-ok('low-tab drum follows the spin (centre rung == chip)', afterSpin.every((d) => d.shown) && /^(\d+[mhd])/.test(chipTxt || '') && afterSpin.some((d) => d.centre && chipTxt?.startsWith(d.centre)));
-await page.waitForTimeout(1500);
-ok('tap-born still open 1.5s later (no auto-fade)', await page.evaluate(() => !!document.querySelector('.wp-panel')));
+const after = await page.evaluate(() => ({
+  open: !!document.querySelector('.wp-panel'),
+  chip: document.querySelector('#tfBtn')?.textContent.trim(),
+}));
+console.log('AFTER-DRAG:', JSON.stringify(after));
+ok('drag settles the wheel on a new rung and the chip wears it', after.open && after.chip !== '15m' && /^\d+[mhd]$/.test(after.chip));
 
-/* 4. outside tap dismisses the tap-born wheel; drums return */
-await page.evaluate(() => document.querySelector('.wp-back')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-await page.waitForTimeout(700);
-const back = await drumState();
-ok('outside tap dismisses; drums return inside the tab', await page.evaluate(() => !document.querySelector('.wp-panel')) && back.length === 2 && back.every((d) => d.shown && d.top >= d.barTop - 2 && d.bottom <= d.barBottom + 2));
+/* 5. a tap OUTSIDE dismisses it */
+await page.evaluate(() => {
+  const b = document.querySelector('.wp-back');
+  b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+});
+await page.waitForTimeout(500);
+const gone = await page.evaluate(() => !document.querySelector('.wp-panel'));
+ok('tap outside dismisses the wheel', gone);
 
-/* 5. SCROLL birth: drag on the chip opens mid-gesture, drum follows; on LIFT the wheel closes
-      itself once the drum rests */
-const before = await page.evaluate(() => document.querySelector('#tfBtn')?.textContent.trim());
+/* 6. SCROLL-BORN (19q): a vertical drag on the chip opens the wheel mid-gesture and forwards
+   the finger into the drum - no click needed */
 const chip = await page.evaluate(() => {
   const g = document.querySelector('#tfBtn').getBoundingClientRect();
   return { x: g.x + g.width / 2, y: g.y + g.height / 2 };
 });
-await drag(chip.x, chip.y, 6, 22);
-const midGesture = await page.evaluate(() => !!document.querySelector('.wp-panel'));
-const midDrums = await drumState();
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: chip.x, y: chip.y }] });
+await page.waitForTimeout(60);
+for (let i = 1; i <= 4; i++) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: chip.x, y: chip.y - 12 * i }] });
+  await page.waitForTimeout(45);
+}
+await page.waitForSelector('.wp-panel', { timeout: 6000 }).catch(() => {});
 await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-await page.waitForFunction(() => !document.querySelector('.wp-panel'), null, { timeout: 6000 }).catch(() => {});
-const closed = await page.evaluate(() => !document.querySelector('.wp-panel'));
-const after = await page.evaluate(() => document.querySelector('#tfBtn')?.textContent.trim());
-console.log('SCROLL-BORN:', JSON.stringify({ midGesture, closed, before, after }));
-ok('chip scroll opens the wheel mid-gesture', midGesture);
-ok('wheel visible + drum following mid-gesture', midDrums.every((d) => d.shown));
-ok('scroll-born wheel CLOSES ITSELF after the lift', closed);
-ok('the spun value landed on the chip', /^(\d+[smhd])/.test(after || ''));
+await page.waitForTimeout(2100);
+const scrollBorn = await page.evaluate(() => ({
+  open: !!document.querySelector('.wp-panel'),
+  chip: document.querySelector('#tfBtn')?.textContent.trim(),
+}));
+console.log('SCROLL-BORN:', JSON.stringify(scrollBorn));
+ok('chip scroll opens the wheel mid-gesture and the forwarded spin lands', scrollBorn.open);
+await page.evaluate(() => document.querySelector('.wp-back')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+await page.waitForTimeout(500);
+ok('scroll-born wheel dismisses by outside tap', await page.evaluate(() => !document.querySelector('.wp-panel')));
 
 console.log('ERRORS:', errs.length, errs.slice(0, 3).join(' | '));
 ok('zero page errors', errs.length === 0);

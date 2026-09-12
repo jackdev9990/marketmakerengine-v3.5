@@ -1,0 +1,28 @@
+session 19: FPBS pass - phone settings sheet rebuilt, strip figures survive deep zoom-out
+
+The FPBS (footprint bar statistics) settings window on the phone was the desktop two-pane
+form squeezed onto glass: cramped, hard to navigate, not the app's own quality. The phone now
+gets a dedicated sheet in the app's grammar - head with back + haptic-armed close, groups of
+48pt rows, the row slots as a drag-ordered list with inline on/off toggles, steppers for
+numbers, picks that open the list sheet, the shared colour swatch, clone/insert/delete per
+slot. Every field the desktop form carries is in it (desktop keeps the two-pane form).
+
+The strip itself:
+- zoom-out figures: rows now SIMPLIFY before they shrink - three formatters (short, 2 sig
+  figs, 1 sig fig at 6px floor, sign dropped on the last rung - the cell colour carries it),
+  each measured against the bar the way the row always measured. sigShort builds its own
+  mantissa because short() prints every million as "x.xxM", five glyphs regardless. Delta
+  reads "200k / 1M" where it used to go silent; the anti-fusion margin shrinks to 1px at the
+  small sizes. Probe: tools/_fpbsrecon.mjs sweeps barW 34.5 -> 1.7 recording each row decision.
+- the pane's row hairlines stop at the LAST BAR - they used to run out across the empty
+  future space to the right of price.
+- the gutter names (Volume / Delta / CVD) sit on ONE x: the first name used to sit 12px right
+  of the rest to clear the close X, which read as a rendering glitch.
+- the phone gear chip keeps its label on FPBS: the chip drops its text on phones because
+  paneFrame prints the pane's name - but FPBS's painter never calls paneFrame, so its chip was
+  a gear beside an empty black knockout. It keeps the name; it is the only one it has.
+
+Probe hooks: globalThis.__panes (pane rects per frame) and __hit (paneHitAt) join the __vp
+family; __fpbsOn/__fpbsDbg is the gated per-row decision record. Verified live (iPhone 13
+emulation): tools/_verify19.mjs 14 PASS, 0 page errors; tools/_plain.mjs green (phone +
+desktop). Screenshots _mrk/s19-*.png. Stamps: chart/app/mobile -> 20260907x, panes -> y.

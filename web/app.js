@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907p';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907q';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
@@ -10426,9 +10426,13 @@ function switchInstrument(row) {
  * its second surface: the forwarded drag spins the drum directly, and the low-tab drum follows
  * the spin rung for rung. TWO BIRTHS (19t): a tap-born wheel stays up until a tap outside; a
  * scroll-born one is transient - when the finger lifts and the drum rests, it closes itself. */
-const phoneWheelDoor = (node, open) => {
-  node.addEventListener('click', () => {
+const phoneWheelDoor = (node, open, clickNode) => {
+  node.addEventListener('click', (e) => {
     if (!PHONE || isWheelOpen()) return;
+    /* a WIDER DRAG SURFACE than the click surface (19y): the tick chip is a whole stepper -
+       the drag door wraps all of it, but a tap must land on the value itself, or a tap on a
+       +/- button would step AND open the wheel at once. */
+    if (clickNode && !(e.target === clickNode || clickNode.contains(e.target))) return;
     open();
   });
   node.addEventListener('pointerdown', (e) => {
@@ -10574,13 +10578,18 @@ function restDrumEnsure(key, host) {
   document.body.appendChild(box);
   return (restDrumsSync.map[key] = { box, slots, host, values: [], cur: null, on: false });
 }
-function restDrumPaint(d, values, cur) {
+function restDrumPaint(d, values, cur, pos) {
   const r = d.host.getBoundingClientRect();
   if (!r.width) return restDrumOff(d);
   d.box.style.display = '';
   d.host.classList.add('wp-rest-host');
   const N = values.length;
-  const idx = Math.max(0, values.indexOf(cur));
+  /* THE SMOOTH FOLLOW (owner 19y: the low tab scrolled "instant", rung to rung). With a
+     continuous drum position the mini paints BETWEEN rungs: slot k sits (k-1-frac) turns out,
+     the same arc the panel draws, so the two drums move as one wheel. */
+  const base = pos == null ? null : Math.round(pos);
+  const idx = pos == null ? Math.max(0, values.indexOf(cur))
+    : ((Math.round(pos) % N) + N) % N;
   const at = (i) => values[((i % N) + N) % N];   /* the drum loops - the preview shows the wrap */
   const w = Math.max(Math.round(r.width), 56);
   const H = Math.round(r.height);                /* the chip's own rect is the whole window */
@@ -10591,7 +10600,7 @@ function restDrumPaint(d, values, cur) {
   const centre = Math.round(H / 2) - 6;
   for (let k = 0; k < 3; k++) {
     const rel = k - 1;
-    const ang = rel * REST_THETA;
+    const ang = (pos == null ? rel : rel - (pos - base)) * REST_THETA;
     const c = Math.cos(ang);
     const off = REST_R * Math.sin(ang);
     const s = d.slots[k];
@@ -10609,6 +10618,16 @@ function restDrumOff(d) {
   d.box.style.display = 'none';
   d.host.classList.remove('wp-rest-host');
 }
+/* ONE WHEEL, TWO PIECES OF GLASS, SMOOTHLY: the open panel hands its continuous position to
+ * the mini every animation frame (the drum's onFrame), so the lower tab tracks the spin
+ * rung-for-rung AND fraction-for-fraction. Keyed so the poll stands aside while a frame
+ * driver owns the drum - a 250ms discrete repaint mid-coast is the "instant scroll". */
+function restDrumLive(key, host, values, pos) {
+  if (!PHONE || !host || !values.length) return;
+  const d = restDrumEnsure(key, host);
+  (restDrumsSync.frames ||= {})[key] = true;
+  restDrumPaint(d, values, values[((Math.round(pos) % values.length) + values.length) % values.length], pos);
+}
 function restDrumsSync() {
   if (!PHONE || !document.documentElement.hasAttribute('data-mobile')) return;
   if (!restDrumsSync.wired) {
@@ -10618,6 +10637,7 @@ function restDrumsSync() {
     setInterval(() => restDrumsSync(), 250);
   }
   const viewUp = document.body.classList.contains('view-page');
+  const frames = restDrumsSync.frames || {};
   /* A MODAL SHEET OWNS THE SCREEN (19x): the settings sheets, the hub and the picker sit above
    * the bar, and a drum pinned to the bar bleeding through them is the 19l defect in a new
    * costume - his settings screenshot had the period wheel's rungs printed over the footer. */
@@ -10628,36 +10648,42 @@ function restDrumsSync() {
    * still clears the bar (19l). */
   const live = restDrumsSync.live;
   const specs = [];
-  if (!viewUp && !modalUp && cfg('chart.barType') === 'Time') {
+  if (!viewUp && !modalUp && !frames.tf && cfg('chart.barType') === 'Time') {
     specs.push(['tf', $('tfBtn'), TF_WHEEL, live?.key === 'tf' ? live.value : cfg('chart.timeframe')]);
   }
-  if (!viewUp && !modalUp) {
+  if (!viewUp && !modalUp && !frames.tick) {
     const cur = tickMult();
     const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
     const host = $('tickVal')?.closest('.stepper') ?? $('tickVal');
     if (host) specs.push(['tick', host, rungs.map(String), live?.key === 'tick' ? live.value : String(cur)]);
+    /* THE PAIRS CHIP RIDES THE SAME DRUM (owner 19y: "it should preshow the pairs as well, like
+       I see on the time frame selector") - the saved watchlist, in saved order, spinning in the
+       chip's own rect. No saved pairs, or the symbol is off-drum: the chip keeps its name. */
+    const syms = savedPairRows().map((r) => r.symbol);
+    const symHost = $('symBtn');
+    if (symHost && syms.length && syms.includes(S.symbol)) {
+      specs.push(['sym', symHost, syms, live?.key === 'sym' ? live.value : S.symbol]);
+    }
   }
   for (const [key, host, values, cur] of specs) {
     if (!host) continue;
     restDrumPaint(restDrumEnsure(key, host), values, cur);
   }
-  /* drums whose chip stood down this pass hide with it */
+  /* drums whose chip stood down this pass hide with it - a frame-driven drum is not
+     "stood down", it is merely owned by the animation loop this pass */
   for (const [key, d] of Object.entries(restDrumsSync.map || {})) {
-    if (!specs.some(([k]) => k === key)) restDrumOff(d);
+    if (!specs.some(([k]) => k === key) && !frames[key]) restDrumOff(d);
   }
 }
 
-function openPhoneSymbolWheel(transient) {
-  if (isWheelOpen()) return;
-  /* THE DRUM IS THE WATCHLIST (owner's rule): only the pairs SAVED in the instrument menu ride
-     the wheel, in saved order, across venues - the full catalogue lives behind the "All
-     instruments" door in the footer, where the star saves a pair into this drum. NOTHING saved
-     means an EMPTY drum (owner's rule, tightening the old catalogue fallback away): no 1764-row
-     spill to scroll lost in, just the hint rung and the door below - save a pair and it rides. */
+/* THE WATCHLIST IS THE DRUM'S LIST: only the pairs SAVED in the instrument menu ride it, in
+ * saved order, across venues. One implementation - the wheel, the chip's rest drum and the
+ * "is the current symbol even on this drum" checks all read the same rows. */
+function savedPairRows() {
   let favs = [];
   try { favs = JSON.parse(localStorage.getItem('orderflow.favourites.v1') || '[]'); } catch { /* none saved yet */ }
   const byKey = new Map();
-  for (const pair of S.pairs) {
+  for (const pair of S.pairs || []) {
     for (const v of pair.venues || []) byKey.set(`${v.venueId}:${v.symbol}`, { ...v, base: pair.base });
   }
   const rows = [];
@@ -10668,38 +10694,31 @@ function openPhoneSymbolWheel(transient) {
     seen.add(row.symbol);
     rows.push(row);
   }
-  /* THE DOOR BACK TO THE FULL MENU: the watchlist is the drum, the catalogue is the picker -
-     one tap in the footer, the same picker that owns the stars. */
-  const foot = document.createElement('div');
-  foot.className = 'wp-foot-row';
-  const browse = document.createElement('button');
-  browse.type = 'button';
-  browse.className = 'wp-browse';
-  browse.textContent = 'All instruments...';
-  browse.addEventListener('click', async () => {
-    closeWheelPicker();
-    if (!S.pairs.length) await loadCatalogue();
-    openInstrumentPicker(S.pairs, { venue: S.venue, symbol: S.symbol, market: S.market }, {
-      onPick: (row) => switchInstrument(row),
-      onFetch: instrumentFetch,
-    });
-  });
-  foot.appendChild(browse);
+  return rows;
+}
+
+function openPhoneSymbolWheel(transient) {
+  if (isWheelOpen()) return;
+  /* THE FOOTER DOOR IS GONE (owner 19y: "remove where it says all instruments") - the drum is
+     the whole menu, bare like the other two. The full catalogue keeps its doors: the watchlist
+     view's "All instruments" and the desktop picker. */
+  const rows = savedPairRows();
   /* EMPTY DRUM: one dim rung that names the fix. It is not a pair - nothing syncs to the chip,
      nothing settles, no mini rides the chip, no marks are asked for. */
   const values = rows.length ? rows.map((r) => r.symbol) : ['No saved pairs yet'];
   openWheelPicker({
     values,
     value: rows.length ? S.symbol : undefined,
-    footer: foot,   /* "All instruments..." - the catalogue door under the watchlist drum */
     /* The pair's logo on the left of each rung - picker art, picker marks, drum-sized. The hint
        rung only dims down: it is a sentence, not a symbol. */
     decorate: rows.length
       ? (item, sym) => item.prepend(pairMark(sym, rows))
       : (item) => item.classList.add('wp-hint'),
     transient: !!transient,
-    onClose: () => { stopMarks(); },
+    onClose: () => { restDrumsSync.live = null; restDrumsSync.frames = {}; restDrumsSync(); stopMarks(); },
+    onFrame: (pos) => { if (rows.length) restDrumLive('sym', $('symBtn'), values, pos); },
     onSync: (sym) => {
+      restDrumsSync.live = { key: 'sym', value: sym };
       if (!rows.some((r) => r.symbol === sym)) return;   /* the hint rung never paints the chip */
       /* the chip wears the drum's centre live - the whole name in the strong half, the dim
          settlement half empty until the real switch repaints it */
@@ -11115,14 +11134,16 @@ function openPhoneTickWheel(transient) {
      tab's default, say). The drum still has to open centred on the truth, so the current rides
      on as its own rung when the ladder does not carry it. */
   const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
+  const rungLabels = rungs.map(String);
   /* PLAIN NUMBERS - "please only say 10 not 10x". The x-prefix was decoration from the desktop
      tooltip's 'multiplier' voice; on the drum a bare 10 beside the price it buys says more. */
   openWheelPicker({
-    values: rungs.map(String),
+    values: rungLabels,
     label: (m) => String(m),
     value: String(cur),
     transient: !!transient,
-    onClose: () => { restDrumsSync.live = null; restDrumsSync(); },
+    onClose: () => { restDrumsSync.live = null; restDrumsSync.frames = {}; restDrumsSync(); },
+    onFrame: (pos) => restDrumLive('tick', $('tickVal')?.closest('.stepper') ?? $('tickVal'), rungLabels, pos),
     onSync: (m) => {
       /* the low-tab drum follows the spin live */
       restDrumsSync.live = { key: 'tick', value: m };
@@ -11142,7 +11163,10 @@ function openPhoneTickWheel(transient) {
 }
 if (PHONE) {
   $('tickVal').readOnly = true;
-  phoneWheelDoor($('tickVal'), openPhoneTickWheel);
+  /* THE WHOLE CHIP IS THE DOOR (owner 19y: "not able to scroll the wheel on tick size") - the
+     old door sat on the value input alone, so a thumb landing a pixel onto a +/- button found
+     no drum to spin. Drag anywhere on the stepper; tap the number to open. */
+  phoneWheelDoor($('tickVal').closest('.stepper') ?? $('tickVal'), openPhoneTickWheel, $('tickVal'));
 }
 
 const cycle = (path) => {
@@ -11435,7 +11459,8 @@ function openPhonePeriod(transient) {
     label: tfWord,
     value: cfg('chart.timeframe'),
     transient: !!transient,
-    onClose: () => { restDrumsSync.live = null; restDrumsSync(); },
+    onClose: () => { restDrumsSync.live = null; restDrumsSync.frames = {}; restDrumsSync(); },
+    onFrame: (pos) => restDrumLive('tf', $('tfBtn'), TF_WHEEL, pos),
     onSync: (tf) => {
       /* the LOW-TAB DRUM FOLLOWS the spin live - rung for rung with the big wheel */
       restDrumsSync.live = { key: 'tf', value: tf };

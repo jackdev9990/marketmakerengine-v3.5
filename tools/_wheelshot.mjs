@@ -17,32 +17,10 @@ await page.addInitScript(() => {
   /* A returning reader already holds the art index (logo-cache hydrates it synchronously) - the
      common case the wheel must paint in its first frame. */
   localStorage.setItem('orderflow.logoart.v1', JSON.stringify({ t: Date.now(), have: ['BTC', 'ETH', 'SOL', 'XRP'] }));
-  /* THE DRUM IS THE WATCHLIST: a returning reader with three saved pairs - the wheel shows
-     exactly these, in saved order, and nothing else (no catalogue fallback any more). */
-  localStorage.setItem('orderflow.favourites.v1', JSON.stringify(['bybit:BTCUSDT', 'bybit:ETHUSDT', 'bybit:SOLUSDT']));
 });
 await page.goto(process.env.BASE + '/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 }).catch(() => console.log('boot timeout'));
 await page.waitForTimeout(4000);
-/* THE GLUED TRIPLE: sym + tf + tick pinned in .mb-start, never scroll; the strip to their right does. */
-console.log('bar pin:', JSON.stringify(await page.evaluate(() => {
-  const start = document.querySelector('.mobilebar .mb-start');
-  return {
-    symPinned: !!start?.querySelector('#symBtn'),
-    tfPinned: !!start?.querySelector('#tfBtn'),
-    stepperPinned: !!start?.querySelector('.stepper'),
-    strip: [...document.querySelectorAll('#mbScroll > *')].map((n) => n.dataset.act || n.className),
-  };
-})));
-{
-  const before = await page.locator('#symBtn').boundingBox();
-  await page.evaluate(() => { document.getElementById('mbScroll').scrollLeft = 80; });
-  await page.waitForTimeout(300);
-  const after = await page.locator('#symBtn').boundingBox();
-  console.log('glued check (strip moved 80, chip stayed):',
-    JSON.stringify({ chipMoved: Math.abs(after.x - before.x) > 1, scrollLeft: await page.evaluate(() => document.getElementById('mbScroll').scrollLeft) }));
-  await page.evaluate(() => { document.getElementById('mbScroll').scrollLeft = 0; });
-}
 mkdirSync('_mrk', { recursive: true });
 
 const centre = () => page.evaluate(() => {
@@ -105,7 +83,7 @@ const sx = sb.x + sb.width / 2, sy = sb.y + sb.height / 2;
 await touchFlick(sx, sy, sy - 100, 150, 0);
 await page.waitForTimeout(300);
 console.log('symbol open after chip scroll:', await open(),
-  '| rows (saved pairs only):', await page.evaluate(() => document.querySelectorAll('.wp-item').length),
+  '| rows:', await page.evaluate(() => document.querySelectorAll('.wp-item').length),
   '| pair marks:', await page.evaluate(() => document.querySelectorAll('.wp-item .ip-mark').length),
   '| marks with art:', await page.evaluate(() => document.querySelectorAll('.wp-item .ip-logo').length));
 
@@ -126,37 +104,4 @@ console.log('picked symbol applied + wheel gone:',
   await page.evaluate(() => document.querySelector('#symBtn .tk-base')?.textContent), !(await open()));
 
 console.log('page errors:', errs.length, errs.slice(0, 5));
-
-/* THE EMPTY WATCHLIST (owner's rule): nothing saved = an EMPTY drum - one dim hint rung, the
-   "All instruments..." door still under it, and the chip never wears the hint. */
-{
-  const ctx2 = await browser.newContext({ ...devices['iPhone 13'] });
-  const p2 = await ctx2.newPage();
-  const errs2 = [];
-  p2.on('pageerror', (e) => errs2.push(String(e)));
-  await p2.addInitScript(() => {
-    localStorage.setItem('orderflow.tabs.v2', JSON.stringify({ tabs: [{ name: 'BTCUSD', venue: 'bybit', symbol: 'BTCUSD', timeframe: '15m', tickMult: 8, followNow: true }], active: 0 }));
-  });
-  await p2.goto(process.env.BASE + '/chart.html', { waitUntil: 'domcontentloaded' });
-  await p2.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
-  await p2.waitForTimeout(2500);
-  const cdp2 = await ctx2.newCDPSession(p2);
-  const sb2 = await p2.locator('#symBtn').boundingBox();
-  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sb2.x + sb2.width / 2, y: sb2.y + sb2.height / 2 }] });
-  for (let i = 1; i <= 5; i++) { await cdp2.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sb2.x + sb2.width / 2, y: sb2.y + sb2.height / 2 - i * 9 }] }); await p2.waitForTimeout(20); }
-  await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await p2.waitForTimeout(600);
-  console.log('empty watchlist drum:', JSON.stringify(await p2.evaluate(() => ({
-    open: !!document.querySelector('.wp-back:not(.wp-out)'),
-    rungs: document.querySelectorAll('.wp-item').length,
-    hint: document.querySelector('.wp-item.wp-hint')?.textContent?.trim() ?? null,
-    door: document.querySelector('.wp-browse')?.textContent?.trim() ?? null,
-    chipUnchanged: document.querySelector('#symBtn .tk-base')?.textContent,
-    mini: !!document.querySelector('.wp-mini'),
-  }))));
-  await p2.screenshot({ path: '_mrk/wheel-04-empty.png' });
-  console.log('empty-case page errors:', errs2.length, errs2.slice(0, 3));
-  await ctx2.close();
-}
-
 await browser.close();

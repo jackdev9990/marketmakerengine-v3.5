@@ -156,7 +156,8 @@ function drum(spec, startIndex) {
   let glideT = 200;              /* the active settle's time-constant - derived at the handoff */
   let mode = 'idle';             /* idle | drag | coast | snap */
   let raf = 0, lastT = 0, target = 0;
-  let dragStartY = 0, dragStartPos = 0, track = null, lastIndex = startIndex;
+  let dragStartY = 0, dragStartX = 0, dragStartPos = 0, track = null, lastIndex = startIndex;
+  let quiet = false;             /* one rest that must not fire onIdle - the sideways slip's */
 
   const view = el('div', 'wp-view');
   const band = el('div', 'wp-band');
@@ -253,7 +254,10 @@ function drum(spec, startIndex) {
         paint();
         mode = 'idle';
         settle();
-        spec.onIdle?.();   /* the drum is at rest */
+        /* the quiet rest (a sideways slip's glide-home) announces nothing - a transient
+           wheel must not read a slip as "the hand has left it alone" and close */
+        if (quiet) quiet = false;
+        else spec.onIdle?.();   /* the drum is at rest */
         return;
       }
       raf = requestAnimationFrame(step);
@@ -276,6 +280,7 @@ function drum(spec, startIndex) {
     cancelAnimationFrame(raf);
     mode = 'drag';
     dragStartY = e.clientY;
+    dragStartX = e.clientX;
     dragStartPos = pos;
     track = [{ t: performance.now(), y: e.clientY }];
   });
@@ -292,7 +297,22 @@ function drum(spec, startIndex) {
   const endDrag = (e) => {
     if (mode !== 'drag') return;
     mode = 'idle';
-    if (Math.abs(e.clientY - dragStartY) < 6) {
+    const dy = Math.abs(e.clientY - dragStartY);
+    const dx = Math.abs(e.clientX - dragStartX);
+    if (dy < 6 && dx > 6 && dx > dy * 2) {
+      /* A SIDEWAYS SLIDE IS NOBODY'S GESTURE (owner 19y: "move left to right, which I shouldn't
+         be able to"). The drum only turns on vertical travel, so a horizontal slip used to fall
+         through to the tap path - and a tap RESTS the drum, which closed a transient wheel under
+         a thumb that was only slipping. Now it glides back to the nearest rung QUIETLY: no
+         tap-to-centre, no rest announcement, the wheel stays exactly as it was. */
+      target = Math.round(pos);
+      glideT = SNAP_TAU_MIN;
+      mode = 'snap';
+      quiet = true;
+      spin();
+      return;
+    }
+    if (dy < 6) {
       /* A TAP ON A ROW is a request to centre it: spin the shortest way round the drum. closest()
         because a decorated row carries children - the tap may land on the icon, not the row. */
       const hit = e.target instanceof Element ? e.target.closest('.wp-item') : e.target;
