@@ -2109,20 +2109,28 @@
 /* THE TICK SAYS IT IN THE DIGITS. The old flash painted a colour square BEHIND the price on
    every change - a box blinking at glance rate, which is exactly the thing he flagged. The
    replacement keeps the direction and loses the box: the number itself tints, then eases back
-   to ink, so a fast list reads as colour moving through digits, the way a tape does. */
+   to ink, so a fast list reads as colour moving through digits, the way a tape does.
+   20f, THE COLOUR HOLDS (owner: the numbers should run "green or red ... like real time" and
+   be white only when the market is quiet). The old 1s fade spent its whole life returning to
+   ink, so on a phone a tick was a blink of faint colour. Now the direction colour sits at full
+   strength for the first 60% and then releases - and because every new tick restarts the
+   animation, a trending pair STAYS green or red while it moves and only a quiet one settles
+   back to white. That is the exchange-app behaviour the ask names. */
 @keyframes wlpTickUp {
-  0% { color: var(--buy-hi, #35c46f); transform: translateY(4px); opacity: 0.35; }
-  25% { opacity: 1; }
-  100% { color: var(--ink); transform: translateY(0); }
+  0% { color: var(--buy-hi, #35c46f); transform: translateY(2px); }
+  12% { transform: translateY(0); }
+  60% { color: var(--buy-hi, #35c46f); }
+  100% { color: var(--ink); }
 }
 @keyframes wlpTickDn {
-  0% { color: var(--sell-hi, #e85449); transform: translateY(-4px); opacity: 0.35; }
-  25% { opacity: 1; }
-  100% { color: var(--ink); transform: translateY(0); }
+  0% { color: var(--sell-hi, #e85449); transform: translateY(-2px); }
+  12% { transform: translateY(0); }
+  60% { color: var(--sell-hi, #e85449); }
+  100% { color: var(--ink); }
 }
-:root[data-mobile] .wlp-price { transition: color 260ms ease-out; }
-:root[data-mobile] .wlp-price.flash-up { animation: wlpTickUp 1000ms cubic-bezier(0.22, 0.61, 0.36, 1); }
-:root[data-mobile] .wlp-price.flash-dn { animation: wlpTickDn 1000ms cubic-bezier(0.22, 0.61, 0.36, 1); }
+:root[data-mobile] .wlp-price { transition: color 300ms ease-out; }
+:root[data-mobile] .wlp-price.flash-up { animation: wlpTickUp 1900ms cubic-bezier(0.22, 0.61, 0.36, 1); }
+:root[data-mobile] .wlp-price.flash-dn { animation: wlpTickDn 1900ms cubic-bezier(0.22, 0.61, 0.36, 1); }
 
 /* NEWS CATEGORIES AS TEXT TABS. The pills were boxes fighting the headlines for attention; the
    system's own tab grammar - dim text at rest, white and heavier when chosen - is what the

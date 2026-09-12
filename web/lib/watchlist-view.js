@@ -1478,6 +1478,60 @@ function phoneFavs() {
   try { return JSON.parse(localStorage.getItem('orderflow.favourites.v1') || '[]'); } catch { return []; }
 }
 
+/* 20f, THE LIST THAT IS THERE BEFORE ITS DATA IS (owner: the watchlist was "blank sometimes" and
+ * "slow to update price - so preload it"). Both blanks had one door: the rows only existed once
+ * the catalogue resolved, so a slow or failed /api/catalogue left the page EMPTY, and the first
+ * prices only landed a poll later. Two localStorage caches close it:
+ *   - the RESOLVED ROWS (venue, market, symbol, base, quote - everything the row draws from) are
+ *     written after every successful build, so the next render paints the full list at once,
+ *     from cache, before the catalogue is even asked;
+ *   - the LAST TICKERS for those rows are written (throttled - a localStorage write is on the
+ *     UI thread, and this runs under a 500ms poll) so the cached rows wake up already priced,
+ *     and the first live tick diffs against a real previous value instead of a dash.
+ * Both are garnish-grade: a corrupt record costs nothing, the live poll corrects everything. */
+const WL_ROWS_CACHE = 'orderflow.wlRows.v1';
+const WL_TICK_CACHE = 'orderflow.wlTickers.v1';
+function wlRowsCacheGet() {
+  try { return JSON.parse(localStorage.getItem(WL_ROWS_CACHE) || '[]'); } catch { return []; }
+}
+function wlRowsCacheSet(rows) {
+  try {
+    localStorage.setItem(WL_ROWS_CACHE, JSON.stringify(rows.map((r) => ({
+      venue: r.venue, venueId: r.venueId, market: r.market, symbol: r.symbol, base: r.base, quote: r.quote,
+    }))));
+  } catch { /* private mode, full quota - the list still works, it just rebuilds */ }
+}
+function wlTickCacheGet() {
+  try { return JSON.parse(localStorage.getItem(WL_TICK_CACHE) || '{}'); } catch { return {}; }
+}
+let wlTickSavedAt = 0;
+function wlTickCacheSet(tickers, keys) {
+  const now = Date.now();
+  if (now - wlTickSavedAt < 5000) return;
+  wlTickSavedAt = now;
+  const out = {};
+  for (const k of keys) {
+    const t = tickers[k];
+    if (t) out[k] = { last: t.last, dp: t.dp, change: t.change, changePct: t.changePct };
+  }
+  try { localStorage.setItem(WL_TICK_CACHE, JSON.stringify(out)); } catch { /* garnish */ }
+}
+/* One hydrated write of a cached ticker into a fresh row - the same shapes the poll writes. */
+function wlHydrate(rec, t) {
+  if (!t || t.last == null) return;
+  const dp = Number.isInteger(t.dp) ? t.dp : 2;
+  rec.price.textContent = full(t.last, dp);
+  rec.last = t.last;
+  rec.lastPrice = t.last;
+  if (t.change != null && t.changePct != null) {
+    const up = t.change >= 0;
+    rec.chg.textContent = `${up ? '+' : ''}${full(t.change, dp)} ${up ? '+' : ''}${Number(t.changePct).toFixed(2)}%`;
+    rec.chg.classList.toggle('up', up);
+    rec.chg.classList.toggle('dn', !up);
+  }
+}
+
+
 const FIAT = new Set(['USD', 'USDT', 'USDC', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'CHF', 'NZD', 'BRL', 'AED', 'ZAR', 'TRY', 'MXN', 'SGD', 'HKD', 'SEK', 'NOK', 'PLN', 'KRW', 'INR', 'PHP', 'IDR', 'VND', 'UAH', 'RUB', 'ARS', 'CLP', 'COP']);
 const PHONE_METALS = /XAU|XAG|XPT|XPD|GOLD|SILVER|PLAT|PALL/i;
 const PHONE_COMMOD = /OIL|BRENT|WTI|NGAS|GAS|CORN|WHEAT|SOYB|SUGAR|COFFEE|COCOA|COTTON|COPPER|ALUM|NICKEL|ZINC/i;
@@ -1748,12 +1802,20 @@ export function renderWatchlistPhone(host, opts) {
       body.appendChild(b);
       state.cells.set(key, { base, mark, price, chg, node: b, favKey: `${r.venueId}:${r.symbol}`, art: false, last: null, lastPrice: null });
     }
+    /* 20f: the rows wake up ALREADY PRICED from the last session's ticks - the poll corrects
+       them within half a second, but the list is never a column of dashes while it waits. */
+    const tickCache = wlTickCacheGet();
+    for (const [key, rec] of state.cells) wlHydrate(rec, tickCache[key]);
     phonePaintLogos();
   };
 
   const build = async () => {
     const cat = await phoneCatalogue();
     if (!state || state.dead) return;
+    /* 20f: the catalogue is unreachable and the cached paint from render already stands -
+       rebuilding over it with an empty byKey would wipe the list into "No saved pairs yet",
+       which is the one state a watchlist with eleven saved pairs must never show. */
+    if (!cat) return;
     const byKey = new Map();
     for (const pair of cat?.pairs || []) {
       for (const v of pair.venues || []) byKey.set(`${v.venueId}:${v.symbol}`, { ...v, base: pair.base, quote: pair.quote });
@@ -1768,11 +1830,18 @@ export function renderWatchlistPhone(host, opts) {
       rows.push(row);
     }
     paintRows(rows);
+    /* 20f: this build succeeded - it becomes the next render's instant paint. */
+    if (rows.length) wlRowsCacheSet(rows);
     const bases = [...new Set(rows.map((r) => baseOf(phoneBareSym(r.symbol))))].filter((b) => b && !hasArt(b));
     if (bases.length) wantArt(bases);
     /* Art confirmed by any other view on this page is this list's news too. */
     state.offArt = onArt(phonePaintLogos);
   };
+  /* 20f, PAINT FIRST, ASK AFTER: the rows from the last successful build go up immediately,
+     priced from the tick cache, and build() corrects them when the catalogue answers. The blank
+     page - sometimes seconds of it - existed only because everything waited on the catalogue. */
+  const cachedRows = wlRowsCacheGet();
+  if (cachedRows.length) paintRows(cachedRows);
   void build();
 
   /* A star toggled anywhere - the picker, the wheel footer - re-reads the list at once. */
@@ -1813,6 +1882,7 @@ export function renderWatchlistPhone(host, opts) {
         }
       }
       /* Live is the expected state - the foot stays empty and invisible until it is not. */
+      wlTickCacheSet(r.tickers, [...mine.cells.keys()]);
       mine.foot.textContent = '';
       mine.foot.classList.remove('stale');
       mine.misses = 0;
