@@ -83,13 +83,16 @@ const tick = () => {
     const t = tickCtx.currentTime;
     const o = tickCtx.createOscillator();
     const g = tickCtx.createGain();
+    /* 20g: the whisper was too quiet to do its job - a held phone eats 2.5% gain, and an iPhone
+       with the silent switch down suppresses the channel entirely (nothing a web tab can do).
+       6% at 1250Hz is still a click, not a beep, but it clears a pocket-distance ear. */
     o.type = 'square';
-    o.frequency.value = 1900;
-    g.gain.setValueAtTime(0.025, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+    o.frequency.value = 1250;
+    g.gain.setValueAtTime(0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
     o.connect(g).connect(tickCtx.destination);
     o.start(t);
-    o.stop(t + 0.014);
+    o.stop(t + 0.018);
   } catch { /* garnish */ }
 };
 
@@ -223,11 +226,13 @@ function drum(spec, startIndex) {
          tick lives on the index change, where one crossing IS one tick by construction.
          20e, OWNER FELT NOTHING: 3ms is below what any phone motor can render - the codebase
          already knew 10 is inaudible on a lot of Android motors (see armHapticClose), and 15
-         is the felt end of a selection tick. And where the motor cannot be reached at all -
-         an iPhone, whose Safari drops navigator.vibrate entirely and cannot be vibrated from a
-         web tab mid-scroll - the Clock's OTHER half carries it: a whisper click per rung
-         through the audio context the wheel's opening tap unlocked (armTick below). */
-      pulse(15);
+         is the felt end of a selection tick. 20g, FELT NOTHING AGAIN: 15 was still on the shy
+         side of a motor that has to spool up - 25ms is a tick a thumb believes, still one per
+         rung. And where the motor cannot be reached at all - an iPhone, whose Safari drops
+         navigator.vibrate entirely and cannot be vibrated from a web tab mid-scroll - the
+         Clock's OTHER half carries it: a click per rung through the audio context the wheel's
+         opening tap unlocked (armTick below), loud enough to hear over a held phone. */
+      pulse(25);
       tick();
       spec.onSync?.(values[idx]);
     }

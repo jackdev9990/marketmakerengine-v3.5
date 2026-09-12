@@ -66,7 +66,7 @@ await page.waitForTimeout(500);
 const v2 = await vibes();
 ok('more rungs = more ticks (1:1)', v2 > v1, `${v1} -> ${v2}`);
 const kinds = await page.evaluate(() => [...new Set(window.__vibes)].join(','));
-ok('ticks are the felt 15ms selection kind (20e: 3ms was sub-perceptual)', kinds === '15', kinds);
+ok('ticks are the felt 25ms selection kind (20g)', kinds === '25', kinds);
 await page.screenshot({ path: '_mrk/s41-wheel-tick.png' });
 await page.touchscreen.tap(20, 200).catch(() => {});
 await page.waitForTimeout(600);

@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907s';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907t';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
@@ -6878,21 +6878,25 @@ function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare, plus, 
      chips stacked down a 390pt axis was the busiest thing on the screen, and every one of them
      repeated a price the line's own dash already points at. The last-price tag keeps its fill
      (that one is a convention worth keeping); the crosshair readout keeps its chip too. */
-  if (!bare) {
+  /* 20g, THE BACKING IS NOT OPTIONAL ON THE PHONE EITHER. Bare was shipped as "text on the axis
+     strip - no chip, no border", and the strip behind it was assumed to be empty. It is not: the
+     axis prints its own gridline numbers, and a level sitting near one printed the tag's white
+     digits OVER the grey label - two numbers in one place, smeared ("77,140" over "77,140" reads
+     as "777,140"), which is exactly the "still merged" the owner kept reporting next to the
+     plates. The fill is what a desktop chip always had; the phone keeps everything else bare -
+     no border, no visible box - but the strip colour behind the digits is what makes it ONE
+     number. Only when bg is falsy (a caller that truly wants transparent) is it skipped. */
+  if (bg) {
     ctx.fillStyle = bg;
     axisTagPath(ctx, left, top, w, h, r);
     ctx.fill();
-    /* A level's tag is a dark box with a 1px border in the level's colour and WHITE text - measured
-       off the reference, where only the last-price tag is a solid colour fill. Colouring the text
-       instead of the border makes a row of tags read as a list of coloured words; the border reads
-       as the same object as the line it belongs to. */
-    if (border) {
-      const off = grid.hair / 2;
-      ctx.strokeStyle = border;
-      ctx.lineWidth = grid.hair;
-      axisTagPath(ctx, left + off, top + off, w - grid.hair, h - grid.hair, r);
-      ctx.stroke();
-    }
+  }
+  if (!bare && border) {
+    const off = grid.hair / 2;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = grid.hair;
+    axisTagPath(ctx, left + off, top + off, w - grid.hair, h - grid.hair, r);
+    ctx.stroke();
   }
 
   let tx = left + 5;
