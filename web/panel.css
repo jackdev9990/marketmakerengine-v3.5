@@ -1,3 +1,0 @@
-
-/* The header row is gone - the columns are self-evident and the row only repeated them. */
-.fl-root .fl-colhead { display: none; }

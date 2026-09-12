@@ -251,7 +251,8 @@ export function labelBox(x0, x1, y, w, cfg) {
    * one level that is hardest to place. Clamped rather than dropped, because the tag is still the
    * name of a line that is on screen; it slides left until it fits, and only a tag wider than the
    * whole plot starts at zero. */
-  const bx = left ? Math.max(0, Math.min(x0, x1 - bw)) : x1 - bw;
+  const bx = left ? Math.max(0, Math.min(x0, x1 - bw))
+    : Math.max(0, x1 - bw - (cfg.standoff || 0));
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
      rather than floating near it. Astride is centred on it. */
   const by = cfg.labelAlign === 'On the line' ? y - bh / 2
@@ -595,6 +596,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       labelSide: g.side === 'left' ? 'Left end' : 'Right end',
       labelAlign: g.align === 'on' ? 'On the line'
         : g.align === 'below' ? 'Below the line' : 'Above the line',
+      /* 20d, STANDOFF FROM THE SCALE (owner: the markers "shouldn't be merged like currently -
+         pls separate"). A right-end plate ended exactly at the plot's edge, flush against the
+         axis chip carrying that level's price - two objects, zero air, read as one merged
+         label. Right-end plates now stand the box off the scale by twelve points; the line
+         still runs the last stretch to the axis on its own. */
+      standoff: g.side === 'right' ? 12 : 0,
     });
     g.segs = segs;
     g.box = box;

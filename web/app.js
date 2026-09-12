@@ -10726,12 +10726,16 @@ function restDrumsSync() {
    * the pairs drum now reads exactly the same three facts on its own line, frames.sym included,
    * so its own wheel still owns it while it spins. */
   if (!viewUp && !modalUp && !frames.sym) {
-    /* THE PAIRS CHIP RIDES THE SAME DRUM (owner 19y: "it should preshow the pairs as well, like
-       I see on the time frame selector") - the saved watchlist, in saved order, spinning in the
-       chip's own rect. No saved pairs, or the symbol is off-drum: the chip keeps its name. */
+    /* THE PAIRS CHIP ALWAYS PREVIEWS (owner 20d: "I can't preview the pairs scroll - only says
+     * BTCUSD"). Two gates used to hide it: the drum wanted the CURRENT symbol to be on the saved
+     * list, and the list itself needed the catalogue to resolve. Now the current symbol is
+     * appended when it is off-list (the centre always wears the pair you are on), and an
+     * unloaded catalogue synthesizes preview rows from the favourite keys (see savedPairRows).
+     * Only a phone with no saved pairs at all keeps the bare name - there is nothing to show. */
     const syms = savedPairRows().map((r) => r.symbol);
     const symHost = $('symBtn');
-    if (symHost && syms.length && syms.includes(S.symbol)) {
+    if (S.symbol && !syms.includes(S.symbol)) syms.push(S.symbol);
+    if (symHost && syms.length) {
       specs.push(['sym', symHost, syms, live?.key === 'sym' ? live.value : S.symbol]);
     }
   }
@@ -10760,9 +10764,25 @@ function savedPairRows() {
   const seen = new Set();
   for (const key of Array.isArray(favs) ? favs : []) {
     const row = byKey.get(key);
-    if (!row || seen.has(row.symbol)) continue;
-    seen.add(row.symbol);
-    rows.push(row);
+    if (row) {
+      if (seen.has(row.symbol)) continue;
+      seen.add(row.symbol);
+      rows.push(row);
+    } else if (!byKey.size && key.includes(':')) {
+      /* 20d, THE PREVIEW NEVER WAITS FOR THE CATALOGUE (owner: the pairs drum would not show -
+       * "only says BTCUSD"). Resolving a favourite needs the 1.3MB catalogue; before it lands
+       * (or whenever it fails) every key went unresolved, the drum went empty and the chip fell
+       * back to its bare name. The key itself names the venue and the symbol, so an unloaded
+       * catalogue synthesizes preview rows from the keys - enough to spin and preview; real
+       * switching still uses the resolved rows once the catalogue arrives. A favourite that is
+       * unresolved WHILE the catalogue is loaded stays skipped: that one is genuinely delisted. */
+      const cut = key.indexOf(':');
+      const symbol = key.slice(cut + 1);
+      if (cut > 0 && symbol && !seen.has(symbol)) {
+        seen.add(symbol);
+        rows.push({ venueId: key.slice(0, cut), venue: key.slice(0, cut), symbol, base: symbol, synthetic: true });
+      }
+    }
   }
   return rows;
 }
@@ -10786,6 +10806,10 @@ function openPhoneSymbolWheel(transient) {
   /* EMPTY DRUM: one dim rung that names the fix. It is not a pair - nothing syncs to the chip,
      nothing settles, no mini rides the chip, no marks are asked for. */
   const values = rows.length ? rows.map((r) => r.symbol) : ['No saved pairs yet'];
+  /* 20d, OPEN ON WHAT YOU ARE ON: a pair that is not in the saved list still rides the drum as
+     its last rung, so the wheel opens centred on the chart you came from instead of jumping to
+     the first favourite. Settling on it is a no-op - there is no row to switch to. */
+  if (rows.length && S.symbol && !values.includes(S.symbol)) values.push(S.symbol);
   openWheelPicker({
     values,
     value: rows.length ? S.symbol : undefined,
