@@ -35,6 +35,7 @@
  */
 
 import { closeSheet, isSheetOpen } from './mobile-chrome.js';
+import { pulse } from './haptics.js';
 
 const ROW = 44;          /* one value's height on the drum */
 const VISIBLE = 5;       /* rows the window shows; the rest exist beyond the fade */
@@ -182,6 +183,14 @@ function drum(spec, startIndex) {
     const idx = ((Math.round(pos) % N) + N) % N;
     if (idx !== lastSyncIdx) {
       lastSyncIdx = idx;
+      /* 20c, THE SELECTION TICK (owner: vibrate "on each option I scroll over, like the iOS
+         Clock timer - 1 to 1, not 0.3 to 1"). iOS fires UISelectionFeedbackGenerator exactly
+         here - once per RUNG the drum passes, not once per gesture and not on a timer - so the
+         tick lives on the index change, where one crossing IS one tick by construction. 3ms is
+         the light end of a selection tick on Android's motor; iOS Safari cannot be reached
+         from a web tab mid-scroll (its only channel is the label-switch trick, which needs a
+         real touch on a label - see haptics.js), so there the wheel stays silent, honestly. */
+      pulse(3);
       spec.onSync?.(values[idx]);
     }
     spec.onFrame?.(pos);
@@ -209,7 +218,7 @@ function drum(spec, startIndex) {
       const d = Math.abs(ang);
       n.style.transform = 'translateY(' + (centre + y - ROW / 2).toFixed(2) + 'px)'
         + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
-        + ' scale(' + (1 - Math.min(0.28, d * 0.22)).toFixed(3) + ')';
+        + ' scale(' + (1 - Math.min(0.16, d * 0.12)).toFixed(3) + ')';
       /* Ink falls off with the cosine of the turn - the natural dim of a surface curving away
          from the light, steeper than a linear fade and flat-zero at the mask. */
       const c = Math.cos(ang);
