@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907q';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907r';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
@@ -1075,6 +1075,24 @@ try {
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
+
+/* 20c, TICKS AT EVERY ZOOM ON A PHONE (owner: "on mobile it's very hard to read ticks as an
+   orderflow reader - I keep zooming in until I'm only viewing a small part of the price action,
+   while on PC I'm zoomed out and still see ticks"). The mechanism already existed: rows merge
+   until they clear the text floor and the printed figure is the honest sum over the merged
+   band - the same answer the reference gives by raising its tick, stated in the toolbar and
+   the status bar. But both switches shipped OFF, so a phone overview fell back to three-pixel
+   colour-only rows and the only way to read it was to pinch into a sliver of the session.
+   One-time, phone-only: auto-merge + merge-numbers on. Desktop untouched; either switch can
+   still be turned off on the Cluster settings page. */
+try {
+  if (PHONE && !localStorage.getItem('orderflow.migrated.phoneMergeText')) {
+    setV(S.settings, 'chart.clusterAutoMerge', true);
+    setV(S.settings, 'chart.clusterMergeText', true);
+    localStorage.setItem('orderflow.migrated.phoneMergeText', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the switches stay where they are */ }
 
 /* The two TPO statistics strips swapped which one ships on. Anyone still carrying the old pair -
    the volume block under the profile, no caption above it - is moved to the new one; anyone who
@@ -4876,6 +4894,10 @@ function draw() {
     frvpMask,
     clusterMode: cfg('chart.clusterMode'),
     textMode: dense ? 'None' : cfg('chart.textMode'),
+    /* 20c, PHONE: the text pass budgets its font from the COMPACT form ("35k", not "35.4k") -
+       one glyph less is the difference between numbers at fifteen-pixel bars and no numbers
+       until he has pinched into a sliver. See drawClusterText. */
+    compactFirst: PHONE,
     hideZeroCells: cfg('chart.hideZeroCells'),
     // the Font page owns these; they were declared and never passed through
     font: cfg('chart.font'),
@@ -8624,22 +8646,21 @@ cv.addEventListener('pointermove', (e) => {
     const s0 = samples[0];
     if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > HOLD_SLOP) cancelHold();
   }
-
-  /* RE-GRAB: over a pinned cross, a finger that DRAGS carries the cross instead of panning.
-     The hold is not required to move it - his words: he clicks a corner and the cross comes
-     with the finger from wherever he touched. It enters the same readout path the hold uses,
-     so the lift pins it again at the new place.
-     RELATIVE, at his correction: the cross must NOT jump to the finger. A pinned cross is
-     carried the way a trackpad carries a cursor - the finger's DELTA from its own touch-down
-     point is applied to where the cross sits, so touching down anywhere and dragging nudges
-     the cross from where it was. Lift and re-place to clutch: the finger is a controller,
-     not a target. */
-  if (pinnedCross && !readout && crossGrab && e.pointerType === 'touch' && pointers.size === 1
+  /* A DRAG OVER A PIN MARKS ITSELF (20c). The lift's tap-retire reads crossGrab.moved to tell a
+     tap from a travel - and with re-grab gone nothing set it, so a full pan over the pin retired
+     it like a click. Movement past the slop marks the gesture as travel; only a still lift is a
+     tap, and only a tap puts the pin away. */
+  if (crossGrab && !crossGrab.moved
       && Math.hypot(e.clientX - crossGrab.x, e.clientY - crossGrab.y) > HOLD_SLOP) {
     crossGrab.moved = true;
-    drag = null;                       // this gesture carries the cross; it does not pan
-    readout = { x: e.clientX, y: e.clientY, rel: true };
   }
+
+  /* RE-GRAB IS GONE (20c). Over a pinned cross, a finger that DRAGGED used to carry the cross
+     instead of panning - which is why navigating the chart kept "spawning the crosshair" on
+     him: every scroll after one deliberate hold wore dashes and hijacked the pan. His words:
+     the cross "should only deploy when I hold down, not scroll around". So dragging is ALWAYS
+     a pan now, even over a pin; the cross moves only under a HOLD (which enters the relative
+     carrier below, the trackpad clutch), and the fast tap still retires it. */
 
   /* Marker-mode hover: the triangle at the axis is the whole alert until the pointer finds
      it - then the line and the price come back. Tracked only in marker mode, only in the
@@ -8949,11 +8970,13 @@ cv.addEventListener('pointermove', (e) => {
 const endDrag = (e) => {
   cancelHold();
   if (readout) {
-    /* THE PIN. Lifting used to end the readout outright - "a crosshair left behind on a touch
-       chart is a line nobody can dismiss". It is dismissable now, by the fast tap below, so
-       the reason for dropping it is gone and his ask stands: the cross stays where the finger
-       left it, coordinates and all, until he taps it away. A mouse still drops it - the
-       pointer is still over the chart and hover owns that screen. */
+    /* THE PIN STAYS (20c correction of my own first cut). Lifting pins the cross where the
+       finger left it - the 19v spec, and the surface the alert-seed "+" lives on. What the
+       owner flagged is the OTHER half: a pinned cross used to RE-GRAB every later pan, so
+       navigating the chart kept wearing dashes and a time label he never asked for. That
+       half is gone (see the pointermove block) - the cross is deployed and moved by HOLD
+       only, and a pan is a pan. A mouse still drops it - the pointer is still over the
+       chart and hover owns that screen. */
     readout = null;
     if (e && e.pointerType === 'touch' && S.cursor) {
       pinnedCross = { x: S.cursor.x, y: S.cursor.y };
