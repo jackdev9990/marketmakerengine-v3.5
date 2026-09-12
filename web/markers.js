@@ -379,10 +379,28 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       });
     }
     if (s.P.prices) {
+      const ppos = resolvePos(s.P.pricePos[s.level], cfg.priceSide, cfg.priceAlign);
+      /* 19z, THE PRICE LIVES ON THE SCALE (owner: the marker's price tag sat just LEFT of the
+         price axis - a plate ending at the plot's edge - when it should sit where the scale
+         prints its own numbers, his "2,445" on ETH). A right-hand price no longer rides the
+         plate at all: the plate carries the name, and the level is returned to app.js in
+         `tagged` below, which owns the axis column and paints the chip there. Only a price
+         explicitly placed LEFT of the line still rides the plate. */
+      if (ppos.side === 'right') {
+        s.priceOnAxis = true;   /* NO continue here - the measuring pass below still runs */
+      } else {
+        s.tags.push({
+          kind: 'price',
+          text: priceText(s.price, cfg.priceDp),
+          pos: ppos,
+          bordered: s.P.pricesBordered,
+          colour: s.P.lineColors[s.level] || s.P.color,
+        });
+      }
       s.tags.push({
         kind: 'price',
         text: priceText(s.price, cfg.priceDp),
-        pos: resolvePos(s.P.pricePos[s.level], cfg.priceSide, cfg.priceAlign),
+        pos: ppos,
         bordered: s.P.pricesBordered,
         colour: s.P.lineColors[s.level] || s.P.color,
       });
@@ -530,7 +548,14 @@ export function drawMarkers(ctx, levels, geom, cfg) {
 
     const x0In = minOf(g.members, (e) => e.s.x0);
     const x1In = maxOf(g.members, (e) => e.s.x1);
-    const anchor = grid.snap((g.minY + g.maxY) / 2);
+    /* 19z, NO HALF-BOXES (owner: the plate came out "mangled" whenever he scrolled a level to
+       the pane's very edge - the box was printed honest and the clip cut it in half). The
+       plate is STRAIGHT on its level, his rule - unless the level is within half a tag of the
+       edge, where straight means unreadable; then it stands just inside, still the nearest
+       row to its own line. */
+    const bh = tagHeight(cfg.fontSize, grid);
+    const anchor = grid.snap(Math.min(geom.clipBottom - bh / 2 - 1,
+      Math.max(geom.clipTop + bh / 2 + 1, (g.minY + g.maxY) / 2)));
 
     /* A ROW IS ALSO TAKEN BY A CAPTION SOMEBODY ELSE ALREADY DREW. These tags paint last, so a
        big-trade or liquidation caption at the same height ended up underneath one - two plates,
@@ -698,15 +723,16 @@ export function drawMarkers(ctx, levels, geom, cfg) {
 
   const tagged = [];
   for (const s of shown) {
-    /* WHAT THE AXIS STILL HAS TO SAY.
+    /* WHAT THE AXIS STILL HAS TO SAY (19z: now, every right-hand price).
      *
-     * A level whose price is already printed at the right-hand end of its own line does not need
-     * the same number repeated two pixels further right on the axis: that was two boxes, two
-     * shapes and one fact, which is the doubling that made a chart with prices switched on look
-     * cluttered rather than informative. The axis keeps every level that is NOT already spelled
-     * out against it. */
+     * The old rule suppressed the axis chip when the price was "already spelled" in the plate -
+     * which the 19x migration made true for every level, so no price ever reached the scale and
+     * every plate crowded the plot's edge instead. Now a right-hand price never enters the plate
+     * (see the tag build), so every level lands here and the scale carries the number where
+     * numbers belong. Only a price explicitly placed LEFT of its line still rides the plate, and
+     * only that case leaves the axis silent - unchanged. */
     const spelled = s.tags.some((t) => t.drawn && t.pos.side === 'right' && t.text === priceText(s.price, cfg.priceDp));
-    if (!spelled) {
+    if (!spelled || s.priceOnAxis) {
       tagged.push({ price: s.price, y: s.y, colour: s.P.labelColors[s.level] || s.P.color });
     }
   }
