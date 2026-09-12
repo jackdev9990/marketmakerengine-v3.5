@@ -21,7 +21,13 @@
  * 19o, THE CLOCK MODEL (owner's ask): a TAP on the chip opens the wheel and it STAYS up - no
  * transient auto-fade; the alarm picker is simply there until a tap outside dismisses it. The
  * chip mini drums and the second-surface forwarding are gone: the chip-level drum was the
- * cheap-looking, laggy part, and the chip's native gestures are restored to it.
+ * cheap-looking, laggy part, and the chip's native gestures are restored to it. (19q gave the
+ * chip its second surface back; 19s gave the chip its rest drum back.)
+ *
+ * - 19t, THE TWO BIRTHS: a tap-born wheel stays up (the clock model); a SCROLL-born one -
+ * opened by the chip-scroll door - closes itself once the drum rests after the finger lifts.
+ * The spec says `transient: true` and the wheel does the rest: arm on rest, disarm on touch,
+ * 350ms linger, gone.
  *
  * It is a component, not a feature: it knows nothing about symbols or timeframes. The caller
  * hands in values, the current one, and an onSettle, and paints its own extras (a bar-type
@@ -55,11 +61,16 @@ let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
 let activeView = null; /* the open drum - the chip forwards its scroll into this (see wheelForward) */
+let transient = false; /* 19t: a scroll-born wheel closes itself once the drum rests after the lift */
+let idleTimer = 0;     /* the pending transient close */
 
 export const isWheelOpen = () => !!root;
 
 export function closeWheelPicker() {
   if (teardown) { teardown(); teardown = null; }
+  clearTimeout(idleTimer);
+  idleTimer = 0;
+  transient = false;
   if (root) { root.remove(); root = null; }
   activeView = null;
   const spec = activeSpec;
@@ -97,6 +108,7 @@ export function openWheelPicker(spec) {
   let start = spec.values.indexOf(spec.value ?? '');
   if (start < 0) start = 0;
   activeSpec = spec;
+  transient = !!spec.transient;
 
   const back = el('div', 'wp-back');
   const panel = el('div', 'wp-panel');
@@ -106,7 +118,21 @@ export function openWheelPicker(spec) {
   panel.setAttribute('role', 'dialog');
   if (spec.title) panel.setAttribute('aria-label', spec.title);
 
-  const view = drum(spec, start);
+  /* 19t, SCROLL-BORN CLOSES (owner: hold-scroll the chip, let go, the middle menu should go):
+     a transient wheel - one born from the chip scroll - arms its own close on every drum rest
+     and disarms on every new touch, so it only dies when the hand has truly left it alone.
+     The 350ms linger lets the settled value be read before the panel goes. A tap-born wheel
+     stays up until a tap outside, exactly as the clock model has it. */
+  const view = drum({
+    ...spec,
+    onIdle: () => {
+      spec.onIdle?.();
+      if (!transient) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { idleTimer = 0; closeWheelPicker(); }, 350);
+    },
+  }, start);
+  view.addEventListener('pointerdown', () => clearTimeout(idleTimer));
   panel.appendChild(view);
   activeView = view;
 

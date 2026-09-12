@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907o';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907p';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
@@ -10371,8 +10371,9 @@ function switchInstrument(row) {
  * is never claimed by this door - it vetoes nothing until the direction is known, which is why
  * the bar's left-right scroll stays native-fast (19o's fix stands; the old door's blanket
  * pan-x + pointerdown preventDefault are what made it lag). While the wheel is open the chip is
- * its second surface: the forwarded drag spins the drum directly. The wheel still stays up after
- * the spin (no transient fade) and a tap outside dismisses it. */
+ * its second surface: the forwarded drag spins the drum directly, and the low-tab drum follows
+ * the spin rung for rung. TWO BIRTHS (19t): a tap-born wheel stays up until a tap outside; a
+ * scroll-born one is transient - when the finger lifts and the drum rests, it closes itself. */
 const phoneWheelDoor = (node, open) => {
   node.addEventListener('click', () => {
     if (!PHONE || isWheelOpen()) return;
@@ -10402,7 +10403,7 @@ const phoneWheelDoor = (node, open) => {
         if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
         if (Math.abs(dx) > Math.abs(dy)) return;   /* horizontal: the bar's own scroll */
         started = true;
-        open();
+        open(true);   /* scroll-born: transient - it closes itself when the finger lifts */
         wheelForward('pointerdown', startY);
       }
       if (ev.cancelable) ev.preventDefault();
@@ -10424,7 +10425,7 @@ const phoneWheelDoor = (node, open) => {
       if (!started) {
         if (Math.abs(ev.clientY - startY) < 6) return;
         started = true;
-        open();
+        open(true);   /* scroll-born: transient - it closes itself when the finger lifts */
         wheelForward('pointerdown', startY);
       }
       lastY = ev.clientY;
@@ -10565,16 +10566,20 @@ function restDrumsSync() {
     setInterval(() => restDrumsSync(), 250);
   }
   const viewUp = document.body.classList.contains('view-page');
-  const wheel = isWheelOpen();
+  /* THE DRUM FOLLOWS THE SPIN (owner 19t: "it only shows the big menu in the center of the
+   * screen, but not the lower tab"): while a wheel is open its chip's drum STAYS up and wears
+   * the wheel's live centre - the low tab tracks the big wheel rung for rung. Only a view page
+   * still clears the bar (19l). */
+  const live = restDrumsSync.live;
   const specs = [];
-  if (!wheel && !viewUp && cfg('chart.barType') === 'Time') {
-    specs.push(['tf', $('tfBtn'), TF_WHEEL, cfg('chart.timeframe')]);
+  if (!viewUp && cfg('chart.barType') === 'Time') {
+    specs.push(['tf', $('tfBtn'), TF_WHEEL, live?.key === 'tf' ? live.value : cfg('chart.timeframe')]);
   }
-  if (!wheel && !viewUp) {
+  if (!viewUp) {
     const cur = tickMult();
     const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
     const host = $('tickVal')?.closest('.stepper') ?? $('tickVal');
-    if (host) specs.push(['tick', host, rungs.map(String), String(cur)]);
+    if (host) specs.push(['tick', host, rungs.map(String), live?.key === 'tick' ? live.value : String(cur)]);
   }
   for (const [key, host, values, cur] of specs) {
     if (!host) continue;
@@ -10586,7 +10591,7 @@ function restDrumsSync() {
   }
 }
 
-function openPhoneSymbolWheel() {
+function openPhoneSymbolWheel(transient) {
   if (isWheelOpen()) return;
   /* THE DRUM IS THE WATCHLIST (owner's rule): only the pairs SAVED in the instrument menu ride
      the wheel, in saved order, across venues - the full catalogue lives behind the "All
@@ -10636,6 +10641,7 @@ function openPhoneSymbolWheel() {
     decorate: rows.length
       ? (item, sym) => item.prepend(pairMark(sym, rows))
       : (item) => item.classList.add('wp-hint'),
+    transient: !!transient,
     onClose: () => { stopMarks(); },
     onSync: (sym) => {
       if (!rows.some((r) => r.symbol === sym)) return;   /* the hint rung never paints the chip */
@@ -10658,7 +10664,7 @@ function openPhoneSymbolWheel() {
 }
 /* The catalogue warms on the press so the tap-open is synchronous. */
 $('symBtn').addEventListener('pointerdown', () => { if (!S.pairs.length) loadCatalogue(); });
-phoneWheelDoor($('symBtn'), () => { if (!S.pairs.length) loadCatalogue().then(openPhoneSymbolWheel); else openPhoneSymbolWheel(); });
+phoneWheelDoor($('symBtn'), (born) => { if (!S.pairs.length) loadCatalogue().then(() => openPhoneSymbolWheel(born)); else openPhoneSymbolWheel(born); });
 
 $('symBtn').addEventListener('click', async () => {
   if (PHONE) return;   // the press on the chip already opened the wheel - see phoneOpenOnPress
@@ -11040,7 +11046,7 @@ $('tickVal').addEventListener('blur', commitTypedTick);
  * readOnly rather than disabled: the value still reads at full strength, the field still carries
  * its title, and neither iOS nor Android raises a keyboard for one. The stepper either side of it
  * still steps. */
-function openPhoneTickWheel() {
+function openPhoneTickWheel(transient) {
   /* THE TICK IS THE THIRD WHEEL (owner's ask: "for ticks too") - the same bare white-on-black
      picker as the period and symbol doors, the legal rungs on the drum, plain text only. */
   if (isWheelOpen()) return;
@@ -11059,8 +11065,15 @@ function openPhoneTickWheel() {
     values: rungs.map(String),
     label: (m) => String(m),
     value: String(cur),
-    onClose: () => { restDrumsSync(); },
-    onSync: (m) => { const i = $('tickVal'); if (document.activeElement !== i) i.value = m; },
+    transient: !!transient,
+    onClose: () => { restDrumsSync.live = null; restDrumsSync(); },
+    onSync: (m) => {
+      /* the low-tab drum follows the spin live */
+      restDrumsSync.live = { key: 'tick', value: m };
+      restDrumsSync();
+      const i = $('tickVal');
+      if (document.activeElement !== i) i.value = m;
+    },
     onSettle: (m) => {
       const mult = Number(m);
       if (mult === tickMult()) return;
@@ -11346,7 +11359,7 @@ if (mobilebar && PHONE) {
 /* THE PHONE'S PERIOD DOOR. The desktop window opened here as seventy sub-forty-point controls in
  * three columns; this is the one decision a phone comes for, at thumb size, with the full window
  * one row down for everything else. Same writes and same reload as the header's quick buttons. */
-function openPhonePeriod() {
+function openPhonePeriod(transient) {
   /* THE WHEEL REPLACED THE GRID (owner's ask), and now it is ONLY the wheel (owner's ask again):
      no segment, no link - the drum is the whole menu, and the chip beneath runs a mini version of
      the same list in lockstep. The drum fires onSettle when the snap lands, which is the same
@@ -11365,8 +11378,12 @@ function openPhonePeriod() {
     values: TF_WHEEL,
     label: tfWord,
     value: cfg('chart.timeframe'),
-    onClose: () => { restDrumsSync(); },
+    transient: !!transient,
+    onClose: () => { restDrumsSync.live = null; restDrumsSync(); },
     onSync: (tf) => {
+      /* the LOW-TAB DRUM FOLLOWS the spin live - rung for rung with the big wheel */
+      restDrumsSync.live = { key: 'tf', value: tf };
+      restDrumsSync();
       /* the chip wears the drum's centre live - text node only, the chevron stays put */
       const tfB = $('tfBtn');
       if (tfB?.firstChild) tfB.firstChild.nodeValue = tf;
