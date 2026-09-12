@@ -1,5 +1,48 @@
-# liquiditycharts.xyz - where things stand, 2026-09-12 (rest drums back in the tab, band fill gone)
+# liquiditycharts.xyz - where things stand, 2026-09-12 (scroll-born wheel closes on lift, drum follows the spin)
 
+# NEXT-SESSION (19t) — the wheel's two births + the drum that follows
+
+## State
+- Live stamp `20260907ar`, service active, head `c22bbe5..`+19t — owner must fully close+reopen the tab.
+- 19t answers the owner's two wheel asks:
+  1. **"hold my finger and scroll, and let go — the menu in the middle should disappear"** —
+     a SCROLL-born wheel is now `transient`: on finger lift the drum finishes its fling,
+     settles the value, lingers 350ms, closes itself (arm on every drum rest via the drum's
+     onIdle, disarm on every new touch on the view). A TAP-born wheel keeps the clock model:
+     stays up until a tap outside. Mechanics in wheel-picker.js (`transient`/`idleTimer`
+     module state, cleared in closeWheelPicker; spec.transient); the door passes
+     `open(true)` from the scroll election (both touch + pointer mouths); the three open
+     functions take a transient arg and put `transient: !!transient` in their specs.
+  2. **"it only shows the big menu in the center, but not the lower tab"** — rest drums no
+     longer hide while the wheel is up. `restDrumsSync.live` (keyed 'tf'/'tick') carries the
+     wheel's live centre value, painted from each spec's onSync → the low-tab drum tracks the
+     spin RUNG FOR RUNG (no 250ms poll lag). onClose sets live=null. Only view pages still
+     clear the bar (19l rule).
+- Stamps: chart/app aq→ar, wheel-picker `?v` o→p. Probes: v28 rewritten (12 checks, 0 errors):
+  drums pre-shown in-tab; tap-open keeps drums up; hairlines-only band; panel spin settles,
+  tap-born stays open, drum centre == chip; outside tap dismisses + drums return; scroll-born
+  opens mid-gesture, drum follows, CLOSES ITSELF after the lift, value lands on the chip.
+  v20/v25/v27/v30 green.
+- NOT BROKEN, verified: the panel's 22%-black veil reads nearly invisible on the dark probe
+  chart in screenshots — rungs at 22px logical look giant in a @3x PNG. It is the owner's own
+  "twenty percent or twenty five" spec. Don't "fix" it.
+
+## Probe gotchas
+- While the wheel is up, the .wp-back BACKDROP owns the chip: a CDP drag on the chip coords
+  is an outside tap and dismisses (correct grammar). The spin test must drive the panel's own
+  `.wp-view` rect.
+- Screenshot DPR: iPhone emulation shots are @3x — 22px rung ink is 66 device px; don't read
+  it as broken CSS.
+
+## Taste knobs still pending owner
+- Hub title/cards/CTA route; wheel width; band fill (hairlines-only since 19s); drum size
+  (REST_R/REST_THETA, .wp-rest span heights); transient linger 350ms (wheel-picker idleTimer);
+  plate docking vs axis tags; Exocharts VA decision (coarse $5-row paired 60% matches ±$1,
+  tool tools/_exo_va.js on VPS).
+
+## Carry-overs
+- `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
+  feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
 # NEXT-SESSION (19s) — rest drums back in the tab + grey band fill gone
 
 ## State
