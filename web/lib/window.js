@@ -90,10 +90,15 @@ export function focusWindow(id) {
 export function closeWindow(id) {
   const rec = open.get(id);
   if (!rec) return;
+  const wasSheet = !!rec.dim;
   if (rec.dim) rec.dim.remove();
   rec.node.remove();
   open.delete(id);
   if (rec.onClose) rec.onClose();
+  /* 20a: a sheet closed on a phone asks the chart to drop any gesture state it may still be
+   * holding - the interrupted-gesture ghost behind "exited the alerts menu and the chart
+   * stopped panning". Cheap when nothing leaked, which is the common case. */
+  if (wasSheet) window.dispatchEvent(new CustomEvent('lc:gesture-reset'));
 }
 
 export function isOpen(id) {

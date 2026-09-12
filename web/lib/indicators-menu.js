@@ -19,6 +19,7 @@ import { lucide, starGlyphs } from './icons.js';
 import { tokenise, rankOne } from './search-match.js';
 import { RAIL, INDICATORS, INDICATOR_META as META, favouriteIndicators, toggleFavouriteIndicator } from './chrome.js';
 import { PHONE, softFocus } from './device.js';
+import { pulse } from './haptics.js';
 
 const WIN_ID = 'indicators';
 
@@ -257,6 +258,9 @@ export function openIndicatorsMenu(api) {
             return;
           }
           api.toggle(ind.path);
+          /* The finger's receipt, the same tick closing a tab gives: adding or removing an
+             indicator is a state change the eye can miss on a phone, so the hand confirms it. */
+          pulse();
           flashPath = api.get(ind.path) ? ind.path : null;
           /* The search empties after each add - "I typed OI, clicked it, now I want CVD" -
              so the next indicator starts from a clean box instead of a backspace ritual. */

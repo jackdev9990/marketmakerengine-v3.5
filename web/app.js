@@ -8196,6 +8196,37 @@ let scaleDrag = null;
 const pointers = new Map();
 let pinch = null;
 
+/* 20a, THE SHEET-HANDOFF RESET. His report: after exiting the alerts menu the chart ignored
+ * pans and pinches - up/down and left/right both dead - until the tab was closed and a fresh
+ * chart opened. The probe could not reproduce it through either alert path, which points at a
+ * gesture slot left set by an interruption the canvas never saw the end of: the keyboard
+ * resizing the stage under a dialog, a platform cancel that never arrived, a touchend eaten by
+ * the sheet's dim. Any one stale slot (pointers with a ghost finger, a pinch missing its
+ * second pointer, a drag flag) makes every later touch fight the ghost instead of the chart.
+ * So a closing sheet now asks the chart to drop EVERYTHING it might still be holding. On a
+ * healthy close every slot is already null and this is a handful of writes - the cost is the
+ * safety, not the other way around. Dispatched from lib/window.js's phone sheet close. */
+addEventListener('lc:gesture-reset', () => {
+  cancelHold();
+  readout = null;
+  pinnedCross = null;
+  crossGrab = null;
+  timeDrag = null;
+  samples = [];
+  stopGlide();
+  pointers.clear();
+  pinch = null;
+  drag = null;
+  scaleDrag = null;
+  paneDrag = null;
+  colDrag = null;
+  tradeDrag = null;
+  alertDrag = null;
+  try { Tools.pointerUp(); } catch { /* a reset must never throw out of a close */ }
+  forgetRect();
+  schedule();
+});
+
 cv.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const r = rectOf();
