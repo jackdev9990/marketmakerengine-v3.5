@@ -1806,6 +1806,23 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: THE DAILY OPEN'S TAG GOES TO THE SCALE (owner: "the price label of the
+ * dOpen marker ... it should be in the right side price axis", sitting mangled and un-centred
+ * on the candles). The daily open is the one level a session trader reads against all day, and
+ * its tag rode the same mid-chart column as every other level's - a plate parked on the price
+ * action. Its own seat, per level: docked at the RIGHT end, centred ON the line - at the axis,
+ * hard against the scale, the same seat the reference gives the level you trade against. Total,
+ * not conditional (the mrkTagsReset reset wrote 'Default' literally onto every install, so a
+ * settings-file default could never reach them); the Markers page grid still rules afterwards. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkDOpenRight')) {
+    setV(S.settings, 'mrkDay.openLabelPos', 'Right on');
+    setV(S.settings, 'mrkDay.openPricePos', 'Right on');
+    localStorage.setItem('orderflow.migrated.mrkDOpenRight', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: marker labels get their boxes BACK.
  *
  * They were taken away because a column of hairline boxes stacked against the price axis read as
@@ -5891,7 +5908,16 @@ function draw() {
          axis column is painted in - so every level tag read as a hole punched through the strip
          while the crosshair's own readout, on the same axis, sat on it as a raised chip. Same
          ground for both now: a tag is a chip, and the axis is the thing it sits on. */
-      axisTag(ctx, plotW, t.y, full(t.price, S.priceDp ?? 1), PALETTE.panel2, PALETTE.ink, t.colour, null, PHONE);
+      /* THE COVERED CHIP STEPS ASIDE. The live price tag paints after this pass and always
+         wins its band, so a level sitting at (or within half a tag of) the live price - dOpen
+         on a flat morning, exactly the owner's screenshot - had its chip half-printed under a
+         solid tag: mangled, off-centre, unreadable. That chip now draws stacked flush ABOVE
+         the live tag: same column, its own full row, centred, readable. The dashed leader
+         below still points at the level's true height, and the chip returns to it the moment
+         price moves away. */
+      const chipH = axisTagH();
+      const chipY = Math.abs(t.y - lastBandY) < chipH / 2 ? lastBandY - chipH : t.y;
+      axisTag(ctx, plotW, chipY, full(t.price, S.priceDp ?? 1), PALETTE.panel2, PALETTE.ink, t.colour, null, PHONE);
     }
   }
 
