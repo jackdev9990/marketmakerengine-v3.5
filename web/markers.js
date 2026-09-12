@@ -397,13 +397,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
           colour: s.P.lineColors[s.level] || s.P.color,
         });
       }
-      s.tags.push({
-        kind: 'price',
-        text: priceText(s.price, cfg.priceDp),
-        pos: ppos,
-        bordered: s.P.pricesBordered,
-        colour: s.P.lineColors[s.level] || s.P.color,
-      });
+      /* 20b, NOT MERGED (owner: the 19z ship printed the price TWICE - a push that was meant to be
+         the tag build's only road in sat BELOW the right-side branch, unconditional, so a
+         right-hand price both rode the plate beside its name AND lit the axis chip: "they're
+         merged together, that label name and price label - please don't do that"). The fall-through
+         push is gone: a right-hand price lives on the scale alone, and the plate carries the name -
+         the old pairing, one fact in one place. */
     }
     for (const t of s.tags) {
       const m = ctx.measureText(t.text);

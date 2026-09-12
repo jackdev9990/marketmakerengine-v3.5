@@ -609,6 +609,13 @@
      off the left edge - a bar that had quietly lost the control it exists for. A strip of
      controls is not a carousel. */
   .mb-scroll > * { flex: 0 0 auto; }
+  /* THE WHEEL CHIPS ONLY TURN (owner 20b: "hold down on tick or time frame and I scroll down,
+     it'll scroll left to right - that shouldn't be possible"). The chips sit in a row that
+     scrolls horizontally, so a down-drag that began with a sideways drift was diagnosed by
+     Chrome as the ROW's scroll and the bar slid under the thumb. pan-y forbids that reading:
+     a touch born on one of the three wheels may only ever mean vertical, which is the drum's,
+     and the row itself stays scrollable from every other control and gap. */
+  #symBtn, #tfBtn, .mb-scroll .stepper { touch-action: pan-y; }
   /* THE ROW HAS TO BE ABLE TO CLEAR THE PINNED CLUSTER. The mb-end gradient means whatever
      scrolls past goes under glass - right, as long as "past" is voluntary. But the scrollable
      range used to end where the cluster begins, so the last icon parked permanently underneath

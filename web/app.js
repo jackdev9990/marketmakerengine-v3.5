@@ -5937,7 +5937,7 @@ function draw() {
          price moves away. */
       const chipH = axisTagH();
       const chipY = Math.abs(t.y - lastBandY) < chipH / 2 ? lastBandY - chipH : t.y;
-      axisTag(ctx, plotW, chipY, full(t.price, S.priceDp ?? 1), PALETTE.panel2, PALETTE.ink, t.colour, null, PHONE);
+      axisTag(ctx, plotW, chipY, full(t.price, S.priceDp ?? 1), PALETTE.panel2, PALETTE.ink, t.colour, null, PHONE, null, true);
     }
   }
 
@@ -6839,7 +6839,7 @@ function axisTagH(sizeOverride) {
   return (hpx % 2 ? hpx + 1 : hpx) / grid.dpr;
 }
 
-function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare, plus) {
+function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare, plus, centre) {
   /* The axis font is the default; a caller that owns its own label size may say so. The VWAP does
      - the reference gives its window a "Font size labels" control, and a level you size positions
      off is exactly the one someone wants bigger than the axis furniture around it. */
@@ -6895,10 +6895,18 @@ function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare, plus) 
   }
 
   ctx.fillStyle = fg;
-  ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   const m = ctx.measureText(text);
   const cap = m.actualBoundingBoxAscent > 0 ? m.actualBoundingBoxAscent : size * 0.72;
+  if (centre) {
+    /* 20b, CENTRED IN THE SCALE (owner: "the price label should be more to the right ... and to
+       centre it"). The level's number hugged the column's left edge at +5, dead space to its
+       right - it now sits centred in the column, where the scale's own numbers read. */
+    ctx.textAlign = 'center';
+    ctx.fillText(text, grid.snap(left + w / 2), grid.snap(top + (h + cap) / 2));
+    return;
+  }
+  ctx.textAlign = 'left';
   ctx.fillText(text, grid.snap(tx), grid.snap(top + (h + cap) / 2));
 }
 
@@ -10687,6 +10695,14 @@ function restDrumsSync() {
     const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
     const host = $('tickVal')?.closest('.stepper') ?? $('tickVal');
     if (host) specs.push(['tick', host, rungs.map(String), live?.key === 'tick' ? live.value : String(cur)]);
+  }
+  /* THE PAIRS DRUM STANDS ON ITS OWN GATE (owner 20b: "when I scroll on the tick wheel, the pairs
+   * wheel disappears ... but not the time frame"). It was nested INSIDE the tick gate, so the tick
+   * wheel's open frames - frames.tick stays set until the wheel closes - hid the pairs drum for
+   * the whole life of the tick wheel. The period drum never vanished because its gate was its own;
+   * the pairs drum now reads exactly the same three facts on its own line, frames.sym included,
+   * so its own wheel still owns it while it spins. */
+  if (!viewUp && !modalUp && !frames.sym) {
     /* THE PAIRS CHIP RIDES THE SAME DRUM (owner 19y: "it should preshow the pairs as well, like
        I see on the time frame selector") - the saved watchlist, in saved order, spinning in the
        chip's own rect. No saved pairs, or the symbol is off-drum: the chip keeps its name. */
@@ -10730,6 +10746,16 @@ function savedPairRows() {
 
 function openPhoneSymbolWheel(transient) {
   if (isWheelOpen()) return;
+  /* THE BAR DOES NOT BREATHE (owner 20b: spinning the pair wheel "makes the time frame and tick
+     move to the right"). The drum's live centre writes the FULL symbol into the chip - BTC one
+     rung, ETHUSD the next - and every width change reflowed the whole row sideways. The chip is
+     pinned at its settled width for the life of the wheel, clipping a longer name as it passes
+     centre, and released when the wheel closes. */
+  const btn = $('symBtn');
+  if (btn) {
+    btn.style.width = `${btn.offsetWidth}px`;
+    btn.style.overflow = 'hidden';
+  }
   /* THE FOOTER DOOR IS GONE (owner 19y: "remove where it says all instruments") - the drum is
      the whole menu, bare like the other two. The full catalogue keeps its doors: the watchlist
      view's "All instruments" and the desktop picker. */
@@ -10746,7 +10772,10 @@ function openPhoneSymbolWheel(transient) {
       ? (item, sym) => item.prepend(pairMark(sym, rows))
       : (item) => item.classList.add('wp-hint'),
     transient: !!transient,
-    onClose: () => { restDrumsSync.live = null; restDrumsSync.frames = {}; restDrumsSync(); stopMarks(); },
+    onClose: () => {
+      restDrumsSync.live = null; restDrumsSync.frames = {}; restDrumsSync(); stopMarks();
+      if (btn) { btn.style.width = ''; btn.style.overflow = ''; }
+    },
     onFrame: (pos) => { if (rows.length) restDrumLive('sym', $('symBtn'), values, pos); },
     onSync: (sym) => {
       restDrumsSync.live = { key: 'sym', value: sym };
