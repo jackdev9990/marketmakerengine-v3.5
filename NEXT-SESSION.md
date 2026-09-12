@@ -1,4 +1,55 @@
-# liquiditycharts.xyz - where things stand, 2026-09-12 (OI names itself; titles beside the gear; FPBS full-or-nothing)
+# liquiditycharts.xyz - where things stand, 2026-09-12 (watchlist: hold anywhere to reorder, colours match, smoother tick)
+
+# NEXT-SESSION (19w) - the watchlist cleans up: hold anywhere to reorder, grip gone, palette-true colours, smoother tick
+
+## State
+- Live stamp `20260907au`, service active, head `a3ff720` (19w) - owner must fully close+reopen the tab.
+- 19w answers the owner's four watchlist asks:
+  1. **"I should be able to just hold down anywhere on the pair"**: wireDrag is now row-surface,
+     not grip. A press held ~250ms ARMS the reorder (row lifts, pulse(12)); the finger then
+     carries it 1:1, neighbours step aside, release settles 120ms and writes
+     orderflow.favourites. Faster gestures keep their meanings: move >8px before the hold lands
+     = scroll or swipe (hold stands down), lift without moving = tap. The armed drag vetoes the
+     scroll machine with a non-passive touchmove **that must be cancelable-guarded**
+     (`e.cancelable` - vetoing a scroll already in progress only prints console errors, which
+     is exactly how _verify26/27 went red until the guard landed). The click a lift would fire
+     is swallowed in a capture listener (`armed` flag, cleared 60ms after the settle), so a
+     finished drag never opens the pair.
+  2. **"remove the icon on the right side"**: .wlp-grip and its CSS are gone.
+  3. **"the colors are mismatching"**: the per-category monogram discs (bitcoin orange #f7931a,
+     fx blue, metal gold) painted over the restraint of everything else - they are neutral now
+     (panel-2 ground, dim monogram, 9% hairline), matching the desktop initials; real coin art
+     still replaces them when the cache has it. The green/red FALLBACKS were TradingView's
+     (#26a969/#f23645) - now the house palette (#35c46f/#e85449) everywhere in the wlp block.
+     Dead background-flash keyframes (wlpFlashUp/Dn) deleted.
+  4. **"smoother live price updating effect"**: the tick now RISES into place from below on an
+     up (drops from above on a down): translateY 4px + opacity .35 -> 1 at 25%, colour house
+     green/red easing back to ink over 1000ms cubic-bezier(0.22,0.61,0.36,1). No boxes - the
+     earlier background-flash was already dead code (superseded by the 19j digit tint).
+  5. Cleaner: .wlp-body top padding 24px -> 6px.
+- Stamps: chart __REL at->au + mobile.css ?v au + newtab.js watchlist-view aj->ak (watchlist-view
+  rides newtab's import, not __REL). app.js untouched.
+- VERIFY: _verify25 REWRITTEN - presses the row's CENTRE, holds 450ms, drags up; asserts grip
+  gone, row lifted mid-drag, DOM order + favourites changed, swipe plate still clean. Full sweep
+  _verify19-31 all pass (one rerun to clear the restart 404 warmup blip).
+
+## Gotchas this round
+- The cancelable guard (above) is the difference between a clean drag and a console full of
+  "Ignored attempt to cancel a touchmove" - v26/v27 count console errors.
+- v25's OLD grip test pressed and moved after 80ms - that is a SCROLL to the new code. Any drag
+  probe must hold ~450ms before the first move.
+- watchlist-view.js is cached under newtab.js's import query - bumping chart __REL alone does
+  NOT refresh it; three stamps move together (chart __REL, mobile.css ?v, newtab import).
+- PHONE_CAT_COLOR/phoneCat are now unused by the mark (left in place; the picker may want them).
+
+## Taste knobs still pending owner
+- Hub cards/CTA route; wheel width; band fill; drum size; transient linger 350ms; other levels'
+  tags docking at the scale like dOpen; Exocharts VA decision (tools/_exo_va.js on VPS); hold
+  duration 250ms + slop 8px are now taste knobs too; FPBS short numbers are always full now.
+
+## Carry-overs
+- `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
+  feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
 
 # NEXT-SESSION (19v) — the strip says what it is: Open Interest, titles beside the gear, FPBS full numbers or nothing
 
