@@ -1,0 +1,15 @@
+automarker: fit the level price to the scale column (root cause 2)
+
+The 20g backing fixed the double-print, but the owner's "VAH * 241421" had a
+second mechanism underneath: the phone's scale is 60pt wide, and a six-figure
+price at the label size measures 67px. With textAlign center the overflow
+spilled LEFT over the plot edge - straight into the plate standing beside it -
+so plate plus half-in-chart number still read as one merged label, and no
+column-wide backing can cover text drawn outside the column.
+
+axisTag centre branch now fits the number: step the font down to a 10pt floor,
+and only past that drop the decimal tail. Cap height re-measured at the final
+size so the digits stay vertically centred. Measured on the page's own fonts:
+241,421.5 goes 67px@15pt (overflows) to 49px@11pt (fits).
+
+Stamps: app ci. Wheel taps (20g3) unchanged, still awaiting owner retest.

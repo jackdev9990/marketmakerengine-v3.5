@@ -6928,8 +6928,30 @@ function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare, plus, 
     /* 20b, CENTRED IN THE SCALE (owner: "the price label should be more to the right ... and to
        centre it"). The level's number hugged the column's left edge at +5, dead space to its
        right - it now sits centred in the column, where the scale's own numbers read. */
+    /* 20g, AND IT MUST FIT THE COLUMN. The phone's scale is 60pt wide; a six-figure price at
+       the label size is wider - and with textAlign center the overflow spilled LEFT, over the
+       plot edge, straight into the plate standing beside it. "VAH" plus a half-in-chart number
+       is one merged label again, and the backing (column-wide) cannot cover text drawn outside
+       the column. So the number is fitted: shrink the font a step at a time to a 10pt floor,
+       and only past that trade precision (drop the decimal tail). A whole-point cheaper price
+       on a 60pt column beats a number crawling into the chart. */
+    const fam = fontStack(cfg('chart.font'));
+    let fs = size;
+    let txt = text;
+    ctx.font = `${fs}px ${fam}`;
+    while (ctx.measureText(txt).width > w - 6 && (fs > 10 || /[.,]/.test(txt))) {
+      if (fs > 10) {
+        fs -= 1;
+        ctx.font = `${fs}px ${fam}`;
+      } else {
+        txt = txt.replace(/[.,]\d+$/, '');
+      }
+    }
     ctx.textAlign = 'center';
-    ctx.fillText(text, grid.snap(left + w / 2), grid.snap(top + (h + cap) / 2));
+    /* re-measure the cap at the final size - the baseline was cut for the original font */
+    const m2 = ctx.measureText(txt);
+    const cap2 = m2.actualBoundingBoxAscent > 0 ? m2.actualBoundingBoxAscent : fs * 0.72;
+    ctx.fillText(txt, grid.snap(left + w / 2), grid.snap(top + (h + cap2) / 2));
     return;
   }
   ctx.textAlign = 'left';
