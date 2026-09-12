@@ -73,16 +73,28 @@ let teardown = null;   /* the current wheel's global listeners (Escape), if any 
  *    drum flips one hidden armed switch per rung crossed while the finger drags. If iOS plays
  *    the tick for the flip, the drag ticks per rung; if it does not, nothing fires and nothing
  *    breaks - the armed rungs remain the guarantee. Android keeps its own motor via pulse(). */
-let tickSwitch = null;
+let tickLabel = null;
 const tickNative = () => {
-  if (!tickSwitch) {
-    const n = document.createElement('span');
-    n.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;';
-    armHapticClose(n);
-    document.body.appendChild(n);
-    tickSwitch = n.querySelector('input');
+  /* Through the LABEL-ACTIVATION path, not a checked flip: WebKit plays the selection tick
+   * inside the label's activation of its switch - the same path a close icon's tap takes -
+   * so the crossing asks for a click on a hidden armed label from inside the finger's own
+   * pointermove. If the gesture qualifies, the drag ticks per rung; if not, nothing fires
+   * and the armed rungs (real labels, above) remain the guarantee. */
+  if (!tickLabel) {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.setAttribute('switch', '');
+    box.tabIndex = -1;
+    box.className = 'haptic-switch';
+    box.setAttribute('aria-label', 'Haptic feedback');
+    box.id = 'wp-haptic-x';
+    tickLabel = document.createElement('label');
+    tickLabel.setAttribute('for', 'wp-haptic-x');
+    tickLabel.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;';
+    tickLabel.appendChild(box);
+    document.body.appendChild(tickLabel);
   }
-  if (tickSwitch) tickSwitch.checked = !tickSwitch.checked;
+  tickLabel.click();
 };
 
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
@@ -188,7 +200,15 @@ function drum(spec, startIndex) {
   const view = el('div', 'wp-view');
   const band = el('div', 'wp-band');
   const items = values.map((v) => {
-    const n = el('div', 'wp-item', spec.label ? spec.label(v) : v);
+    /* A LABEL, NOT A DIV (20g2 fix - the owner's "NOPE"): the rung's own switch only toggles,
+       and iOS only plays the selection tick, when the tap target is a real <label for=...>.
+       A div with a for attribute is inert - the first cut armed divs and he felt nothing.
+       Same lesson the watchlist delete plate and the mtab close crosses already carry. */
+    const n = el('label', 'wp-item', spec.label ? spec.label(v) : v);
+    /* A label full of text invites the iOS selection magnifier on a long press - the drum is
+       a control, not copy. Inline, so this ships without a mobile.css stamp. */
+    n.style.webkitUserSelect = 'none';
+    n.style.webkitTouchCallout = 'none';
     if (spec.decorate) spec.decorate(n, v);   /* an icon, a dim suffix - the row's own furniture */
     /* 20g, THE OWNER'S OWN SPEC: "same vibration as we have on close icon ... on each option
        I scroll past". Every rung carries the close icon's armed switch, so a touch on an
