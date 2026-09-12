@@ -1,6 +1,6 @@
 /* VERIFY session 19h/19p: (1) liq map candles own a readable share of the axis, (2) the loading text
    draws clean, (3) GRIP drag reorders the phone watchlist and persists (the old system is back -
-   press the six dots, no hold), (4) the plate is a
+   hold the row's CENTRE ~400ms (19w, grip gone), drag, release), (4) the plate is a
    disc. Screenshots in _mrk/s25-*.png. */
 import { chromium, devices } from 'playwright-core';
 import { readdirSync } from 'node:fs';
@@ -62,7 +62,7 @@ await page.waitForTimeout(4000);
 await page.waitForFunction(() => (localStorage.getItem('orderflow.catalogue.v1') || '').length > 100, null, { timeout: 45000 });
 await page.tap('#dock .dock-btn:nth-child(1)').catch(() => {});
 await page.waitForSelector('.wlp-row', { timeout: 30000 });
-await page.waitForSelector('.wlp-grip', { timeout: 10000 });
+ok('grip icon is gone', await page.evaluate(() => !document.querySelector('.wlp-grip')));
 await page.waitForTimeout(1500);
 const before = await page.evaluate(() => ({
   dom: [...document.querySelectorAll('.wlp-row .wlp-sym')].map((n) => n.textContent),
@@ -71,16 +71,21 @@ const before = await page.evaluate(() => ({
 console.log('BEFORE:', JSON.stringify(before));
 const cdp = await context.newCDPSession(page);
 const rowHit = await page.evaluate(() => {
-  const grips = [...document.querySelectorAll('.wlp-grip')];
-  const g = grips[grips.length - 1].getBoundingClientRect(); /* drag the LAST row's grip upward */
+  const rows = [...document.querySelectorAll('.wlp-row')];
+  const g = rows[rows.length - 1].getBoundingClientRect(); /* drag the LAST row by its CENTRE */
   return { x: g.x + g.width / 2, y: g.y + g.height / 2, h: g.height };
 });
 await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rowHit.x, y: rowHit.y }] });
-await page.waitForTimeout(80);
+await page.waitForTimeout(450); /* the hold: past the 250ms arm, finger still */
 for (let i = 1; i <= 6; i++) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: rowHit.x, y: rowHit.y - (rowHit.h + 6) * (i / 6) }] });
   await page.waitForTimeout(60);
 }
+const midDrag = await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.wlp-row')];
+  return rows[rows.length - 1].classList.contains('dragging') || rows.some((r) => r.style.transform !== '');
+});
+ok('drag: row lifted mid-hold-drag', midDrag);
 await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 await page.waitForTimeout(1500);
 const after = await page.evaluate(() => ({

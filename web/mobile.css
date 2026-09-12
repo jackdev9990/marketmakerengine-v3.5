@@ -1886,7 +1886,7 @@
      panel keeps its own sheet in watchlist.css; nothing here reaches it. */
   /* .wl-phone .wl-head geometry now comes from the shared .panel-head base. */
   :root[data-mobile] .wlp-title { font-size: 17px; font-weight: 700; color: var(--ink); }
-  :root[data-mobile] .wl-phone .wlp-body { flex: 1 1 auto; overflow-y: auto; padding: var(--gap-sec, 24px) 0 12px; }
+  :root[data-mobile] .wl-phone .wlp-body { flex: 1 1 auto; overflow-y: auto; padding: 6px 0 12px; }
   :root[data-mobile] .wlp-row { position: relative; overflow: hidden; touch-action: pan-y; width: 100%; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); font: inherit; text-align: left; cursor: pointer; }
   :root[data-mobile] .wlp-row .wl-in { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px var(--mx, 16px); background: var(--bg); transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }
   :root[data-mobile] .wlp-row.swiping .wl-in { transition: none; will-change: transform; }
@@ -1912,24 +1912,14 @@
   :root[data-mobile] .wlp-row.swiping .wl-in { box-shadow: none; }
   :root[data-mobile] .wlp-row .wl-del:active { filter: brightness(1.12); }
   :root[data-mobile] .wlp-row.dragging { position: relative; z-index: 2; background: var(--panel, #14151d); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
-  /* THE GRIP IS BACK (19p): the six-dot handle is the only reorder surface again - the owner
-     found the old grip drag smoother than the 400ms hold, which is gone. touch-action none
-     keeps the scroll machine from claiming the gesture, so pointermove feeds the raw drag. */
-  :root[data-mobile] .wlp-grip {
-    flex: 0 0 auto;
-    align-self: stretch;
-    display: grid;
-    place-items: center;
-    padding: 0 3px;
-    color: var(--ink-dim, #8a8f98);
-    touch-action: none;
-    cursor: grab;
-  }
+  /* THE GRIP IS GONE (19w): no icon, no right-edge aim - a HOLD anywhere on the row reorders
+     it (wireDrag in watchlist-view.js). The row keeps touch-action:pan-y for its everyday
+     scroll; the armed drag claims the gesture with a non-passive touchmove veto. */
   :root[data-mobile] .wlp-mark { flex: 0 0 auto; position: relative; width: 40px; height: 40px; border-radius: 50%; overflow: visible; display: grid; place-items: center; }
   :root[data-mobile] .wlp-mark.art .wlp-ini { display: none; }
   /* The art is rounded ITSELF, not by clipping the mark: overflow:hidden here used to shear the
      alert badge clean off - the badge lives on this same box and must be able to leave it. */
-  :root[data-mobile] .wlp-ini { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; }
+  :root[data-mobile] .wlp-ini { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--ink-dim, #8a8f98); background: var(--panel-2, #1a1c26); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); }
   :root[data-mobile] .wlp-logo { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; }
   /* THE ALERT BADGE: its own little circle, pinned over the avatar's top-right corner and hanging
      off it - white face, black clock, ringed in the row's ground so it reads as a separate disc,
@@ -1941,18 +1931,14 @@
   :root[data-mobile] .wlp-name { font-size: 12.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :root[data-mobile] .wlp-nums { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
   :root[data-mobile] .wlp-price { font-size: 15px; font-weight: var(--w-semi, 600); color: var(--ink); font-variant-numeric: tabular-nums; padding: 0 4px; margin: 0 -4px; border-radius: 6px; }
-  @keyframes wlpFlashUp { 0% { background-color: color-mix(in srgb, var(--buy-hi, #26a969) 26%, transparent); } 100% { background-color: transparent; } }
-  @keyframes wlpFlashDn { 0% { background-color: color-mix(in srgb, var(--sell-hi, #f23645) 26%, transparent); } 100% { background-color: transparent; } }
-  :root[data-mobile] .wlp-price.flash-up { animation: wlpFlashUp 550ms ease-out; }
-  :root[data-mobile] .wlp-price.flash-dn { animation: wlpFlashDn 550ms ease-out; }
   :root[data-mobile] .wlp-chg { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
-  :root[data-mobile] .wlp-chg.up { color: var(--buy-hi, #26a969); }
-  :root[data-mobile] .wlp-chg.dn { color: var(--sell-hi, #f23645); }
+  :root[data-mobile] .wlp-chg.up { color: var(--buy-hi, #35c46f); }
+  :root[data-mobile] .wlp-chg.dn { color: var(--sell-hi, #e85449); }
   /* The grip and its rules are gone with the drag - a row is a tap, edge to edge. */
   :root[data-mobile] .wlp-empty { padding: 30px 12px 8px; text-align: center; color: var(--ink-dim); font-size: 13px; }
   :root[data-mobile] .wlp-add { display: block; margin: 10px auto 0; padding: 8px 16px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); background: none; color: var(--ink); font-size: 13px; }
   :root[data-mobile] .wlp-foot { flex: 0 0 auto; padding: 3px var(--mx, 16px) calc(4px + env(safe-area-inset-bottom)); font-size: 11px; color: var(--ink-faint); text-align: center; }
-  :root[data-mobile] .wlp-foot.stale { color: var(--sell-hi, #f23645); }
+  :root[data-mobile] .wlp-foot.stale { color: var(--sell-hi, #e85449); }
   /* The head's + door, and the dock's lit door wearing a dot. */
   :root[data-mobile] .wlp-addbtn { margin-left: auto; width: 32px; height: 32px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; }
   :root[data-mobile] .wlp-addbtn:active { background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 6px; }
@@ -2118,11 +2104,19 @@
    every change - a box blinking at glance rate, which is exactly the thing he flagged. The
    replacement keeps the direction and loses the box: the number itself tints, then eases back
    to ink, so a fast list reads as colour moving through digits, the way a tape does. */
-@keyframes wlpTickUp { 0% { color: var(--buy-hi, #26a969); } 100% { color: var(--ink); } }
-@keyframes wlpTickDn { 0% { color: var(--sell-hi, #f23645); } 100% { color: var(--ink); } }
-:root[data-mobile] .wlp-price { transition: color 240ms ease-out; }
-:root[data-mobile] .wlp-price.flash-up { animation: wlpTickUp 900ms ease-out; }
-:root[data-mobile] .wlp-price.flash-dn { animation: wlpTickDn 900ms ease-out; }
+@keyframes wlpTickUp {
+  0% { color: var(--buy-hi, #35c46f); transform: translateY(4px); opacity: 0.35; }
+  25% { opacity: 1; }
+  100% { color: var(--ink); transform: translateY(0); }
+}
+@keyframes wlpTickDn {
+  0% { color: var(--sell-hi, #e85449); transform: translateY(-4px); opacity: 0.35; }
+  25% { opacity: 1; }
+  100% { color: var(--ink); transform: translateY(0); }
+}
+:root[data-mobile] .wlp-price { transition: color 260ms ease-out; }
+:root[data-mobile] .wlp-price.flash-up { animation: wlpTickUp 1000ms cubic-bezier(0.22, 0.61, 0.36, 1); }
+:root[data-mobile] .wlp-price.flash-dn { animation: wlpTickDn 1000ms cubic-bezier(0.22, 0.61, 0.36, 1); }
 
 /* NEWS CATEGORIES AS TEXT TABS. The pills were boxes fighting the headlines for attention; the
    system's own tab grammar - dim text at rest, white and heavier when chosen - is what the

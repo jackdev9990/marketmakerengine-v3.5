@@ -1516,9 +1516,10 @@ function phoneMark(r, alerts) {
   const mark = el('span', 'wlp-mark');
   mark.dataset.base = base;
   const ini = el('span', 'wlp-ini', assetOf(base).slice(0, 2));
-  /* CATEGORY DISC, not a grey box: a solid colour by asset class with the white monogram on it.
-     Real art replaces the disc when the cache has it (paintLogos). */
-  ini.style.background = PHONE_CAT_COLOR[phoneCat(r)] || PHONE_CAT_COLOR.crypto;
+  /* QUIET DISC (owner: the list's colours were mismatching): a neutral plate with a dim
+     monogram - the same restraint as the desktop initials - until real art replaces it
+     (paintLogos). The old per-category paints (bitcoin orange, fx blue, metal gold) were the
+     loudest thing on the page and matched nothing else on it. */
   mark.appendChild(ini);
   const alertKey = `${r.venue}:${r.symbol}`;
   if (alerts.has(alertKey) || alerts.has(r.symbol)) {
@@ -1596,12 +1597,14 @@ export function renderWatchlistPhone(host, opts) {
   };
   addBtn.addEventListener('click', phoneAddFlow);
 
-  /* DRAG TO ORDER IS BACK ON THE GRIP (owner's 19p ask: the old drag was smoother than the
-     400ms hold). The grip is the only drag surface, so scrolling the list, tapping a row and
-     swiping it never fight the reorder: a press on the dots lifts the row AT ONCE and the rows
-     between step aside; on release the order is written into the favourites - the pair wheel
-     reads the same list. touch-action:none on the grip keeps Chrome's scroll machine from
-     claiming the touch, so pointermove keeps feeding the drag with no veto needed. */
+  /* DRAG FROM ANYWHERE (owner's ask, replacing the grip: he had to aim at the right edge to
+     move a row). A press that HOLDS about a quarter second arms the reorder - the row lifts
+     with a tick - and from then the finger carries it 1:1 while the rows between step aside;
+     on release the order is written into the favourites, the pair wheel's own list. Everything
+     quicker keeps its old meaning: move before the hold lands = a scroll or a swipe, lift
+     without moving = a tap. The armed drag claims the gesture with a non-passive touchmove
+     preventDefault (the row itself stays touch-action:pan-y for everything else), and the
+     click a lift would fire is swallowed, so finishing a drag never opens the pair. */
   const phoneReorder = (fromI, toI) => {
     const recs = [...state.cells.values()];
     const moved = recs[fromI];
@@ -1614,23 +1617,35 @@ export function renderWatchlistPhone(host, opts) {
     window.dispatchEvent(new Event('orderflow.favourites'));
   };
 
-  const wireDrag = (row, grip) => {
-    let rows = null, from = 0, to = 0, sy = 0, active = false;
-    grip.addEventListener('pointerdown', (e) => {
+  const wireDrag = (row) => {
+    let rows = null, from = 0, to = 0, sy = 0, active = false, armed = false, holdT = null;
+    const clearHold = () => { if (holdT != null) { clearTimeout(holdT); holdT = null; } };
+    row.addEventListener('pointerdown', (e) => {
       if (!state || state.dead) return;
-      e.preventDefault();
-      e.stopPropagation();
-      try { grip.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+      sy = e.clientY;
       rows = [...body.querySelectorAll('.wlp-row')].map((n, i) => ({ n, i, h: n.getBoundingClientRect().height }));
       from = rows.findIndex((r) => r.n === row);
       to = from;
-      sy = e.clientY;
-      active = true;
-      row.classList.add('dragging');
-      pulse(12);
+      active = false;
+      armed = false;
+      clearHold();
+      holdT = setTimeout(() => {
+        holdT = null;
+        if (!rows || active) return;
+        active = true;
+        armed = true;
+        try { row.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+        if (swiped === row) { shutSwipe(row); swiped = null; }
+        row.classList.add('dragging');
+        pulse(12);
+      }, 250);
     });
-    grip.addEventListener('pointermove', (e) => {
-      if (!active) return;
+    row.addEventListener('pointermove', (e) => {
+      if (!active) {
+        /* Movement before the hold lands belongs to the scroll or the swipe - stand down. */
+        if (holdT != null && Math.abs(e.clientY - sy) > 8) clearHold();
+        return;
+      }
       e.preventDefault();
       const dy = e.clientY - sy;
       const h = rows[from].h;
@@ -1643,10 +1658,15 @@ export function renderWatchlistPhone(host, opts) {
         r.n.style.transform = shift ? `translateY(${shift}px)` : '';
       }
     });
+    /* pan-y gives the row its everyday scroll; once the hold has armed the drag, it is ours.
+       cancelable=false means the scroll machine already owns the gesture and it cannot be
+       taken - vetoing then only prints a console error, so it is left alone. */
+    row.addEventListener('touchmove', (e) => { if (active && e.cancelable) e.preventDefault(); }, { passive: false });
     const commit = (e) => {
+      clearHold();
       if (!active) return;
       active = false;
-      try { grip.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+      try { row.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
       const h = rows[from].h;
       row.style.transform = to === from ? '' : `translateY(${(to - from) * h}px)`;
       setTimeout(() => {
@@ -1654,10 +1674,14 @@ export function renderWatchlistPhone(host, opts) {
         row.style.transform = '';
         for (const r of rows) r.n.style.transform = '';
         if (to !== from) phoneReorder(from, to);
+        setTimeout(() => { armed = false; }, 60);
       }, 120);
     };
-    grip.addEventListener('pointerup', commit);
-    grip.addEventListener('pointercancel', commit);
+    row.addEventListener('pointerup', commit);
+    row.addEventListener('pointercancel', commit);
+    /* The lift of a finished drag must not trade the pair - a plain tap never arms, so it
+       passes untouched. */
+    row.addEventListener('click', (e) => { if (armed) { e.preventDefault(); e.stopPropagation(); } }, true);
   };
 
   const paintRows = (rows) => {
@@ -1711,20 +1735,16 @@ export function renderWatchlistPhone(host, opts) {
       const chg = el('span', 'wlp-chg', '');
       nums.appendChild(price);
       nums.appendChild(chg);
-      /* THE GRIP IS BACK (owner's 19p ask: the old drag was better). Six dots at the row's
-         right edge - the only reorder surface, so scroll, tap and swipe keep the rest of the
-         row to themselves. */
-      const grip = el('span', 'wlp-grip');
-      grip.appendChild(lucide('gripVertical', 14));
-      grip.addEventListener('click', (e) => e.stopPropagation());
-      inner.append(mark, id, nums, grip);
+      /* THE GRIP IS GONE (owner's ask): the icon at the row's right edge left, and with it the
+         need to aim - a HOLD anywhere on the row now reorders it (see wireDrag). */
+      inner.append(mark, id, nums);
       b.append(del, inner);
       b.addEventListener('click', () => {
         if (swiped === b) { shutSwipe(b); return; }
         opts.onOpen && opts.onOpen(r);
       });
       attachSwipe(b, inner);
-      wireDrag(b, grip);
+      wireDrag(b);
       body.appendChild(b);
       state.cells.set(key, { base, mark, price, chg, node: b, favKey: `${r.venueId}:${r.symbol}`, art: false, last: null, lastPrice: null });
     }
