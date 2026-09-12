@@ -35,7 +35,7 @@
  */
 
 import { closeSheet, isSheetOpen } from './mobile-chrome.js';
-import { pulse } from './haptics.js';
+import { pulse, armHapticClose } from './haptics.js';
 
 const ROW = 44;          /* one value's height on the drum */
 const VISIBLE = 5;       /* rows the window shows; the rest exist beyond the fade */
@@ -61,39 +61,28 @@ const el = (tag, cls, text) => {
 let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
 
-/* 20e, THE IPHONE'S TICK. navigator.vibrate does not exist on iOS Safari, and a web tab cannot
- * reach the Taptic Engine mid-scroll - period (haptics.js's label-switch trick needs a real
- * touch on a label, which a moving drum never is). But the iOS Clock timer the owner named does
- * not only buzz - it CLICKS. A 12ms whisper of square wave per rung, through the WebAudio
- * context that the wheel's opening tap just unlocked, is the same 1:1 feedback on the one
- * channel an iPhone still has open. Desktop keeps its silence: armTick's maxTouchPoints guard
- * means a mouse wheel on a desk ticks nothing, and an Android - which has the real haptic -
- * never arms the context either. */
-let tickCtx = null;
-const armTick = () => {
-  if (tickCtx || navigator.vibrate || !(navigator.maxTouchPoints > 0)) return;
-  try {
-    tickCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (tickCtx.state === 'suspended') tickCtx.resume().catch(() => { /* next tap */ });
-  } catch { /* a tick is a garnish, like the buzz it backs up */ }
-};
-const tick = () => {
-  if (!tickCtx || tickCtx.state !== 'running') return;
-  try {
-    const t = tickCtx.currentTime;
-    const o = tickCtx.createOscillator();
-    const g = tickCtx.createGain();
-    /* 20g: the whisper was too quiet to do its job - a held phone eats 2.5% gain, and an iPhone
-       with the silent switch down suppresses the channel entirely (nothing a web tab can do).
-       6% at 1250Hz is still a click, not a beep, but it clears a pocket-distance ear. */
-    o.type = 'square';
-    o.frequency.value = 1250;
-    g.gain.setValueAtTime(0.06, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
-    o.connect(g).connect(tickCtx.destination);
-    o.start(t);
-    o.stop(t + 0.018);
-  } catch { /* garnish */ }
+/* 20g, VIBRATION ONLY (owner: same tick as the close icon, on each option scrolled past -
+ * and when told the wheel also clicked, he answered: no, only vibration). Two mechanisms, no
+ * sound anywhere:
+
+ * 1. THE ARMED RUNGS. Every option the drum draws carries the close icon's own armed switch
+ *    (armHapticClose), so a touch on an option toggles it and iOS plays the SAME native
+ *    selection tick the close icon plays - the one he can actually feel.
+ * 2. THE CROSSING ASK. A toggle needs the user's own gesture; flipping a switch's state from
+ *    inside the finger's own pointermove may still count as that gesture in WebKit, so the
+ *    drum flips one hidden armed switch per rung crossed while the finger drags. If iOS plays
+ *    the tick for the flip, the drag ticks per rung; if it does not, nothing fires and nothing
+ *    breaks - the armed rungs remain the guarantee. Android keeps its own motor via pulse(). */
+let tickSwitch = null;
+const tickNative = () => {
+  if (!tickSwitch) {
+    const n = document.createElement('span');
+    n.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;';
+    armHapticClose(n);
+    document.body.appendChild(n);
+    tickSwitch = n.querySelector('input');
+  }
+  if (tickSwitch) tickSwitch.checked = !tickSwitch.checked;
 };
 
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
@@ -136,7 +125,6 @@ export function wheelForward(type, clientY) {
  */
 export function openWheelPicker(spec) {
   closeWheelPicker();
-  armTick();   /* 20e - the opening tap is a user gesture: the one moment iOS lets audio unlock */
   /* One surface at a time, whichever grammar: a sheet under this panel would be two things to
      dismiss for one tap outside. */
   if (isSheetOpen()) closeSheet();
@@ -202,6 +190,11 @@ function drum(spec, startIndex) {
   const items = values.map((v) => {
     const n = el('div', 'wp-item', spec.label ? spec.label(v) : v);
     if (spec.decorate) spec.decorate(n, v);   /* an icon, a dim suffix - the row's own furniture */
+    /* 20g, THE OWNER'S OWN SPEC: "same vibration as we have on close icon ... on each option
+       I scroll past". Every rung carries the close icon's armed switch, so a touch on an
+       option toggles it and iOS plays the SAME native selection tick the close icon plays -
+       the one he can actually feel. */
+    armHapticClose(n);
     band.appendChild(n);
     return n;
   });
@@ -228,13 +221,13 @@ function drum(spec, startIndex) {
          already knew 10 is inaudible on a lot of Android motors (see armHapticClose), and 15
          is the felt end of a selection tick. 20g, FELT NOTHING AGAIN: 15 was still on the shy
          side of a motor that has to spool up - 25ms is a tick a thumb believes, still one per
-         rung. And where the motor cannot be reached at all - an iPhone, whose Safari drops
-         navigator.vibrate entirely and cannot be vibrated from a web tab mid-scroll - the
-         Clock's OTHER half carries it: a click per rung through the audio context the wheel's
-         opening tap unlocked (armTick below), loud enough to hear over a held phone. */
+         rung. 20g, VIBRATION ONLY: the owner ruled the sound out - so the crossing asks the
+         * native channel itself, flipping a hidden armed switch from inside the finger's own
+         * pointermove (see tickNative above): if WebKit counts that as the user's gesture, the
+         * drum ticks per rung while dragged on an iPhone too; if not, the armed rungs still
+         * tick every touch, and Android's motor ticks every rung either way. */
       pulse(25);
-      tick();
-      spec.onSync?.(values[idx]);
+      tickNative();      spec.onSync?.(values[idx]);
     }
     spec.onFrame?.(pos);
   };
@@ -326,9 +319,10 @@ function drum(spec, startIndex) {
   };
 
   view.addEventListener('pointerdown', (e) => {
-    /* Capture can throw when the pointer is already gone (a synthetic event, or a touch the
-       platform cancelled between down and here) - the drum must still take the gesture. */
-    try { view.setPointerCapture(e.pointerId); } catch { /* drag works unaptured */ }
+    /* 20g: CAPTURE ON TRAVEL, NOT ON TOUCH. Capturing here stole every tap from the armed
+       rungs - the pointerup was retargeted to the view, the rung's switch never toggled, and
+       the native tick never played. The pointer is captured the moment the finger actually
+       TRAVELS (see pointermove), which is the only moment the drum needs the steal. */
     cancelAnimationFrame(raf);
     mode = 'drag';
     dragStartY = e.clientY;
@@ -339,6 +333,9 @@ function drum(spec, startIndex) {
 
   view.addEventListener('pointermove', (e) => {
     if (mode !== 'drag') return;
+    if (Math.abs(e.clientY - dragStartY) > 4 || Math.abs(e.clientX - dragStartX) > 4) {
+      try { view.setPointerCapture(e.pointerId); } catch { /* drag works unaptured */ }
+    }
     pos = dragStartPos - (e.clientY - dragStartY) / ROW;
     const now = performance.now();
     track.push({ t: now, y: e.clientY });
