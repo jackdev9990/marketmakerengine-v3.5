@@ -1,5 +1,44 @@
-# liquiditycharts.xyz - where things stand, 2026-09-12 (scroll-born wheel closes on lift, drum follows the spin)
+# liquiditycharts.xyz - where things stand, 2026-09-12 (daily open docks at the price axis)
 
+# NEXT-SESSION (19u) — dOpen's tag docks at the price axis
+
+## State
+- Live stamp `20260907as`, service active, head `289385e` (19u) — owner must fully close+reopen the tab.
+- 19u answers "markers daily open — the price label is mangled, not centered, sitting on the
+  chart when it should be in the right side price axis":
+  1. **The dOpen tag goes to the scale**: new unconditional migration
+     (`orderflow.migrated.mrkDOpenRight`) sets `mrkDay.openLabelPos` +
+     `mrkDay.openPricePos` = `'Right on'` — the daily open's name and price plates dock at the
+     RIGHT end, hard against the price axis, centred ON the line. Unconditional because
+     mrkTagsReset wrote `'Default'` literally onto every install (spent-flag lesson, third
+     strike avoided). The Markers page position grid still rules afterwards.
+  2. **The covered chip steps aside**: on the axis pass, a marker price chip whose row falls
+     inside the live price tag's band (|y − lastBandY| < axisTagH/2 — dOpen on a flat morning
+     IS the live price) now draws stacked flush ABOVE the live tag instead of half-printed
+     under it. Same column, own full row, centred; the dashed leader still points at the true
+     height; returns when price moves away.
+- Stamps: chart/app ar→as (markers.js untouched). Verified with tools/_mrkdbg.mjs (new):
+  migration lands (Right on/Right on, flag=1, 0 errors) and a pan-back screenshot
+  (_mrk/s35-dopen-pan.png) shows dOpen docked at the axis beside its chip, centred on its
+  line. v20/v21/v25/v27/v28/v30 all green.
+
+## Gotchas this round
+- Marker settings persist in **`orderflow.settings.v7`** (NOT settings.v7 — a probe seeding
+  the wrong key silently tests nothing).
+- `window.__mrkDiag` is a DATA OBJECT (levels string `dopen=...,dhigh=...`), not a function.
+- The axis chip pass lives in app.js under "Each marker's price on the axis"; the live price
+  tag paints AFTER it and always wins its band — any chip-nudge logic belongs in the chip loop.
+- The panel-veil false alarm from 19t stands worth re-reading before suspecting wheel CSS.
+
+## Taste knobs still pending owner
+- Hub cards/CTA route; wheel width; band fill; drum size; transient linger 350ms; whether the
+  OTHER levels' tags should also dock at the scale like dOpen now does (they still ride the
+  mid-chart column); Exocharts VA decision (coarse $5-row paired 60% matches ±$1, tool
+  tools/_exo_va.js on VPS).
+
+## Carry-overs
+- `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
+  feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
 # NEXT-SESSION (19t) — the wheel's two births + the drum that follows
 
 ## State
