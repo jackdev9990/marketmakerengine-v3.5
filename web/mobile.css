@@ -1786,9 +1786,8 @@
     pointer-events: none;
     /* THE CLOCK PICKER'S BAND: the two hairlines and the faint fill the iOS UIPickerView
        rules around the selected row - the one drawn thing on the drum. */
-    border-top: 1px solid rgba(255, 255, 255, .16);
-    border-bottom: 1px solid rgba(255, 255, 255, .16);
-    background: rgba(255, 255, 255, .05);
+    border-top: 1px solid rgba(255, 255, 255, .12);
+    border-bottom: 1px solid rgba(255, 255, 255, .12);
   }
   /* ONLY THE WHEEL (owner's ask): the panel carries no text but the drum's own rows - no title,
      no segment, no link. Nothing to style but the drum. */
@@ -2369,3 +2368,31 @@
 :root[data-mobile] .ahub-card:active { background: #2c2c2e; }
 :root[data-mobile] .ahub-card-label { font: 500 12px/1.25 var(--ui, system-ui); color: #fff; text-align: center; }
 :root[data-mobile] .ahub-card.off { opacity: 0.45; pointer-events: none; }
+
+  /* THE WHEEL AT REST, BACK IN THE TAB (19s): the chip's own rect is the drum's whole window -
+     overflow clips it, so nothing rises above the lower tab (that rise was the 19o complaint).
+     The chip's own label stands down while the drum shows; the stepper's +/- stay live. */
+  :root[data-mobile] .wp-rest {
+    position: fixed;
+    overflow: hidden;
+    perspective: 220px;
+    pointer-events: none;
+    color: #fff;
+    z-index: 44;
+  }
+  :root[data-mobile] .wp-rest span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 12px;
+    line-height: 12px;
+    font-size: 11px;
+    font-weight: var(--w-med);
+    text-align: center;
+    color: #fff;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+  :root[data-mobile] .wp-rest span.c { font-size: 13px; font-weight: var(--w-semi); }
+  :root[data-mobile] #tfBtn.wp-rest-host { color: transparent; }
+  :root[data-mobile] .wp-rest-host.stepper .val { visibility: hidden; }

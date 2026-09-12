@@ -29,10 +29,16 @@ await page.waitForFunction(() => document.body.classList.contains('chart-ready')
 await page.waitForTimeout(3000);
 const ok = (name, cond) => console.log((cond ? 'PASS' : 'FAIL') + ' ' + name);
 
-/* 1. rest drums are GONE (19o): the chip is a plain chip again */
-const drums = await page.evaluate(() => document.querySelectorAll('.wp-rest').length);
-console.log('DRUMS:', drums);
-ok('no rest drums on the chart', drums === 0);
+/* 1. rest drums are BACK (19s), and clipped INSIDE the lower tab */
+const drums = await page.evaluate(() => {
+  const bar = document.querySelector('.mobilebar')?.getBoundingClientRect();
+  return [...document.querySelectorAll('.wp-rest')].map((b) => {
+    const r = b.getBoundingClientRect();
+    return { shown: b.style.display !== 'none', top: Math.round(r.top), bottom: Math.round(r.bottom), barTop: Math.round(bar?.top ?? 0), barBottom: Math.round(bar?.bottom ?? 0) };
+  });
+});
+console.log('DRUMS:', JSON.stringify(drums));
+ok('two rest drums pre-shown, inside the lower tab', drums.length === 2 && drums.every((d) => d.shown && d.top >= d.barTop - 2 && d.bottom <= d.barBottom + 2));
 await page.screenshot({ path: '_mrk/s27-rest.png' });
 
 /* 2. open the watchlist, then the badge wears the alarm-clock glyph (bells = extra parts) */
