@@ -1,5 +1,53 @@
-# liquiditycharts.xyz - where things stand, 2026-09-09 (automarker labels reach every device)
+# liquiditycharts.xyz - where things stand, 2026-09-12 (rest drums back in the tab, band fill gone)
 
+# NEXT-SESSION (19s) — rest drums back in the tab + grey band fill gone
+
+## State
+- Live stamp `20260907aq`, service active, head `c22bbe5` (19s) — owner must fully close+reopen the tab.
+- 19s fixes both of the owner's wheel complaints:
+  1. **"scroll wheels arent showing by default in the lower tab like the old one"** — the
+     always-on period/tick drum preview is BACK. The pre-19o preview's only sin was RISING
+     ABOVE the tab (the "looks cheap" complaint); 19s restores the drums with the drum window
+     = the chip's OWN rect, overflow-clipped, so nothing leaves the lower tab. Chip label
+     stands down while the drum shows (`#tfBtn.wp-rest-host` transparent; stepper `.val`
+     hidden; +/- stay live). Drum stands down while its wheel is open (instant
+     `restDrumsSync()` in openPhonePeriod/openPhoneTickWheel + onClose; 250ms poll covers
+     resize/view-page) and on any view page (19l rule kept). Code: app.js before
+     `openPhoneSymbolWheel` (restDrumEnsure/Paint/Off/restDrumsSync + REST_THETA .32 /
+     REST_R 47), CSS appended at mobile.css end under `:root[data-mobile] .wp-rest*`.
+  2. **"grey bar in the middle of the scroll wheel"** — the `.wp-cursor` band's
+     `background: rgba(255,255,255,.05)` fill dropped (it read as a big grey bar); hairlines
+     stay at .12 opacity.
+- Probes: v28 rewritten for 19s — 10 checks: 2 drums pre-shown AND inside bar bounds,
+  band hairlines + no fill, instant step-down on open, stays open, drag settles a rung the
+  chip wears, outside-tap dismiss + drums return inside tab, scroll-born chip drag still
+  opens, 0 errors. v27 §1 inverted BACK to drums-present (it asserted 19o's removal).
+  v20/v25/v30 regression-clean. Screenshots `_mrk/s33-rest.png`, `_mrk/s33-wheel.png`.
+
+## Gotchas this round
+- **Probe/poll race**: restoring only the onClose step-down fails "drums hide on open" —
+  the 250ms poll is too late for an immediate assert; the instant call after
+  `openWheelPicker({...})` is required (it was in the pre-19o code too).
+- **VPS /tmp/x is flat**: scp multiple files lands flat; scripts expect `/tmp/x/tools/` +
+  `/tmp/x/web/` — mkdir + mv before running. A stray file (not dir) at `/tmp/x` also blocks
+  scp — `rm -f /tmp/x && mkdir -p /tmp/x`.
+- **Fresh /tmp/lc-repo lost git identity** — `git config user.name bigwinner01` +
+  `user.email bigwinner01@users.noreply.github.com` (local, matches history). Commit
+  message via `cp /tmp/x/tools/_commitN.txt /tmp/commitmsgN.txt`.
+- Windows-made .sh needs LF (`tr -d '\r'` locally into an `_lf.sh` copy before scp —
+  remote `sed s/\r$//` gets mangled through the PowerShell/ssh quoting layers).
+
+## Taste knobs still pending owner
+- Hub title/cards/CTA route; wheel panel width/band (band is now hairlines-only — if he
+  wants the iOS fill back, one line in `.wp-cursor`); drum size (REST_R/REST_THETA,
+  `.wp-rest span` heights); plate docking overlap with axis tags (dOpen collided with
+  price tag in his screenshot); newtab lib stamp rolls via chart.html `__REL`.
+
+## Carry-overs
+- Exocharts VA decision: coarse $5-row paired 60% VA matches Exo ±$1 (tool
+  `tools/_exo_va.js` on VPS) — implement on owner's "match Exocharts".
+- `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
+  feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
 ## 09-09 (latest) - 19r: AUTOMARKER LABELS - a migration that reaches every device (live stamp 20260907ap)
 
 - OWNER: "labels on automarkers still glitched and doesnt show by default on default settings".
