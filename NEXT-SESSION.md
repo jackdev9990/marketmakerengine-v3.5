@@ -1,4 +1,49 @@
-# liquiditycharts.xyz - where things stand, 2026-09-12 (daily open docks at the price axis)
+# liquiditycharts.xyz - where things stand, 2026-09-12 (OI names itself; titles beside the gear; FPBS full-or-nothing)
+
+# NEXT-SESSION (19v) — the strip says what it is: Open Interest, titles beside the gear, FPBS full numbers or nothing
+
+## State
+- Live stamp `20260907at`, service active, head `ba73c25` (19v) — owner must fully close+reopen the tab.
+- 19v answers the owner's three strip asks:
+  1. **"make it say open interest"**: the OI pane header printed the venue-and-symbol string
+     plus a short value ("Binance USD-M BTCUSDT.P  0.6K") which read as gibberish on the strip.
+     paneFrame now gets the literal `'Open Interest'` (panes.js drawOi); the venue still lives
+     in the OI settings, where it is a decision. LABEL.oi and PANE_CHIP.oi `'OI'` →
+     `'Open Interest'` so the legend and the chip agree.
+  2. **"moved the text to the left side closer to the gear wheel, same on CVD"**: app.js
+     measured `geom.chipW` with the chip's FULL label even on the phone — where the chip draws
+     a bare gear for every pane except FPBS. The phantom label width put a blank gap the width
+     of "Volume" between the gear and the header text. chipW now measures the label the chip
+     actually draws (same PHONE/FPBS rule as the chip painter), so titles start beside the gear.
+  3. **FPBS "either do full numbers or no numbers"**: the cell ladder used to step
+     decimals → 2 significant figures → 1 as the zoom tightened, so a row's digits changed
+     MEANING as it shrank. The abbreviation ladder is gone (sigShort tiers removed,
+     `row.shortNumbers` retired in this ladder — note: the "Short numbers" toggles for these
+     rows in settings now do nothing here): a row prints its full figures while they fit and
+     past that is only its colour boxes. The font still steps down first.
+- Stamps: chart/app as→at (panes.js unversioned, opt-cached). Verified with tools/_pane19v.mjs
+  (new: seeds vol+cvd+oi+fpbs shown bits, screenshots the strip — _mrk/s36-panes.png shows
+  "Open Interest 469.25M", "Volume 219k" beside the gear, full numbers 289,003/723,936/-208,387).
+  Full regression run _verify19–31: ALL PASS (12 probes, 0 errors).
+
+## Gotchas this round
+- `ssh vps 'tr -d "\r" ...'` through PowerShell deleted the LETTER r (quote mangling) —
+  the .sh run on the VPS must be an LF copy made LOCALLY, scp'd as its own file (lesson re-learned).
+- `rm -f /tmp/x` fails when /tmp/x is a directory — `rm -rf`.
+- paneFrame's title x comes from `geom.chipW[pane.id] + 6`; any change to what the chip draws
+  must be mirrored in the chipW measurement block (app.js ~6010) or the title drifts.
+- The FPBS row formatter is the only place shortNums fed the ladder; other panes' gutter
+  prints still use short() — untouched, owner has not complained there.
+
+## Taste knobs still pending owner
+- Hub cards/CTA route; wheel width; band fill; drum size; transient linger 350ms; whether the
+  OTHER levels' tags should also dock at the scale like dOpen does; Exocharts VA decision
+  (coarse $5-row paired 60% matches ±$1, tool tools/_exo_va.js on VPS); FPBS short numbers are
+  now ALWAYS full — if he ever wants the toggle back it is a one-line restore.
+
+## Carry-overs
+- `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
+  feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
 
 # NEXT-SESSION (19u) — dOpen's tag docks at the price axis
 
