@@ -41,7 +41,7 @@ const hub = await page.evaluate(() => {
   const x = sheet.querySelector('.ahub-x');
   return {
     up: !!sheet,
-    black: cs.backgroundColor === 'rgb(10, 10, 10)',
+    black: cs.backgroundColor === getComputedStyle(document.body).backgroundColor,
     radius: cs.borderTopLeftRadius,
     title: sheet.querySelector('.ahub-title')?.textContent,
     titlePx: cs ? getComputedStyle(sheet.querySelector('.ahub-title')).fontSize : '',
@@ -55,7 +55,7 @@ const hub = await page.evaluate(() => {
   };
 });
 console.log('HUB:', JSON.stringify(hub, null, 1));
-ok('sheet is up, true black, 16px top radius', hub.up && hub.black && hub.radius === '16px');
+ok('sheet is up, theme-matched bg, 16px top radius', hub.up && hub.black && hub.radius === '16px');
 ok('title is Menu at 28px', hub.title === 'Menu' && hub.titlePx === '28px');
 ok('hero row is 2-wide + four 3-wide groups', hub.grid2 === 1 && hub.grid3 === 4);
 ok('26 cards in the grids (2 hero + 6 chart + 6 tools + 7 views + 5 info)', hub.cards === 26);

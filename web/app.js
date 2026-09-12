@@ -1823,6 +1823,26 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: EVERY MARKER TAG GOES TO THE SCALE (owner: the automarkers' price labels
+ * sat in a column INSIDE the plot, adjacent-left of the axis - "it should be where it says
+ * 2,445 on the right side" - and mangled against the bars whenever the view scrolled). dOpen
+ * led in 19u; the rest follow: all six periods, all nine levels, both the name box and the
+ * price box, docked at the RIGHT end centred ON the line - the same seat the axis tags wear,
+ * which is the answer to "should the other levels dock too". Total, not conditional (the
+ * spent-flag lesson again); the Markers page grid still rules afterwards. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkTagsRight')) {
+    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
+      for (const lv of ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val']) {
+        setV(S.settings, `${g}.${lv}LabelPos`, 'Right on');
+        setV(S.settings, `${g}.${lv}PricePos`, 'Right on');
+      }
+    }
+    localStorage.setItem('orderflow.migrated.mrkTagsRight', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: marker labels get their boxes BACK.
  *
  * They were taken away because a column of hairline boxes stacked against the price axis read as
@@ -10598,16 +10618,20 @@ function restDrumsSync() {
     setInterval(() => restDrumsSync(), 250);
   }
   const viewUp = document.body.classList.contains('view-page');
+  /* A MODAL SHEET OWNS THE SCREEN (19x): the settings sheets, the hub and the picker sit above
+   * the bar, and a drum pinned to the bar bleeding through them is the 19l defect in a new
+   * costume - his settings screenshot had the period wheel's rungs printed over the footer. */
+  const modalUp = !!document.querySelector('.win.sheet, .ahub-sheet, .ips-sheet');
   /* THE DRUM FOLLOWS THE SPIN (owner 19t: "it only shows the big menu in the center of the
    * screen, but not the lower tab"): while a wheel is open its chip's drum STAYS up and wears
    * the wheel's live centre - the low tab tracks the big wheel rung for rung. Only a view page
    * still clears the bar (19l). */
   const live = restDrumsSync.live;
   const specs = [];
-  if (!viewUp && cfg('chart.barType') === 'Time') {
+  if (!viewUp && !modalUp && cfg('chart.barType') === 'Time') {
     specs.push(['tf', $('tfBtn'), TF_WHEEL, live?.key === 'tf' ? live.value : cfg('chart.timeframe')]);
   }
-  if (!viewUp) {
+  if (!viewUp && !modalUp) {
     const cur = tickMult();
     const rungs = [...new Set([...tickMults(), cur])].sort((a, b) => a - b);
     const host = $('tickVal')?.closest('.stepper') ?? $('tickVal');
