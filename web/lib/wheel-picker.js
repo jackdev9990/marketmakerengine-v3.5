@@ -288,7 +288,9 @@ function drum(spec, startIndex) {
       const rel = Math.max(-3, Math.min(3, a - centre));
       const ang = rel * THETA;
       const pull = RADIUS * (Math.sin(ang) - rel * THETA);
-      n.style.transform = 'translateY(' + pull.toFixed(1) + 'px)'
+      /* 20m: perspective rides EACH rung - a perspective on .wp-view itself made the scroller a
+         3D rendering context, and iOS pays its native momentum for that. */
+      n.style.transform = 'perspective(620px) translateY(' + pull.toFixed(1) + 'px)'
         + ' rotateX(' + (-ang * 57.29578).toFixed(1) + 'deg)'
         + ' scale(' + (1 - Math.min(0.16, Math.abs(ang) * 0.12)).toFixed(3) + ')';
       const c = Math.cos(ang);

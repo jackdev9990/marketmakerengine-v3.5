@@ -1759,7 +1759,7 @@
     overscroll-behavior: contain;
     scroll-snap-type: y mandatory;
     touch-action: pan-y;
-    perspective: 620px;     /* closer eye - the curve reads, not just the fade */
+    -webkit-overflow-scrolling: touch;  /* iOS momentum - the panel is an animated ancestor */
     cursor: grab;
     scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
@@ -1780,10 +1780,8 @@
     font-size: 18px;
     font-weight: var(--w-med);
     color: #fff;
-    will-change: transform, opacity;
-    backface-visibility: hidden;
-    transition: font-size var(--t-tap) var(--ease);
-  }
+        backface-visibility: hidden;
+      }
   /* The centre row: same white, more of it - heavier ink, one step larger. Neighbours are the
      same white at the drum's fade, so the wheel is white-on-black and nothing else. */
   .wp-item.on { font-size: 22px; font-weight: var(--w-semi); }
@@ -2408,8 +2406,7 @@
     font-weight: var(--w-med);
     text-align: center;
     color: #fff;
-    will-change: transform, opacity;
-    backface-visibility: hidden;
+        backface-visibility: hidden;
   }
   :root[data-mobile] .wp-rest span.c { font-size: 13px; font-weight: var(--w-semi); }
   :root[data-mobile] #tfBtn.wp-rest-host { color: transparent; }
