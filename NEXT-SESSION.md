@@ -1,4 +1,51 @@
-# liquiditycharts.xyz - where things stand, 2026-09-12 (daily open docks at the price axis)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (replay audit 20l: the present withheld everywhere)
+
+# 20l - orderflow replay audit + three future-leak fixes + the outage pill stands down in history
+
+## State
+- Live stamp `20260913cm` (chart.html app.js?v), head `2d6811a`, md5 local==live both files.
+- The owner asked for a full check: replay works with all orderflow indicators, recording is
+  complete, and the replay UI reads native. It does - and three leaks are now fixed.
+
+## The audit, and what it found
+- **Recording is complete and live** (checked on the VPS at 12:36 UTC, bybit inverse BTCUSD):
+  journal 11,074 rows mtime 7s old (tape -> footprint/CVD source), OI 1,881 (~1min cadence),
+  depth 4,536, rekt 11 (event-driven - a quiet morning, not a gap), bars+bigtrades+HL all
+  present. `verify-depth` + `verify-hourvol` PASS on the VPS via `npx tsx` (they import
+  src/live/*.ts - plain node fails ERR_MODULE_NOT_FOUND; on the VPS only, tsx resolves .js->.ts).
+- **Replay is correct by construction and verified live**: seeded a 2026-09-12 tab, armed
+  "Replay from here" via right-click, scrubbed to 885/2208, played at 600x - delta clusters,
+  VWAP Day, CVD, Volume, Trade Count, OI 482M, NL/NS, FPBS (Volume/Delta/CVD rows), POC/VA,
+  naked POC, day levels, CPL/CPR, markers, rekt/big-trade marks ALL render as-of the cursor,
+  zero bars right of it, 0 page errors. Probe: tools/_replayaudit.mjs (root, not shipped).
+- **FOUR FIXES, three of them future leaks** (tools/_leak20l.mjs, one-shot patch script, root only):
+  1. The tape SSE handler had NO replay gate - live prints streamed into the tape panel and
+     the live-flow buffer DURING a historical run. Now `if (Replay.isOn()) return;` after
+     parse (the anchor `if (!Array.isArray(batch)) return;` appears TWICE - disambiguate with
+     the following inverse-contracts comment).
+  2. The shell's day totals (statusFields) counted the whole day including bars past the
+     cursor - now iterates Replay.visible(S.bars).
+  3. chartLastPrice() handed the liq dock/map the REAL last close - now
+     Replay.visible(S.bars).at(-1)?.close (identity when off).
+  4. (tools/_stale20l.mjs) The live-outage pill ("Reconnecting..."/"NOT LIVE") sat on the
+     screen through a whole replay: feeds keep running for the return-to-now, but their
+     freshness ladder judged a chart that cannot be live. Stale guard now stands down when
+     `Replay.isOn() || S.date !== todayUtc()`.
+- **What is SHOWN belongs to the TAB** (the round's big rediscovery): visibility flags live on
+  the tab record `t.shown` (TAB_SHOWN = INDICATORS+RAIL paths, chrome.js), and a tab with no
+  `shown` gets SHOWN_DEFAULTS - so seeding orderflow.settings.v7 alone is INVISIBLE (and the
+  app's saveSettings flattens the tree back over it). Seed `tabs.v2[0].shown` (or via
+  addInitScript BEFORE boot). settings.js loadSettings itself is honest: raw tree keeps values,
+  merge only accepts spec fields.
+
+## Next
+1. Owner retest of 20l replay: force-close Safari, reopen, right-click a bar on a past day ->
+   Replay from here. Tape must stay silent mid-run; no "Reconnecting..." pill.
+2. 20k slice 2 (wallet auth -> hdCheck live verdicts) and the liqmap sweep-universe fix stand
+   unchanged from the previous round.
+3. Replay could later REPLAY recorded prints in the tape panel from the journal (as-it-happened
+   tape) - noted as a feature, not built.
+
 
 # NEXT-SESSION (19u) — dOpen's tag docks at the price axis
 
