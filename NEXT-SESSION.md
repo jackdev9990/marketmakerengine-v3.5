@@ -1,4 +1,47 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (replay audit 20l: the present withheld everywhere)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (automarker split 20o: name at the dash's left end, price alone on the axis)
+
+# 20o - the automarker split (owner: "automarkers are still merged - should be a dashed line, left end is the label text like DVAH, right side has the price label, not on the chart but on the right side panel")
+
+## State
+- Stamps: app co->cp (`/app.js?v=20260913cp`), chart __REL cl->cm (busts the dynamic-imported
+  markers.js). Head: this commit. md5 local==VPS x3 (app.js, chart.html, markers.js).
+- His question answered: the right-side panel he meant is the PRICE AXIS (the bottom one the
+  time axis). The spec: dashed level line, NAME at its left end, PRICE alone on the axis.
+
+## What was actually merged (two halves, both live on prod until now)
+1. markers.js anchored the dash at the CURRENT CANDLE ("ONE RULE, EVERY MODE": x0 = lastX,
+   x1 = plotRight). Pinned live, the candle IS the right frame -> the dash had zero length and
+   every name plate landed on the axis's own price chips. The older "ONE COLUMN" answer
+   (COLUMN_AT 0.55, lineStart/extendLeft) was still in the file but dead-clobbered.
+2. The 19x migration mrkTagsRight had written LabelPos 'Right on' onto ALL 54 level slots
+   (six groups x nine levels), so even with the line restored the plates still docked right,
+   adjacent to the axis chips. verify via _probe19z showed exactly that mid-round.
+
+## Fix
+- markers.js: the candle-anchored override is DELETED; the line spans column -> axis again
+  (extendLeft / lineStart 'Where each period began' / columnX all live once more). Lines are
+  dashed by default (`${g}.dashed` ships true) - unchanged.
+- app.js: new UNCONDITIONAL one-shot `orderflow.migrated.mrkNamesLeft` (after mrkTagsRight):
+  every level's `LabelPos` -> 'Default' (follows mrk.labelSide = 'Left end'); `PricePos`
+  untouched, so prices keep their axis docking. Spent-flag lesson honoured (total, not
+  conditional); the Markers page grid still rules afterwards.
+
+## Verify
+- verify:markers + verify:mrktags: GREEN. verify:levels (2 fails) and verify:labels (1 fail:
+  saved tab named "Trade") fail IDENTICALLY on the stashed clean tree - pre-existing, not this
+  round (they join verify:mobile's 28 in the stale-gates cleanup backlog).
+- _probe19z.mjs against prod (iPhone 13, markers seeded): 0 errors. s40-markers-rest.png:
+  dOpen/pdVAH name plates at the dash's left tip mid-chart, dashes running to the axis,
+  77,240/77,235 chips alone on the scale, dHigh plate + 77,354 chip likewise.
+- NOTE: pdVAH and dOpen sit $5 apart on a flat tape -> their plates overlap by HIS RULE
+  (straight plates, no row search - documented in markers.js). If he wants a nudge-apart,
+  that is a new round.
+
+## Open
+- Owner retests now stack: 20o split (this), 20n blank touch, 20m drum feel, 20l replay.
+- Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
+- Carry-overs: 20k slice 2 (wallet auth -> HD verdicts), liqmap sweep-universe backend fix,
+  optional explicit alert-aim door for phone (20n cost).
 
 # 20n - the touch chart is blank (owner: holding a finger to navigate "spawns the cursor")
 

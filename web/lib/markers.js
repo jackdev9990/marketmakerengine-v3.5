@@ -421,21 +421,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       : (cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function'
         ? geom.startX(s.period)
         : columnX);
-    /* ONE RULE, EVERY MODE: the dash starts at the CURRENT CANDLE, the plates ride its left
-     * tip, the price stays at the axis.
-     *
-     * overshoot is SIGNED: the candle's distance from the right frame. Zero when pinned live -
-     * so by default the name sits at the candle's own vertical at the frame edge (his ask: not
-     * at a fixed column somewhere mid-chart). Positive (panned back into history) folds it:
-     * the candle is past the frame, the dash is gone, name and price land together at the
-     * frame. Negative (panned into the future): the candle keeps its own time and slides left,
-     * and the dash stretches from it to the axis - longer the further he goes - the label
-     * riding the dash's left tip the whole way, never detached from it. */
-    const plotRight = geom.plotW || geom.barsW;
-    const overshoot = Number.isFinite(geom.lastX) ? geom.lastX - plotRight : 0;
-    s.x0 = Math.max(0, Math.min(plotRight, plotRight + overshoot));
-    s.x1 = plotRight;
-    s.x1 = plotRight;
+    /* 20o: BACK TO THE COLUMN. A later round anchored the dash at the current candle - and a
+     * live candle sits AT the right frame, so the dash had no length and the name plate landed
+     * on the axis's own price chip: his "still merged", one year running. The line needs its
+     * length back for the name to sit at its LEFT end, a run of dashes away from the price that
+     * lives on the axis. (The candle-anchored look remains one setting away: lineStart.) */
+    s.x1 = geom.plotW || geom.barsW;
   }
 
   /* ------------------------------------------------------------------ layout

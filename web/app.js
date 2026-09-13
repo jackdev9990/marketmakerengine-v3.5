@@ -1887,6 +1887,25 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: THE NAMES GO BACK TO THE LINE'S LEFT END. mrkTagsRight (above) docked
+ * BOTH of a level's boxes at the axis, so the name plate and the price chip sat merged against
+ * the scale - the standing "still merged" report. The split he actually wants: a dashed line,
+ * the NAME at its left end, the PRICE alone on the axis. So the name boxes return to 'Default'
+ * (they follow mrk.labelSide, Left end) while the price boxes keep their axis docking. Total,
+ * not conditional (spent-flag lesson); the Markers page grid still rules afterwards. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkNamesLeft')) {
+    for (const g of ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']) {
+      for (const lv of ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val']) {
+        setV(S.settings, `${g}.${lv}LabelPos`, 'Default');
+      }
+    }
+    localStorage.setItem('orderflow.migrated.mrkNamesLeft', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: marker labels get their boxes BACK.
 /* One-shot migration: marker labels get their boxes BACK.
  *
  * They were taken away because a column of hairline boxes stacked against the price axis read as
