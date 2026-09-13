@@ -1,0 +1,32 @@
+20j: reorder the phone tab strip, keep the heat honest, tag the liq walls
+
+TABS
+- Long-press a tab (280ms) and it lifts; slide it past a neighbour and the
+  neighbour slots aside; drop and the order is saved (onReorder splices, the
+  active index follows its tab). Tap still switches, the cross still closes,
+  and a tap can never ghost-lift: drop() clears the armed hold. touch-action
+  pan-y so horizontal drags reach us and vertical still scrolls. The phone
+  handlers object carries onReorder now - it whitelisted four verbs and the
+  fifth silently fell out.
+
+LIQ MODE LEAK (his "closed it and it transferred to my other tab")
+- syncLiqMode ON forces liq.show (order-book heat) on; OFF restored everything
+  BUT it - the heat stayed glued after closing the map.
+- Deeper: the ON stash captured whatever the ACTIVE tab wore, so arriving at a
+  non-map tab let the off flip paint the map's dress over it. tabToState now
+  clears the stash when the incoming tab is not a map tab (same-tab toggles
+  never pass there, so their stash still works).
+- Probe _libleak.mjs: map open (heat true) -> close -> chart (heat false). PASS.
+
+LIQ LADDER READS ON A PHONE
+- The desktop answers "what is this level" with a hover tip; a thumb has none.
+  The biggest visible levels now name themselves - price + notional, biggest
+  first, overlap-skipped - via tagTop (phone 3, desktop 0, hover verdict kept).
+  Verified with a mocked payload; real data is blocked server-side (see below).
+
+PROBES: _libleak.mjs, _tabreorder.mjs (lift/drag/persist/tap/close, 0 errors).
+
+BACKEND, OPEN: /api/liqmap BTC answers whaleCount 1-3, mark null (universe
+
+ collapsed 19 whales -> 2 through the month; stops 404). The ladder is starved,
+  not broken. Fix the sweep universe next round.

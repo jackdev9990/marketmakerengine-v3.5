@@ -54,7 +54,7 @@ import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
 import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260907w';
-import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907m';
+import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907n';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
 import { openAlertList } from './lib/alert-list.js?v=20260905a';
@@ -510,6 +510,14 @@ function tabToState() {
      goes through commitView too, and comes back with the flag set. */
   else if (t.view || t.symbol) setV(S.settings, 'tpo.chartMode', false);
   /* Same contract as tpoMode above. */
+  /* 20j: THE STASH BELONGS TO ONE TAB'S OWN TOGGLE. Going into map mode stashes the chart's
+     dress so coming back out can restore it - but the stash is keyed to nothing, and arriving
+     here on a NON-map tab after one means the off flip would paint the map's dress over the
+     tab this is: his "closed the heatmap and it transferred to my other tab". This tab's own
+     shown already restored what it wears; the stash may not overrule it. A same-tab toggle
+     never passes through here, so its stash survives to do its job. Cleared BEFORE the mode
+     setting below, in case a settings watcher fires the off flip synchronously. */
+  if (t.liqMode !== true) { try { localStorage.removeItem(LIQ_STASH_KEY); } catch { /* private mode */ } }
   if (t.liqMode != null) setV(S.settings, 'liqmap.chartMode', t.liqMode === true);
   else if (t.view || t.symbol) setV(S.settings, 'liqmap.chartMode', false);
   /* THE TAB'S OWN DRESS, or the defaults when it has never had one - see the memo on TAB_SHOWN.
@@ -853,6 +861,22 @@ function paintTabs() {
       saveTabs(TABS, PANEL);
       paintTabs();
     },
+    /* 20j, the drop half of the long-press reorder: splice the order and keep the active index
+       pointing at the same TAB - moving it with the tab when the dragged one was active, and
+       shifting it one slot when the dragged tab jumped over it. No state reload: which tab is
+       RUNNING has not changed, only where it sits in the strip. */
+    onReorder(from, to) {
+      if (from === to || from < 0 || to < 0 || from >= TABS.tabs.length || to >= TABS.tabs.length) return;
+      const [moved] = TABS.tabs.splice(from, 1);
+      TABS.tabs.splice(to, 0, moved);
+      if (TABS.active === from) TABS.active = to;
+      else {
+        if (from < TABS.active) TABS.active -= 1;
+        if (to <= TABS.active) TABS.active += 1;
+      }
+      saveTabs(TABS, PANEL);
+      paintTabs();
+    },
 
     onDragOut: tabDragOut,
     onDragEnd: tabDragEnd,
@@ -976,6 +1000,7 @@ function paintTabs() {
     activePeriod: tabHandlers.activePeriod,
     onSelect: tabHandlers.onSelect,
     onClose: tabHandlers.onClose,
+    onReorder: tabHandlers.onReorder,
     /* "+" asks WHAT, then opens it through the doors that already exist. 'chartTab' opens the
        instruments menu (sheetNewChart above) and the pick lands as a real chart tab - not a
        clone he never asked for, not the chooser page; everything else is a view action the hub
@@ -2803,6 +2828,11 @@ function syncLiqMode() {
         candleMode: cfg('chart.candleMode'),
         textMode: cfg('chart.textMode'),
         liqShow: cfg('liqmap.show'),
+        /* 20j: the heat overlay is the OTHER liquidation switch this mode forces - and the one
+           the off path forgot, which is how closing the map left it glued to the chart: his
+           "closed it and it transferred to my other tab". Saved beside the rest so the off
+           flip can put it back exactly as the chart was wearing it. */
+        heatShow: cfg('liq.show'),
         fitAxis: cfg('liqmap.fitAxis'),
         /* A map tab opens on the map, not on top of whatever the last chart was wearing. */
         indicators: standDownIndicators(['liqmap.show']),
@@ -2831,6 +2861,9 @@ function syncLiqMode() {
       setValidated('chart.candleMode', stash.candleMode);
       setValidated('chart.textMode', stash.textMode);
       setValidated('liqmap.show', !!stash.liqShow);
+      /* The heat goes back to what the chart wore before the map took it over. An old stash
+         without the field means off - today's true is the leak, not a preference. */
+      setValidated('liq.show', stash.heatShow === true);
       setValidated('liqmap.fitAxis', !!stash.fitAxis);
       restoreIndicators(stash.indicators);
       resyncAfterDress();
@@ -6623,6 +6656,9 @@ function draw() {
       minUsd: cfg('liqmap.minUsd'),
       longColor: cfg('liqmap.longColor'),
       shortColor: cfg('liqmap.shortColor'),
+      /* 20j, the phone cannot hover: its biggest levels name themselves. The desktop keeps the
+         quiet ladder - there the hover tip answers, and his "no text" verdict stands. */
+      tagTop: PHONE ? 3 : 0,
     };
     if (src !== 'Resting stops') {
       LiqMap.sync(S.symbol, () => {

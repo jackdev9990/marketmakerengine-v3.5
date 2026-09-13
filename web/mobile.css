@@ -2472,3 +2472,17 @@
   :root[data-mobile] .win.sheet .set-foot {
     border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
   }
+
+  /* 20j, REORDER BY LONG PRESS: the lifted tab rides the finger - no transition - while the
+     others slot aside animated; the lift itself reads as picked-up: scale, shadow, full ink. */
+  .mtabs-scroll .mtab { transition: transform .18s var(--ease); touch-action: pan-y; /* horizontal drags come here for the reorder, vertical still scrolls */
+  -webkit-user-select: none; user-select: none; }
+  /* no touch-action pan: the OS scroll machine was cancelling the drag with pointercancel
+     the moment the finger moved - the lift armed and died in the same gesture */
+  .mtab.mtab-drag {
+    transition: none;
+    position: relative;
+    z-index: 3;
+    opacity: 1;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .55);
+  }
