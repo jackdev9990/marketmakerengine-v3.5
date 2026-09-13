@@ -53,7 +53,7 @@ import { openFeedback } from './lib/feedback.js';
 import { openIndicatorsMenu } from './lib/indicators-menu.js';
 import { openHub } from './lib/hub.js';
 import { openPeriodSheet } from './lib/period-sheet.js';
-import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260913x';
+import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260913z';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907n';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
@@ -10423,23 +10423,30 @@ function switchInstrument(row) {
   loadBars();
 }
 
-/* THE WHEEL DOOR, 19q: SCROLL-BORN again (owner: "i should be scroll it should be scroll like
- * old one") with the clean clock wheel kept. A VERTICAL scroll on the chip - 6px, one election -
- * opens the wheel MID-GESTURE and forwards the finger into the drum, so the wheel is already
- * spinning as it arrives and the hand never lifts. A tap still opens too; and a HORIZONTAL move
- * is never claimed by this door - it vetoes nothing until the direction is known, which is why
- * the bar's left-right scroll stays native-fast (19o's fix stands; the old door's blanket
- * pan-x + pointerdown preventDefault are what made it lag). While the wheel is open the chip is
- * its second surface: the forwarded drag spins the drum directly, and the low-tab drum follows
- * the spin rung for rung. TWO BIRTHS (19t): a tap-born wheel stays up until a tap outside; a
- * scroll-born one is transient - when the finger lifts and the drum rests, it closes itself. */
+/* THE WHEEL DOOR, 20q: EVERY DRAG IS THE WHEEL (owner: "i cant scroll it easily, its hard to
+ * engage it, i have to click it first to pop up menu and then can scroll" - and the bar still
+ * slid left to right, which he had banned in 20b). The 19q door elected a direction: a drag
+ * whose first 6px leaned sideways was handed to the bar's own scroll, so a thumb that was not
+ * perfectly vertical got the slide instead of the wheel, and the tap that followed opened the
+ * sticky menu - the two-step he hated. Now the door claims ANY drag past 6px, whichever way it
+ * leans: the wheel is born mid-gesture, the forwarded finger spins it, and `touch-action: none`
+ * on the chips (mobile.css) means no ancestor ever reads the same touch as a row scroll. The
+ * vertical travel drives the drum, as every picker does. A tap still opens the sticky wheel;
+ * a scroll-born one is transient - when the finger lifts and the drum rests, it closes itself. */
 const phoneWheelDoor = (node, open, clickNode) => {
   node.addEventListener('click', (e) => {
     if (!PHONE || isWheelOpen()) return;
-    /* a WIDER DRAG SURFACE than the click surface (19y): the tick chip is a whole stepper -
-       the drag door wraps all of it, but a tap must land on the value itself, or a tap on a
-       +/- button would step AND open the wheel at once. */
-    if (clickNode && !(e.target === clickNode || clickNode.contains(e.target))) return;
+    /* A TAP OPENS; THE +/- BUTTONS STEP. The original guard demanded the tap land on the value
+       input itself - but at rest the chip hosts the mini rest drum, whose rung replaced the
+       input as the visible (and hit-tested) surface, so every tap on the tick chip read as
+       "not the value" and the menu never opened (20q: "i have to click it first" - and then
+       only sometimes). The only targets that must NOT open the wheel are the stepper's own
+       +/- buttons; a tap anywhere else on the chip - the input, the rest rung, the plate - is
+       a request for the wheel. */
+    if (clickNode) {
+      const tiny = e.target instanceof Element ? e.target.closest('.ctl.tiny') : null;
+      if (tiny && clickNode.contains(tiny)) return;
+    }
     open();
   });
   node.addEventListener('pointerdown', (e) => {
@@ -10448,14 +10455,38 @@ const phoneWheelDoor = (node, open, clickNode) => {
     const startY = e.clientY;
     let started = false;
     let lastY = startY;
+    /* 20q, THE SLOW OPEN: the pair wheel cannot mount until the catalogue is fetched, so the
+       first drag on a fresh profile used to fire its whole scrub into a wheel that was not on
+       the page yet - nothing spun, nothing changed ("hard to engage"). The door now buffers
+       every forwarded move and feeds the whole run the moment the glass is up; on an open
+       wheel it feeds live as before. */
+    const buf = [];
+    let opened = false;
+    let done = false;
+    const feedOpen = () => {
+      if (opened || !isWheelOpen()) return;
+      opened = true;
+      wheelForward('pointerdown', startY);
+      for (const y of buf) wheelForward('pointermove', y);
+      if (done) wheelForward('pointerup', lastY);
+    };
+    const awaitGlass = () => {
+      const t0 = Date.now();
+      (function poll() {
+        if (opened) return;
+        feedOpen();
+        if (!opened && Date.now() - t0 < 3000) setTimeout(poll, 60);
+      })();
+    };
     if (isWheelOpen()) {   /* pressing an open wheel's chip: the drag forwards from the press */
       started = true;
+      opened = true;
       wheelForward('pointerdown', startY);
     }
     /* THE TOUCH MOUTH. Chrome stops sending a touch's moves once its scroll machine claims it -
-       so this listener is {passive:false} and starts preventDefaulting the moment the vertical
-       direction is elected. Before that moment nothing is vetoed: a horizontal move hands the
-       gesture back untouched and the bar's scroll stays fast. */
+       so this listener is {passive:false} and starts preventDefaulting from the first 6px of
+       travel, whatever the direction - a drag on a wheel chip is the wheel's, never the bar's
+       (touch-action: none in mobile.css keeps every ancestor from reading it as a row scroll). */
     const onTouchMove = (ev) => {
       const t = ev.touches[0];
       if (!t) return;
@@ -10464,41 +10495,46 @@ const phoneWheelDoor = (node, open, clickNode) => {
         const dx = t.clientX - startX;
         const dy = t.clientY - startY;
         if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        if (Math.abs(dx) > Math.abs(dy)) return;   /* horizontal: the bar's own scroll */
         started = true;
         open(true);   /* scroll-born: transient - it closes itself when the finger lifts */
-        wheelForward('pointerdown', startY);
+        awaitGlass();
       }
       if (ev.cancelable) ev.preventDefault();
+      if (!opened) { buf.push(t.clientY); if (buf.length > 240) buf.shift(); }
       wheelForward('pointermove', t.clientY);
     };
     const onTouchEnd = () => {
       node.removeEventListener('touchmove', onTouchMove);
       node.removeEventListener('touchend', onTouchEnd);
       node.removeEventListener('touchcancel', onTouchEnd);
-      if (started) wheelForward('pointerup', lastY);
+      done = true;
+      if (started) { feedOpen(); wheelForward('pointerup', lastY); }
     };
     node.addEventListener('touchmove', onTouchMove, { passive: false });
     node.addEventListener('touchend', onTouchEnd);
     node.addEventListener('touchcancel', onTouchEnd);
-    /* THE POINTER MOUTH (mouse and pen - the touch mouth never fires for them). Vertical travel
-       elects, as the touch mouth does; horizontal does nothing. */
+    /* THE POINTER MOUTH (mouse and pen - the touch mouth never fires for them). Any travel
+       elects, as the touch mouth does. */
     const mv = (ev) => {
       if (ev.pointerType === 'touch') return;
       if (!started) {
-        if (Math.abs(ev.clientY - startY) < 6) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
         started = true;
         open(true);   /* scroll-born: transient - it closes itself when the finger lifts */
-        wheelForward('pointerdown', startY);
+        awaitGlass();
       }
       lastY = ev.clientY;
+      if (!opened) { buf.push(ev.clientY); if (buf.length > 240) buf.shift(); }
       wheelForward('pointermove', ev.clientY);
     };
     const up = (ev) => {
       node.removeEventListener('pointermove', mv);
       node.removeEventListener('pointerup', up);
       node.removeEventListener('pointercancel', up);
-      if (started && ev.pointerType !== 'touch') wheelForward('pointerup', ev.clientY);
+      done = true;
+      if (started && ev.pointerType !== 'touch') { feedOpen(); wheelForward('pointerup', ev.clientY); }
     };
     node.addEventListener('pointermove', mv);
     node.addEventListener('pointerup', up);

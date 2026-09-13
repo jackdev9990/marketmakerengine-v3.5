@@ -34,7 +34,7 @@
  *   and the refresh rate are the phone's own, and the cylinder is painted on top of
  *   scrollTop. Drag/flick vibration on iOS remains impossible (no web API fires mid-gesture;
  *   Apple gives web pages vibration only for real taps on controls) - the armed rungs' tap
- *   tick is unchanged, and Android still pulses every rung.
+ *   tick is gone too (20q: the owner asked for a silent wheel).
  *
  * It is a component, not a feature: it knows nothing about symbols or timeframes. The caller
  * hands in values, the current one, and an onSettle, and paints its own extras (a bar-type
@@ -42,7 +42,6 @@
  */
 
 import { closeSheet, isSheetOpen } from './mobile-chrome.js';
-import { pulse, armHapticClose } from './haptics.js';
 
 const ROW = 44;          /* one value's height on the drum */
 const VIEW_H = 238;      /* .wp-view's height - five-ish rows behind the fade */
@@ -66,41 +65,9 @@ const el = (tag, cls, text) => {
 let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
 
-/* 20g, VIBRATION ONLY (owner: same tick as the close icon, on each option scrolled past -
- * and when told the wheel also clicked, he answered: no, only vibration). Two mechanisms, no
- * sound anywhere:
-
- * 1. THE ARMED RUNGS. Every option the drum draws carries the close icon's own armed switch
- *    (armHapticClose), so a touch on an option toggles it and iOS plays the SAME native
- *    selection tick the close icon plays - the one he can actually feel.
- * 2. THE CROSSING ASK. A toggle needs the user's own gesture; flipping a switch's state from
- *    inside the finger's own pointermove may still count as that gesture in WebKit, so the
- *    drum flips one hidden armed switch per rung crossed while the finger drags. If iOS plays
- *    the tick for the flip, the drag ticks per rung; if it does not, nothing fires and nothing
- *    breaks - the armed rungs remain the guarantee. Android keeps its own motor via pulse(). */
 let tickLabel = null;
-const tickNative = () => {
-  /* Through the LABEL-ACTIVATION path, not a checked flip: WebKit plays the selection tick
-   * inside the label's activation of its switch - the same path a close icon's tap takes -
-   * so the crossing asks for a click on a hidden armed label from inside the finger's own
-   * pointermove. If the gesture qualifies, the drag ticks per rung; if not, nothing fires
-   * and the armed rungs (real labels, above) remain the guarantee. */
-  if (!tickLabel) {
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.setAttribute('switch', '');
-    box.tabIndex = -1;
-    box.className = 'haptic-switch';
-    box.setAttribute('aria-label', 'Haptic feedback');
-    box.id = 'wp-haptic-x';
-    tickLabel = document.createElement('label');
-    tickLabel.setAttribute('for', 'wp-haptic-x');
-    tickLabel.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;overflow:hidden;';
-    tickLabel.appendChild(box);
-    document.body.appendChild(tickLabel);
-  }
-  tickLabel.click();
-};
+/* 20q: NO VIBRATION. The owner asked the ticks off outright - the wheel is silent.
+   The old armed-switch and hidden-label machinery is gone with the old ticks. */
 
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
 let activeView = null; /* the open drum - the chip forwards its scroll into this (see wheelForward) */
@@ -233,11 +200,6 @@ function drum(spec, startIndex) {
       n.style.webkitUserSelect = 'none';
       n.style.webkitTouchCallout = 'none';
       if (spec.decorate) spec.decorate(n, v);  /* an icon, a dim suffix - the row's own furniture */
-      /* 20g, THE OWNER'S OWN SPEC: "same vibration as we have on close icon ... on each option
-         I scroll past". Every rung carries the close icon's armed switch, so a touch on an
-         option toggles it and iOS plays the SAME native selection tick the close icon plays -
-         the one he can actually feel. */
-      armHapticClose(n);
       band.appendChild(n);
       items.push(n);
     }
@@ -261,14 +223,11 @@ function drum(spec, startIndex) {
      position every scroll tick, for a chip that wants to scroll WITH the drum. (The position
      is anchor-relative - the strip's absolute row minus the live copy - but the chip only ever
      mods and fractions it, so the anchor is invisible to it.) The crossing still asks the
-     native channel per rung (see tickNative) and Android still pulses; 20i changes nothing
-     about either - iOS's mid-drag silence is Apple's, not ours. */
+drum scroll; 20q removed the per-rung ticks this paragraph once described. */
   const sync = (pos) => {
     const idx = wrapIdx(Math.round(pos));
     if (idx !== lastSyncIdx) {
       lastSyncIdx = idx;
-      pulse(25);
-      tickNative();
       spec.onSync?.(values[idx]);
     }
     spec.onFrame?.(pos - ANCHOR * N);
@@ -372,6 +331,14 @@ function drum(spec, startIndex) {
     clearTimeout(settleT);
     cancelAnimationFrame(raf);
     if (e.isTrusted) { touching = true; return; }
+    /* 20q, THE DETENTS SUSPEND THEMSELVES FOR THE CHIP: with scroll-snap mandatory live,
+       Chrome re-snapped every small programmatic write straight back to the rung it started
+       on - a thumb's few-px-per-frame travel never crossed a detent, so a slow drag on the
+       chip did not move the drum AT ALL and only a hard flick did ("i cant scroll it easily,
+       its hard to engage it"). Detents off for the forwarded drag, the strip follows the
+       finger 1:1; the lift restores them and the rest's own healing write lands the nearest
+       rung. A real finger on the drum keeps the native detents - the OS owns that gesture. */
+    view.style.scrollSnapType = 'none';
     fwd = { lastY: e.clientY };
   });
   frame.addEventListener('pointermove', (e) => {
@@ -389,13 +356,14 @@ function drum(spec, startIndex) {
     }
     if (!fwd) return;
     fwd = null;
+    view.style.scrollSnapType = '';
     armSettle();
   };
   frame.addEventListener('pointerup', lift);
   frame.addEventListener('pointercancel', lift);
 
   /* The OS scroller owns drags now (touch-action: pan-y); the drum only answers TAPS - a click
-     on a rung centres it, shortest way, and the rung's own armed switch ticks as it goes. */
+     on a rung centres it, shortest way */
   frame.addEventListener('click', (e) => {
     const hit = e.target instanceof Element ? e.target.closest('.wp-item') : null;
     if (!hit) return;
