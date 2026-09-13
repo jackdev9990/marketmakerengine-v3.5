@@ -1,0 +1,79 @@
+  /* The SECOND SURFACE reads this: as the strip moves, the owner's chip wears the crosshair -
+     chip label and drum scroll in lockstep, one wheel in two places. onSync fires on index
+     change only, so a coasting drum costs a textContent per rung; onFrame hands the continuous
+     position every scroll tick, for a chip that wants to scroll WITH the drum. (The position
+     is anchor-relative - the strip's absolute row minus the live copy - but the chip only ever
+     mods and fractions it, so the anchor is invisible to it.) The crossing still asks the
+     native channel per rung (see tickNative) and Android still pulses; 20i changes nothing
+     about either - iOS's mid-drag silence is Apple's, not ours. */
+  const sync = (pos) => {
+    const idx = wrapIdx(Math.round(pos));
+    if (idx !== lastSyncIdx) {
+      lastSyncIdx = idx;
+      pulse(25);
+      tickNative();
+      spec.onSync?.(values[idx]);
+    }
+    spec.onFrame?.(pos - ANCHOR * N);
+  };
+
+  /* THE CYLINDER, PAINTED ON TOP. Layout already places each rung; style bends it round the
+     barrel: the arc's pull toward the centre band (R*(sin-theta) - zero at the crosshair,
+     ~19px by the third row), the tangent tilt, the scale, and ink falling off with the cosine
+     cubed. Styled from scroll events - the MOTION is the OS's at its full rate; the costume
+     trails at the event rate, which on a surface this dark reads as motion blur, not lag. */
+  const styleDrum = () => {
+    const centre = posAt();
+    const base = Math.round(centre);
+    for (let a = base - 4; a <= base + 4; a++) {
+      if (a < 0 || a >= rows) continue;
+      const n = items[a];
+      const rel = Math.max(-3, Math.min(3, a - centre));
+      const ang = rel * THETA;
+      const pull = RADIUS * (Math.sin(ang) - rel * THETA);
+      n.style.transform = 'translateY(' + pull.toFixed(1) + 'px)'
+        + ' rotateX(' + (-ang * 57.29578).toFixed(1) + 'deg)'
+        + ' scale(' + (1 - Math.min(0.16, Math.abs(ang) * 0.12)).toFixed(3) + ')';
+      const c = Math.cos(ang);
+      n.style.opacity = (c * c * c).toFixed(3);
+    }
+    const on = items[base] || null;
+    if (on !== lastOn) {
+      lastOn?.classList.remove('on');
+      on?.classList.add('on');
+      lastOn = on;
+    }
+  };
+
+  const settle = () => {
+    const idx = wrapIdx(Math.round(posAt()));
+    if (idx !== lastIndex) {
+      lastIndex = idx;
+      spec.onSettle(values[idx]);
+    }
+  };
+
+  /* THE LOOP'S RE-ANCHOR. At every rest the strip slides silently back so the crosshair sits
+     over the middle copy - identical rows, so nothing is seen - and the next flick has its
+     full headroom again. Never during momentum: a scrollTop write mid-deceleration cancels
+     the glide, and that would be felt. */
+  const reAnchor = () => {
+    if (!LOOP) return;
+    const copy = Math.min(REPEAT - 1, Math.max(0, Math.floor(posAt() / N)));
+    if (copy === ANCHOR) return;
+    view.scrollTop += (ANCHOR - copy) * N * ROW;
+    styleDrum();
+  };
+
+  /* A REST is the scroll going quiet for 90ms with no finger down and no forwarded drag - the
+     debounce that replaces the old snap's completion callback. Rest means settle, re-anchor,
+     and (the transient wheels' clock) idle. */
+  const armSettle = () => {
+    if (touching || fwd || virgin) return;
+    clearTimeout(settleT);
+    settleT = setTimeout(() => {
+      settle();
+      reAnchor();
+      spec.onIdle?.();
+    }, 90);
+  };

@@ -29,6 +29,13 @@
  * The spec says `transient: true` and the wheel does the rest: arm on rest, disarm on touch,
  * 350ms linger, gone.
  *
+ * - 20i, THE OS SCROLLER (owner: "not as smooth as theirs"): the hand-rolled coast/snap is
+ *   gone - the strip is a real overflow scroller with scroll-snap detents, so the momentum
+ *   and the refresh rate are the phone's own, and the cylinder is painted on top of
+ *   scrollTop. Drag/flick vibration on iOS remains impossible (no web API fires mid-gesture;
+ *   Apple gives web pages vibration only for real taps on controls) - the armed rungs' tap
+ *   tick is unchanged, and Android still pulses every rung.
+ *
  * It is a component, not a feature: it knows nothing about symbols or timeframes. The caller
  * hands in values, the current one, and an onSettle, and paints its own extras (a bar-type
  * segment, a link to the full picker) into the panel's footer.
@@ -38,18 +45,16 @@ import { closeSheet, isSheetOpen } from './mobile-chrome.js';
 import { pulse, armHapticClose } from './haptics.js';
 
 const ROW = 44;          /* one value's height on the drum */
-const VISIBLE = 5;       /* rows the window shows; the rest exist beyond the fade */
-/* THE COAST IS UIScrollView's, numbers and all. decelerationRate .normal (0.998 per 60fps
-   frame) decays velocity by exp(-dt/831ms) - a flick that leaves the thumb at v keeps a
-   visible tail for about a second and a half. The barrel reads a touch brisker than a list,
-   so the time-constant here is 700ms. What makes it feel native is not the decay itself but
-   THE HANDOFF: the settle's time-constant is derived from distance/speed at the moment the
-   coast ends, so the speed entering the settle equals the speed leaving the coast - one
-   exponential, re-aimed at the row, never two animations glued together. */
-const FRICTION = 700;    /* ms time-constant of the coast decay */
-const SNAP_TAU_MIN = 80; /* the settle's own tau is derived at the handoff, clamped here... */
-const SNAP_TAU_MAX = 300;/* ...and here */
-const FLICK_CAP = 0.35;  /* rows/ms - a violent thumb saturates here rather than spinning forever */
+const VIEW_H = 238;      /* .wp-view's height - five-ish rows behind the fade */
+const PAD = 97;          /* (VIEW_H - ROW) / 2, band padding - row 0 can reach the centre */
+const RADIUS = 132;      /* px - barrel radius, the cylinder's curvature */
+const THETA = 0.32;      /* rad per row (~18 deg) - how fast the barrel turns */
+/* 20i, THE BARREL IS THE OS SCROLLER. Everything here used to be hand-tuned dynamics - a coast
+   decaying at exp(-dt/700ms) re-aimed into a velocity-continuous snap - because the drum was a
+   JS painting and nothing native could move it. Now the strip IS a scroller (overflow +
+   scroll-snap mandatory), so the momentum, the detents and the refresh rate are the phone's
+   own - the exact physics of the pickers the owner compares it to. What survives are the
+   cylinder's GEOMETRY constants, painted on top of whatever scrollTop says. */
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -101,11 +106,13 @@ let activeSpec = null; /* the open wheel's spec - onClose fires once, on any clo
 let activeView = null; /* the open drum - the chip forwards its scroll into this (see wheelForward) */
 let transient = false; /* 19t: a scroll-born wheel closes itself once the drum rests after the lift */
 let idleTimer = 0;     /* the pending transient close */
+let drumKill = null;   /* the open drum's own timers - cancelled on close */
 
 export const isWheelOpen = () => !!root;
 
 export function closeWheelPicker() {
   if (teardown) { teardown(); teardown = null; }
+  if (drumKill) { drumKill(); drumKill = null; }
   clearTimeout(idleTimer);
   idleTimer = 0;
   transient = false;
@@ -183,248 +190,239 @@ export function openWheelPicker(spec) {
   back.appendChild(panel);
   back.addEventListener('pointerdown', (e) => { if (e.target === back) closeWheelPicker(); });
 
-/* THE DRUM. One continuous position `pos` in rows; item i sits `((i - pos) wrapped to half a
- * turn)` rows from the centre, so pos grows forever while the items it names wrap - that is the
- * whole infinite loop, with no cloning and no re-render, only a modulo. */
+/* THE DRUM, 20i, ON THE OS SCROLLER. The 19o-20g drum was a JS world: pointermove wrote a
+ * continuous position, a rAF loop painted it, coast and snap were hand-rolled exponentials.
+ * It read right and still topped out at the rate pointer events arrive - 60Hz on an iPhone,
+ * ProMotion included - while the pickers the owner compares it to scroll in the OS compositor
+ * at the screen's full rate, with Apple's own momentum. So the barrel is the scroller now:
+ * the strip of rungs is real content in an overflow view, scroll-snap mandatory supplies the
+ * detents, and the cylinder - the arc's pull, the tilt, the cosine ink - is painted ON TOP of
+ * whatever scrollTop says. Layout is the drum's position; style is only its costume.
+ *
+ * The loop is a strip: small drums lay their values down REPEAT times (headroom sized so a
+ * violent flick can never see a copy seam) and re-anchor to the middle copy at every rest -
+ * the copies are identical, so the shift is invisible. A catalogue (N > 60) does not loop;
+ * it scrolls like the list it is. */
 function drum(spec, startIndex) {
   const values = spec.values;
   const N = values.length;
-  let pos = startIndex;          /* continuous; item i is centred when pos === i */
-  let vel = 0;                   /* rows per ms, signed */
-  let glideT = 200;              /* the active settle's time-constant - derived at the handoff */
-  let mode = 'idle';             /* idle | drag | coast | snap */
-  let raf = 0, lastT = 0, target = 0;
-  let dragStartY = 0, dragStartX = 0, dragStartPos = 0, track = null, lastIndex = startIndex;
-  let quiet = false;             /* one rest that must not fire onIdle - the sideways slip's */
+  const LOOP = N <= 60;
+  const REPEAT = LOOP ? Math.ceil(520 / N) : 1;   /* >= ~1s of violent flick of headroom */
+  const ANCHOR = LOOP ? Math.floor(REPEAT / 2) : 0;
+  const rows = REPEAT * N;
+
+  let raf = 0, glideT = 200, targetTop = 0;
+  let settleT = 0;
+  let virgin = true;             /* the open-positioning scroll is not the user's */
+  let touching = false;          /* a trusted finger is on the drum */
+  let fwd = null;                /* the chip's forwarded drag: { lastY } */
+  let lastIndex = startIndex, lastSyncIdx = startIndex, lastOn = null;
 
   const view = el('div', 'wp-view');
   const band = el('div', 'wp-band');
-  const items = values.map((v) => {
-    /* A LABEL, NOT A DIV (20g2 fix - the owner's "NOPE"): the rung's own switch only toggles,
-       and iOS only plays the selection tick, when the tap target is a real <label for=...>.
-       A div with a for attribute is inert - the first cut armed divs and he felt nothing.
-       Same lesson the watchlist delete plate and the mtab close crosses already carry. */
-    const n = el('label', 'wp-item', spec.label ? spec.label(v) : v);
-    /* A label full of text invites the iOS selection magnifier on a long press - the drum is
-       a control, not copy. Inline, so this ships without a mobile.css stamp. */
-    n.style.webkitUserSelect = 'none';
-    n.style.webkitTouchCallout = 'none';
-    if (spec.decorate) spec.decorate(n, v);   /* an icon, a dim suffix - the row's own furniture */
-    /* 20g, THE OWNER'S OWN SPEC: "same vibration as we have on close icon ... on each option
-       I scroll past". Every rung carries the close icon's armed switch, so a touch on an
-       option toggles it and iOS plays the SAME native selection tick the close icon plays -
-       the one he can actually feel. */
-    armHapticClose(n);
-    band.appendChild(n);
-    return n;
-  });
+  const items = [];
+  for (let c = 0; c < REPEAT; c++) {
+    for (const v of values) {
+      /* A LABEL, NOT A DIV (20g2 fix - the owner's "NOPE"): the rung's own switch only toggles,
+         and iOS only plays the selection tick, when the tap target is a real <label for=...>.
+         A div with a for attribute is inert - the first cut armed divs and he felt nothing.
+         Same lesson the watchlist delete plate and the mtab close crosses already carry. */
+      const n = el('label', 'wp-item', spec.label ? spec.label(v) : v);
+      /* A label full of text invites the iOS selection magnifier on a long press - the drum is
+         a control, not copy. Inline, so this ships without a mobile.css stamp. */
+      n.style.webkitUserSelect = 'none';
+      n.style.webkitTouchCallout = 'none';
+      if (spec.decorate) spec.decorate(n, v);  /* an icon, a dim suffix - the row's own furniture */
+      /* 20g, THE OWNER'S OWN SPEC: "same vibration as we have on close icon ... on each option
+         I scroll past". Every rung carries the close icon's armed switch, so a touch on an
+         option toggles it and iOS plays the SAME native selection tick the close icon plays -
+         the one he can actually feel. */
+      armHapticClose(n);
+      band.appendChild(n);
+      items.push(n);
+    }
+  }
+  const frame = el('div', 'wp-frame');   /* the surface: scroller + unmasked centre marker */
   const cursor = el('div', 'wp-cursor');
   view.appendChild(band);
-  view.appendChild(cursor);
+  frame.appendChild(view);
+  frame.appendChild(cursor);
 
-  const wrap = (r) => { r = ((r % N) + N) % N; return r > N / 2 ? r - N : r; };
+  /* The strip's geometry: PAD of band padding puts row i's centre at content y = 119 + i*ROW,
+     so row i is centred at scrollTop = i*ROW exactly and the continuous position at the
+     crosshair reads straight off scrollTop. (PAD = (VIEW_H - ROW) / 2 is what cancels it.) */
+  const topOf = (i) => i * ROW;
+  const posAt = () => view.scrollTop / ROW;
+  const wrapIdx = (i) => ((i % N) + N) % N;
 
-  /* The SECOND SURFACE reads this: every frame the centre names a value, the owner's chip wears
-     it - chip label and drum scroll in lockstep, one wheel in two places. Fired on index change
-     only, so a coasting drum costs a textContent per rung, not per frame. onFrame hands the
-     continuous position every frame, for a chip that wants to scroll WITH the drum. */
-  let lastSyncIdx = startIndex;
-  const sync = () => {
-    const idx = ((Math.round(pos) % N) + N) % N;
+  /* The SECOND SURFACE reads this: as the strip moves, the owner's chip wears the crosshair -
+     chip label and drum scroll in lockstep, one wheel in two places. onSync fires on index
+     change only, so a coasting drum costs a textContent per rung; onFrame hands the continuous
+     position every scroll tick, for a chip that wants to scroll WITH the drum. (The position
+     is anchor-relative - the strip's absolute row minus the live copy - but the chip only ever
+     mods and fractions it, so the anchor is invisible to it.) The crossing still asks the
+     native channel per rung (see tickNative) and Android still pulses; 20i changes nothing
+     about either - iOS's mid-drag silence is Apple's, not ours. */
+  const sync = (pos) => {
+    const idx = wrapIdx(Math.round(pos));
     if (idx !== lastSyncIdx) {
       lastSyncIdx = idx;
-      /* 20c, THE SELECTION TICK (owner: vibrate "on each option I scroll over, like the iOS
-         Clock timer - 1 to 1, not 0.3 to 1"). iOS fires UISelectionFeedbackGenerator exactly
-         here - once per RUNG the drum passes, not once per gesture and not on a timer - so the
-         tick lives on the index change, where one crossing IS one tick by construction.
-         20e, OWNER FELT NOTHING: 3ms is below what any phone motor can render - the codebase
-         already knew 10 is inaudible on a lot of Android motors (see armHapticClose), and 15
-         is the felt end of a selection tick. 20g, FELT NOTHING AGAIN: 15 was still on the shy
-         side of a motor that has to spool up - 25ms is a tick a thumb believes, still one per
-         rung. 20g, VIBRATION ONLY: the owner ruled the sound out - so the crossing asks the
-         * native channel itself, flipping a hidden armed switch from inside the finger's own
-         * pointermove (see tickNative above): if WebKit counts that as the user's gesture, the
-         * drum ticks per rung while dragged on an iPhone too; if not, the armed rungs still
-         * tick every touch, and Android's motor ticks every rung either way. */
       pulse(25);
-      tickNative();      spec.onSync?.(values[idx]);
+      tickNative();
+      spec.onSync?.(values[idx]);
     }
-    spec.onFrame?.(pos);
+    spec.onFrame?.(pos - ANCHOR * N);
   };
 
-  const paint = () => {
-    const centre = view.clientHeight / 2;
-    /* THE CYLINDER. Rows sit ON a drum, not on a line: the row `rel` steps from the centre is
-       `rel * THETA` radians round the barrel, so its height is the ARC (R*sin) - neighbours
-       barely move apart near the centre and the far rows bunch and flatten against the curve.
-       The tilt is the tangent to that same curve, which is what makes a flick read as spin
-       rather than a list sliding under a gradient. */
-    const RADIUS = 132;      /* px - barrel radius */
-    const THETA = 0.32;      /* rad per row (~18 deg) - how fast the barrel turns */
-    for (let i = 0; i < N; i++) {
-      const rel = wrap(i - pos);
-      const n = items[i];
-      if (Math.abs(rel) > VISIBLE / 2 + 1) {          /* beyond the fade - parked, not styled */
-        if (n.style.display !== 'none') n.style.display = 'none';
-        continue;
-      }
-      if (n.style.display === 'none') n.style.display = '';
+  /* THE CYLINDER, PAINTED ON TOP. Layout already places each rung; style bends it round the
+     barrel: the arc's pull toward the centre band (R*(sin-theta) - zero at the crosshair,
+     ~19px by the third row), the tangent tilt, the scale, and ink falling off with the cosine
+     cubed. Styled from scroll events - the MOTION is the OS's at its full rate; the costume
+     trails at the event rate, which on a surface this dark reads as motion blur, not lag. */
+  const styleDrum = () => {
+    const centre = posAt();
+    const base = Math.round(centre);
+    for (let a = base - 4; a <= base + 4; a++) {
+      if (a < 0 || a >= rows) continue;
+      const n = items[a];
+      const rel = Math.max(-3, Math.min(3, a - centre));
       const ang = rel * THETA;
-      const y = RADIUS * Math.sin(ang);               /* arc height, not rows * ROW */
-      const d = Math.abs(ang);
-      n.style.transform = 'translateY(' + (centre + y - ROW / 2).toFixed(2) + 'px)'
-        + ' rotateX(' + (-ang * 57.29578).toFixed(2) + 'deg)'
-        + ' scale(' + (1 - Math.min(0.16, d * 0.12)).toFixed(3) + ')';
-      /* Ink falls off with the cosine of the turn - the natural dim of a surface curving away
-         from the light, steeper than a linear fade and flat-zero at the mask. */
+      const pull = RADIUS * (Math.sin(ang) - rel * THETA);
+      n.style.transform = 'translateY(' + pull.toFixed(1) + 'px)'
+        + ' rotateX(' + (-ang * 57.29578).toFixed(1) + 'deg)'
+        + ' scale(' + (1 - Math.min(0.16, Math.abs(ang) * 0.12)).toFixed(3) + ')';
       const c = Math.cos(ang);
       n.style.opacity = (c * c * c).toFixed(3);
-      n.classList.toggle('on', Math.abs(rel) < 0.5);
     }
-    sync();
+    const on = items[base] || null;
+    if (on !== lastOn) {
+      lastOn?.classList.remove('on');
+      on?.classList.add('on');
+      lastOn = on;
+    }
   };
 
   const settle = () => {
-    const idx = ((Math.round(pos) % N) + N) % N;
+    const idx = wrapIdx(Math.round(posAt()));
     if (idx !== lastIndex) {
       lastIndex = idx;
       spec.onSettle(values[idx]);
     }
   };
 
-  /* THE SETTLE, VELOCITY-CONTINUOUS. The coast decays speed exponentially; when it is slow
-     enough to read as "arriving", the remaining motion is re-aimed at the row with a time
-     constant T = distance/speed - the derivative of the decay at the switch is exactly the
-     coast's speed, so there is no phase change to feel, one motion that happens to end
-     precisely on a row. (This is what UIScrollView does on a snapping surface.) */
-  const startSnap = () => {
-    mode = 'snap';
-    target = Math.round(pos + vel * 350);   /* the last momentum picks the row it was passing */
-    const speed = Math.max(Math.abs(vel), 0.02);
-    glideT = Math.min(SNAP_TAU_MAX, Math.max(SNAP_TAU_MIN, Math.abs(target - pos) / speed));
+  /* THE LOOP'S RE-ANCHOR. At every rest the strip slides silently back so the crosshair sits
+     over the middle copy - identical rows, so nothing is seen - and the next flick has its
+     full headroom again. Never during momentum: a scrollTop write mid-deceleration cancels
+     the glide, and that would be felt. */
+  const reAnchor = () => {
+    if (!LOOP) return;
+    const copy = Math.min(REPEAT - 1, Math.max(0, Math.floor(posAt() / N)));
+    if (copy === ANCHOR) return;
+    view.scrollTop += (ANCHOR - copy) * N * ROW;
+    styleDrum();
   };
 
-  const step = (t) => {
-    const dt = Math.min(48, t - lastT || 16);
-    lastT = t;
-    if (mode === 'coast') {
-      pos += vel * dt;
-      vel *= Math.exp(-dt / FRICTION);
-      if (Math.abs(vel) < 0.02) startSnap();
-      else raf = requestAnimationFrame(step);
-    } else if (mode === 'snap') {
-      pos += (target - pos) * (1 - Math.exp(-dt / glideT));
-      if (Math.abs(target - pos) < 0.004) {
-        pos = target;
-        paint();
-        mode = 'idle';
-        settle();
-        /* the quiet rest (a sideways slip's glide-home) announces nothing - a transient
-           wheel must not read a slip as "the hand has left it alone" and close */
-        if (quiet) quiet = false;
-        else spec.onIdle?.();   /* the drum is at rest */
+  /* A REST is the scroll going quiet for 90ms with no finger down and no forwarded drag - the
+     debounce that replaces the old snap's completion callback. Rest means settle, re-anchor,
+     and (the transient wheels' clock) idle. */
+  const armSettle = () => {
+    if (touching || fwd || virgin) return;
+    clearTimeout(settleT);
+    settleT = setTimeout(() => {
+      /* Heal any snap shortfall first: a forwarded (second-surface) drag ends on a programmatic
+         scroll, and programmatic scrolls do not always re-engage the detents. Rounded here, the
+         crosshair is ALWAYS on a rung at rest; the healing write's own scroll event just re-arms
+         one more idle rest, which the transient clock treats as the same rest. */
+      const snapTop = Math.round(posAt()) * ROW;
+      if (view.scrollTop !== snapTop) { view.scrollTop = snapTop; styleDrum(); }
+      settle();
+      reAnchor();
+      spec.onIdle?.();
+    }, 90);
+  };
+  /* A TAP ON A ROW is a request to centre it: an eased write of scrollTop, the old snap's tau
+     grown with distance so a tapped neighbour glides in like the clock's own picker. Each
+     write fires scroll, which re-arms the settle - the rest machinery needs no special case. */
+  const glide = (absIdx) => {
+    cancelAnimationFrame(raf);
+    targetTop = topOf(absIdx);
+    const from = view.scrollTop;
+    glideT = Math.min(300, Math.max(80, Math.abs(targetTop - from) / ROW * 90));
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = 1 - Math.exp(-(t - t0) / glideT);
+      view.scrollTop = from + (targetTop - from) * k;
+      if (Math.abs(targetTop - view.scrollTop) < 0.5) {
+        view.scrollTop = targetTop;
+        styleDrum();
         return;
       }
       raf = requestAnimationFrame(step);
-    } else {
-      return;
-    }
-    paint();
-  };
-
-  const spin = () => {
-    cancelAnimationFrame(raf);
-    lastT = performance.now();
+    };
     raf = requestAnimationFrame(step);
   };
 
-  view.addEventListener('pointerdown', (e) => {
-    /* 20g: CAPTURE ON TRAVEL, NOT ON TOUCH. Capturing here stole every tap from the armed
-       rungs - the pointerup was retargeted to the view, the rung's switch never toggled, and
-       the native tick never played. The pointer is captured the moment the finger actually
-       TRAVELS (see pointermove), which is the only moment the drum needs the steal. */
+  /* TRUSTED vs FORWARDED. A real finger: mark it, so the rest waits for the lift. The chip's
+     second surface (wheelForward) arrives as synthetic pointer events - untrusted - and drags
+     the strip by writing scrollTop, since a synthetic gesture moves no native scroller. */
+  frame.addEventListener('pointerdown', (e) => {
+    virgin = false;
+    clearTimeout(settleT);
     cancelAnimationFrame(raf);
-    mode = 'drag';
-    dragStartY = e.clientY;
-    dragStartX = e.clientX;
-    dragStartPos = pos;
-    track = [{ t: performance.now(), y: e.clientY }];
+    if (e.isTrusted) { touching = true; return; }
+    fwd = { lastY: e.clientY };
   });
-
-  view.addEventListener('pointermove', (e) => {
-    if (mode !== 'drag') return;
-    if (Math.abs(e.clientY - dragStartY) > 4 || Math.abs(e.clientX - dragStartX) > 4) {
-      try { view.setPointerCapture(e.pointerId); } catch { /* drag works unaptured */ }
-    }
-    pos = dragStartPos - (e.clientY - dragStartY) / ROW;
-    const now = performance.now();
-    track.push({ t: now, y: e.clientY });
-    while (track.length > 2 && now - track[0].t > 90) track.shift();
-    paint();
+  frame.addEventListener('pointermove', (e) => {
+    if (!fwd || e.isTrusted) return;
+    const dy = e.clientY - fwd.lastY;
+    fwd.lastY = e.clientY;
+    view.scrollTop -= dy;
   });
-
-  const endDrag = (e) => {
-    if (mode !== 'drag') return;
-    mode = 'idle';
-    const dy = Math.abs(e.clientY - dragStartY);
-    const dx = Math.abs(e.clientX - dragStartX);
-    if (dy < 6 && dx > 6 && dx > dy * 2) {
-      /* A SIDEWAYS SLIDE IS NOBODY'S GESTURE (owner 19y: "move left to right, which I shouldn't
-         be able to"). The drum only turns on vertical travel, so a horizontal slip used to fall
-         through to the tap path - and a tap RESTS the drum, which closed a transient wheel under
-         a thumb that was only slipping. Now it glides back to the nearest rung QUIETLY: no
-         tap-to-centre, no rest announcement, the wheel stays exactly as it was. */
-      target = Math.round(pos);
-      glideT = SNAP_TAU_MIN;
-      mode = 'snap';
-      quiet = true;
-      spin();
+  const lift = (e) => {
+    if (e.isTrusted) {
+      if (!touching) return;
+      touching = false;
+      armSettle();
       return;
     }
-    if (dy < 6) {
-      /* A TAP ON A ROW is a request to centre it: spin the shortest way round the drum. closest()
-        because a decorated row carries children - the tap may land on the icon, not the row. */
-      const hit = e.target instanceof Element ? e.target.closest('.wp-item') : e.target;
-      const idx = items.indexOf(hit);
-      if (idx >= 0) {
-        target = Math.round(pos + wrap(idx - pos));
-        /* A tap has no velocity to continue - the settle time grows with the distance, the way
-           the clock's own picker eases a tapped row in from further up the drum. */
-        glideT = Math.min(SNAP_TAU_MAX, Math.max(SNAP_TAU_MIN, Math.abs(target - pos) * 90));
-        mode = 'snap';          /* set directly - startSnap() would re-target the current row */
-        spin();
-        return;
-      }
-      settle();
-      spec.onIdle?.();     /* a lift with nowhere to go is still a rest - the wheel may go */
-      return;
-    }
-    /* Velocity off the last ~90ms of travel - a flick is a statement about momentum, not
-       position, and averaging the whole drag would bury it under the slow start. */
-    vel = 0;
-    if (track.length >= 2) {
-      const a = track[0], b = track[track.length - 1];
-      const dt = b.t - a.t;
-      if (dt > 0) vel = -(b.y - a.y) / dt / ROW;
-    }
-    vel = Math.max(-FLICK_CAP, Math.min(FLICK_CAP, vel));
-    if (Math.abs(vel) > 0.02) {
-      mode = 'coast';
-    } else {
-      startSnap();
-    }
-    spin();
+    if (!fwd) return;
+    fwd = null;
+    armSettle();
   };
+  frame.addEventListener('pointerup', lift);
+  frame.addEventListener('pointercancel', lift);
 
-  view.addEventListener('pointerup', endDrag);
-  view.addEventListener('pointercancel', endDrag);
+  /* The OS scroller owns drags now (touch-action: pan-y); the drum only answers TAPS - a click
+     on a rung centres it, shortest way, and the rung's own armed switch ticks as it goes. */
+  frame.addEventListener('click', (e) => {
+    const hit = e.target instanceof Element ? e.target.closest('.wp-item') : null;
+    if (!hit) return;
+    const a = items.indexOf(hit);
+    if (a < 0) return;
+    clearTimeout(settleT);
+    glide(a);
+  });
 
-  /* First paint belongs to the NEXT frame, after the panel is in the document: the drum centres
-     on view.clientHeight, which is zero until then, and a paint against zero would scatter the
-     rows above the viewport for a frame. */
-  requestAnimationFrame(paint);
-  return view;
+  view.addEventListener('scroll', () => {
+    if (virgin) { virgin = false; styleDrum(); return; }
+    styleDrum();
+    sync(posAt());
+    armSettle();
+  }, { passive: true });
+
+  /* First paint belongs to the NEXT frame, after the panel is in the document: scrollTop cannot
+     be set on an unmounted scroller, and the strip must open with the current value centred,
+     not with copy zero at the top. The positioning scroll event is swallowed by the virgin
+     flag - a rest that happens before the hand arrived would close a transient wheel. */
+  requestAnimationFrame(() => {
+    view.scrollTop = topOf(ANCHOR * N + startIndex);
+    styleDrum();
+    spec.onFrame?.(posAt() - ANCHOR * N);
+  });
+  drumKill = () => { clearTimeout(settleT); cancelAnimationFrame(raf); };
+  return frame;
 }
+
   document.body.appendChild(back);
   root = back;
 

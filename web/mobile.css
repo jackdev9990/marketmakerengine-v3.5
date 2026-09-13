@@ -1747,22 +1747,32 @@
   .wp-back.wp-out { opacity: 0; transition: opacity .22s var(--ease); }
   .wp-back.wp-out .wp-panel { transform: scale(.96); transition: transform .22s var(--ease); }
   @keyframes wp-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+  /* 20i, THE DRUM IS THE OS SCROLLER: overflow + scroll-snap mandatory - the phone's own
+     momentum, detents and refresh rate - and the cylinder is painted on top from scroll
+     events. The frame wraps the scroller so the centre marker never scrolls and never fades. */
+  .wp-frame { position: relative; }
   .wp-view {
     position: relative;
     height: 238px;          /* five rows - tighter window, the barrel fills the panel */
-    overflow: hidden;
-    touch-action: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scroll-snap-type: y mandatory;
+    touch-action: pan-y;
     perspective: 620px;     /* closer eye - the curve reads, not just the fade */
     cursor: grab;
+    scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
     mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 76%, transparent);
   }
-  .wp-band { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .wp-view::-webkit-scrollbar { display: none; }
+  /* The band is the strip now: every rung in flow, with (238 - 44) / 2 = 97px of padding so
+     the first and last can reach the centre. KEEP THE 97 in step with PAD in wheel-picker.js. */
+  .wp-band { position: relative; padding: 97px 0; }
   .wp-item {
-    position: absolute;
-    left: 0;
-    right: 0;
+    position: relative;
     height: 44px;
+    scroll-snap-align: center;
     display: flex;
     align-items: center;
     justify-content: center;

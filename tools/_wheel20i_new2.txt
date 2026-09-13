@@ -1,0 +1,82 @@
+  /* A TAP ON A ROW is a request to centre it: an eased write of scrollTop, the old snap's tau
+     grown with distance so a tapped neighbour glides in like the clock's own picker. Each
+     write fires scroll, which re-arms the settle - the rest machinery needs no special case. */
+  const glide = (absIdx) => {
+    cancelAnimationFrame(raf);
+    targetTop = topOf(absIdx);
+    const from = view.scrollTop;
+    glideT = Math.min(300, Math.max(80, Math.abs(targetTop - from) / ROW * 90));
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = 1 - Math.exp(-(t - t0) / glideT);
+      view.scrollTop = from + (targetTop - from) * k;
+      if (Math.abs(targetTop - view.scrollTop) < 0.5) {
+        view.scrollTop = targetTop;
+        styleDrum();
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  };
+
+  /* TRUSTED vs FORWARDED. A real finger: mark it, so the rest waits for the lift. The chip's
+     second surface (wheelForward) arrives as synthetic pointer events - untrusted - and drags
+     the strip by writing scrollTop, since a synthetic gesture moves no native scroller. */
+  frame.addEventListener('pointerdown', (e) => {
+    virgin = false;
+    clearTimeout(settleT);
+    cancelAnimationFrame(raf);
+    if (e.isTrusted) { touching = true; return; }
+    fwd = { lastY: e.clientY };
+  });
+  frame.addEventListener('pointermove', (e) => {
+    if (!fwd || e.isTrusted) return;
+    const dy = e.clientY - fwd.lastY;
+    fwd.lastY = e.clientY;
+    view.scrollTop -= dy;
+  });
+  const lift = (e) => {
+    if (e.isTrusted) {
+      if (!touching) return;
+      touching = false;
+      armSettle();
+      return;
+    }
+    if (!fwd) return;
+    fwd = null;
+    armSettle();
+  };
+  frame.addEventListener('pointerup', lift);
+  frame.addEventListener('pointercancel', lift);
+
+  /* The OS scroller owns drags now (touch-action: pan-y); the drum only answers TAPS - a click
+     on a rung centres it, shortest way, and the rung's own armed switch ticks as it goes. */
+  frame.addEventListener('click', (e) => {
+    const hit = e.target instanceof Element ? e.target.closest('.wp-item') : null;
+    if (!hit) return;
+    const a = items.indexOf(hit);
+    if (a < 0) return;
+    clearTimeout(settleT);
+    glide(a);
+  });
+
+  view.addEventListener('scroll', () => {
+    if (virgin) { virgin = false; styleDrum(); return; }
+    styleDrum();
+    sync(posAt());
+    armSettle();
+  }, { passive: true });
+
+  /* First paint belongs to the NEXT frame, after the panel is in the document: scrollTop cannot
+     be set on an unmounted scroller, and the strip must open with the current value centred,
+     not with copy zero at the top. The positioning scroll event is swallowed by the virgin
+     flag - a rest that happens before the hand arrived would close a transient wheel. */
+  requestAnimationFrame(() => {
+    view.scrollTop = topOf(ANCHOR * N + startIndex);
+    styleDrum();
+    spec.onFrame?.(posAt() - ANCHOR * N);
+  });
+  drumKill = () => { clearTimeout(settleT); cancelAnimationFrame(raf); };
+  return frame;
+}

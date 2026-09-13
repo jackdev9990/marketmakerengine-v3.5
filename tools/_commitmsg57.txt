@@ -1,0 +1,39 @@
+wheel: the drum is the OS scroller now (20i)
+
+Owner: "still scroll has no vibration and its not as smooth as theirs".
+
+The vibration half is settled platform truth: iOS gives web pages no haptic
+channel mid-gesture - navigator.vibrate has never existed on iOS Safari and
+nothing in iOS 26 changes it; the only tick a page can trigger is the native
+switch activation behind a REAL tap on a label (the close-icon channel, armed
+on every rung since 20g3). A drag or flick crosses rungs but cannot tick on an
+iPhone; Android still pulses every rung via pulse(25).
+
+The smoothness half was ours to fix. The 19o-20g drum was a JS simulation -
+pointermove wrote a position, a rAF loop painted it, coast and snap were
+hand-tuned exponentials - and pointer events arrive at 60Hz on an iPhone even
+on ProMotion, while the pickers he compares it to scroll in the OS compositor
+at the panel's full rate. So the barrel is the scroller itself now:
+
+- the strip of rungs is real content in an overflow view (touch-action: pan-y);
+  the momentum, rubber-banding and refresh rate are the phone's own;
+- scroll-snap-type mandatory gives UIPickerView detents; probe measures the
+  landed rung at gap 0px from the crosshair;
+- the cylinder - arc pull, tangent tilt, cosine-cubed ink - is painted on top
+  from scroll events; layout is the position, style is only the costume;
+- small drums loop as a repeated strip (REPEAT ~520 rows of headroom, so a
+  violent flick never sees a seam) and re-anchor to the middle copy at every
+  rest; a catalogue (N > 60) scrolls linear like the list it is;
+- taps still tick and centre the tapped rung (click -> eased scrollTop); the
+  chip's forwarded second-surface drag writes scrollTop and the rest machinery
+  heals any snap shortfall (programmatic scrolls do not always re-engage
+  detents); transient wheels rest ~90ms after the lift and fade ~440ms after.
+
+Contracts unchanged: openWheelPicker/closeWheelPicker/isWheelOpen/wheelForward,
+onSync per crossing, onFrame continuous, onSettle on index change at rest,
+onIdle at rest, armed rungs, Android pulses. Probe tools/_wheelshot.mjs updated
+to the faster lifecycle: full pass, 0 page errors, both contexts.
+
+Stamps: app.js import wheel-picker w, chart.html app cj. mobile.css needs none
+(served no-cache). Deploy gotcha re-learned: scp of web/lib files must name the
+lib/ path - a flat scp lands a dead copy beside lib/ and the old engine runs.
