@@ -1,5 +1,43 @@
 # liquiditycharts.xyz - where things stand, 2026-09-13 (replay audit 20l: the present withheld everywhere)
 
+# 20m - the drum stops paying iOS's 3D tax (owner retest of 20i: "still not smooth, hard to scroll with a finger")
+
+## State
+- Stamps: app cm->cn (`/app.js?v=20260913cn`), wheel-picker w->x (app.js import `?v=20260913x`),
+  mobile.css unchanged protocol (no-cache, no stamp). Head `331a199`. md5 local==VPS all four files.
+- 20i made the strip a real OS scroller, but four taxes still sat on it:
+  1. `perspective: 620px` sat ON `.wp-view` - the scroller itself was a 3D rendering context,
+     re-projecting every rung per compositor frame, and iOS pays its native momentum for that.
+     Perspective now rides EACH rung (`perspective(620px)` first in the rung's transform string):
+     the scroller stays 2D, the cylinder looks identical (verified, _mrk/wheel-01-period.png).
+  2. `will-change: transform, opacity` on EVERY `.wp-item` - the looped strip is ~520 rungs
+     (REPEAT=ceil(520/N)), i.e. a 500-layer promotion and compositor cliff. Gone: the ~9 rungs
+     styleDrum touches promote themselves via their 3D transforms. (The one will-change left in
+     mobile.css is line 1906, the watchlist swipe row - correct, untouched.)
+  3. `transition: font-size` on `.wp-item` - animating font-size RELAYOUTS TEXT, so every centre
+     change mid-flick paid a reflow on two rungs. Removed; instant swap like the reference picker.
+  4. `.wp-view` was the ONLY scroller in mobile.css without `-webkit-overflow-scrolling: touch`,
+     inside the wp-pop scale-animated panel (a classic WebKit momentum-killer combo). Restored.
+
+## Gotchas this round
+- NEVER batch the md5 verify in the same run_commands batch as the scp: the batches run in
+  PARALLEL, the check raced the transfer, read the old files, and looked like a failed deploy.
+  Deploy, then verify, in separate turns.
+- `verify:css` and `verify:refs` exit 1 on a CLEAN tree (checked via stash): refs' sole finding
+  is settings.js calling zoom() unimported. They only matter when their output CHANGES.
+- audit-mobile / _wheelshot run against a static serve of web/ on :8080 (root -> chart.html,
+  no-cache headers); /api 404s locally are env noise, and data-dependent probe sections (symbol
+  wheel rows/art, snap-gap timing) only complete against the real stack.
+- PSReadLine garbles on huge here-strings (ArgumentOutOfRangeException echo noise) but the
+  script still runs - check for the script's own output, not the console's.
+
+## Verified
+- Local static serve: wheel opens, spins, tap-applies; transient lifecycle true; 0 JS errors.
+- Prod full pass: snap gap 0px; centred value applies; symbol wheel 520/520 rows + 390 art;
+  tap-pick applies; empty-watchlist case clean; 0 page errors (tools/_wheelshot.mjs).
+
+
+
 # 20l - orderflow replay audit + three future-leak fixes + the outage pill stands down in history
 
 ## State
