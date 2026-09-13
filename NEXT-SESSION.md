@@ -17,7 +17,7 @@
   "Replay from here" via right-click, scrubbed to 885/2208, played at 600x - delta clusters,
   VWAP Day, CVD, Volume, Trade Count, OI 482M, NL/NS, FPBS (Volume/Delta/CVD rows), POC/VA,
   naked POC, day levels, CPL/CPR, markers, rekt/big-trade marks ALL render as-of the cursor,
-  zero bars right of it, 0 page errors. Probe: tools/_replayaudit.mjs (root, not shipped).
+  zero bars right of it, 0 page errors. Probe: tools/_replayaudit.mjs (committed to the repo this round, with the two leak patch scripts).
 - **FOUR FIXES, three of them future leaks** (tools/_leak20l.mjs, one-shot patch script, root only):
   1. The tape SSE handler had NO replay gate - live prints streamed into the tape panel and
      the live-flow buffer DURING a historical run. Now `if (Replay.isOn()) return;` after
@@ -31,6 +31,12 @@
      screen through a whole replay: feeds keep running for the return-to-now, but their
      freshness ladder judged a chart that cannot be live. Stale guard now stands down when
      `Replay.isOn() || S.date !== todayUtc()`.
+- **The transport itself verified native on prod** (post-round follow-up): an element shot with
+  the pointer parked neutral - bare glyph verbs, the speed a verb with NO box (computed border
+  AND background transparent on every .rb-btn), drawn scrubber, time-first readout; the speed
+  menu rows carry the wall-clock captions (600x = 1.5s a bar on 15m, 5000x = 5.6 bars/s). The
+  "boxed pick" in the round's screenshot was the tooltip plate sitting beside it, misread.
+  Probe: tools/_rbshot20l.mjs (workspace scratch). All five web files md5-identical repo==VPS.
 - **What is SHOWN belongs to the TAB** (the round's big rediscovery): visibility flags live on
   the tab record `t.shown` (TAB_SHOWN = INDICATORS+RAIL paths, chrome.js), and a tab with no
   `shown` gets SHOWN_DEFAULTS - so seeding orderflow.settings.v7 alone is INVISIBLE (and the
