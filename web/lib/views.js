@@ -24,10 +24,6 @@ export const VIEWS = [
      so `view` is only the step a tab stops on while it is still asking which instrument. */
   { action: 'liqmapView', view: 'liqmap', icon: 'vwap', label: 'Liquidation map',
     hint: 'Where the Hyperliquid ladder sits, on the chart' },
-  /* THE EXCHANGE DOOR. HyperDiscipline's /trade face ported in: live Hyperliquid data, the
-     discipline ticket, and the guarded handoff to HD's own app for anything that routes. */
-  { action: 'tradeView', view: 'trade', icon: 'zap', label: 'Trade',
-    hint: 'The Hyperliquid ticket with HD guardrails' },
   { action: 'bookView', view: 'book', icon: 'dom', label: 'DOM',
     hint: 'The resting ladder and the tape, any pair you pick' },
   /* THE ONE ROW HERE THAT IS NOT A VIEW. TPO Flow opens a CHART wearing the reference's TPO
