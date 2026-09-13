@@ -131,6 +131,9 @@ export function showNewTab(handlers, initial) {
   else if (initial === 'liqmap') started = stepLiqmap(handlers);
   else if (initial === 'flows') started = stepFlows(handlers);
   else if (initial === 'book') started = stepBook(handlers, true);
+  /* `bookPick` is the DOOR spelling (chromeApi.action('bookView') - the phone's view sheet and
+     the hub's DOM row): the tab is brand new, so the instrument is asked, not inherited. */
+  else if (initial === 'bookPick') started = stepBook(handlers);
   else if (initial === 'watchlist') started = stepWatchlist(handlers);
   /* `news` is the whole wire; `news:crypto` is the same view opened on one category, which is how
      a "Crypto News" cell differs from a "News" cell without being a second implementation. */
@@ -301,9 +304,11 @@ function step1(handlers) {
 }
 
 /* The DOM, given the whole cell. It needs an instrument the way the chart does, and it asks for
-   one EVERY time - a new DOM tab must never spawn on whatever pair the chart it was born from
-   was wearing: pick the pair, then the ladder mounts. (A tab RESTORED from a save renders
-   straight away - its instrument was already chosen; re-asking would be a chooser in the way.)
+   one EVERY time the door opens it fresh - a new DOM tab must never spawn on whatever pair the
+   chart it was born from was wearing: pick the pair, then the ladder mounts. (A tab RESTORED
+   from a save arrives as `book` and renders straight away - its instrument was already chosen;
+   re-asking would be a chooser in the way. The DOOR arrives as `bookPick` - see
+   openNewTabPage - and that is the ask the owner asked for: venue pills first, then the pair.)
    Picking renames the tab to the instrument - "BTCUSD Bybit" - which is the name that sticks. */
 async function stepBook(handlers, picked = false) {
   clearSteps();

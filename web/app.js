@@ -66,7 +66,7 @@ import { recenterWindows } from './lib/window.js';
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
-import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907al';
+import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907am';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260905a';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
@@ -10212,7 +10212,14 @@ function openNewTabPage() {
      done. Without this a reload landing on a view tab kept the skeleton over a finished page. */
   bootDone();
   /* An explicit door wins; otherwise the tab's own saved view - the reload path. */
-  const initial = pendingNewTabView ?? activeTab().view;
+  let initial = pendingNewTabView ?? activeTab().view;
+  /* THE DOM DOOR ASKS (owner 20s). An explicit open of the book lands on the instrument picker -
+     venue pills (Bybit / Hyperliquid / ...) plus search - with the chart's own pair only seeding
+     it, never answering it. The RELOAD spelling (`book`, from the tab's own saved view) keeps
+     mounting straight: that tab already chose its instrument, and a chooser in the way of a
+     reload is exactly what the stepBook memo forbids. The two arrive here indistinguishable
+     only because the door and the reload both say "book" - so the door says "bookPick". */
+  if (initial === 'book' && pendingNewTabView === 'book') initial = 'bookPick';
   pendingNewTabView = null;
   showNewTab({
     /* The liquidation feed names the wallet that took each one; the inspector is already built,

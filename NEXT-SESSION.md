@@ -1,4 +1,56 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20r: the DOM reaches 80k+ - ALL BOOKS pill + agg band ±5%)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20s: the DOM door asks venue+pair; 20r: reach 80k+)
+
+# 20s - the DOM door asks instrument first (owner: "why isnt there an instruments menu before so i can choose either bybit or hl or other exchange to view the dom on a specific pair?")
+
+## State
+- Head `21a015c` + 20s commit. Changed: web/lib/newtab.js (al -> am stamp), web/app.js
+  (chart.html app stamp ct -> cu), web/chart.html. Deployed, md5 x3 local==VPS.
+
+## The bug
+- The phone's + -> DOM door pushed a fresh tab and called openNewTabPage, whose
+  `initial = pendingNewTabView ?? activeTab().view` was 'book' in BOTH cases - the explicit
+  door AND the reload of a saved DOM tab. newtab.js served both with
+  `stepBook(handlers, true)` = picked=true = skip the instrument ask, mount straight on the
+  chart's pair. The app's own comment ("the picker ALWAYS asks which pair before the ladder
+  mounts") was already a lie on the phone.
+
+## Fix
+- openNewTabPage: an explicit book door (pendingNewTabView === 'book') now spells the initial
+  `bookPick`; the reload spelling stays `book`.
+- newtab.js: `bookPick` -> stepBook(handlers) (picked=false -> hint + openInstrumentPicker),
+  `book` -> stepBook(handlers, true) (restore, mounts straight). The picker IS the chooser the
+  owner asked for: on the phone it is the `.ipp-root` sheet - search + category tabs + rows
+  that NAME THE VENUE ("BTCUSD Inverse perpetual - Bybit perp", "BTC Perpetual - Hyperliquid");
+  desktop gets the .ip-root variant with venue pill buttons. Cancel returns to the tiles.
+- Desktop step1 DOM row was already ask-first (stepBook(handlers)) - unchanged.
+
+## Verify
+- tools/_probe20s.mjs (KEPT), iPhone 13 CDP on prod:
+  1. + -> DOM row -> picker appears with rows naming BOTH venues (bybit rows + hyperliquid
+     rows for BTC) - OK;
+  2. pick the "BTC - Hyperliquid" row -> ladder mounts, head "BTC hyperliquid" - OK;
+  3. reach pill flips combine on the HL ladder - OK;
+  4. regression: a SAVED DOM tab (fresh:true + view/symbol/venue in tabs.v2) reloads straight
+     into "BTCUSD bybit", no picker - OK. 0 page errors. Screenshots
+     tools/_mrk/s45-20s-picker.png, s45-20s-hl-ladder.png, s45-20s-hl-combined.png.
+
+## Gotchas
+- The phone picker is .ipp-root (search .ipp-input, rows .IPROW, filter-sheet rows are
+  .ips-row - different thing); desktop is .ip-root (.search, .ip-row).
+- The list only fills once the catalogue lands; on a cold profile rows appear ~1-2s after the
+  sheet - poll, don't read once.
+- A saved DOM tab keeps fresh:true FOREVER (the picker writes the instrument without clearing
+  it, app.js ~10238) - that flag is what makes the reload mount straight instead of re-asking.
+
+## Open
+- Owner retests stack: 20s (chooser), 20r (DOM reach), 20q (wheels), 20p (/trade gone), 20o
+  (automarker split), 20n (blank touch), 20m (drum feel), 20l (replay).
+- Single-venue reach stays the venue's cap by design (Bybit ~2% above the touch); ALL BOOKS
+  is the far answer, agg band now ±5%. If he wants wider still, aggBook BAND is the one
+  constant (HL itself reaches ±25%).
+- Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
+- Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
+  HD door = link to the real app if it ever redeploys.
 
 # 20r - the DOM sees further up (owner: "also on DOM can u add so i can see firther like up cause i wanna see limits orders at 80k+ which its not letting me see rn")
 
