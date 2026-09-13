@@ -1,5 +1,47 @@
 # liquiditycharts.xyz - where things stand, 2026-09-13 (replay audit 20l: the present withheld everywhere)
 
+# 20n - the touch chart is blank (owner: holding a finger to navigate "spawns the cursor")
+
+## State
+- Stamps: app cn->co (`/app.js?v=20260913co`), lib stamps untouched. Head `0654e1a`.
+  md5 local==VPS (app.js + chart.html).
+- What he was fighting: the 19v-20c touch-cross CONTROLLER. A 320ms hold deployed the readout
+  crosshair mid-navigation (slow pans cross the hold threshold), the gesture then carried the
+  cross instead of the chart, and on lift the cross PARKED permanently (re-armed on every
+  dropCursor, retired only by a fast tap) - so dashes kept appearing on every navigation.
+- REMOVED OUTRIGHT, per his ask ("remove it so it's blank"): the hold-deploy, the readout
+  carrier (absolute + relative/pinned), the park, the tap-retire, the re-arm, crossGrab,
+  cancelHold/HOLD_MS/HOLD_SLOP, __pinState. And the real pan-time spawn: pointermove set
+  `S.cursor` unconditionally BEFORE the drag branch returned - now gated
+  `if (e.pointerType !== 'touch')`, so a mouse keeps its hover crosshair, a finger never has one.
+- UNCHANGED: pan, flick-glide, rubber-band, pinch zoom, time/price axis drags, long-press doors
+  (the phone's alerts/Bar replay live in the more-sheet and never needed the cross), desktop
+  crosshair + the + alert button on the price tag.
+
+## Cost to flag to the owner
+- The phone loses the hold-to-aim crosshair: no live price/time readout under the finger, and
+  the more-sheet alert dialog prefills the last traded price rather than the finger's level
+  (the hold was what recorded S.menuAt/S.menuBar). He chose blank; if he wants aiming back it
+  should return as an EXPLICIT door, not a gesture side effect.
+
+## Verified
+- tools/_touch20n.mjs (replaces _probe20c.mjs): real CDP touch on prod - hold deploys nothing,
+  pan deploys nothing early/mid, lift parks nothing, chart provably moved (canvas hash), bare
+  hold-and-lift parks nothing, 0 page errors. Local static serve runs the same probe with the
+  pan assertion degraded (no /api -> empty chart): remove `.boot-plot` AND `#boot` veils first,
+  they eat the touches.
+- verify:mobile fails 28 checks against prod - IDENTICALLY on the pre-round tree (baselined via
+  stash): pre-existing since the 20j/20k phone-bar reshapes, not this round. A future round
+  should either fix the gate or re-baseline it; today it proves nothing.
+
+## Gotchas this round
+- pointermove's `S.cursor = {x,y}` sits BEFORE the drag/pinch/timeDrag branches, which return
+  AFTER it - reading the file top-down suggests the drag branch guards it; it does not.
+- The boot skeleton on a data-less serve is TWO layers: `.boot-plot` and `#boot` - probes must
+  remove both or touches silently vanish.
+
+
+
 # 20m - the drum stops paying iOS's 3D tax (owner retest of 20i: "still not smooth, hard to scroll with a finger")
 
 ## State
