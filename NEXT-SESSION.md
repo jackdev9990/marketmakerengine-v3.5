@@ -1,4 +1,167 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (automarker split 20o: name at the dash's left end, price alone on the axis)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20r: the DOM reaches 80k+ - ALL BOOKS pill + agg band ±5%)
+
+# 20r - the DOM sees further up (owner: "also on DOM can u add so i can see firther like up cause i wanna see limits orders at 80k+ which its not letting me see rn")
+
+## State
+- Head `daa6aa0` + 20r commit. Changed: web/lib/dom-ladder.js (repo+VPS, md5 match
+  01a5ac6b98090276518b88b8edddaab7), VPS src/live/aggBook.ts + service restart. No stamp roll
+  (dom-ladder is imported unversioned under no-cache). tools/_probe20r.mjs,
+  tools/_domreach20r.mjs kept.
+
+## The diagnosis (measured, not guessed)
+- The single-venue ladder is exactly as far as the venue publishes. Bybit inverse: socket 200
+  levels at the touch + the REST seed (limit=1000, 30s) - together only +2.15% above the touch.
+  Measured on prod: best ask 77,313, ask edge 78,977, ZERO asks >= 80,000 in the served book.
+  80k is +3.5% out: past the edge of the world, not a UI clamp.
+- The merged book (venue=combined&coin=BTC: bybit + hyperliquid 4-tier, HL reaches ±25%) had
+  the answer but (a) aggBook clipped it to BAND 0.03 - hi 79,300, still short - and (b) its
+  only switch was the ladder context menu's "All exchanges combined" row, and a phone has no
+  right-click. That is the "its not letting me see rn".
+
+## Fixes
+1. VPS src/live/aggBook.ts: `const BAND = 0.03` -> `0.05`, systemctl restart liquiditycharts.
+   Combined book now spans ±5% (step still 20): hi 81,000 with real resting asks
+   80,000x420 and 81,000x118.
+2. web/lib/dom-ladder.js: THE REACH PILL - a canvas-drawn button at the ladder header's right
+   edge, label = the state ("THIS BOOK" / "ALL BOOKS", active = teal fill). Tap toggles
+   domWin.combine, drops the held book state (st.book/st.agg/st.bookAt = null/0) and calls
+   startStreams() - the same resets the menu row does. Hit region st.reachPill is stashed on
+   every header paint; pointerdown returns before the pan gesture arms; pointermove gives it
+   the pointer cursor. The spread/inside text moved left of it (ladderW-8-84) so nothing
+   overlaps.
+
+## Verify
+- tools/_probe20r.mjs (KEPT) on prod, iPhone 13 CDP:
+  1. combined stream sampled 6s: band 0.05, max hi 81,000, asks>=80k x2 - OK;
+  2. + (.mtabs-add) -> DOM row (.msheet-row) -> ladder mounts straight on the chart's
+     instrument (the phone skips the picker), header shows THIS BOOK pill - OK;
+  3. tap at the header's right edge flips domWin.combine false -> true (settings.v7 is FLAT:
+     s.domWin.combine) - OK;
+  4. drag pans up through price: 88,800-98,000 rows, "inside 20.0" basis line, honest dashed
+     "hyperliquid ends" marker at the coverage edge; "Back to price" re-arms follow - OK.
+  0 page errors. verify:domstep green. Screenshots tools/_mrk/s44-20r-dom-this.png,
+  s44-20r-dom-all-panned.png.
+
+## Gotchas (paid for this round)
+- The phone's DOM view mounts as .bookview (canvas .ladder-cv), NOT inside .newtab; the
+  + / msheet / ladder flow never opens .ip-root on the phone.
+- The tab strip (.mtabs-add) does not build on a plain fresh boot of chart.html - boot
+  chart.html?view=book&symbol=...&venue=... (the app reads view/symbol/venue from the query,
+  app.js ~12031) and the strip appears.
+- The msheet slides in: read row rects only ~900ms after it appears, or you tap where the row
+  WAS. The ladder here is FULL WIDTH (no tape pane split), so the pill lives at
+  x = rightEdge - 8 - 76, not at 0.66*width.
+- playwright page.screenshot died mid-run ("browser closed") twice; CDP
+  Page.captureScreenshot + writeFileSync is the reliable shot.
+- The DOM pill tap must be ON the canvas (elementFromPoint: CANVAS.ladder-cv) - sweep offsets
+  from the right edge, not guessed fractions.
+
+## Open
+- Owner retests stack: 20r (DOM reach), 20q (wheels), 20p (/trade gone), 20o (automarker
+  split), 20n (blank touch), 20m (drum feel), 20l (replay).
+- Single-venue reach stays the venue's cap by design (Bybit ~2% above the touch); ALL BOOKS
+  is the far answer, agg band now ±5%. If he wants wider still, aggBook BAND is the one
+  constant (HL itself reaches ±25%).
+- Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
+- Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
+  HD door = link to the real app if it ever redeploys.
+
+# 20q - the wheel chips (owner: "scroll on ticks and timeframe and pairs is still weird... i cant scroll it easily, its hard to engage it, i have to click it first to pop up menu and then can scroll - fix so its more easy to use and no vibrations and it moves left to right in the lower tab which i explicitly said not to make it do")
+
+## State
+- Stamps: app ct (`/app.js?v=20260913cs` -> ct same round), mobile.css bb, wheel-picker z,
+  chart __REL cm. Head `daa6aa0`. md5 local==VPS x4 (app.js, chart.html, mobile.css,
+  lib/wheel-picker.js).
+
+## Three real defects under the complaint (all found by instrumentation, all fixed)
+1. THE DETENTS ATE THE SCRUB (the "cant scroll it / hard to engage"). Since 20i the drum is an
+   OS scroller with scroll-snap MANDATORY; Chrome re-snaps every small programmatic scrollTop
+   write to the nearest rung. The 19q chip-door drives the drum with forwarded per-event
+   writes of a thumb's few px - none ever crossed a detent: a slow drag moved NOTHING, only a
+   hard flick did. PROOF: setter ran 6x, position identical. FIX: a forwarded (chip) drag
+   suspends the detents (`view.style.scrollSnapType = 'none'`), the lift restores them and the
+   rest's own healing write lands the nearest rung. Strip follows the finger 1:1. A real
+   finger ON the drum keeps the native detents (OS owns that gesture).
+2. THE BAR SLID LEFT-RIGHT (his 20b ban, still broken). pan-y on the chips does not bind
+   ancestors - the touch bubbles and the ROW's own scroller claimed sideways drifts; the old
+   door even elected direction and handed horizontals to the bar deliberately. FIX:
+   touch-action NONE on #symBtn/#tfBtn/.mb-scroll .stepper (mobile.css 618) + the door claims
+   ANY drag past 6px, whichever way it leans, and preventDefaults from there.
+3. THE TICK TAP WAS DEAD. At rest the tick stepper permanently wears wp-rest-host (the mini
+   rest drum), which makes #tickVal visibility:hidden - every tap's target was the stepper
+   div, and the click guard ("target must be inside the value input") always bailed. FIX: a
+   tap anywhere on the chip opens, EXCEPT the +/- buttons (.ctl.tiny inside clickNode).
+
+## Plus: NO VIBRATIONS (owner asked them off outright)
+- wheel-picker.js: pulse(), armHapticClose(), tickNative() hidden-switch factory, the armed
+  rungs - ALL removed; the sync() crossing no longer pulses. The wheel is silent. haptics.js
+  stays (other features still use it).
+
+## Verify
+- tools/_probe20q.mjs (KEPT) on prod, isolated seeded pages (favourites + catalogue seeded via
+  orderflow.favourites.v1 / orderflow.catalogue.v1 - a fresh profile's pair drum is one "No
+  saved pairs yet" rung, so seed or there is nothing to scrub):
+  1. SIDEWAYS-LEANING drag on #tfBtn (dx>dy, the exact gesture 19q handed to the bar): wheel
+     born mid-gesture, 15m -> 10m, .mb-scroll scrollLeft 0, vibes 0 - OK;
+  2. vertical drag on #symBtn: BTCUSD -> LINKUSD, bar 0, vibes 0 - OK;
+  3. tap on #tickVal: sticky wheel opens, tap outside closes, vibes 0 - OK; 0 page errors.
+- DEBUG GEMS: a slow drag's writes were provably eaten by the snapper (setter-count vs frozen
+  scrollTop); a 3-pair drum + a 144px drag lands back on the same value mod 3 (use >=8 pairs
+  when probing); .wp-item textContent includes the logo mark's initials ("BT"+"BTCUSD").
+
+## Open
+- Owner retests stack: 20q (wheels), 20p (/trade gone), 20o (automarker split), 20n (blank
+  touch), 20m (drum feel), 20l (replay).
+- Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
+- Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
+  HD door = link to the real app if it ever redeploys.
+
+# 20p - /trade removed (owner: "thats not the exchange i wanted, i want the one we previously built on hyperdiscipline in here, not a reconstructed version - find it, or if you cant find access to it, skip it and remove /trade")
+
+## State
+- Stamps: app cq (`/app.js?v=20260913cq`), mobile.css ba, newtab al, chart __REL cm. Head `e7104f8`.
+  md5 local==VPS x5 (app.js, chart.html, lib/newtab.js, lib/views.js, mobile.css).
+  lib/trade-view.js DELETED repo + VPS.
+
+## The verdict on "the real one"
+- FOUND: C:/Users/elias/HyperDiscipline - full local copy (src React trade terminal, backend
+  monorepo, docs, even a dist/ build). Access was never the problem.
+- BUT the real terminal cannot run on liquiditycharts.xyz today:
+  1. its API base `dev-api.hyperdiscipline.xyz` is DOWN (HTTP 522, Cloudflare origin unreachable);
+  2. hyperdiscipline.xyz itself now serves only a WAITLIST LANDING: "The product is being rebuilt
+     and is closed to new accounts";
+  3. wallet auth is Privy, domain-locked to HD's own origin - it would not connect from here.
+- A broken shell of the dist is not "the one we built", so per his explicit fallback the
+  RECONSTRUCTION (20k's trade-view.js) was removed instead. If HD ever redeploys with a live API,
+  the honest door is a link/redirect to the real app, not another port.
+
+## What was cut
+- lib/trade-view.js (18.7KB reconstruction) - deleted.
+- lib/newtab.js: VIEW_MODULE.trade, VIEW_CLOSER.trade, stepTrade(), the initial==='trade' branch.
+- lib/views.js: the Trade entry (every door - desktop "+", hub sheet, phone view bar - reads VIEWS).
+- mobile.css: the whole .hdtv-* block (was lines 2487-2558, ran to EOF).
+- app.js: hub gradient CTA `id==='trade'` goes back to the DOM (bookView) - its pre-20k target;
+  the 'tradeView' name-check + view-map entries dropped.
+- UNTOUCHED: the chart's OWN trade column (tradeBtn, lib/trade/panel.js, trade.css,
+  ticket-hd.css) - that is lc-native order entry, not the HD reconstruction. If the owner also
+  wants THAT gone, it is a separate, bigger cut.
+
+## Verify
+- _probe20p.mjs (KEPT, tools/) on prod: /lib/trade-view.js -> 404; VIEWS table = news, flows,
+  liqmap, book, tpoflow, watchlist, wallet: (no trade); a SAVED tab with view:'trade' boots
+  chart-ready with 0 errors (falls through to the default step); 0 page errors on both boots.
+- GOTCHA (bites again): scp FLATTENS relative subdir args - `scp lib/newtab.js vps:...web/`
+  lands web/newtab.js, NOT web/lib/; the md5 check caught it (remote kept the old lib copy and
+  the stray sat at web root). Always scp into the file's own directory, or full-path the remote.
+- PowerShell here-strings also mangle non-ASCII (the … in newtab.js was silently turned into
+  '.') - write any matching script through the editor tool, not a PS here-string.
+
+## Open
+- Owner retests stack: 20p (/trade gone), 20o (automarker split), 20n (blank touch), 20m (drum),
+  20l (replay).
+- Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
+- Carry-overs: 20k slice 2 (wallet auth -> HD verdicts - MOOT while HD is down/closed), liqmap
+  sweep-universe backend fix, optional phone alert-aim door (20n cost).
 
 # 20o - the automarker split (owner: "automarkers are still merged - should be a dashed line, left end is the label text like DVAH, right side has the price label, not on the chart but on the right side panel")
 

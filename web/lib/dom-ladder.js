@@ -1149,11 +1149,43 @@ export function createLadder(host, api) {
       const gap = ba - bb;
       if (st.agg && gap < 0) {
         ctx.fillStyle = PALETTE.sell;
-        ctx.fillText(`venues cross ${full(-gap, tickDp)}`, snap(ladderW - 8), snap(HEAD_H / 2));
+        ctx.fillText(`venues cross ${full(-gap, tickDp)}`, snap(ladderW - 8 - 84), snap(HEAD_H / 2));
         ctx.fillStyle = PALETTE.inkDim;
       } else {
-        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, snap(ladderW - 8), snap(HEAD_H / 2));
+        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, snap(ladderW - 8 - 84), snap(HEAD_H / 2));
       }
+    }
+    /* -------- THE REACH PILL (20r): how far the ladder sees, as a button --------
+     *
+     * One venue's book reaches what that venue publishes - Bybit stops around two per cent above
+     * the touch, and an owner looking for resting asks at 80k while price trades 77.3k was
+     * looking three and a half per cent out: past the edge of the world, with no way to know it.
+     * The merged book (every venue summed - Hyperliquid alone reaches twenty-five per cent)
+     * already had the answer, but its only switch was a context-menu row, and a phone has no
+     * right-click. So the switch is a pill in the header now: tap it and the whole book swaps.
+     * The state is the label, because a control that says where you are beats one that says
+     * where you might go. */
+    {
+      const combined = !!api.get('domWin.combine');
+      const pw = 76;
+      const ph = 18;
+      const px = ladderW - 8 - pw;
+      const py = (HEAD_H - ph) / 2;
+      st.reachPill = { x: px, y: py, w: pw, h: ph };
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, 9);
+      else ctx.rect(px, py, pw, ph);
+      ctx.fillStyle = combined ? withAlpha(PALETTE.buy, 0.14) : withAlpha(PALETTE.ink, 0.06);
+      ctx.fill();
+      ctx.strokeStyle = combined ? withAlpha(PALETTE.buy, 0.55) : PALETTE.line;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = `600 9px ${PALETTE.uiNum}`;
+      ctx.fillStyle = combined ? PALETTE.buy : PALETTE.inkDim;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(combined ? 'ALL BOOKS' : 'THIS BOOK', px + pw / 2, py + ph / 2 + 0.5);
+      ctx.textBaseline = 'alphabetic';
     }
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = 1;
@@ -1736,7 +1768,9 @@ export function createLadder(host, api) {
     }
     st.hoverX = x;
     st.hoverY = y;
-    cv.style.cursor = seamHit(x) ? 'ew-resize' : 'crosshair';
+    const overPill = st.reachPill && y >= st.reachPill.y && y <= st.reachPill.y + st.reachPill.h
+      && x >= st.reachPill.x && x <= st.reachPill.x + st.reachPill.w;
+    cv.style.cursor = overPill ? 'pointer' : seamHit(x) ? 'ew-resize' : 'crosshair';
     schedulePaint();
   });
 
@@ -1749,6 +1783,20 @@ export function createLadder(host, api) {
   cv.addEventListener('pointerdown', (e) => {
     const r = cv.getBoundingClientRect();
     const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    /* THE REACH PILL is a button, not a pan: a press on it swaps THIS BOOK for ALL BOOKS (the
+       merged venue book - see the server's aggBook) and restarts the stream. Everything held
+       about the old book goes with the switch, exactly as the menu's own toggle does. */
+    if (st.reachPill && y >= st.reachPill.y && y <= st.reachPill.y + st.reachPill.h
+      && x >= st.reachPill.x && x <= st.reachPill.x + st.reachPill.w) {
+      api.set('domWin.combine', !api.get('domWin.combine'));
+      st.book = null;
+      st.agg = null;
+      st.bookAt = 0;
+      startStreams();
+      schedulePaint();
+      return;
+    }
     if (seamHit(x)) {
       st.dragSplit = true;
       cv.setPointerCapture(e.pointerId);
