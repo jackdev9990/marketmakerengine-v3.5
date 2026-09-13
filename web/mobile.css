@@ -2486,3 +2486,76 @@
     opacity: 1;
     box-shadow: 0 10px 24px rgba(0, 0, 0, .55);
   }
+
+/* 20k, THE TRADE VIEW: HyperDiscipline's /trade face. Dark terminal surfaces, ONE cyan accent
+   family (#b2f2fe), HD good #4ade80 / bad #ff7a8a / warn #e8b14d. */
+.hdtv { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg, #0b0d12); padding: 10px 12px 16px; }
+.hdtv-head { display: flex; align-items: center; gap: 10px; padding: 2px 0 10px; }
+.hdtv-brand { font-size: 17px; font-weight: 700; flex: 1; }
+.hdtv-hdchip { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: #b2f2fe; border: 1px solid rgba(178,242,254,.35); border-radius: 999px; padding: 4px 9px; text-decoration: none; }
+.hdtv-mkt { display: flex; align-items: center; justify-content: space-between; padding: 8px 0 10px; }
+.hdtv-coin { display: inline-flex; align-items: center; gap: 5px; background: rgba(255,255,255,.06); border: none; color: var(--ink, #e8e8ea); border-radius: 10px; padding: 7px 11px; font-size: 15px; font-weight: 700; }
+.hdtv-mark { font-family: var(--mono, monospace); font-size: 19px; font-weight: 650; text-align: right; }
+.hdtv-chg { font-size: 11px; text-align: right; color: var(--ink-dim, #8f8e8e); }
+.hdtv-chg.is-up { color: #4ade80; }
+.hdtv-chg.is-down { color: #ff7a8a; }
+.hdtv-ticket { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 10px; display: grid; gap: 9px; }
+.hdtv-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hdtv-seg-btn { height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); background: transparent; color: var(--ink-dim, #8f8e8e); font-size: 14px; font-weight: 700; }
+.hdtv-seg-btn.is-buy.on { background: rgba(74,222,128,.16); color: #4ade80; border-color: rgba(74,222,128,.5); }
+.hdtv-seg-btn.is-sell.on { background: rgba(255,122,138,.14); color: #ff7a8a; border-color: rgba(255,122,138,.5); }
+.hdtv-kinds { display: flex; gap: 6px; }
+.hdtv-kind { flex: 1; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,.1); background: transparent; color: var(--ink-dim, #8f8e8e); font-size: 12px; }
+.hdtv-kind.on { background: rgba(255,255,255,.08); color: var(--ink, #e8e8ea); }
+.hdtv-row { display: flex; align-items: center; gap: 8px; }
+.hdtv-row.off { display: none; }
+.hdtv-row-k { width: 86px; font-size: 12px; color: var(--ink-dim, #8f8e8e); }
+.hdtv-in { flex: 1; height: 36px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.3); color: var(--ink, #e8e8ea); font-size: 14px; padding: 0 10px; min-width: 0; }
+.hdtv-row-unit { font-size: 11px; color: var(--ink-dim, #8f8e8e); }
+.hdtv-snaps { display: flex; gap: 5px; padding-left: 94px; }
+.hdtv-snap { flex: 1; height: 26px; border-radius: 7px; border: 1px solid rgba(255,255,255,.1); background: transparent; color: var(--ink-dim, #8f8e8e); font-size: 11px; }
+.hdtv-snap.on { color: #b2f2fe; border-color: rgba(178,242,254,.5); }
+.hdtv-lev { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hdtv-lev-btn { width: 34px; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: var(--ink, #e8e8ea); font-size: 16px; }
+.hdtv-lev-v { font-family: var(--mono, monospace); font-size: 14px; }
+.hdtv-warn { display: none; border: 1px solid rgba(232,177,77,.4); background: rgba(232,177,77,.08); color: #e8b14d; border-radius: 9px; padding: 7px 9px; font-size: 11.5px; }
+.hdtv-warn.on { display: block; }
+.hdtv-calc { font-size: 11.5px; color: var(--ink-dim, #8f8e8e); font-family: var(--mono, monospace); }
+.hdtv-verdict { border-top: 1px solid rgba(255,255,255,.08); padding-top: 8px; }
+.hdtv-verdict-k { font-size: 10.5px; color: var(--ink-dim, #8f8e8e); margin-bottom: 3px; }
+.hdtv-verdict-v { font-size: 12.5px; }
+.hdtv-verdict-v.is-allow { color: #4ade80; }
+.hdtv-verdict-v.is-warn { color: #e8b14d; }
+.hdtv-verdict-v.is-block { color: #ff7a8a; }
+.hdtv-cta { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 46px; border-radius: 12px; text-decoration: none; gap: 1px; }
+.hdtv-cta.is-buy { background: linear-gradient(180deg, rgba(74,222,128,.92), rgba(34,197,94,.85)); }
+.hdtv-cta.is-sell { background: linear-gradient(180deg, rgba(255,122,138,.92), rgba(240,90,110,.85)); }
+.hdtv-cta > span:first-child { font-size: 15px; font-weight: 800; color: #07130b; }
+.hdtv-cta .hdtv-cta-sub { font-size: 9.5px; color: #07130b; opacity: .75; }
+.hdtv-tape { margin-top: 10px; border: 1px solid rgba(255,255,255,.08); border-radius: 14px; overflow: hidden; }
+.hdtv-ttabs { display: flex; border-bottom: 1px solid rgba(255,255,255,.08); }
+.hdtv-ttab { flex: 1; height: 34px; background: transparent; border: none; border-bottom: 2px solid transparent; color: var(--ink-dim, #8f8e8e); font-size: 12.5px; }
+.hdtv-ttab.on { color: var(--ink, #e8e8ea); border-bottom-color: #b2f2fe; }
+.hdtv-tbody { min-height: 250px; padding: 6px 0 10px; }
+.hdtv-tempty { padding: 18px 12px; text-align: center; font-size: 12px; color: var(--ink-dim, #8f8e8e); }
+.hdtv-book { display: grid; grid-template-columns: 1fr 1fr 1fr; font-family: var(--mono, monospace); font-size: 11.5px; }
+.hdtv-book-k { padding: 3px 12px; color: var(--ink-dim, #8f8e8e); font-size: 10px; text-align: right; }
+.hdtv-book-k:first-child { text-align: left; }
+.hdtv-book-row { display: contents; }
+.hdtv-book-row > span { padding: 3px 12px; text-align: right; }
+.hdtv-book-row > span:first-child { text-align: left; }
+.hdtv-book-row.is-ask > .hdtv-book-px { color: #ff7a8a; }
+.hdtv-book-row.is-bid > .hdtv-book-px { color: #4ade80; }
+.hdtv-book-row.is-ask > span { background: linear-gradient(90deg, transparent calc(100% - var(--depth, 0) * 100%), rgba(255,122,138,.12) 0); }
+.hdtv-book-row.is-bid > span { background: linear-gradient(90deg, transparent calc(100% - var(--depth, 0) * 100%), rgba(74,222,128,.10) 0); }
+.hdtv-book-mid { grid-column: 1 / -1; padding: 5px 12px; border-top: 1px solid rgba(255,255,255,.07); border-bottom: 1px solid rgba(255,255,255,.07); font-weight: 700; }
+.hdtv-trades { display: grid; font-family: var(--mono, monospace); font-size: 11.5px; }
+.hdtv-trade { display: grid; grid-template-columns: 1fr 1fr auto; padding: 3px 12px; }
+.hdtv-trade.is-buy .hdtv-trade-px { color: #4ade80; }
+.hdtv-trade.is-sell .hdtv-trade-px { color: #ff7a8a; }
+.hdtv-trade-tm { color: var(--ink-dim, #8f8e8e); }
+.hdtv-foot { padding: 12px 4px; font-size: 10.5px; color: var(--ink-dim, #8f8e8e); text-align: center; }
+.hdtv-sheet { position: absolute; left: 10px; right: 10px; top: 96px; bottom: 10px; overflow-y: auto; background: var(--bg, #0b0d12); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; z-index: 5; padding: 6px; }
+.hdtv-sheet-row { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 10px; background: transparent; border: none; border-bottom: 1px solid rgba(255,255,255,.05); color: var(--ink, #e8e8ea); font-size: 13px; }
+.hdtv-sheet-row.on { color: #b2f2fe; }
+.hdtv-sheet-px { font-family: var(--mono, monospace); color: var(--ink-dim, #8f8e8e); }

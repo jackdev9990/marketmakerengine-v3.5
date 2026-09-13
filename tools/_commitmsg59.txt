@@ -1,0 +1,23 @@
+20k: the Trade door is HyperDiscipline now (slice 1 - the terminal face)
+
+The hub Trade CTA (and a new Trade row in the view sheet) opens HD's /trade
+face as a first-class view (web/lib/trade-view.js), ported from
+C:/Users/elias/HyperDiscipline (TradeTerminal.jsx + TRADE_DESIGN_PUNCHLIST).
+
+- LIVE Hyperliquid data same-origin: universe from /api/tickers
+  (hyperliquid:linear:*), per-coin mark/prev/vol from /api/hl/ctx - the same
+  reason HD built hl-proxy: a browser cannot POST cross-origin /info.
+- Book + Trades over HL public ws (l2Book arrives as levels [asks, bids] -
+  normalized; trades tape 24 rows).
+- The HD ticket: Buy/Sell, Market/Limit, size with one-tap percent snaps,
+  leverage stepper, stop row with HD's "required within 5 min" warning, the
+  deterministic sl_sanity verdict (wrong side / noise floor / in-line) and the
+  CTA handoff to app.hyperdiscipline.xyz/trade for anything that routes.
+  NO order placement here - HD V1 is advisor, read-only firewall kept.
+- hdCheck() is the single seam where HD's api-gateway verdict lands next slice
+  (needs wallet auth); maxUsd is a ceiling until free collateral reads land.
+
+Probes: _hdtrade.mjs (mount, live mark/chg, 18 book rows, 24 trades, all three
+verdict tones, 0 errors), _hdhub.mjs (hub CTA opens the Trade tab, 0 errors).
+
+STAMPS: chart/app ck->cl, newtab aj->ak, trade-view v=a (new, no-cache next).

@@ -36,11 +36,13 @@ const VIEW_MODULE = {
   book: () => import('./book-view.js'),
   watchlist: () => import('./watchlist-view.js?v=20260907al'),
   news: () => import('./news-view.js?v=20260907o'),
+  trade: () => import('./trade-view.js?v=20260913a'),
 };
 /* What each one is closed with. hideNewTab has to close whatever is open without importing
    anything to find out - a view that was never opened has nothing to close, and importing it in
    order to call its no-op closer would undo the whole point. */
 const VIEW_CLOSER = {
+  trade: 'closeTradeView',
   flows: 'closeFlows',
   wallet: 'closeWalletView',
   book: 'closeBookView',
@@ -52,6 +54,20 @@ const VIEW_CLOSER = {
    nobody awaits, so a throw here is an unhandled rejection and a page that stays blank with the
    reason in a console nobody has open. A chunk that fails says so on the page and can be tried
    again - the cached promise is dropped, so the next press really does re-fetch. */
+/* THE TRADE VIEW: HyperDiscipline's /trade face - live Hyperliquid data, the discipline
+   ticket, and the guarded handoff. The module doc carries the whole plan. */
+function stepTrade(handlers) {
+  clearSteps();
+  if (handlers.onView) handlers.onView('Trade');
+  const hint = el('div', 'newtab-hint', 'Opening the trade terminal…');
+  host.appendChild(hint);
+  viewModule('trade').then((m) => {
+    if (!m || !host) return;
+    hint.remove();
+    m.renderTradeView(host, { onBack: () => step1(handlers) });
+  });
+}
+
 async function viewModule(name) {
   if (!pending.has(name)) {
     pending.set(name, VIEW_MODULE[name]().then((m) => { ready.set(name, m); return m; }));
@@ -131,6 +147,7 @@ export function showNewTab(handlers, initial) {
   else if (initial === 'liqmap') started = stepLiqmap(handlers);
   else if (initial === 'flows') started = stepFlows(handlers);
   else if (initial === 'book') started = stepBook(handlers, true);
+  else if (initial === 'trade') started = stepTrade(handlers);
   else if (initial === 'watchlist') started = stepWatchlist(handlers);
   /* `news` is the whole wire; `news:crypto` is the same view opened on one category, which is how
      a "Crypto News" cell differs from a "News" cell without being a second implementation. */

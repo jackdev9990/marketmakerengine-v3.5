@@ -66,7 +66,7 @@ import { recenterWindows } from './lib/window.js';
    when someone clicks, which is why it survived a full check run. */
 import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
-import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907aj';
+import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907ak';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260905a';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
@@ -9979,7 +9979,7 @@ const api = {
       paintTabs();
       loadBars();
     } else if (name === 'newsView' || name === 'flowsView' || name === 'watchlistView'
-        || name === 'bookView') {
+        || name === 'bookView' || name === 'tradeView') {
       /* ONE DOOR FOR EVERY VIEW, which the phone hub needs and the desktop menu can use too.
        *
        * The map and the tracked-wallet board each grew their own copy of this eight-line dance;
@@ -9994,7 +9994,7 @@ const api = {
        * a DOM for ANOTHER pair is a new tab; a second DOM for the one on screen is a copy. */
       const view = {
         newsView: 'news', flowsView: 'flows', watchlistView: 'watchlist',
-        bookView: 'book',
+        bookView: 'book', tradeView: 'trade',
       }[name];
       const exist = TABS.tabs.findIndex((t) => t.view === view
         && (view !== 'book' || (t.symbol === S.symbol && t.venue === S.venue)));
@@ -11690,7 +11690,8 @@ function openPhoneHub() {
     if (id === 'indicators') return openIndicatorsMenu(chromeApi);
     /* THE HUB'S GRADIENT CTA: the one card the reference paints with colour - the connect/trade
        door. Ours goes to the DOM, the order flow trade surface, the same view the dock reaches. */
-    if (id === 'trade') return chromeApi.action('bookView');
+    /* THE TRADE DOOR IS THE EXCHANGE PANEL NOW: HD's face, not the DOM. */
+    if (id === 'trade') return chromeApi.action('tradeView');
     if (id === 'theme') return $('themeBtn')?.click();
     if (id === 'frvp') return chromeApi.setTool('frvp');
     if (id === 'alerts') return chromeApi.action('addAlert');
