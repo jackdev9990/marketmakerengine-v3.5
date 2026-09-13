@@ -3608,10 +3608,10 @@ function drawLegend(ctx, originX, plotW) {
    * flow - and with the overlay rows under them the top quarter of a 390-point plot read as a
    * control panel. The reference's own app shows one compact line until a finger is down. So at
    * rest the rows fold into one: instrument, period, and the numbers a flow desk reads first -
-   * close, volume, delta. A finger on the chart (crosshair or hold-readout) unfolds the full
+   * close, volume, delta. A finger on the chart (crosshair) unfolds the full
    * lines exactly as they were; lifting the finger folds them back. Desktop is untouched. */
   let head = legendHeadLines();
-  if (PHONE && S.hover == null && !S.cursor && !readout && head.length) {
+  if (PHONE && S.hover == null && !S.cursor && head.length) {
     const close = (head[1] || []).filter((seg) => (seg.pri || 1) === 1);
     head = [[...head[0].filter((seg) => (seg.pri || 1) < 3), ...close, ...(head[2] || []).slice(0, 4)]];
   }
@@ -8254,9 +8254,6 @@ addEventListener('resize', forgetRect);
 addEventListener('scroll', forgetRect, true);
 addEventListener('orientationchange', forgetRect);
 
-const HOLD_MS = 320;
-const HOLD_SLOP = 10;
-let holdTimer = 0;
 /* Dragging the TIME axis zooms, as dragging the price axis rescales.
  *
  * On a mouse the wheel does this and the axis drag is a convenience. On touch there is no wheel,
@@ -8276,24 +8273,12 @@ let timeDrag = null;
  * moment of grab - it shifts WHERE you are pointing, not how far you have moved. */
 const TOUCH_LIFT = 18;
 const liftY = (y, e) => (e && e.pointerType === 'touch' ? y - TOUCH_LIFT : y);
-let readout = null;      // { } while the crosshair is being dragged by a held finger
-/* THE CROSSHAIR THAT STAYS.
- *
- * A hold deploys the cross and its coordinates; that part is old. What a touch chart never had
- * is the half every desktop chart gives for free: the cross STAYS while you go look at
- * something else. His spec, verbatim: hold, deploy, let go - it is still there where the finger
- * left it. Touch down somewhere else and drag - the cross moves, grabbed from wherever the
- * touch landed. A FAST TAP - a short touch that never dragged - retires it. Two fingers still
- * pinch and pan; while a cross is pinned, one finger carries the cross rather than the chart,
- * which is the trade he asked for and a tap undoes in an instant. */
-let pinnedCross = null;  // { x, y } in canvas CSS pixels - where the cross is parked
-let crossGrab = null;    // { x, y, moved } while a finger is down over a pinned cross
-/* Probe surface, same grammar as the other __dbg globals. */
-globalThis.__pinState = () => pinnedCross;
-
-function cancelHold() {
-  if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
-}
+/* 20n, THE TOUCH CHART IS BLANK: no hold, no readout cross, no pinned cross. His words: holding
+ * a finger to navigate "spawns the cursor" - dashed X/Y lines he never asked for, left parked
+ * behind every gesture. A touch now does only what it looks like it does: press, drag, flick -
+ * pan; pinch - zoom; lift - nothing left behind. A mouse keeps its hover crosshair and its + on
+ * the price tag; every phone door (alerts, Bar replay) lives in the more-sheet and never needed
+ * the cross. (Replaces the 19v-20c hold/park controller outright.) */
 
 let glide = null;
 let samples = [];
@@ -8313,10 +8298,6 @@ let pinch = null;
  * healthy close every slot is already null and this is a handful of writes - the cost is the
  * safety, not the other way around. Dispatched from lib/window.js's phone sheet close. */
 addEventListener('lc:gesture-reset', () => {
-  cancelHold();
-  readout = null;
-  pinnedCross = null;
-  crossGrab = null;
   timeDrag = null;
   samples = [];
   stopGlide();
@@ -8483,32 +8464,9 @@ cv.addEventListener('pointerdown', (e) => {
 
   /* Arm the hold. Touch only - a mouse already hovers, and making a desktop user press and wait
      for something they get by moving the mouse would be a downgrade. */
-  cancelHold();
-  readout = null;
-  crossGrab = (pinnedCross && e.pointerType === 'touch')
-    ? { x: e.clientX, y: e.clientY, moved: false }
-    : null;
   globalThis.__dbgDown = e.pointerType + ':' + e.button;
-  if (e.pointerType === 'touch') {
-    const startX = e.clientX;
-    const startY = e.clientY;
-    holdTimer = setTimeout(() => {
-      holdTimer = 0;
-      if (pointers.size !== 1) return;         // a second finger means pinch, not read
-      /* A HOLD OVER A PINNED CROSS does not teleport it either - the hold enters the same
-         relative carrier, so the finger still controls from the cross's own position. */
-      readout = { x: startX, y: startY, rel: !!pinnedCross };
-      globalThis.__dbgHold = 'fired';
-      drag = null;                              // stop panning; this gesture is a readout now
-      /* A short tick, where the platform offers one. The whole point of a mode change under a
-         finger is that it announces itself - without it the chart just stops panning and nobody
-         knows why. */
-      if (navigator.vibrate) { try { navigator.vibrate(8); } catch { /* not permitted */ } }
-      const r = rectOf();
-      S.cursor = { x: startX - r.left, y: startY - r.top };
-      schedule();
-    }, HOLD_MS);
-  }
+  /* the 20n probe: is a crosshair deployed right now? */
+  globalThis.__crossState = () => !!S.cursor;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -8643,13 +8601,11 @@ cv.addEventListener('pointerdown', (e) => {
        small x gets it before the line does - a cancel is a click, not a drag that went nowhere. */
     const closeOid = TradeLines.hitClose(x, yInPlot);
     if (closeOid != null) {
-      cancelHold();
       void tradePanelCancelOrder(closeOid);
       return;
     }
     const tid = TradeLines.hitLine(x, yInPlot);
     if (tid && TradeLines.beginDrag(tid)) {
-      cancelHold();
       tradeDrag = { id: tid, y0: e.clientY, moved: false };
       cv.setPointerCapture(e.pointerId);
       cv.style.cursor = 'ns-resize';
@@ -8658,7 +8614,6 @@ cv.addEventListener('pointerdown', (e) => {
 
     const aid = Alerts.hitLine(x, yInPlot, S.toolGeom, cfg('alerts.mode'));
     if (aid) {
-      cancelHold();
       alertDrag = { id: aid, y0: e.clientY, moved: false };
       Alerts.beginDrag(aid);
       cv.setPointerCapture(e.pointerId);
@@ -8685,7 +8640,6 @@ cv.addEventListener('pointerdown', (e) => {
     /* The time axis. On touch the band is grown by twelve pixels, because twenty is a mouse
        target and a thumb landing near the bottom edge of a phone would otherwise pan the chart
        when it meant to zoom it - and the two look identical for the first few pixels. */
-    cancelHold();
     timeDrag = { x: e.clientX, count: S.vp.count };
   } else {
     /* The baseline is the FLOAT model value, never the rounded view. `view.to` is clamped to the
@@ -8712,31 +8666,8 @@ cv.addEventListener('pointerdown', (e) => {
 
 cv.addEventListener('pointermove', (e) => {
   globalThis.__dbgMove = (globalThis.__dbgMove || 0) + 1;
-  globalThis.__dbgRead = !!readout;
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-  /* Movement before the hold fires means this is a pan. Ten pixels of slop, because a finger
-     resting still is never perfectly still and cancelling on one pixel would make the hold
-     impossible to perform. */
-  if (holdTimer && samples.length) {
-    const s0 = samples[0];
-    if (Math.hypot(e.clientX - s0.x, e.clientY - s0.y) > HOLD_SLOP) cancelHold();
-  }
-  /* A DRAG OVER A PIN MARKS ITSELF (20c). The lift's tap-retire reads crossGrab.moved to tell a
-     tap from a travel - and with re-grab gone nothing set it, so a full pan over the pin retired
-     it like a click. Movement past the slop marks the gesture as travel; only a still lift is a
-     tap, and only a tap puts the pin away. */
-  if (crossGrab && !crossGrab.moved
-      && Math.hypot(e.clientX - crossGrab.x, e.clientY - crossGrab.y) > HOLD_SLOP) {
-    crossGrab.moved = true;
-  }
-
-  /* RE-GRAB IS GONE (20c). Over a pinned cross, a finger that DRAGGED used to carry the cross
-     instead of panning - which is why navigating the chart kept "spawning the crosshair" on
-     him: every scroll after one deliberate hold wore dashes and hijacked the pan. His words:
-     the cross "should only deploy when I hold down, not scroll around". So dragging is ALWAYS
-     a pan now, even over a pin; the cross moves only under a HOLD (which enters the relative
-     carrier below, the trackpad clutch), and the fast tap still retires it. */
 
   /* Marker-mode hover: the triangle at the axis is the whole alert until the pointer finds
      it - then the line and the price come back. Tracked only in marker mode, only in the
@@ -8792,49 +8723,6 @@ cv.addEventListener('pointermove', (e) => {
     return;
   }
 
-  /* In readout mode the finger moves the CROSSHAIR, not the chart.
-     Two carriers: ABSOLUTE (the hold deploy - the cross is born at the finger and follows it
-     while that gesture lasts) and RELATIVE (a PINNED cross being carried - the finger's delta
-     from its own touch-down moves the cross from where it sits, trackpad-style, so a touch
-     far from the cross never teleports it; lift and re-place to clutch). */
-  if (readout) {
-    const r = rectOf();
-    if (readout.rel && pinnedCross && crossGrab) {
-      const cx = pinnedCross.x + (e.clientX - crossGrab.x);
-      const cy = pinnedCross.y + (e.clientY - crossGrab.y);
-      S.cursor = {
-        x: Math.max(0, Math.min(r.width, cx)),
-        y: Math.max(0, Math.min(r.height, cy)),
-      };
-    } else {
-      S.cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
-      readout = { x: e.clientX, y: e.clientY };
-    }
-    hoverAt(S.cursor.x, S.cursor.y);
-    /* THE PRICE YOU JUST READ IS THE PRICE AN ALERT MEANS.
-     *
-     * On a desktop, "Add alert" is reached by right-clicking the level you are looking at, and
-     * that click's own price rides along in S.menuAt. A phone has no right-click, so the alert
-     * arrived prefilled with the last traded price whatever you had been reading - and for the
-     * one thing this dialog is opened to do, putting a line on a level you can SEE, that is the
-     * wrong number every time.
-     *
-     * A hold IS the phone's way of pointing at a price, so it records what the right-click
-     * records. Menu > Price alert then opens on the level the finger was on. The dialog still
-     * shows the number and it is still editable; this only changes where it starts. */
-    if (PHONE && S.toolGeom && S.cursor.y <= S.toolGeom.priceH) {
-      const at = S.toolGeom.priceOfY(S.cursor.y);
-      if (Number.isFinite(at)) S.menuAt = at;
-      /* And WHICH BAR, for the same reason and the same pair of doors: "Replay from here" reads
-         S.menuBar, which only a right-click ever set, so on a phone Bar replay always began at
-         the newest bar - never at the move you were looking at, which is the only reason anybody
-         replays anything. */
-      if (S.hover != null) S.menuBar = S.hover;
-    }
-    schedule();
-    return;
-  }
-
   if (drag) {
     samples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
     if (samples.length > 12) samples.shift();   // ninety milliseconds is a handful of frames
@@ -8885,7 +8773,10 @@ cv.addEventListener('pointermove', (e) => {
   const r = rectOf();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
-  S.cursor = { x, y };
+  /* 20n: the crosshair is a MOUSE readout. A touch pointer is navigating - the dashes that used
+     to follow the finger (and park on lift) are exactly what he removed; a drawing or level being
+     carried still announces itself, through hoverAt() below, without the crosshair. */
+  if (e.pointerType !== 'touch') S.cursor = { x, y };
 
   if (timeDrag) {
     /* Drag LEFT to see more time, right to see less - the axis stretches under the finger, the
@@ -9044,36 +8935,6 @@ cv.addEventListener('pointermove', (e) => {
 });
 
 const endDrag = (e) => {
-  cancelHold();
-  if (readout) {
-    /* THE PIN STAYS (20c correction of my own first cut). Lifting pins the cross where the
-       finger left it - the 19v spec, and the surface the alert-seed "+" lives on. What the
-       owner flagged is the OTHER half: a pinned cross used to RE-GRAB every later pan, so
-       navigating the chart kept wearing dashes and a time label he never asked for. That
-       half is gone (see the pointermove block) - the cross is deployed and moved by HOLD
-       only, and a pan is a pan. A mouse still drops it - the pointer is still over the
-       chart and hover owns that screen. */
-    readout = null;
-    if (e && e.pointerType === 'touch' && S.cursor) {
-      pinnedCross = { x: S.cursor.x, y: S.cursor.y };
-      if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
-      drag = null;
-      timeDrag = null;
-      samples = [];
-      schedule();
-      return;
-    }
-    S.cursor = null;
-    S.hover = null;
-    S.markHover = null;
-    infoRow(null);
-    if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
-    drag = null;
-    timeDrag = null;
-    samples = [];
-    schedule();
-    return;
-  }
   if (tradeDrag) {
     const out = TradeLines.endDrag();
     tradeDrag = null;
@@ -9164,14 +9025,7 @@ const endDrag = (e) => {
      to leave it standing - a dashed vertical parked on the live candle with nothing to dismiss
      it ("it's a glitch", verbatim). The readout path always cleaned up; the plain tap and the
      pan do now as well. A desktop mouse keeps its cross: the pointer is still over the chart. */
-  if (e && e.pointerType === 'touch') {
-    /* A FAST TAP RETIRES THE PIN. A short touch that never dragged and never held is a click
-       on the chart, and over a pinned cross a click means "put this away" - his own
-       description of the gesture. dropCursor clears, and the re-apply inside it restores the
-       cross only when the pin survived this gesture. */
-    if (pinnedCross && crossGrab && !crossGrab.moved) pinnedCross = null;
-    dropCursor();
-  }
+  if (e && e.pointerType === 'touch') dropCursor();
   if (wasDragging) maybeLoadMore();
 };
 cv.addEventListener('pointerup', endDrag);
@@ -9182,10 +9036,6 @@ const dropCursor = () => {
   S.cursor = null;
   S.markHover = null;
   infoRow(null);
-  /* A PINNED CROSS OUTLIVES EVERY DROP. Blur, a hidden tab, a pointer that left - all of them
-     clear a hover, and all of them are wrong for a cross the owner deliberately parked. It
-     re-arms itself here, so the only thing that removes it is the fast tap. */
-  if (pinnedCross) { S.cursor = { x: pinnedCross.x, y: pinnedCross.y }; schedule(); }
 };
 cv.addEventListener('pointerleave', () => {
   endDrag();
