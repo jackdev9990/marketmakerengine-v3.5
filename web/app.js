@@ -414,7 +414,8 @@ const activeTab = () => TABS.tabs[TABS.active];
 /* THE PRICE THE CHART IS ACTUALLY SHOWING. Hyperliquid's own mark goes missing in bursts, and a
    panel that measures how far a level is from price needs something to measure from - the bars on
    screen are the honest answer when the venue is not answering. */
-const chartLastPrice = () => S.bars[S.bars.length - 1]?.close;
+/* Replay: the "last price" is the cursor’s close - visible() is the identity when off. */
+const chartLastPrice = () => Replay.visible(S.bars).at(-1)?.close;
 
 function tabToState() {
   const t = activeTab();
@@ -6592,7 +6593,14 @@ function draw() {
      Drawn last, in the sell colour, because a stale ladder read as live is the single most
      expensive thing this application could do to someone. */
   const stale = staleFeeds();
-  if (!stale.length) {
+  /* 20l: replay and past dates are not live by choice. The streams keep running for the moment
+     the chart returns to now, and their freshness ladder would sit on "Reconnecting..." the
+     whole run - a warning about a mode that cannot be live. The transport names the mode; the
+     pill stands down with it. */
+  if (Replay.isOn() || S.date !== todayUtc()) {
+    S.staleAt = 0;
+    if (S.staleTimer) { clearTimeout(S.staleTimer); S.staleTimer = 0; }
+  } else if (!stale.length) {
     S.staleAt = 0;
     if (S.staleTimer) { clearTimeout(S.staleTimer); S.staleTimer = 0; }
   } else {
@@ -7443,7 +7451,8 @@ function statusFields() {
   const inDay = (ts) => Number.isFinite(day0) && ts >= day0 && ts < day0 + dayMs;
   let vol = 0;
   let trades = 0;
-  for (const b of S.bars) {
+  /* Replay: the day's totals are the day SO FAR - bars past the cursor have not happened yet. */
+  for (const b of Replay.visible(S.bars)) {
     if (!inDay(b.timeStart)) continue;
     vol += b.volume || 0;
     trades += b.trades || 0;
@@ -8157,6 +8166,11 @@ function startTape() {
       return;
     }
     if (!Array.isArray(batch)) return;
+
+    /* REPLAY WITHHOLDS THE PRESENT: while the chart is stepping through history, prints
+       arriving from the live stream are the future leaking into the past. Drop them - the tape
+       catches up when the run ends, which is what "catches up" means. */
+    if (Replay.isOn()) return;
 
     /* Inverse contracts already quote size in USD; everything else needs the price to become a
        notional the filters can compare across symbols.
