@@ -526,17 +526,27 @@ export function createLadder(host, api) {
   const isInverse = () => !api.get('domWin.combine')
     && /inverse/i.test(String(api.market ? api.market() : ''));
   const baseName = () => {
-    const m = String(api.symbol() || '').match(/^[A-Z0-9]+?(?=USD)/);
-    return m ? m[0] : 'coin';
+    const s = String(api.symbol() || '');
+    const m = s.match(/^[A-Z0-9]+?(?=USD)/);
+    /* A HYPERLIQUID SYMBOL HAS NO USD SUFFIX - the coin IS the symbol ("BTC"), and the old
+       matcher fell through to "coin", so the combined request asked for a market nobody lists:
+       empty frames, mid falling back to 0, and a ladder centred at price zero. */
+    return m ? m[0] : (s || 'coin');
   };
   function sizeUnit() {
     const want = String(api.get('domWin.sizeUnit') || 'Venue');
     if (want !== 'Venue') return want;
+    /* THE COMBINED BOOK READS IN DOLLARS (owner 20t: "can u make the all books dom show in
+       usd?"). Its sizes arrive in base coin because that is the only unit that adds across
+       venues - but a book on a dollar market is read in dollars, and "BTC" on a ladder headed
+       ALL BOOKS read like somebody else's unit. The venue-native spellings keep their defaults
+       (inverse USD, linear coin); an explicit menu pick still wins over all of this. */
+    if (api.get('domWin.combine')) return 'USD';
     return isInverse() ? 'USD' : 'Coin';
   }
   /** Convert one raw venue size at `price` into the chosen unit. */
   function conv(size, price) {
-    const want = String(api.get('domWin.sizeUnit') || 'Venue');
+    const want = sizeUnit();
     if (want === 'Venue' || !(price > 0)) return size;
     const inv = isInverse();
     if (want === 'USD') return inv ? size : size * price;

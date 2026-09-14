@@ -127,6 +127,21 @@ console.log('3 pill on HL ladder: combine', JSON.stringify(before), '->', JSON.s
   '| flipped at', flippedAt, before !== after ? 'OK' : 'FAIL');
 await shot('hl-combined');
 
+/* 20t: the combined book reads in USD - wait for it, then shoot FOLLOW (no pan: the whole
+   +-5% book fits the column, 80k sits in frame), then a small pan for the far rows */
+if (before !== after) {
+  await page.waitForTimeout(4000);
+  await shot('hl-usd-follow');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cv.left + 120, y: cv.top + 300 }] });
+  for (let s = 1; s <= 5; s++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cv.left + 120, y: cv.top + 300 + s * 40 }] });
+    await page.waitForTimeout(40);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(1200);
+  await shot('hl-usd-near');
+}
+
 /* REGRESSION: a SAVED DOM tab reloads straight - no picker in the way */
 const page2 = await context.newPage();
 await page2.addInitScript(() => {

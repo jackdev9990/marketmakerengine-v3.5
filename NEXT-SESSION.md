@@ -1,4 +1,36 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20s: the DOM door asks venue+pair; 20r: reach 80k+)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20t: ALL BOOKS in USD + HL coin fix; 20s: door asks; 20r: reach 80k+)
+
+# 20t - ALL BOOKS reads USD + the HL-coin combined fix (owner: "can u make the all books dom show in usd? is it spot book or can we make so the perps orderbook can see 80k+?")
+
+## Answers
+- It is PERPS, not spot: ALL BOOKS = Bybit BTCUSD inverse perp + Hyperliquid BTC perp. The
+  80k+ resting orders are HL perp limits (Bybit's perp feed does not broadcast that far).
+
+## Fixes (web/lib/dom-ladder.js only, unversioned/no-cache, md5 11eb45c9bedc629f8e0a372c5cd3a09c local==VPS)
+1. sizeUnit(): a COMBINED book now defaults to USD (sizes arrive in base coin; conv multiplies
+   by the row price). Venue-native defaults unchanged (inverse USD, linear coin); an explicit
+   Size-unit menu pick still wins. conv() now resolves the unit through sizeUnit().
+2. REAL BUG under it: baseName() matched the coin by requiring "USD" in the symbol - a
+   Hyperliquid DOM tab's symbol is plain "BTC", so ALL BOOKS requested coin=coin: empty/odd
+   frames, mid falling back to 0, ladder centred at price ZERO with follow gone. baseName now
+   returns the symbol itself when no USD suffix (HL coins: BTC, ETH, SOL, ...).
+
+## Verify
+- tools/_probe20s.mjs extended (HL DOM -> pill -> combined, wait, follow shot + small pan):
+  heads read BID (USD) / ASK (USD); the 80,000 ask prints 39.02M (=484 BTC x 80k), touch bid
+  124.53M; whole 73.2k-82.4k book in frame in FOLLOW (no pan needed - Auto grouping fits the
+  +-5% book). tools/_probe20r.mjs updated to answer the 20s picker (BTCUSD Bybit row) before
+  the ladder. 0 page errors. Screenshots tools/_mrk/s45-20s-hl-usd-follow.png (+ -near,
+  -combined), s44-20r-dom-*.
+
+## Open
+- Owner retests stack: 20t (USD ALL BOOKS), 20s (chooser), 20r (DOM reach), 20q (wheels), 20p
+  (/trade gone), 20o (automarker split), 20n (blank touch), 20m (drum feel), 20l (replay).
+- Single-venue reach stays the venue's cap by design (Bybit ~2% above the touch); ALL BOOKS
+  is the far answer, agg band ±5% (aggBook BAND; HL itself reaches ±25%).
+- Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
+- Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
+  HD door = link to the real app if it ever redeploys.
 
 # 20s - the DOM door asks instrument first (owner: "why isnt there an instruments menu before so i can choose either bybit or hl or other exchange to view the dom on a specific pair?")
 

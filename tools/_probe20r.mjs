@@ -108,6 +108,22 @@ const domRow = await page.evaluate(() => {
 console.log('DOM row:', JSON.stringify(domRow));
 if (!domRow) throw new Error('no DOM row');
 await tap(domRow.x, domRow.y);
+/* since 20s the door asks: if the picker appears, answer it with the Bybit BTCUSD row */
+const pickerShown = await page.waitForSelector('.ipp-root', { state: 'visible', timeout: 8000 }).then(() => true, () => false);
+if (pickerShown) {
+  await page.waitForFunction(() => document.querySelectorAll('.ipp-root .iprow').length > 0, null, { timeout: 20000 });
+  await page.fill('.ipp-input', 'BTCUSD');
+  await page.waitForTimeout(1200);
+  const pick = await page.evaluate(() => {
+    const r = [...document.querySelectorAll('.ipp-root .iprow')]
+      .find((x) => /BTCUSD/i.test(x.textContent) && /bybit/i.test(x.textContent) && /inverse/i.test(x.textContent));
+    const b = r?.getBoundingClientRect();
+    return b ? { x: b.left + Math.min(80, b.width / 2), y: b.top + b.height / 2 } : null;
+  });
+  console.log('picker answered (BTCUSD Bybit):', JSON.stringify(pick));
+  if (!pick) throw new Error('no BTCUSD bybit row');
+  await tap(pick.x, pick.y);
+}
 await page.waitForSelector('.bookview canvas', { state: 'attached', timeout: 20000 });
 await page.waitForTimeout(5000);
 const cv = await page.evaluate(() => {
