@@ -2548,4 +2548,19 @@
 
   /* Titles carry the sheet; iOS sheet titles are a semibold step up from body. */
   .msheet-title { font-size: 16px; letter-spacing: -.01em; }
+
+  /* NEWS SETTINGS ROWS NEVER CLIP. The right-aligned row ran a wide segmented control past the
+     panel's edge - "Price only" was entirely off-screen, Time and Rows hugged the border. iOS
+     stacks it: the label stays, the control takes the full row width on the next line (the
+     narrow toggle rows don't wrap at all - they fit). */
+  .nw-prow { flex-wrap: wrap; row-gap: 8px; }
+  .nw-prow > .nw-seg { flex: 1 1 100%; }
+  .nw-prow > .nw-seg .nw-segbtn { flex: 1 1 auto; }
+
+  /* ONE ACCENT, NOT A RAINBOW. The Trade card's pink-purple-blue gradient ring read as promo
+     chrome on an instrument - the one element on the phone that looked bought rather than built.
+     A single quiet accent ring says "this one matters" the way the rest of the palette does. */
+  :root[data-mobile] .ahub-cta {
+    background: color-mix(in srgb, #3b82f6 55%, transparent);
+  }
 }

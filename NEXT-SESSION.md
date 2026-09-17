@@ -1,4 +1,16 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20y: mobile orderflow readability + iOS pass; 20x: pill type + logos + marker pan; 20w: prices tick 1/s)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (sweep: settings clip + CTA ring fixed; 20z: installable home-screen app; 20y: mobile orderflow readability + iOS pass; 20x: pill type + logos + marker pan; 20w: prices tick 1/s)
+
+# SWEEP - full phone visual run (tools/_sweep20.mjs, KEPT): 9 screens shot and reviewed. FIXED: (1) news settings rows clipped - wide segmented controls ran past the panel edge (Price only entirely off-screen); nw-prow now wraps on phones, segmented controls take their own full-width line. (2) Menu Trade card wore a pink-purple-blue gradient ring - replaced with a single quiet accent ring (color-mix #3b82f6). CLEAN AS FOUND: view sheet, news feed, watchlist empty state, menu grid, wheel/chart. mobile.css stamp ee -> ff.
+
+# 20z - Add to Home Screen turns the site into the app (owner asked what else can make it cleaner)
+- chart.html gained the PWA set: manifest.webmanifest (name liquiditycharts, standalone,
+  portrait, start_url /chart.html, theme #131722 / bg #0f0f11, icons apple-touch-icon.png 180
+  + favicon.svg) and the apple-mobile-web-app-capable / status-bar black-translucent / title
+  metas. Add to Home Screen now launches FULLSCREEN - no Safari chrome, own icon and switcher
+  card, status bar over our own ground (viewport-fit=cover + the shell's safe-area padding
+  already handle the notch). <title>chart</title> -> liquiditycharts.
+- Deployed + curl-verified (manifest served, meta present). To install: share sheet -> Add to
+  Home Screen -> open from the icon. Cached html may need one normal reload first.
 
 # 20y - the phone reads USD + the OI ribbon is continuous + the iOS clean pass (owner: "on the order flow ticks ... showing me ... in BTC instead of USD ... open interest isn't even showing all the candles ... a bunch of gray underscores ... come to a solution and then just build it fully in one go ... newest ios type interface")
 
