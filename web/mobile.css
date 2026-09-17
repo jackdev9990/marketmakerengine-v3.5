@@ -989,6 +989,12 @@
     border: 0;
   }
   .im-side::-webkit-scrollbar { display: none; }
+  /* 21a: the strip scrolls but nothing said so - "Lev" ended in a hard clip at the screen edge.
+     A fade on both edges names the scroll the way every native chip row does. */
+  .im-side {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 24px), transparent);
+  }
   .im-cathead { display: none; }
   .im-cat {
     flex: 0 0 auto;
@@ -1727,21 +1733,24 @@
     align-items: center;
     justify-content: center;
     /* The reference picker dims LESS than a sheet: the chart stays an instrument you can still
-       read around the panel, not scenery behind a curtain. */
-    background: rgba(0, 0, 0, .22);
+       read around the panel, not scenery behind a curtain. 21a: .22 was too thin - rung type
+       lost to the cluster grid behind it and the whole thing read as broken. .32 keeps the
+       chart legible around the panel while the panel itself owns its ground. */
+    background: rgba(0, 0, 0, .32);
     animation: wp-dim .18s ease;
   }
   @keyframes wp-dim { from { opacity: 0; } to { opacity: 1; } }
   /* TWO COLORS, the owner's words: plain WHITE text on a LOW-OPACITY BLACK panel. No border, no
-     shadow, no boxes, no accents - and no blur either (the glass removal stands): just a ~22%
-     black veil, so the chart reads through the wheel while it is up. "Like twenty percent or
-     twenty five, even lower maybe" - it sits at .22; nudge the alpha to taste. */
+     shadow, no boxes, no accents - and no blur either (the glass removal stands): a black veil,
+     so the chart reads through the wheel while it is up. The owner's first cut sat at .22; 21a
+     nudged it to .52 after the mobile polish pass - at .22 the rungs sank into the live chart
+     behind them ("looks more AI and bugs and flaws than pc"). Still no blur, still one colour. */
   .wp-panel {
     width: min(320px, calc(100vw - 24px));
     border-radius: 16px;
     border: 0;
     box-shadow: none;
-    background: rgba(0, 0, 0, .22);
+    background: rgba(0, 0, 0, .52);
     padding: 6px;
     animation: wp-pop .24s cubic-bezier(.32, .72, 0, 1);
   }
@@ -1781,6 +1790,11 @@
     font-size: 18px;
     font-weight: var(--w-med);
     color: #fff;
+    /* 21a, INK THAT SURVIVES THE CHART: the veil stays at the owner's ~22% - the chart reads
+       through the wheel - but white type over bright cluster cells and price labels collided
+       with them, which read as broken. A soft dark cushion under the ink separates it without
+       a box, a border or a deeper veil - the two-colour spec stands. */
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .55), 0 0 16px rgba(0, 0, 0, .35);
         backface-visibility: hidden;
       }
   /* The centre row: same white, more of it - heavier ink, one step larger. Neighbours are the
@@ -2341,7 +2355,7 @@
 :root[data-mobile] .ahub-grab { padding: 8px 0 2px; display: grid; place-items: center; touch-action: none; cursor: grab; }
 :root[data-mobile] .ahub-grab::before { content: ''; width: 36px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.28); }
 :root[data-mobile] .ahub-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 16px 2px; touch-action: none; cursor: grab; }
-:root[data-mobile] .ahub-title { margin: 0; font: 700 28px/1.2 var(--ui, system-ui); color: #fff; letter-spacing: -0.3px; }
+:root[data-mobile] .ahub-title { margin: 0; font: 700 22px/1.2 var(--ui, system-ui); color: #fff; letter-spacing: -0.3px; }
 :root[data-mobile] .ahub-x { width: 30px; height: 30px; border-radius: 50%; background: #2c2c2e; display: grid; place-items: center; color: #fff; cursor: pointer; }
 :root[data-mobile] .ahub-body { overflow-y: auto; padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
 :root[data-mobile] .ahub-cta {
@@ -2407,6 +2421,7 @@
     font-weight: var(--w-med);
     text-align: center;
     color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .6);   /* 21a: same cushion as the big wheel's rungs */
         backface-visibility: hidden;
   }
   :root[data-mobile] .wp-rest span.c { font-size: 13px; font-weight: var(--w-semi); }

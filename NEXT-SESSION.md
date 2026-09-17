@@ -1,4 +1,34 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (sweep: settings clip + CTA ring fixed; 20z: installable home-screen app; 20y: mobile orderflow readability + iOS pass; 20x: pill type + logos + marker pan; 20w: prices tick 1/s)
+# liquiditycharts.xyz - where things stand, 2026-09-17 (21a: mobile menus & settings polish - wheel legibility, empty-drum hint, hub title, chips fade)
+
+# 21a - "menus and settings on mobile are substantially worse, look way more AI and bugs and flaws than pc"
+- New sweep tools/_sweep21.mjs (KEPT, _* so untracked) shoots 7 phone surfaces: hub, indicators,
+  alert, period, tick, more, symbol. FINDINGS: hub/indicators/alert sheets were already at standard
+  (19x theme pass); the wheel family was the offender.
+- FIXED (web/app.js cz -> da, web/mobile.css ff -> fh, chart.html __REL cn -> co):
+  1. EMPTY PAIRS DRUM REPEATED ITS HINT x4 - values=['No saved pairs yet'] and the drum LOOPS
+     (REPEAT=ceil(520/N)), so four floating copies of the sentence read as a render bug. Now
+     ['No saved pairs yet','','','',''] - one dim rung, blank fillers (real rungs to the loop
+     maths, no-ops to settle). open centred on the hint (value: 'No saved pairs yet' - with
+     undefined, indexOf('') landed on a BLANK). onSync keeps the chip's rest drum wearing the
+     CURRENT pair (live={key:'sym',value:S.symbol}) for hint/blank settles - it used to wear the
+     sentence. Settles on hint/blank stay no-ops (rows.some guard).
+  2. WHEEL RUNGS SANK INTO THE CHART - the .22 panel veil (owner's "twenty percent") put white
+     type directly over live cluster cells and price labels (POC/dVAH collided with "15 minutes").
+     Nudged per the CSS's own "nudge the alpha to taste": .wp-panel .22 -> .52, .wp-back .22 ->
+     .32, plus a soft text cushion on .wp-item and the mini .wp-rest spans. No blur, no border,
+     no boxes - the two-colour spec stands; chart still reads through, just not through the text.
+  3. HUB TITLE 28px -> 22px (iOS sheet scale; 28 read as a shout).
+  4. INDICATOR CHIP STRIP hard-clipped ("Lev" cut at the screen edge with nothing saying it
+     scrolls) - .im-side now has an edge fade mask.
+- VERIFIED: sweep21 on prod 0 page errors; symbol wheel = one hint centred; period/tick wheels
+  legible over a busy cluster; verify-mobile 26 failing BEFORE and AFTER (all stale-gate
+  carry-overs in Now-chip/replay/transport/view areas, untouched here). md5 x3 local==VPS
+  (app.js 984a4ad2, mobile.css 69604f06, chart.html 85e6338c).
+- NOT TOUCHED (by design): the rest drums stacking in the bottom bar while a wheel is open is the
+  owner's 19t spec (lower tab tracks the big wheel rung-for-rung); translucent wheel veil concept
+  is his too - only the alpha moved. Alert sheet help lines ("at the last close") are a live
+  distance readout, not broken copy.
+
 
 # SWEEP - full phone visual run (tools/_sweep20.mjs, KEPT): 9 screens shot and reviewed. FIXED: (1) news settings rows clipped - wide segmented controls ran past the panel edge (Price only entirely off-screen); nw-prow now wraps on phones, segmented controls take their own full-width line. (2) Menu Trade card wore a pink-purple-blue gradient ring - replaced with a single quiet accent ring (color-mix #3b82f6). CLEAN AS FOUND: view sheet, news feed, watchlist empty state, menu grid, wheel/chart. mobile.css stamp ee -> ff.
 

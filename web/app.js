@@ -10791,16 +10791,19 @@ function openPhoneSymbolWheel(transient) {
      the whole menu, bare like the other two. The full catalogue keeps its doors: the watchlist
      view's "All instruments" and the desktop picker. */
   const rows = savedPairRows();
-  /* EMPTY DRUM: one dim rung that names the fix. It is not a pair - nothing syncs to the chip,
-     nothing settles, no mini rides the chip, no marks are asked for. */
-  const values = rows.length ? rows.map((r) => r.symbol) : ['No saved pairs yet'];
+  /* EMPTY DRUM: one dim rung that names the fix, with BLANK fillers around it (21a: the drum
+     loops its values, so a one-value list repeated itself four times down the panel - four
+     floating copies of the same sentence read as a render bug, not a hint). The blanks are
+     real rungs to the loop maths and no-ops to settle - coasting lands on one and nothing
+     happens - but the eye now meets the sentence once, centred, the way the spec wrote it. */
+  const values = rows.length ? rows.map((r) => r.symbol) : ['No saved pairs yet', '', '', '', ''];
   /* 20d, OPEN ON WHAT YOU ARE ON: a pair that is not in the saved list still rides the drum as
      its last rung, so the wheel opens centred on the chart you came from instead of jumping to
      the first favourite. Settling on it is a no-op - there is no row to switch to. */
   if (rows.length && S.symbol && !values.includes(S.symbol)) values.push(S.symbol);
   openWheelPicker({
     values,
-    value: rows.length ? S.symbol : undefined,
+    value: rows.length ? S.symbol : 'No saved pairs yet',
     /* The pair's logo on the left of each rung - picker art, picker marks, drum-sized. The hint
        rung only dims down: it is a sentence, not a symbol. */
     decorate: rows.length
@@ -10813,8 +10816,10 @@ function openPhoneSymbolWheel(transient) {
     },
     onFrame: (pos) => { if (rows.length) restDrumLive('sym', $('symBtn'), values, pos); },
     onSync: (sym) => {
+      /* The hint and the blank fillers never paint the chip - and the mini rest drum keeps
+         wearing the pair you are on (21a), not the sentence, not a blank. */
+      if (!rows.some((r) => r.symbol === sym)) { restDrumsSync.live = { key: 'sym', value: S.symbol }; return; }
       restDrumsSync.live = { key: 'sym', value: sym };
-      if (!rows.some((r) => r.symbol === sym)) return;   /* the hint rung never paints the chip */
       /* the chip wears the drum's centre live - the whole name in the strong half, the dim
          settlement half empty until the real switch repaints it */
       const btn = $('symBtn');
