@@ -79,9 +79,16 @@
 .rail .slot:hover > button.tool { background: var(--sel); color: var(--ink); }
 
 /* ARMED. Two steps up from the ground and the glyph at full ink - no accent colour: the tool that
-   is armed is the one the pointer is about to draw with, and that is a state, not a link. */
+   is armed is the one the pointer is about to draw with, and that is a state, not a link. The
+   plate carries an inset hairline ring: a flat square of slightly-lighter grey floating in the
+   column read as a smudge (the owner's "gray squares with round edges look glitchy") - the ring
+   is what makes it a key-cap, an object with an edge, and it costs nothing on any theme. */
 .rail button.tool.on,
-.rail .slot:hover > button.tool.on { background: var(--line-2); color: var(--ink); }
+.rail .slot:hover > button.tool.on {
+  background: var(--line-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
 
 /* Nothing to act on - Remove drawings on a chart with none. Visible and dead beats hidden. */
 .rail button.tool:disabled,

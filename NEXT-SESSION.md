@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-09-17 (21b: CPR line+width, floating replay transport, trade dock polish)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-17 (21b: CPR line+width, floating replay transport, trade dock polish)
 
 # 21b - "CPR gray line + adjustable width; top buttons glitchy; replay should spawn a movable toolset and replay CVD/OI/CPR; trade panel: No-open-positions is AI-ish, kill the scrollbars"
 - CPR EDGE LINE OFF (the "gray line"): cprDisplay.showEdgeLine AND cpl.showEdgeLine defaulted TRUE
@@ -33,10 +33,7 @@
 - VERIFIED: verify:replay + verify:buttons green; float probed end-to-end on prod (drag -> is-float
   at (120,600), steps work while floated, reload restores, dblclick docks, storage cleared); trade
   dock + CPR shots reviewed; md5 x8 local==VPS; committed+pushed from the VPS recipe.
-- OPEN / NOT DONE: the "gray squares with round edges at the top on automarkers" item is AMBIGUOUS -
-  best candidates are (a) the drawing rail's armed plate (rail.css .tool.on background var(--line-2),
-  deliberate 19x design), (b) the top-right icon cluster, (c) automarker tags on bars. NOT touched -
-  needs an owner screenshot to pick the target.
+- RAIL PLATES (owner confirmed: the drawing-toolbar squares): the armed plate was a flat grey\r\n  square with no edge - now carries an inset hairline ring (rail.css .tool.on box-shadow inset\r\n  1px var(--line)), which reads as a key-cap; hover stays one step quieter. No geometry changed -\r\n  the measured 52/38/34 reference rhythm stands.
 - New probes KEPT (untracked _*): tools/_shot21b.mjs (chart chrome/CPR/replay/trade shots),
   _shot21c.mjs (2x close-ups + trade panel), _shot21d.mjs (float probe: drag/step/reload/dock),
   _shot21e.mjs (seam pixel-diff).
@@ -268,7 +265,7 @@
 - Owner retests stack: 20t (USD ALL BOOKS), 20s (chooser), 20r (DOM reach), 20q (wheels), 20p
   (/trade gone), 20o (automarker split), 20n (blank touch), 20m (drum feel), 20l (replay).
 - Single-venue reach stays the venue's cap by design (Bybit ~2% above the touch); ALL BOOKS
-  is the far answer, agg band ±5% (aggBook BAND; HL itself reaches ±25%).
+  is the far answer, agg band Â±5% (aggBook BAND; HL itself reaches Â±25%).
 - Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
 - Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
   HD door = link to the real app if it ever redeploys.
@@ -319,8 +316,8 @@
 - Owner retests stack: 20s (chooser), 20r (DOM reach), 20q (wheels), 20p (/trade gone), 20o
   (automarker split), 20n (blank touch), 20m (drum feel), 20l (replay).
 - Single-venue reach stays the venue's cap by design (Bybit ~2% above the touch); ALL BOOKS
-  is the far answer, agg band now ±5%. If he wants wider still, aggBook BAND is the one
-  constant (HL itself reaches ±25%).
+  is the far answer, agg band now Â±5%. If he wants wider still, aggBook BAND is the one
+  constant (HL itself reaches Â±25%).
 - Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
 - Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
   HD door = link to the real app if it ever redeploys.
@@ -338,14 +335,14 @@
   levels at the touch + the REST seed (limit=1000, 30s) - together only +2.15% above the touch.
   Measured on prod: best ask 77,313, ask edge 78,977, ZERO asks >= 80,000 in the served book.
   80k is +3.5% out: past the edge of the world, not a UI clamp.
-- The merged book (venue=combined&coin=BTC: bybit + hyperliquid 4-tier, HL reaches ±25%) had
+- The merged book (venue=combined&coin=BTC: bybit + hyperliquid 4-tier, HL reaches Â±25%) had
   the answer but (a) aggBook clipped it to BAND 0.03 - hi 79,300, still short - and (b) its
   only switch was the ladder context menu's "All exchanges combined" row, and a phone has no
   right-click. That is the "its not letting me see rn".
 
 ## Fixes
 1. VPS src/live/aggBook.ts: `const BAND = 0.03` -> `0.05`, systemctl restart liquiditycharts.
-   Combined book now spans ±5% (step still 20): hi 81,000 with real resting asks
+   Combined book now spans Â±5% (step still 20): hi 81,000 with real resting asks
    80,000x420 and 81,000x118.
 2. web/lib/dom-ladder.js: THE REACH PILL - a canvas-drawn button at the ladder header's right
    edge, label = the state ("THIS BOOK" / "ALL BOOKS", active = teal fill). Tap toggles
@@ -385,8 +382,8 @@
 - Owner retests stack: 20r (DOM reach), 20q (wheels), 20p (/trade gone), 20o (automarker
   split), 20n (blank touch), 20m (drum feel), 20l (replay).
 - Single-venue reach stays the venue's cap by design (Bybit ~2% above the touch); ALL BOOKS
-  is the far answer, agg band now ±5%. If he wants wider still, aggBook BAND is the one
-  constant (HL itself reaches ±25%).
+  is the far answer, agg band now Â±5%. If he wants wider still, aggBook BAND is the one
+  constant (HL itself reaches Â±25%).
 - Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
 - Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
   HD door = link to the real app if it ever redeploys.
@@ -478,7 +475,7 @@
 - GOTCHA (bites again): scp FLATTENS relative subdir args - `scp lib/newtab.js vps:...web/`
   lands web/newtab.js, NOT web/lib/; the md5 check caught it (remote kept the old lib copy and
   the stray sat at web root). Always scp into the file's own directory, or full-path the remote.
-- PowerShell here-strings also mangle non-ASCII (the … in newtab.js was silently turned into
+- PowerShell here-strings also mangle non-ASCII (the â€¦ in newtab.js was silently turned into
   '.') - write any matching script through the editor tool, not a PS here-string.
 
 ## Open
@@ -664,51 +661,51 @@
    tape) - noted as a feature, not built.
 
 
-# NEXT-SESSION (19u) — dOpen's tag docks at the price axis
+# NEXT-SESSION (19u) â€” dOpen's tag docks at the price axis
 
 ## State
-- Live stamp `20260907as`, service active, head `289385e` (19u) — owner must fully close+reopen the tab.
-- 19u answers "markers daily open — the price label is mangled, not centered, sitting on the
+- Live stamp `20260907as`, service active, head `289385e` (19u) â€” owner must fully close+reopen the tab.
+- 19u answers "markers daily open â€” the price label is mangled, not centered, sitting on the
   chart when it should be in the right side price axis":
   1. **The dOpen tag goes to the scale**: new unconditional migration
      (`orderflow.migrated.mrkDOpenRight`) sets `mrkDay.openLabelPos` +
-     `mrkDay.openPricePos` = `'Right on'` — the daily open's name and price plates dock at the
+     `mrkDay.openPricePos` = `'Right on'` â€” the daily open's name and price plates dock at the
      RIGHT end, hard against the price axis, centred ON the line. Unconditional because
      mrkTagsReset wrote `'Default'` literally onto every install (spent-flag lesson, third
      strike avoided). The Markers page position grid still rules afterwards.
   2. **The covered chip steps aside**: on the axis pass, a marker price chip whose row falls
-     inside the live price tag's band (|y − lastBandY| < axisTagH/2 — dOpen on a flat morning
+     inside the live price tag's band (|y âˆ’ lastBandY| < axisTagH/2 â€” dOpen on a flat morning
      IS the live price) now draws stacked flush ABOVE the live tag instead of half-printed
      under it. Same column, own full row, centred; the dashed leader still points at the true
      height; returns when price moves away.
-- Stamps: chart/app ar→as (markers.js untouched). Verified with tools/_mrkdbg.mjs (new):
+- Stamps: chart/app arâ†’as (markers.js untouched). Verified with tools/_mrkdbg.mjs (new):
   migration lands (Right on/Right on, flag=1, 0 errors) and a pan-back screenshot
   (_mrk/s35-dopen-pan.png) shows dOpen docked at the axis beside its chip, centred on its
   line. v20/v21/v25/v27/v28/v30 all green.
 
 ## Gotchas this round
-- Marker settings persist in **`orderflow.settings.v7`** (NOT settings.v7 — a probe seeding
+- Marker settings persist in **`orderflow.settings.v7`** (NOT settings.v7 â€” a probe seeding
   the wrong key silently tests nothing).
 - `window.__mrkDiag` is a DATA OBJECT (levels string `dopen=...,dhigh=...`), not a function.
 - The axis chip pass lives in app.js under "Each marker's price on the axis"; the live price
-  tag paints AFTER it and always wins its band — any chip-nudge logic belongs in the chip loop.
+  tag paints AFTER it and always wins its band â€” any chip-nudge logic belongs in the chip loop.
 - The panel-veil false alarm from 19t stands worth re-reading before suspecting wheel CSS.
 
 ## Taste knobs still pending owner
 - Hub cards/CTA route; wheel width; band fill; drum size; transient linger 350ms; whether the
   OTHER levels' tags should also dock at the scale like dOpen now does (they still ride the
-  mid-chart column); Exocharts VA decision (coarse $5-row paired 60% matches ±$1, tool
+  mid-chart column); Exocharts VA decision (coarse $5-row paired 60% matches Â±$1, tool
   tools/_exo_va.js on VPS).
 
 ## Carry-overs
 - `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
   feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
-# NEXT-SESSION (19t) — the wheel's two births + the drum that follows
+# NEXT-SESSION (19t) â€” the wheel's two births + the drum that follows
 
 ## State
-- Live stamp `20260907ar`, service active, head `c22bbe5..`+19t — owner must fully close+reopen the tab.
+- Live stamp `20260907ar`, service active, head `c22bbe5..`+19t â€” owner must fully close+reopen the tab.
 - 19t answers the owner's two wheel asks:
-  1. **"hold my finger and scroll, and let go — the menu in the middle should disappear"** —
+  1. **"hold my finger and scroll, and let go â€” the menu in the middle should disappear"** â€”
      a SCROLL-born wheel is now `transient`: on finger lift the drum finishes its fling,
      settles the value, lingers 350ms, closes itself (arm on every drum rest via the drum's
      onIdle, disarm on every new touch on the view). A TAP-born wheel keeps the clock model:
@@ -716,42 +713,42 @@
      module state, cleared in closeWheelPicker; spec.transient); the door passes
      `open(true)` from the scroll election (both touch + pointer mouths); the three open
      functions take a transient arg and put `transient: !!transient` in their specs.
-  2. **"it only shows the big menu in the center, but not the lower tab"** — rest drums no
+  2. **"it only shows the big menu in the center, but not the lower tab"** â€” rest drums no
      longer hide while the wheel is up. `restDrumsSync.live` (keyed 'tf'/'tick') carries the
-     wheel's live centre value, painted from each spec's onSync → the low-tab drum tracks the
+     wheel's live centre value, painted from each spec's onSync â†’ the low-tab drum tracks the
      spin RUNG FOR RUNG (no 250ms poll lag). onClose sets live=null. Only view pages still
      clear the bar (19l rule).
-- Stamps: chart/app aq→ar, wheel-picker `?v` o→p. Probes: v28 rewritten (12 checks, 0 errors):
+- Stamps: chart/app aqâ†’ar, wheel-picker `?v` oâ†’p. Probes: v28 rewritten (12 checks, 0 errors):
   drums pre-shown in-tab; tap-open keeps drums up; hairlines-only band; panel spin settles,
   tap-born stays open, drum centre == chip; outside tap dismisses + drums return; scroll-born
   opens mid-gesture, drum follows, CLOSES ITSELF after the lift, value lands on the chip.
   v20/v25/v27/v30 green.
 - NOT BROKEN, verified: the panel's 22%-black veil reads nearly invisible on the dark probe
-  chart in screenshots — rungs at 22px logical look giant in a @3x PNG. It is the owner's own
+  chart in screenshots â€” rungs at 22px logical look giant in a @3x PNG. It is the owner's own
   "twenty percent or twenty five" spec. Don't "fix" it.
 
 ## Probe gotchas
 - While the wheel is up, the .wp-back BACKDROP owns the chip: a CDP drag on the chip coords
   is an outside tap and dismisses (correct grammar). The spin test must drive the panel's own
   `.wp-view` rect.
-- Screenshot DPR: iPhone emulation shots are @3x — 22px rung ink is 66 device px; don't read
+- Screenshot DPR: iPhone emulation shots are @3x â€” 22px rung ink is 66 device px; don't read
   it as broken CSS.
 
 ## Taste knobs still pending owner
 - Hub title/cards/CTA route; wheel width; band fill (hairlines-only since 19s); drum size
   (REST_R/REST_THETA, .wp-rest span heights); transient linger 350ms (wheel-picker idleTimer);
-  plate docking vs axis tags; Exocharts VA decision (coarse $5-row paired 60% matches ±$1,
+  plate docking vs axis tags; Exocharts VA decision (coarse $5-row paired 60% matches Â±$1,
   tool tools/_exo_va.js on VPS).
 
 ## Carry-overs
 - `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
   feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
-# NEXT-SESSION (19s) — rest drums back in the tab + grey band fill gone
+# NEXT-SESSION (19s) â€” rest drums back in the tab + grey band fill gone
 
 ## State
-- Live stamp `20260907aq`, service active, head `c22bbe5` (19s) — owner must fully close+reopen the tab.
+- Live stamp `20260907aq`, service active, head `c22bbe5` (19s) â€” owner must fully close+reopen the tab.
 - 19s fixes both of the owner's wheel complaints:
-  1. **"scroll wheels arent showing by default in the lower tab like the old one"** — the
+  1. **"scroll wheels arent showing by default in the lower tab like the old one"** â€” the
      always-on period/tick drum preview is BACK. The pre-19o preview's only sin was RISING
      ABOVE the tab (the "looks cheap" complaint); 19s restores the drums with the drum window
      = the chip's OWN rect, overflow-clipped, so nothing leaves the lower tab. Chip label
@@ -761,37 +758,37 @@
      resize/view-page) and on any view page (19l rule kept). Code: app.js before
      `openPhoneSymbolWheel` (restDrumEnsure/Paint/Off/restDrumsSync + REST_THETA .32 /
      REST_R 47), CSS appended at mobile.css end under `:root[data-mobile] .wp-rest*`.
-  2. **"grey bar in the middle of the scroll wheel"** — the `.wp-cursor` band's
+  2. **"grey bar in the middle of the scroll wheel"** â€” the `.wp-cursor` band's
      `background: rgba(255,255,255,.05)` fill dropped (it read as a big grey bar); hairlines
      stay at .12 opacity.
-- Probes: v28 rewritten for 19s — 10 checks: 2 drums pre-shown AND inside bar bounds,
+- Probes: v28 rewritten for 19s â€” 10 checks: 2 drums pre-shown AND inside bar bounds,
   band hairlines + no fill, instant step-down on open, stays open, drag settles a rung the
   chip wears, outside-tap dismiss + drums return inside tab, scroll-born chip drag still
-  opens, 0 errors. v27 §1 inverted BACK to drums-present (it asserted 19o's removal).
+  opens, 0 errors. v27 Â§1 inverted BACK to drums-present (it asserted 19o's removal).
   v20/v25/v30 regression-clean. Screenshots `_mrk/s33-rest.png`, `_mrk/s33-wheel.png`.
 
 ## Gotchas this round
-- **Probe/poll race**: restoring only the onClose step-down fails "drums hide on open" —
+- **Probe/poll race**: restoring only the onClose step-down fails "drums hide on open" â€”
   the 250ms poll is too late for an immediate assert; the instant call after
   `openWheelPicker({...})` is required (it was in the pre-19o code too).
 - **VPS /tmp/x is flat**: scp multiple files lands flat; scripts expect `/tmp/x/tools/` +
-  `/tmp/x/web/` — mkdir + mv before running. A stray file (not dir) at `/tmp/x` also blocks
-  scp — `rm -f /tmp/x && mkdir -p /tmp/x`.
-- **Fresh /tmp/lc-repo lost git identity** — `git config user.name bigwinner01` +
+  `/tmp/x/web/` â€” mkdir + mv before running. A stray file (not dir) at `/tmp/x` also blocks
+  scp â€” `rm -f /tmp/x && mkdir -p /tmp/x`.
+- **Fresh /tmp/lc-repo lost git identity** â€” `git config user.name bigwinner01` +
   `user.email bigwinner01@users.noreply.github.com` (local, matches history). Commit
   message via `cp /tmp/x/tools/_commitN.txt /tmp/commitmsgN.txt`.
-- Windows-made .sh needs LF (`tr -d '\r'` locally into an `_lf.sh` copy before scp —
+- Windows-made .sh needs LF (`tr -d '\r'` locally into an `_lf.sh` copy before scp â€”
   remote `sed s/\r$//` gets mangled through the PowerShell/ssh quoting layers).
 
 ## Taste knobs still pending owner
-- Hub title/cards/CTA route; wheel panel width/band (band is now hairlines-only — if he
+- Hub title/cards/CTA route; wheel panel width/band (band is now hairlines-only â€” if he
   wants the iOS fill back, one line in `.wp-cursor`); drum size (REST_R/REST_THETA,
   `.wp-rest span` heights); plate docking overlap with axis tags (dOpen collided with
   price tag in his screenshot); newtab lib stamp rolls via chart.html `__REL`.
 
 ## Carry-overs
-- Exocharts VA decision: coarse $5-row paired 60% VA matches Exo ±$1 (tool
-  `tools/_exo_va.js` on VPS) — implement on owner's "match Exocharts".
+- Exocharts VA decision: coarse $5-row paired 60% VA matches Exo Â±$1 (tool
+  `tools/_exo_va.js` on VPS) â€” implement on owner's "match Exocharts".
 - `_stamp_wheel.py` rewrite (stamp rolled manually again); catalogue latency; ws watchlist
   feed; liq sheet drag-collapse; wallet board phone styling; COPPER/NATGAS logos; dependabot.
 ## 09-09 (latest) - 19r: AUTOMARKER LABELS - a migration that reaches every device (live stamp 20260907ap)
@@ -841,7 +838,7 @@
   list again. The grip is the only drag surface, so scroll/tap/swipe never fight it.
   touch-action:none on the grip keeps Chrome's scroll machine off the gesture.
 - STAMPS am->an; watchlist-view lib ai->aj (newtab.js import line changed, so newtab bumped).
-- VERIFY: v25 §3 rewritten (grip drag the last row's dots; DOM order + favourites persist).
+- VERIFY: v25 Â§3 rewritten (grip drag the last row's dots; DOM order + favourites persist).
   20/25/27/28/30 green. GOTCHA: a 404 console error right after `systemctl restart` was a
   warmup blip - re-run on the warm service before chasing it. COMMIT e26e14c.
 ## 09-09 (latest) - 19o: THE WHEEL IS THE IPHONE CLOCK PICKER (live stamp 20260907am)
@@ -1085,12 +1082,12 @@ His four asks, all live and verified on pixels (`_mrk/oi2-*`, `oi3-*`, `tap-afte
   the strip never set one, so a stray 'middle' from any earlier painter seated every figure
   low in its cell - that was his "not centered in those boxes" (installs differ by which
   panes draw first). (3) The gutter label panel is clamped to the glass
-  (`min(gutterXOf, fullW - wMax - 26)`) - "× Volume" was clipped mid-word on a 390pt phone.
+  (`min(gutterXOf, fullW - wMax - 26)`) - "Ã— Volume" was clipped mid-word on a 390pt phone.
   Figures were ALWAYS drawn (proved via fillText hook, tools/_dbgfpbs.mjs) - they only
   vanish in downscaled screenshots.
 - **PANE REORDER ARROWS BACK ON THE PHONE.** drawPaneChrome `icons = ['close','up','down']`
   unconditionally (was `COARSE ? ['close'] : ...`); paneChromeLeft reserves 3*26 on COARSE.
-  ↓↑ at the right edge of every pane header - tap ↓/↑ to move a pane (OI bottom, CVD top).
+  â†“â†‘ at the right edge of every pane header - tap â†“/â†‘ to move a pane (OI bottom, CVD top).
 - **TAP GLITCH FIXED.** A plain tap planted S.cursor at the touch and endDrag left it
   standing - the dashed vertical parked on the live candle ("it's a glitch", verbatim).
   endDrag now calls dropCursor() when `e.pointerType === 'touch'` (readout path already
@@ -1107,12 +1104,12 @@ His four asks, all live and verified on pixels (`_mrk/oi2-*`, `oi3-*`, `tap-afte
   tree - boot re-applies SHOWN_DEFAULTS (TAB_SHOWN = INDICATORS + RAIL paths) over anything
   else. Dress the tab: `shown: {'oi.show': true, 'fpbs.show': true}`.
 - Debug probes kept: tools/_dbgfpbs.mjs (fillText hook - proves what text is drawn, where),
-  tools/_dbgtap.mjs (tap → screenshot: crosshair must not remain), tools/_dbgsettings.mjs.
+  tools/_dbgtap.mjs (tap â†’ screenshot: crosshair must not remain), tools/_dbgsettings.mjs.
 
 ## STATE / BACKUPS
 
 - Backups: /root/{panes.js,app.js,chart.html}.bak-oi (pre-patch).
-- Stamps: chart.html → app.js?v=20260906i; app.js now imports panes.js?v=20260906i
+- Stamps: chart.html â†’ app.js?v=20260906i; app.js now imports panes.js?v=20260906i
   (panes.js was imported UNVERSIONED before - future panes.js edits must keep the ?v in
   sync or phone clients keep the old painter).
 - Patches applied by tools/_oifpbs_patch1.py + _oifpbs_patch2.py (unique-anchor assert),
@@ -1464,7 +1461,7 @@ tabs and no field worth looking at.)
 **Our edge over both references, and why it is not cosmetic.** CoinGlass and Hyperdash MODEL
 their levels from volume and an assumed leverage. Every streak here is the real `liquidationPx`
 of a real account the sweep read that minute. So: hovering prints "$129.10M between here and
-77,284 / forced selling · 4 levels" - the cumulative forced flow between the mark and the
+77,284 / forced selling Â· 4 levels" - the cumulative forced flow between the mark and the
 pointer, which is the question the instrument is opened to answer and which a sum over a guess
 cannot honestly print. And a band can be CLICKED through to the accounts behind it.
 Hyperdash has no time-by-price liquidation heatmap at all (checked: /liquidation-heatmap,
@@ -2112,7 +2109,7 @@ ALL DEPLOYED + probed live. Sectioned flyouts (BRUSHES/ARROWS/SHAPES, FORECASTIN
 MEASURERS); Highlighter (brush variant, 12px 35% round caps) + Arrow (head in screen space);
 vline/linreg CUT from TOOLS (paint cases remain for old objects); shapes pack #1: circle,
 ellipse, triangle (faint fill + edge-only hits), amarkUp/amarkDown stamps (buy/sell), prange
-standing measurer (band + arrow + pill). Line TEXT: Add text… on hline/hray/trend/arrow via
+standing measurer (band + arrow + pill). Line TEXT: Add textâ€¦ on hline/hray/trend/arrow via
 drawing-bar > askText; labelPos above/on/below (knockout on 'on'). Rail foot cluster: magnet
 weak/strong (right-click fly; strong=always-snap), keep-drawing pencil-lock, EYE (Tools.setHidden
 - invisible AND untouchable, one engine flag), trash = counting menu (drawings/indicators/both +
@@ -2298,3 +2295,4 @@ wheelshot: snap gap 0px, flick 15m->2h applied, tap-pick BTCPERP, outside
 dismiss. NEW tools/_tickwheel.mjs: opens centred x80 (truth), flick -> x200,
 chip follows. deskshot clean. 0 page errors everywhere. NOTE probe centre()
 now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
+
