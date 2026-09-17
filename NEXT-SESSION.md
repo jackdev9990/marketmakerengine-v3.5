@@ -1,4 +1,45 @@
-# liquiditycharts.xyz - where things stand, 2026-09-17 (21a: mobile menus & settings polish - wheel legibility, empty-drum hint, hub title, chips fade)
+# liquiditycharts.xyz - where things stand, 2026-09-17 (21b: CPR line+width, floating replay transport, trade dock polish)
+
+# 21b - "CPR gray line + adjustable width; top buttons glitchy; replay should spawn a movable toolset and replay CVD/OI/CPR; trade panel: No-open-positions is AI-ish, kill the scrollbars"
+- CPR EDGE LINE OFF (the "gray line"): cprDisplay.showEdgeLine AND cpl.showEdgeLine defaulted TRUE
+  (settings-exo.js) - a PALETTE.line hairline between each profile and the candles. Both defaults
+  -> false + one-shot orderflow.migrated.edgeLineOff21b (app.js, beside domChartScale2) walks stored
+  true -> false; re-enabling by hand sticks.
+- CPR WIDTH DISCOVERABLE (third "it's not resizable" report; the 6px seam drag shipped in 19x was
+  real but invisible): COL_SEAM_PX 6 -> 10; the pointermove hover block now stashes S.colSeamX and
+  SCHEDULES a repaint on change (the affordance is canvas-drawn - without the schedule it arrived
+  never on a quiet chart); the frame draws the hot seam LAST (just before the crosshair section, so
+  side-profile/clusters can't bury it): slate hairline the full price-pane height + a 5x28 grip pill
+  at its vertical middle (crispStroke-quantised). Verified by pixel-diff probe + 3x zoom shot.
+- FLOATING REPLAY TRANSPORT (web/lib/replay-bar.js + replay.css): the bar gained a grip (gripVertical
+  icon - there is no gripHorizontal in icons.js). Drag it and the strip lifts into a compact card
+  (.rb.is-float: absolute in #replayBar, rounded, bordered, shadow, min-width 460) that follows the
+  pointer clamped to the viewport; position persists (orderflow.replayFloat.v1); re-applied on sync
+  when replay re-arms; double-click the grip docks again (clears storage). GOTCHA FIXED: #replayBar
+  must be position:relative (replay.css, under :root:not([data-mobile]) body.replay-on) or the card's
+  offsets resolve against the wrong ancestor and it lands offscreen. Phone: coarse-pointer guard +
+  grip display:none - the thumb-bar layout keeps its own arithmetic.
+- REPLAY DATA VERIFIED ON PROD (tools/_replayaudit.mjs, BASE env required): armed from a bar, driven
+  to 885/2208 at 600x - Volume, Trade Count, OPEN INTEREST pane (482.31M, bars stop AT the cursor),
+  NL/NS, FPBS Volume/Delta/CVD rows, VWAP Day, clusters, CPR/CPL, markers ALL render as-of the
+  cursor, zero bars right of it, 0 page errors. OI reaches replay through /api/oi for the window.
+- TRADE DOCK (web/lib/trade/accounts.js + accounts.css): the empty tab used the shared listState
+  card (big dim CLOCK icon + caption, dead centre) - now one quiet .exacc-empty dim line where the
+  first row would be ("No open positions." / "No resting orders."), listState import dropped.
+  Scrollbars gone: .exacc-table and .exacc-list scrollbar-width:none + ::-webkit-scrollbar none
+  (they still scroll). Ticket's paper note shortened to fit ("Practice account - the balance lives
+  in this browser.") - it was clipped mid-sentence by the column foot.
+- STAMPS: chart.html app.js?v=20260913da -> 20260917db. Everything else unversioned/no-cache.
+- VERIFIED: verify:replay + verify:buttons green; float probed end-to-end on prod (drag -> is-float
+  at (120,600), steps work while floated, reload restores, dblclick docks, storage cleared); trade
+  dock + CPR shots reviewed; md5 x8 local==VPS; committed+pushed from the VPS recipe.
+- OPEN / NOT DONE: the "gray squares with round edges at the top on automarkers" item is AMBIGUOUS -
+  best candidates are (a) the drawing rail's armed plate (rail.css .tool.on background var(--line-2),
+  deliberate 19x design), (b) the top-right icon cluster, (c) automarker tags on bars. NOT touched -
+  needs an owner screenshot to pick the target.
+- New probes KEPT (untracked _*): tools/_shot21b.mjs (chart chrome/CPR/replay/trade shots),
+  _shot21c.mjs (2x close-ups + trade panel), _shot21d.mjs (float probe: drag/step/reload/dock),
+  _shot21e.mjs (seam pixel-diff).
 
 # 21a - "menus and settings on mobile are substantially worse, look way more AI and bugs and flaws than pc"
 - New sweep tools/_sweep21.mjs (KEPT, _* so untracked) shoots 7 phone surfaces: hub, indicators,
