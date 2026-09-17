@@ -251,7 +251,7 @@
 .nw-plink:hover:not(:disabled) { color: var(--ink); }
 .nw-plink:disabled { color: var(--ink-faint); cursor: default; text-decoration: none; }
 
-.nw-seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.nw-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
 
 /* A segment inside one frame: the members carry no frame of their own, only the rule between
    them. Face, hover and latch are the system's. */

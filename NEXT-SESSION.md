@@ -1,4 +1,23 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20u: news numbers plain white; 20t: ALL BOOKS USD; 20s: door asks; 20r: reach 80k+)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20v: pill setting applies live; 20u: news numbers plain white; 20t: ALL BOOKS USD; 20s: door asks; 20r: reach 80k+)
+
+# 20v - changing the pill setting now applies LIVE (owner: "it doesnt auto add it when i click add price ins ettings i had to refresh the page")
+
+## Root cause + fix (web/lib/news-view.js stamp p -> q, newtab.js am -> an, app.js cu -> cv, news.css b -> c)
+- paintPills() judged a pill holder "intact" on count+syms alone. A pill built under
+  Symbol-only has no price/% slots, so after the settings change paintPills re-filled the
+  old sym-only pills and the new mode never showed until a full reload rebuilt the rows.
+- Fix: the holder records the pillMode it was built under (holder.dataset.mode) and that is
+  part of the intact test - a mode change rebuilds every pill through pillNode(), which
+  builds exactly the slots the new mode wants. Quote fills continue as before.
+- Ride-along: .nw-seg got flex-wrap:wrap - the 4-segment Market pills row clipped "Price
+  only" at the right edge on a 390px phone; it now wraps to a second row inside the frame.
+
+## Verified
+- tools/_probe21d.mjs (KEPT, extended) on prod iPhone CDP: boots with pills seeded 'sym'
+  (the owner's state), 0 .nw-pill-px as expected; gear (LAST .ctl.nw-tool) -> "Price and %"
+  -> 69 px slots appear INSTANTLY, all filled, no reload. Segment rects confirm all four
+  visible (Price only wraps, 76x40). 0 page errors. GOTCHA: .nw-panel starts hidden - wait
+  ':not([hidden])'; the gear is the last .ctl.nw-tool (popBtn/dayBtn come first).
 
 # 20u - news prices go plain (owner: "the news on numbers and price and percent pls update cause its bad rn... just make some simple word like default typography and shit and update live price effect just plain white no green or red update effect pls make it super simple and just so it works ok")
 

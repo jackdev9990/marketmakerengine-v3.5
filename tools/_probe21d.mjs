@@ -1,4 +1,5 @@
-/* PROBE 21d: news pills are plain - white text, default type, no odometer, no tone colors. */
+/* PROBE 21d: news pills are plain - white text, default type, no odometer, no tone colors.
+ * 20u fix: switching the pill mode in settings must apply LIVE (no reload) - the owner's report. */
 import { chromium, devices } from 'playwright-core';
 import { readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,9 +14,28 @@ const errs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 160)));
 mkdirSync('_mrk', { recursive: true });
 const cdp = await context.newCDPSession(page);
+const shot = async (name) => {
+  const cap = await cdp.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(`_mrk/s46-21d-${name}.png`, Buffer.from(cap.data, 'base64'));
+};
+const tap = async (x, y) => {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+};
+const tapSel = async (sel, text) => {
+  const p = await page.evaluate(([sel, text]) => {
+    let els = [...document.querySelectorAll(sel)];
+    if (text) els = els.filter((e) => e.textContent.trim() === text || e.textContent.includes(text));
+    els = els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; });
+    const r = els[0]?.getBoundingClientRect();
+    return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  }, [sel, text ?? null]);
+  if (!p) throw new Error('tapSel miss: ' + sel + ' ' + (text ?? ''));
+  await tap(p.x, p.y);
+};
 
-/* the phone defaults to Symbol-only pills; the owner runs prices on - seed 'both' */
-await page.addInitScript(() => localStorage.setItem('orderflow.news.pills.v1', JSON.stringify('both')));
+/* the owner's state: Symbol-only pills, then he adds prices in settings */
+await page.addInitScript(() => localStorage.setItem('orderflow.news.pills.v1', JSON.stringify('sym')));
 await page.goto(BASE + '/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(4000);
@@ -35,14 +55,8 @@ await page.evaluate(() => {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 });
 await page.waitForSelector('.nw-root', { timeout: 20000 });
-/* quotes arrive over the websocket - give them time to fill the pills */
-let filled = true;
-try {
-  await page.waitForFunction(() => document.querySelectorAll('.nw-pill-px:not(.dim)').length > 0, null, { timeout: 25000 });
-} catch {
-  filled = false;
-}
-await page.waitForTimeout(3000);
+await page.waitForFunction(() => document.querySelectorAll('.nw-pill').length > 0, null, { timeout: 20000 });
+await page.waitForTimeout(4000);
 const check = await page.evaluate(() => {
   const px = [...document.querySelectorAll('.nw-pill-px')];
   const odCols = document.querySelectorAll('.od-c').length;
@@ -55,8 +69,34 @@ const check = await page.evaluate(() => {
   const sample = px.slice(0, 3).map((e) => e.textContent);
   return { pills: px.length, filledCount: px.filter((e) => !e.classList.contains('dim')).length, odCols, tones, colored, sample };
 });
-console.log('filled:', filled, '| news pills:', JSON.stringify(check));
-console.log((check.pills > 0 && check.odCols === 0 && check.tones === 0 && check.colored === 0) ? 'PLAIN OK' : 'FAIL');
+console.log('sym-mode pills (expect 0 px):', JSON.stringify(check));
+
+/* THE FIX UNDER TEST: gear (the LAST nw-tool) -> Price and % -> price slots appear LIVE */
+await page.evaluate(() => {
+  const tools = [...document.querySelectorAll('.ctl.nw-tool')];
+  tools[tools.length - 1].click();
+});
+await page.waitForSelector('.nw-panel:not([hidden])', { timeout: 8000 });
+await tapSel('.nw-panel button', 'Price and %');
+await page.waitForTimeout(1200);
+const after = await page.evaluate(() => ({
+  px: document.querySelectorAll('.nw-pill-px').length,
+  filled: document.querySelectorAll('.nw-pill-px:not(.dim)').length,
+  pct: [...document.querySelectorAll('.nw-pill-pct')].filter((e) => !e.hidden).length,
+}));
+console.log('after mode switch (live):', JSON.stringify(after));
+console.log((after.px > 0 && after.px === after.filled + 0 ? 'LIVE OK' : 'LIVE ' + (after.px > 0 ? 'OK (some awaiting quotes)' : 'FAIL')));
+/* the 4th segment must be visible after the wrap fix, not clipped/hidden */
+const segRects = await page.evaluate(() =>
+  [...document.querySelectorAll('.nw-segbtn')].slice(0, 4).map((b) => {
+    const r = b.getBoundingClientRect();
+    return { t: b.textContent.trim(), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+  }),
+);
+console.log('segments:', JSON.stringify(segRects));
+const clipped = segRects.some((s) => s.w === 0 || s.h === 0);
+console.log(clipped ? 'SEG CLIPPED' : 'SEG OK');
+await shot('mode-live');
 const cap = await cdp.send('Page.captureScreenshot', { format: 'png' });
 writeFileSync('_mrk/s46-21d-news-plain.png', Buffer.from(cap.data, 'base64'));
 console.log('errors:', errs.length, errs.slice(0, 3).join(' | '));

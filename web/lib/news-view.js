@@ -942,7 +942,12 @@ export function renderNews(host, handlers = {}) {
        * The pills are only rebuilt when the row's instruments actually change, which is when the
        * row itself changed. */
       const have = holder.children;
-      let intact = have.length === n.assets.length;
+      /* THE MODE THE HOLDER WAS BUILT UNDER IS PART OF "INTACT" (owner: changing the pill
+         setting did nothing until a reload). A pill built as Symbol-only has no price/% slots,
+         and count+syms matching cannot see that - so the holder also records the pillMode it
+         was built with, and a mode change rebuilds the pills through pillNode, which builds
+         exactly the slots the current mode wants. */
+      let intact = have.length === n.assets.length && holder.dataset.mode === state.pillMode;
       if (intact) {
         for (let i = 0; i < n.assets.length; i++) {
           if (have[i].dataset.sym !== n.assets[i].sym) { intact = false; break; }
@@ -950,6 +955,7 @@ export function renderNews(host, handlers = {}) {
       }
       if (!intact) {
         holder.textContent = '';
+        holder.dataset.mode = state.pillMode;
         for (const a of n.assets) holder.appendChild(pillNode(a));
       }
 
