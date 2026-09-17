@@ -2484,3 +2484,68 @@
     opacity: 1;
     box-shadow: 0 10px 24px rgba(0, 0, 0, .55);
   }
+
+/* ===========================================================================
+   20y - THE iOS PASS. Three ideas, no glass (the owner removed the blur once:
+   "weird glass effect ... pls remove, make it plain" - it stays plain).
+
+   1. HAIRLINES, NOT BORDERS. Half the "noise" on the phone is chrome drawing
+      its separators at a full-strength grey that competes with the data. On
+      the phone every --line/--line-2 consumer drops to an alpha of the ink:
+      present enough to separate, quiet enough to read past. Canvas data
+      (candles, ladder, tape) is painted from JS constants and untouched.
+   2. EVERY PRESS ANSWERS. An iOS surface is known by its press state: the
+      control dims AND contracts slightly while the finger is down, and eases
+      back over 120ms. One shared rule for every pressable on the phone.
+   3. SOFT CORNERS ON FLOATING SURFACES. Menus and popovers pick up the sheet's
+      own radius language (13-16px, iOS's menu corner) with a hairline edge,
+      so nothing floating on the chart carries a square desktop corner.
+   =========================================================================== */
+@media (max-width: 640px) and (pointer: coarse),
+       (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
+  /* data-mobile beats the appearance themes: applyChromeTheme writes --line/--line-2 as INLINE
+     styles on <html>, and an inline declaration beats every ordinary selector. A stylesheet
+     !important is the one thing that outranks it (the inline write is not important). */
+  :root[data-mobile] {
+    --line: color-mix(in srgb, var(--ink) 10%, transparent) !important;
+    --line-2: color-mix(in srgb, var(--ink) 16%, transparent) !important;
+  }
+
+  .ctl,
+  .mtab,
+  .msheet-row,
+  .dock > *,
+  .ctxmenu button,
+  .nw-panel button,
+  .iprow {
+    transition: background-color .12s ease, color .12s ease,
+      border-color .12s ease, transform .12s ease, opacity .12s ease;
+  }
+  .ctl:active,
+  .mtab:active,
+  .msheet-row:active,
+  .dock > *:active,
+  .ctxmenu button:active,
+  .iprow:active {
+    transform: scale(.97);
+  }
+  /* A sheet row pressed flat is iOS's own highlight; the scale would wobble a
+     full-width row's edges, so rows dim without contracting. */
+  .msheet-row:active { transform: none; background: var(--panel-2); }
+
+  .ctxmenu,
+  .nw-panel,
+  .msheet {
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .msheet { border-radius: 16px 16px 0 0; }
+  .ctxmenu { overflow: hidden; }
+  .ctxmenu button { min-height: 44px; }
+
+  /* The grabber reads at a glance; make it feel like a handle. */
+  .msheet-grip { width: 40px; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 26%, transparent); }
+
+  /* Titles carry the sheet; iOS sheet titles are a semibold step up from body. */
+  .msheet-title { font-size: 16px; letter-spacing: -.01em; }
+}

@@ -23,7 +23,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907y';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907z';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';

@@ -681,6 +681,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
     ctx.globalAlpha = 1;
   }
 
+  /* The direction of the last SAMPLED candle; a carried stretch inherits it (see below). */
+  let lastDir = 0;
   for (let i = 0; i < series.length; i++) {
     const o = series[i];
     if (!o) continue;
@@ -690,16 +692,28 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
        readings as faint hairlines made two species share one pane, and at a fine timeframe the
        hairlines outnumbered the candles ten to one: the owner read it as "dashes and dots,
        glitched, can't read it". A carried bar is a flat candle (open = close = last reading)
-       in neutral ink at the same width and weight as its sampled neighbours, so quiet stretches
+       at the same width and weight as its sampled neighbours, so quiet stretches
        read as a stepped ribbon instead of debris. */
     const carried = !!o.carried;
-    const flat = carried || o.close === o.open;
+    const flat = o.close === o.open;
+    const sampledMove = !carried && !flat;
     const up = o.close >= o.open;
+    if (sampledMove) lastDir = up ? 1 : -1;
     /* Open interest is not buy and sell. Rising OI is new positions being opened, falling OI is
        positions being closed, on either side - so it gets its OWN pair (blue up, red down, as the
        reference draws it) rather than borrowing the bid-ask colours and implying a direction the
        number does not carry. */
-    const col = flat ? PALETTE.inkDim : up ? PALETTE.oiUp : PALETTE.oiDown;
+    /* 20y: A CARRIED STRETCH INHERITS THE DIRECTION THAT PRODUCED IT. The old neutral ink turned
+       every quiet stretch grey - on a one-minute chart, where open interest publishes every few
+       minutes, the pane was nine grey underscores to one real candle: "a bunch of grey
+       underscores and then a blue or a red candle". A carried reading is the same figure the
+       market is still standing at, so it takes the colour of the last sampled candle, drawn
+       quieter (35% under the 70% the real bodies run) - the ribbon reads as one continuous
+       blue/red line with the fresh prints standing in front of it, which is exactly how the
+       reference's ribbon reads. */
+    const col = carried ? (lastDir >= 0 ? PALETTE.oiUp : PALETTE.oiDown)
+      : sampledMove ? (up ? PALETTE.oiUp : PALETTE.oiDown)
+        : PALETTE.inkDim;
     {
       /* THE WICK STAYS. Taking it away was tried and sent straight back - "not a line chart,
          candles like it was before". Without a high-low a body of three or four pixels is a dash,
@@ -725,8 +739,10 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       ctx.fillStyle = col;
       /* THE BODY IS SEE-THROUGH, THE WICK IS NOT. Bodies draw at 70% so the session field and
          the grid read through the ribbon; the hairline wick keeps its full ink so the range
-         stays exact. Owner: "lower opacity like 70% ... the wick is plain 100%." */
-      ctx.globalAlpha = 0.7;
+         stays exact. Owner: "lower opacity like 70% ... the wick is plain 100%."
+         A CARRIED body runs quieter still (35%) - it is the same figure held, not a fresh
+         reading, and the ribbon should recede behind the candles that mark real prints. */
+      ctx.globalAlpha = carried ? 0.35 : 0.7;
       /* Carried readings run the FULL slot, edge to shared edge: consecutive flats fuse into one
          stepped ribbon with no seams. Directional candles keep their inset - they are meant to
          stand apart. Both boundaries are rounded, so the fuse is exact and so is the inset; the

@@ -1,4 +1,54 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20x: pill type + source logos + automarker pan; 20w: prices tick 1/s; 20v: pill setting applies live; 20u: news numbers plain white)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20y: mobile orderflow readability + iOS pass; 20x: pill type + logos + marker pan; 20w: prices tick 1/s)
+
+# 20y - the phone reads USD + the OI ribbon is continuous + the iOS clean pass (owner: "on the order flow ticks ... showing me ... in BTC instead of USD ... open interest isn't even showing all the candles ... a bunch of gray underscores ... come to a solution and then just build it fully in one go ... newest ios type interface")
+
+## On the "library" question (answered, no lib)
+- No drop-in GitHub library gives iOS-26 feel to a bespoke canvas app; the look comes from
+  tokens (type stack, hairlines, radii, press states) which this codebase already largely has
+  (--ui already prefers -apple-system/SF on iPhone since an earlier round). So the pass is a
+  token/behaviour overlay in our own mobile.css, not a dependency.
+
+## 1. Sizes read USD everywhere (web/lib/dom-ladder.js, unversioned)
+- sizeUnit(): the venue-native default put LINEAR and Hyperliquid books in Coin - "BTC instead
+  of USD" on the tape. Default is now USD for every mode; an explicit menu pick of Coin or
+  Venue still wins. ONE-SHOT MIGRATION in createLadder: stored 'Venue' (the old shipped
+  default nobody chose) flips to USD once, guarded by orderflow.dom.unitDefault20y so a later
+  deliberate Venue pick sticks. settings.js pick default still 'Venue' (menu honesty) - the
+  migration handles existing profiles; a fresh profile migrates on first ladder mount too.
+- Verified _probe21h.mjs (KEPT): seeded 'Venue', drove + -> sheet -> DOM -> picker (BTCUSDT
+  Bybit linear) -> stored unit flipped to USD, migration flag set; screenshot: header
+  "BID (USDT)/ASK (USDT)", tape prints 436k/265k/44k dollars. 0 errors.
+
+## 2. OI ribbon continuous (web/lib/panes.js drawOi, stamp y -> z)
+- Carried bars (OI publishes every few minutes; on 1m most bars carry) drew as 1px NEUTRAL-INK
+  hairlines - the owner's "gray underscores". A carried stretch now INHERITS the direction
+  colour of the last sampled candle, drawn at 35% under the 70% real bodies run, so the ribbon
+  reads as one continuous blue/red line with fresh prints standing in front of it.
+- Verified _probe21g.mjs pixel sample of the OI strip on prod (BTCUSDT 1m): blue 3270 +
+  red 2295 vs grey 115 - the grey is the axis furniture, not debris. Screenshot attached to
+  the run.
+
+## 3. The iOS pass (web/mobile.css stamp bb -> ee, phone media query only)
+- HAIRLINES NOT BORDERS: --line/--line-2 on the phone drop to color-mix(ink 10%/16%). THE
+  GOTCHA THAT COST THE ROUND: applyChromeTheme writes --line/--line-2 as INLINE styles on
+  <html>, and inline beats any selector - the override only works as a STYLESHEET !important
+  (the inline write is not important). Also: a stray `}` from the append put the whole block
+  inside a dead scope - brace-balance the file (node one-liner) if a rule "isn't there".
+- EVERY PRESS ANSWERS: shared 120ms transition + :active scale(.97) on .ctl/.mtab/.msheet-row/
+  .dock/.ctxmenu button/.iprow (rows dim without contracting).
+- SOFT CORNERS: ctxmenu/nw-panel 14px, msheet 16px top, hairline edges, 44px menu rows,
+  iOS grabber + 16px titles. NO GLASS anywhere - the owner removed the blur in an earlier
+  round on purpose.
+- Verified: computed --line on prod = color-mix(in srgb, #e6e6e8 10%, transparent).
+
+## Deploy notes (paid for)
+- mobile.css is stamped ?v= in chart.html (bb -> ee this round); the CDN/nginx served STALE
+  bodies per query-URL for a while - a fresh ?v= on every css edit is mandatory, and probes
+  must use a URL never fetched before (curl "verified fresh" minutes earlier still served the
+  browser a stale body afterwards).
+- panes.js is stamped in app.js's import (?v=y -> z), which rolls app.js, which rolls
+  chart.html's app.js param. Chain this round: panes z, newtab aq (from 20x), app cy->cz,
+  chart.html cz + mobile ee + __REL cn (from 20x).
 
 # 20x - pill numbers match the symbol; source logos in settings; automarker dash follows the candle again (owner: "why arent the number same typography and size as the asset like BRENTOIL ... its smaller numbers? ... make it show logos in settings on the news sources ... automarkers ... when i scroll into the future they should stay on the left side and deextend and extend ... make the dash lines ... it got removed")
 

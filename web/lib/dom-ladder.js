@@ -89,6 +89,17 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /*
  * @param {{symbol:Function, venue:Function, tick:Function, get:Function, set:Function, time:Function}} api
  */
 export function createLadder(host, api) {
+  /* 20y ONE-SHOT MIGRATION: 'Venue' was the SHIPPED default for the size unit, so almost every
+     profile carries it without anybody ever having chosen it - and the owner's phone was one of
+     them, reading his tape in BTC at the gym. The shipped default is USD now; this flips the
+     untouched value exactly once. Anyone who goes back to the menu and picks Venue afterwards
+     keeps it (the guard below means this never runs twice). */
+  try {
+    if (api.get('domWin.sizeUnit') === 'Venue' && !localStorage.getItem('orderflow.dom.unitDefault20y')) {
+      localStorage.setItem('orderflow.dom.unitDefault20y', '1');
+      api.set('domWin.sizeUnit', 'USD');
+    }
+  } catch { /* private mode: the getter default already says USD */ }
   const st = {
     book: null,
     tape: [],
@@ -534,15 +545,15 @@ export function createLadder(host, api) {
     return m ? m[0] : (s || 'coin');
   };
   function sizeUnit() {
+    /* 20y: THE DEFAULT IS DOLLARS, EVERYWHERE. The owner reads the tape and the ladder from his
+       phone and "it was showing me ... in BTC instead of USD" - a linear or Hyperliquid book
+       defaulted to Coin, so every print on the tape was a number he had to price in his head.
+       Dollars are the unit money is reasoned in; an explicit menu pick of Coin or Venue still
+       wins for the markets where the coin number IS the number (an inverse is USD natively
+       either way). */
     const want = String(api.get('domWin.sizeUnit') || 'Venue');
-    if (want !== 'Venue') return want;
-    /* THE COMBINED BOOK READS IN DOLLARS (owner 20t: "can u make the all books dom show in
-       usd?"). Its sizes arrive in base coin because that is the only unit that adds across
-       venues - but a book on a dollar market is read in dollars, and "BTC" on a ladder headed
-       ALL BOOKS read like somebody else's unit. The venue-native spellings keep their defaults
-       (inverse USD, linear coin); an explicit menu pick still wins over all of this. */
-    if (api.get('domWin.combine')) return 'USD';
-    return isInverse() ? 'USD' : 'Coin';
+    if (want === 'Coin' || want === 'Venue') return want;
+    return 'USD';
   }
   /** Convert one raw venue size at `price` into the chosen unit. */
   function conv(size, price) {
