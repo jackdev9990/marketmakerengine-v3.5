@@ -4726,7 +4726,15 @@ function draw() {
   /* A LABEL EVERY ~78 POINTS ON A PHONE, ~110 on a desktop. The divisor is how much room a label
      is given, and 110 on a 330pt phone plot asks for three - which the step-alignment rule then
      rounds down to ONE label for eleven hours of bars, an axis that dates nothing. */
-  const tt = timeTicks(bars, Math.max(4, Math.round(plotW / (PHONE ? 78 : 110))));
+  /* The FUTURE SLOTS an overscrolled view is looking at get ticks too - view.count minus the slots
+     that hold real bars - so the axis keeps dating the blank instead of stopping dead at the
+     frame. The NOMINAL tf extrapolates them (slots are tf-spaced; visible-bar deltas go silent in
+     the kept-last-bar view, where only one bar survives the slice), and the step is chosen from
+     the span the view is LOOKING at, real bars plus future slots. */
+  const futureTfMs = tfMinutes() * 60_000;
+  const tt = timeTicks(bars, Math.max(4, Math.round(plotW / (PHONE ? 78 : 110))),
+    Math.max(0, view.count - view.bars.length),
+    { tfMs: futureTfMs, baseIdx: Math.max(0, view.to - view.from), spanMs: Math.max(1, view.count * futureTfMs) });
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
     ctx.setLineDash(gridDash);
@@ -6451,6 +6459,12 @@ function draw() {
      * pushed back inside instead; the tick it belongs to is still drawn where it belongs, which
      * is what the gridline is for. */
     if (barsW < half * 2 + 8) continue;
+    /* WHOLLY PAST THE FRAME IS NOT THIS FRAME'S BUSINESS. The edge nudge below exists for a label
+       hanging off the edge by a few points; an overscrolled view generates ticks well past the
+       frame (the future slots), and the nudge would drag the nearest of them back ONTO the frame
+       and stack it on the last real one. A tick that starts beyond the frame is simply skipped -
+       it reappears on its own boundary as the view scrolls towards it. */
+    if (x - half > cplW + barsW - 2) continue;
     let lx = x;
     if (lx - half < cplW + 2) lx = cplW + 2 + half;
     if (lx + half > cplW + barsW - 2) lx = cplW + barsW - 2 - half;

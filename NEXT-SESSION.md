@@ -1,4 +1,46 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-17 (21b: CPR line+width, floating replay transport, trade dock polish)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-17 (21c: scroll into the FUTURE, smooth automarker peel, dated future axis)
+
+# 21c - "it's stopping me from scrolling into the future ... at the last candle on the left side of my screen; and the automarkers de-extend instantly when I scroll back - they should shrink smoothly until they touch the right frame"
+- FUTURE OVERSCROLL 1 -> 10 SCREENS (web/lib/viewport.js OVERSCROLL). The old allowance was exactly
+  ONE screen of blank future, so panning right hit an invisible wall precisely as the newest candle
+  reached the LEFT edge - his words, measured. 10 screens reads as unbounded while still bounded
+  (Now button / live lock always walks home). range()/clamp()/limits()/zoom() all derive from the
+  constant, so nothing else moved. GOTCHA for probes: the FIRST screenful feels identical to the
+  old wall; assert by dragging ~2 screens and checking the last drag still moves at 100% rate.
+- SMOOTH AUTOMARKER PEEL (web/lib/markers.js, the history branch). The 20x history answer was
+  `x0 = plotRight` - FULL length to zero in ONE pan pixel the moment the newest candle sank past
+  the frame ("de-extend instantly"). Now the dash PEELS: x0 = min(plotRight, home + overshoot) -
+  the left end slides right 1:1 with the candle's sunken depth until the dash arrives at zero
+  length exactly as its end touches the frame. Continuous at overshoot 0 (home) and at the frame
+  (nothing). The name plate rides the retracting tip, and FADES over the last stretch
+  (g.fade = clamp((remain - w - 12) / 48), left-side groups only; faded plates skip boxes/
+  reserved/t.drawn so the axis chip takes over the price) - it can never land on the axis's own
+  price chips. Right-end plates stay full-strength (they live at the frame by design).
+- FUTURE TIME AXIS (viewport.js timeTicks(bars, maxLabels, futureBars, future) + app.js call).
+  The axis used to stop dating at the last bar; now the blank is dated. future = {tfMs, baseIdx,
+  spanMs}: tfMs = tfMinutes()*60_000 - the NOMINAL tf, because slots ARE tf-spaced and visible-bar
+  deltas go silent in the kept-last-bar fallback view (first attempt used the median visible
+  delta + a bars.length>1 guard: worked live, silently produced NO future labels in the fallback
+  view - the prod probe caught it). baseIdx = max(0, view.to - view.from); spanMs = count*tfMs so
+  a mostly-future view picks its step from what it's LOOKING at. Labels wholly past the frame are
+  SKIPPED in the draw pass (new x - half > cplW + barsW - 2 continue) - the old edge-nudge would
+  have dragged far-future labels back ONTO the frame.
+- VERIFIED ON PROD (tools/_shot21f.mjs, KEPT): 2-screen drag -> 1.60 screens of future, last drag
+  100% rate (old wall would have frozen at 1.0); r21-f1-future.png = candle at left edge, dashes
+  stretched to the axis; r21-f4-axis-future.png = future dated 23:15 / 09-18 / 02:00.../12:00 with
+  gridlines; peel shots r21-f3-peel-20/24 = plate riding the retracting tip, then faded and the
+  dash fully retracted - no instant fold anywhere, 0 page errors. tools/_chk20x.mjs UPDATED: the
+  history case now expects a PARTIAL peel (min0 between live and the frame, still reaching the
+  frame) and a NEW deep case (lastX = 3*plotW) expects full retraction - CHK20X PASS.
+- Gates green (local, no node_modules here so the eslint-based ones can't run): verify:markers,
+  verify:mrktags, verify:viewport, verify:timefmt, verify:glide. verify:grid needs the local :8080
+  static serve (env, not code - its layout-engine half passed). Syntax/shadowing proved by the prod
+  boot itself: 0 page errors across every probe run (one real catch: my first future-tf constant
+  shadowed the draw fn's own tfMs - PAGEERROR SyntaxError on prod, renamed futureTfMs).
+- Stamps: chart.html app.js?v=20260917dc, __REL 20260907cp (markers.js). md5 x4 local==VPS.
+- GOTCHA (bit twice this round): PowerShell .NET File APIs IGNORE the shell location - absolute
+  paths only; and a Set-Content -Raw rewrite EMPTIED chart.html once (recovered by scp from the
+  VPS, the deployed copy is always the authority - diff sizes matched byte for byte).
 
 # 21b - "CPR gray line + adjustable width; top buttons glitchy; replay should spawn a movable toolset and replay CVD/OI/CPR; trade panel: No-open-positions is AI-ish, kill the scrollbars"
 - CPR EDGE LINE OFF (the "gray line"): cprDisplay.showEdgeLine AND cpl.showEdgeLine defaulted TRUE

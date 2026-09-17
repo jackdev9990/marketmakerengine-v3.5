@@ -1,7 +1,11 @@
-/* _chk20x: the automarker dash follows the candle (20x revert of the 20o static column).
+/* _chk20x: the automarker dash follows the candle (20x revert of the 20o static column),
+ * updated for the 21c PEEL: the instant history fold (full length to none in one pan pixel -
+ * the owner's "the automarkers de-extend instantly") is now a retraction.
  *   live     (lastX = plotW)   -> dash starts at its column (0.55 * plotW), visible
  *   future   (lastX < column)  -> dash's left tip rides the candle
- *   history  (lastX > plotW)   -> dash folds at the frame (no long line)
+ *   history  (lastX > plotW)   -> dash's left end slides right 1:1 with the candle's sunken
+ *                                 depth, shrinking towards the frame
+ *   deep     (lastX >= column + overshoot budget) -> dash fully retracted at the frame
  */
 import { periodLevels } from '../web/lib/levels.js';
 import { drawMarkers, buildMarkerConfig } from '../web/lib/markers.js';
@@ -68,14 +72,20 @@ const run = (lastX) => {
 const live = run(W);
 const future = run(W * 0.3);
 const hist = run(W * 1.4);
+const deep = run(W * 3);
 console.log('live   :', JSON.stringify(live));
 console.log('future :', JSON.stringify(future));
 console.log('history:', JSON.stringify(hist));
+console.log('deep   :', JSON.stringify(deep));
 const okLive = live.count > 0 && live.min0 > 640 && live.min0 < 800 && live.max1 >= W - 2;
 /* the tip carries a name plate, so the first visible dash segment starts one plate past the tip */
 const okFuture = future.count > 0 && future.min0 <= W * 0.3 + 100 && future.min0 < live.min0 - 100 && future.max1 >= W - 2;
-const okHist = hist.count === 0 || hist.min0 >= W - 6;
+/* peeling: the dash is shorter than at live (its left end slid right) but still reaches the frame */
+const okHist = hist.count > 0 && hist.min0 > live.min0 + 100 && hist.min0 < W - 4 && hist.max1 >= W - 2;
+/* fully peeled: enough sunken candle that the dash has nothing left at the frame */
+const okFold = deep.count === 0;
 console.log(okLive ? 'ok  live dash at the column' : 'FAIL live dash');
 console.log(okFuture ? 'ok  future: tip rides the candle, dash stretches to the axis' : 'FAIL future stretch');
-console.log(okHist ? 'ok  history: dash folded at the frame' : 'FAIL history fold');
-console.log(okLive && okFuture && okHist ? 'CHK20X PASS' : 'CHK20X FAIL');
+console.log(okHist ? 'ok  history: dash peeling, shorter than live, still at the frame' : 'FAIL history peel');
+console.log(okFold ? 'ok  deep history: dash fully retracted at the frame' : 'FAIL deep retraction');
+console.log(okLive && okFuture && okHist && okFold ? 'CHK20X PASS' : 'CHK20X FAIL');

@@ -36,12 +36,13 @@ export function createViewport(defaults = {}) {
  * where you look when you are asking what happens next. */
 /* How far past the newest bar the view may be pushed, as a fraction of the visible count.
  *
- * Half a screen was too mean. Scrolling well into the future is how anyone reads where a level
- * projects to, or leaves room to draw into - and hitting an invisible wall while still dragging is
- * indistinguishable from the chart resetting. The limit is now most of a screen: enough that the
- * last bars stay findable at the left edge, generous enough that the wall is never reached by
- * accident. */
-export const OVERSCROLL = 1;
+ * Half a screen was too mean, and ONE screen turned out to be its own wall: the owner panning into
+ * the future ran out of allowance exactly as the newest candle reached his left edge - "it's like a
+ * stopping me from scrolling into the future". The allowance is now ten screens, which is past any
+ * reading distance a level projection or a drawing plan needs and reads as unbounded, while still
+ * being a bound: the Now button and the live lock can always walk the view home, and the time axis
+ * extrapolates its labels into the space (timeTicks) so the blank is dated, not dead. */
+export const OVERSCROLL = 10;
 
 /* HOW FAR OUT THIS PARTICULAR CHART MAY ZOOM.
  *
@@ -301,10 +302,20 @@ export function niceTicks(lo, hi, target = 8) {
   return out;
 }
 
-/** Time-axis marks: prefer round clock boundaries over every-Nth-bar. */
-export function timeTicks(bars, maxLabels = 12) {
+/** Time-axis marks: prefer round clock boundaries over every-Nth-bar.
+ *
+ *  `future` extends the axis PAST the newest bar, into the blank space an overscrolled view is
+ *  looking at: `{ tfMs, baseIdx, spanMs }`. Without it the axis dates the candles and then stops
+ *  dead at the frame while half the plot is still future - the space reads as broken rather than
+ *  as empty. Slots are tf-spaced by construction (one bar slot per timeframe step), so the chart's
+ *  NOMINAL tf is the extrapolation interval - not the median bar delta, which session gaps bend.
+ *  `baseIdx` is the slot index of that newest bar (`bars.length - 1`, except in the kept-last-bar
+ *  view, where the stand-in bar sits at slot 0), and `spanMs` lets a mostly-future view pick its
+ *  step from the span it is LOOKING at rather than the sliver of real bars left in it. */
+export function timeTicks(bars, maxLabels = 12, futureBars = 0, future = null) {
   if (!bars.length) return [];
-  const spanMs = bars[bars.length - 1].timeStart - bars[0].timeStart || 1;
+  const spanMs = (future && future.spanMs)
+    || bars[bars.length - 1].timeStart - bars[0].timeStart || 1;
   const STEPS = [
     60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000, 2 * 3_600_000,
     4 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000, 86_400_000, 7 * 86_400_000,
@@ -325,6 +336,17 @@ export function timeTicks(bars, maxLabels = 12) {
   if (out.length < 2) {
     const every = Math.max(1, Math.floor(bars.length / maxLabels));
     for (let i = 0; i < bars.length; i += every) out.push({ index: i, ts: bars[i].timeStart, step });
+  }
+  if (futureBars > 0 && future && future.tfMs > 0) {
+    const tf = future.tfMs;
+    const t0 = bars[bars.length - 1].timeStart;
+    const base = future.baseIdx >= 0 ? future.baseIdx : bars.length - 1;
+    for (let b = Math.floor(t0 / step) + 1; ; b++) {
+      const tsB = b * step;
+      const k = Math.ceil((tsB - t0) / tf);
+      if (k > futureBars) break;
+      out.push({ index: base + k, ts: tsB, step });
+    }
   }
   return out;
 }
