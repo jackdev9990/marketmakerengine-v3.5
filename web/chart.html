@@ -12,7 +12,16 @@
      gesturechange events on a phone as the second lock. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
-<title>chart</title>
+<!-- THE APP ON THE HOME SCREEN. With these, Add to Home Screen launches liquiditycharts as its
+     own full-screen app - no Safari chrome, its own icon, its own switcher card - which is the
+     difference between "a website I visit" and "the app I open at the gym". black-translucent
+     puts the clock over our own ground; the shell already pads for the safe-area insets. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="liquiditycharts">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>liquiditycharts</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#131722">

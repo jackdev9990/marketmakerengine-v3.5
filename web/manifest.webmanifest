@@ -1,0 +1,15 @@
+{
+  "name": "liquiditycharts",
+  "short_name": "liquidity",
+  "description": "Order flow, footprint and depth for every market this install records.",
+  "start_url": "/chart.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f0f11",
+  "theme_color": "#131722",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
