@@ -1,4 +1,37 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20w: prices tick 1/s; 20v: pill setting applies live; 20u: news numbers plain white; 20t: ALL BOOKS USD; 20s: door asks; 20r: reach 80k+)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20x: pill type + source logos + automarker pan; 20w: prices tick 1/s; 20v: pill setting applies live; 20u: news numbers plain white)
+
+# 20x - pill numbers match the symbol; source logos in settings; automarker dash follows the candle again (owner: "why arent the number same typography and size as the asset like BRENTOIL ... its smaller numbers? ... make it show logos in settings on the news sources ... automarkers ... when i scroll into the future they should stay on the left side and deextend and extend ... make the dash lines ... it got removed")
+
+## 1. Pill numbers (web/news.css stamp d -> e)
+- The calm-feed phone block forced .nw-pill-px/.nw-pill-pct to --t-sm while the pill itself sat
+  at --t-lg - so BRENTOIL printed 14px and $98.52 11px, the exact "smaller numbers". Both now
+  inherit the pill's size and carry the symbol's weight (w-medium): sym and px measured
+  identical 500/14px on prod. Desktop base (line ~673/681) already matched at w-semi.
+
+## 2. Source logos in settings (web/lib/news-view.js stamp t, newtab aq, app cy)
+- One-line bug: the settings row built its mark URL from s.markId - a field the server has
+  NEVER sent (it sends `mark: true` plus the source's own `id`) - so every image fetched
+  /api/news/mark/undefined, 404'd, and every source wore its monogram. Now addressed by s.id.
+- Verified on prod iPhone CDP: 33/33 source logos loaded, 0 broken, 0 monograms (warmMarks
+  had the files on disk all along; only the URL was wrong).
+
+## 3+4. Automarker dash (web/lib/markers.js - stamped via chart.html __REL cn, one-shot opt())
+- 20o had replaced the candle-anchored dash with a STATIC column->axis span: correct at live,
+  but frozen on pan - the owner's "glued onto my screen and not smooth". RESTORED the 37bea6c
+  behaviour on top of it: pinned live the dash spans column -> axis (visible - the pre-20o
+  zero-length-at-live flaw stays fixed); panning into the FUTURE the dash's left tip rides the
+  newest candle (geom.lastX, still supplied by app.js) and the line stretches candle -> axis
+  with the name plate riding the tip; panning into HISTORY it folds flat at the frame, name
+  and price landing together. Blend is continuous at both ends - nothing jumps.
+- Verified: tools/_chk20x.mjs (KEPT, node harness on markers.js with a recorder canvas):
+  live min dash x0 = 719 (column 660 + 59px plate bite), future 419 (tip at the candle),
+  history zero-length (folded); verify:markers + verify:mrktags both green on the new tree.
+- NOTE: the owner's "deploy coordinates dashes like the x-y" on mobile reads as this same
+  automarker dash (x -> y span); if he meant something else it will come back in retest.
+
+## Verified together
+- tools/_probe21e.mjs extended: logos 33/33, pill weights match, quote cadence still ~1s
+  (gaps 986-1013ms, server ~100ms), 0 page errors.
 
 # 20w - news prices tick once a second (owner: "can make the nukmbers uldate like faster ... isntant millisecond type like tradingview")
 

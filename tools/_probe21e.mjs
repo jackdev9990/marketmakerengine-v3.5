@@ -115,4 +115,46 @@ console.log(rhythmOk ? 'CADENCE OK' : 'CADENCE FAIL');
 await shot('cadence');
 console.log('errors:', errs.length, errs.slice(0, 3));
 console.log('PROBE21E ' + (rhythmOk && errs.length === 0 ? 'DONE' : 'FAILED'));
+
+/* 20x checks: source logos in settings + pill number weight */
+await page.evaluate(() => {
+  const tools = [...document.querySelectorAll('.ctl.nw-tool')];
+  tools[tools.length - 1].click();
+});
+await page.waitForSelector('.nw-panel:not([hidden])', { timeout: 8000 });
+await page.waitForTimeout(2500); /* marks load lazily */
+const logos = await page.evaluate(async () => {
+  const imgs = [...document.querySelectorAll('.nw-srcmark img')];
+  const monos = document.querySelectorAll('.nw-srcmark .nw-mono').length;
+  await Promise.all(imgs.map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })));
+  const loaded = imgs.filter((i) => i.naturalWidth > 4).length;
+  const broken = imgs.filter((i) => i.naturalWidth <= 4).length;
+  return { imgs: imgs.length, loaded, broken, monos };
+});
+console.log('source marks:', JSON.stringify(logos));
+const pxw = await page.evaluate(() => {
+  const px = document.querySelector('.nw-panel') ? null : null;
+  const sym = document.querySelector('.nw-pill-sym');
+  const num = document.querySelector('.nw-pill-px');
+  const fs = (e) => e ? getComputedStyle(e).fontWeight + '/' + getComputedStyle(e).fontSize : 'none';
+  return { sym: fs(sym), num: fs(num) };
+});
+/* close the panel, pills are behind it - read weights from a pill on the feed */
+await page.evaluate(() => {
+  const tools = [...document.querySelectorAll('.ctl.nw-tool')];
+  tools[tools.length - 1].click();
+});
+await page.waitForTimeout(400);
+const w2 = await page.evaluate(() => {
+  const fs = (e) => e ? `${getComputedStyle(e).fontWeight}/${getComputedStyle(e).fontSize}` : 'none';
+  const pill = document.querySelector('.nw-pill');
+  const combos = [...document.querySelectorAll('.nw-pill-sym, .nw-pill-px')].slice(0, 20)
+    .map((e) => `${e.className}:${fs(e)}`);
+  return { firstPill: pill ? { sym: fs(pill.querySelector('.nw-pill-sym')), px: fs(pill.querySelector('.nw-pill-px')), pillFont: getComputedStyle(pill).fontSize } : null, combos };
+});
+console.log('pill weights sym vs px:', JSON.stringify(w2.firstPill), 'combos:', JSON.stringify(w2.combos));
+const weightOk = w2.firstPill && w2.firstPill.sym === w2.firstPill.px && w2.firstPill.sym !== 'none';
+const logosOk = logos.imgs > 0 && logos.loaded >= Math.floor(logos.imgs * 0.5) && logos.broken === 0;
+console.log((weightOk ? 'ok  ' : 'FAIL ') + 'pill weight match');
+console.log((logosOk ? 'ok  ' : 'WARN ') + 'source logos in settings');
 await browser.close();

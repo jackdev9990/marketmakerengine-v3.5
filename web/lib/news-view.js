@@ -1305,7 +1305,11 @@ export function renderNews(host, handlers = {}) {
       const mark = el('span', 'nw-srcmark');
       if (s.mark) {
         const img = el('img');
-        img.src = `/api/news/mark/${s.markId}`;
+        /* THE MARK IS ADDRESSED BY THE SOURCE'S ID. This used to read s.markId - a field the
+           server has never sent (it sends `mark: true` + the source's own `id`) - so every image
+           asked for /api/news/mark/undefined, 404'd, and every source wore its monogram instead
+           of its logo. */
+        img.src = `/api/news/mark/${encodeURIComponent(s.id)}`;
         img.alt = '';
         img.width = 18;
         img.height = 18;

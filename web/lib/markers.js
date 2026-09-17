@@ -421,12 +421,29 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       : (cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function'
         ? geom.startX(s.period)
         : columnX);
-    /* 20o: BACK TO THE COLUMN. A later round anchored the dash at the current candle - and a
-     * live candle sits AT the right frame, so the dash had no length and the name plate landed
-     * on the axis's own price chip: his "still merged", one year running. The line needs its
-     * length back for the name to sit at its LEFT end, a run of dashes away from the price that
-     * lives on the axis. (The candle-anchored look remains one setting away: lineStart.) */
-    s.x1 = geom.plotW || geom.barsW;
+    /* 20x: THE TIP LEAVES THE COLUMN WHEN THE CANDLE DOES. The 20o column is the dash's HOME -
+     * pinned live it spans column -> axis, visible, name plate clear of the axis's own price
+     * chips. But the owner lived with the candle-anchored dash for a year and wants it back:
+     * pan into the FUTURE and the newest candle slides left of the column - the dash's left tip
+     * rides it, the line stretching from the candle to the axis the further he goes (his
+     * "deextend and extend", the plates riding the tip the whole way, never detached). Pan into
+     * HISTORY and the candle is past the frame - the dash folds flat at the frame, name and
+     * price landing together there, exactly as the pre-20o behaviour folded. Back at live it
+     * reopens to the column. geom.lastX is the newest candle's x, supplied by app.js (negative
+     * overshoot = future, positive = history), and the fold/blend below is continuous at both
+     * ends, so nothing jumps under the hand. */
+    const plotRight = geom.plotW || geom.barsW;
+    if (Number.isFinite(geom.lastX)) {
+      const overshoot = geom.lastX - plotRight;
+      if (overshoot < 0) {
+        /* into the future: the tip follows the candle, but never RIGHT of its column */
+        s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
+      } else if (overshoot > 0) {
+        /* into history: the candle is past the frame - the dash folds */
+        s.x0 = plotRight;
+      }
+    }
+    s.x1 = plotRight;
   }
 
   /* ------------------------------------------------------------------ layout

@@ -673,9 +673,12 @@
 .nw-pill-sym { font-weight: var(--w-semi); letter-spacing: var(--tr-ticker); color: var(--ink); }
 .nw-pill.soft .nw-pill-sym { color: var(--ink-dim); font-weight: var(--w-semi); }
 
-.nw-pill-pct { font-variant-numeric: tabular-nums; color: var(--ink); }
+.nw-pill-pct { font-variant-numeric: tabular-nums; font-weight: var(--w-semi); color: var(--ink); }
 
-.nw-pill-px { font-variant-numeric: tabular-nums; color: var(--ink); }
+/* THE NUMBER IS THE SYMBOL'S SIZE. Both inherit --t-xs, but the symbol carried the semibold
+   while the price ran regular - and at eleven pixels regular reads a step smaller, which read as
+   "the number is smaller than the ticker". Same weight, same look, one typography. */
+.nw-pill-px { font-variant-numeric: tabular-nums; font-weight: var(--w-semi); color: var(--ink); }
 .nw-pill-px.dim { color: var(--ink-faint); }
 
 /* ------------------------------------------------------------------- jump */
@@ -936,7 +939,12 @@
 .nw-root:not([data-pill='plain']) .nw-pill-px,
 .nw-root:not([data-pill='plain']) .nw-pill-pct {
   display: inline !important;
-  font-size: var(--t-sm);
+  /* SAME TYPE AS THE SYMBOL (owner: "why arent the numbers same typography and size as the
+     asset like BRENTOIL? its smaller numbers"). The old --t-sm here shrank the number a step
+     below the word beside it; inherit the pill's size and carry the symbol's weight, so a pill
+     reads as one run of type. */
+  font-size: inherit;
+  font-weight: var(--w-medium);
 }
 .nw-pill-sym,
 .nw-root[data-density] .nw-pill-sym {
