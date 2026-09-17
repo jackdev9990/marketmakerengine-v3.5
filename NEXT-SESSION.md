@@ -1,4 +1,26 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20v: pill setting applies live; 20u: news numbers plain white; 20t: ALL BOOKS USD; 20s: door asks; 20r: reach 80k+)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20w: prices tick 1/s; 20v: pill setting applies live; 20u: news numbers plain white; 20t: ALL BOOKS USD; 20s: door asks; 20r: reach 80k+)
+
+# 20w - news prices tick once a second (owner: "can make the nukmbers uldate like faster ... isntant millisecond type like tradingview")
+
+## Root causes + fixes (src/news/quotes.ts [VPS restart], web/lib/news-view.js stamp s, newtab ap, app cx)
+- THREE layers of slowness stacked: client polled every 10s, the server held quotes in a 12s
+  cache, and - the big one - each /api/news/quotes call AWAITED the HIP-3 refresh under a
+  2500ms budget, and Hyperliquid rate-limits the VPS so the round burned the whole budget:
+  a "10s" pill was really ~13s, then with a faster poll ~3s.
+- quotes.ts: TTL 12s -> 2s (HIP-3 only); coins are NEVER cached (their source tickers() is the
+  live websocket snapshot already in memory); quotes() RESTRUCTURED to answer from memory every
+  time - tickers() snapshot + last xyzRows snapshot, HIP-3 refresh fired in the BACKGROUND when
+  its TTL is up, landing for the next poll. Only a cold process (no xyzRows at all) waits once
+  under the old BUDGET_MS. Warm poll: ~150ms server time.
+- news-view.js: QUOTE_MS 10s -> 1s; refreshQuotes gained a refreshBusy re-entrancy guard AND a
+  5s AbortSignal.timeout on both quotes fetches (a stalled response used to hold the busy flag
+  forever and freeze pill updates - observed once under CDP).
+- Verified tools/_probe21e.mjs (KEPT) on prod iPhone CDP: after warm-up, request gaps
+  994/996/1011/996/991/1011/995/1005/992ms, server durations ~154ms, BTC pill walked
+  76,897 -> 76,907.5 -> 76,919 -> 76,935 -> 76,968 -> 76,982 across runs, 0 page errors.
+  GOTCHAS: bare 1s timer in the probe env ticks clean (6010ms/6) - if polls look 3s apart,
+  suspect the server budget wait, not the browser; after `systemctl restart` the FIRST few
+  quotes calls are slow (cold xyzRows) - warm the endpoint before measuring.
 
 # 20v - changing the pill setting now applies LIVE (owner: "it doesnt auto add it when i click add price ins ettings i had to refresh the page")
 

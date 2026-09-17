@@ -48,11 +48,11 @@ const KEEP = 3000;
 const PAGE = 100;
 const SEED = 150;
 /* The pills are meant to MOVE. Every crypto price on this screen comes from a websocket the server
-   is already holding open, and everything else from one call that fetches all 116 HIP-3 markets
-   together - so asking more often costs one request either way. Ten seconds is fast enough that a
-   price beside a headline is one the reader could act on, and slow enough that the row is still a
-   headline rather than a ticker. */
-const QUOTE_MS = 10_000;
+   is already holding open (its answers cost the server a Map lookup - it re-reads the snapshot on
+   every request), and everything HIP-3 from one cached call that covers all 116 markets at once -
+   so a poll a second costs the venue almost nothing. One second is what "live" means on a number
+   the reader could trade: the tick lands within a breath of the print, which is the whole point. */
+const QUOTE_MS = 1_000;
 
 const K = {
   cats: 'orderflow.news.cats.v1',
@@ -885,7 +885,7 @@ export function renderNews(host, handlers = {}) {
     if (!need.size) return;
     quoteBusy = true;
     try {
-      const res = await fetch(`/api/news/quotes?syms=${[...need].join(',')}`);
+      const res = await fetch(`/api/news/quotes?syms=${[...need].join(',')}`, { signal: AbortSignal.timeout(5_000) });
       const j = await res.json();
       for (const [sym, q] of Object.entries(j.quotes || {})) state.quotes.set(sym, q);
       paintPills();
@@ -894,17 +894,22 @@ export function renderNews(host, handlers = {}) {
     finally { quoteBusy = false; }
   }
 
-  /** Refresh what is already known without rebuilding rows. */
+  /** Refresh what is already known without rebuilding rows. One poll in flight at a time - at a
+      poll a second a slow answer must not stack requests behind itself. */
+  let refreshBusy = false;
   async function refreshQuotes() {
+    if (refreshBusy) return;
     const syms = [...new Set(state.rows.filter(passes).slice(0, 60).flatMap((n) => n.assets.map((a) => a.sym)))];
     if (!syms.length) return;
+    refreshBusy = true;
     try {
-      const res = await fetch(`/api/news/quotes?syms=${syms.join(',')}`);
+      const res = await fetch(`/api/news/quotes?syms=${syms.join(',')}`, { signal: AbortSignal.timeout(5_000) });
       const j = await res.json();
       for (const [sym, q] of Object.entries(j.quotes || {})) state.quotes.set(sym, q);
       paintPills();
       paintSymBar();
     } catch { /* keep the last good numbers */ }
+    finally { refreshBusy = false; }
   }
 
   /* The pills are repainted in place rather than through repaint(), so a price arriving does not

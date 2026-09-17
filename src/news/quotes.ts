@@ -20,17 +20,13 @@
  * Crypto comes from our own tickers() - the same numbers the watchlist and the chart show, so a
  * pill can never disagree with the chart beside it.
  *
- * CACHED FOR TWELVE SECONDS, and this used to be a minute on the reasoning that a number ticking
- * under a sentence is noise. The owner asked for the opposite - he wants the prices live - and on
- * this feed he is right for a reason the original note missed: a pill is not decoration beside old
- * news, it is the instrument the reader would trade RIGHT NOW, and a price a minute stale is one
- * they cannot act on.
- *
- * IT COSTS ALMOST NOTHING, which is what makes it defensible. Crypto comes from tickers() - our own
- * websocket feed, already live, no request at all. Everything else is ONE call to metaAndAssetCtxs
- * that returns all 116 HIP-3 markets together, so a screen naming a dozen instruments costs the
- * same single request whether it is cached for twelve seconds or sixty. Five calls a minute to a
- * venue's public endpoint, for a page somebody is watching, is not a thing to be careful about.
+ * CACHED FOR TWO SECONDS - and only the HIP-3 side is cached at all. The owner wants the pills
+ * to tick like the venue's own screen, and the cost breakdown makes that nearly free: crypto
+ * comes from tickers() - our own websocket feed, already live in memory, so a fresh coin quote
+ * is a Map lookup and is taken fresh on EVERY request. Everything HIP-3 is ONE call to
+ * metaAndAssetCtxs that returns all 116 markets together, so a two-second cache is one light
+ * request every other second for the whole dex - thirty a minute, for a page somebody is
+ * watching. The pill ticks once a second, which is what "live" means on a number you can trade.
  */
 import { tickers } from '../server/tickers.js';
 import { BY_SYM } from './assets.js';
@@ -48,7 +44,7 @@ export interface Quote {
   at: number;
 }
 
-const TTL_MS = 12_000;
+const TTL_MS = 2_000;
 /* A quote that could not be refreshed is still a quote for a while. The alternative is a pill that
    blinks to a dash every time an upstream request is refused, under a headline that has not
    changed. Past ten minutes it does go blank, because a stale price under a breaking headline is
@@ -147,42 +143,29 @@ export async function quotes(syms: string[]): Promise<Record<string, Quote>> {
   const now = Date.now();
   const want = [...new Set(syms.filter((s) => BY_SYM.has(s)))].slice(0, 80);
   const out: Record<string, Quote> = {};
-  const stale: string[] = [];
+
+  /* THE ANSWER GOES OUT FROM MEMORY, EVERY TIME.
+   *
+   * The old shape fired the upstreams and waited on them under a 2.5s budget - and paid that
+   * budget on every poll, because Hyperliquid rate-limits this box and the HIP-3 round took the
+   * full wait. A "one second" pill was really a three second pill. Now: tickers() answers from
+   * the live websocket snapshot (its own cache serves stale-now / refresh-in-flight, so it costs
+   * a Map build and nothing else), and the HIP-3 refresh runs in the BACKGROUND when its two
+   * seconds are up, landing in xyzRows for the next poll to read. A poll costs no upstream wait
+   * at all - which is what makes a poll a second defensible.
+   *
+   * The one exception is a cold process: no HIP-3 snapshot exists yet, so the first screen of
+   * pills would go out bare when one request would fill them. That once, and only that once,
+   * the caller waits under the old budget. */
+  if (want.some((s) => BY_SYM.get(s)!.venue === 'xyz') && Date.now() - xyzAt >= TTL_MS) void xyz();
+
+  const coinSyms = want.filter((s) => BY_SYM.get(s)!.venue !== 'xyz');
+  const all: Awaited<ReturnType<typeof tickers>> | null = coinSyms.length
+    ? await tickers().catch(() => null)
+    : null;
+
+  const bareXyz: string[] = [];
   for (const s of want) {
-    const held = cache.get(s);
-    if (held && now - held.at < TTL_MS) out[s] = held;
-    else stale.push(s);
-  }
-  if (!stale.length) return out;
-
-  const needXyz = stale.some((s) => BY_SYM.get(s)!.venue === 'xyz');
-  const needCoins = stale.some((s) => BY_SYM.get(s)!.venue !== 'xyz');
-
-  const jobs: Array<Promise<unknown>> = [];
-  if (needXyz) jobs.push(xyz());
-  let all: Awaited<ReturnType<typeof tickers>> | null = null;
-  if (needCoins) jobs.push(tickers().then((t) => { all = t; }).catch(() => { /* carried below */ }));
-
-  /* A PRICE PILL WAITS FOR NOBODY.
-   *
-   * This awaited both upstreams with no deadline, which is fine on a warm box and not fine on a
-   * cold one. Measured minutes after a restart, while the recorder was still seeding several
-   * hundred hyperliquid markets and the event loop had no idle: the first call to this endpoint
-   * timed out at twenty-five seconds, the second answered in fourteen, the third in one. Deploys
-   * are frequent, so that was the price of every deploy - "the prices aren't loading, super slow".
-   *
-   * The fetches are NOT cancelled, only stopped being waited on. They share their in-flight
-   * promise, so they go on filling the cache and the very next poll is instant. What this call
-   * returns in the meantime is the carry below - the last good reading, up to ten minutes old -
-   * which is the tradeoff this file already made when it decided a stale price beats no price. A
-   * pill that is a second out of date is a pill; a pill that arrives in twenty-five seconds is a
-   * blank space. */
-  await Promise.race([
-    Promise.all(jobs),
-    new Promise((resolve) => { const t2 = setTimeout(resolve, BUDGET_MS); t2.unref?.(); }),
-  ]);
-
-  for (const s of stale) {
     const def = BY_SYM.get(s)!;
     let q: Quote | null = null;
     if (def.venue === 'xyz') {
@@ -193,10 +176,22 @@ export async function quotes(syms: string[]): Promise<Record<string, Quote>> {
       if (q) q = { ...q, sym: s };
     }
     if (q) { cache.set(s, q); out[s] = q; continue; }
-    /* Whatever could not be refreshed falls back to the last good reading, until it is too old to
-       stand behind. */
+    /* Whatever could not be read from a snapshot falls back to the last good reading, until it is
+       too old to stand behind. */
     const held = cache.get(s);
     if (held && now - held.at < CARRY_MS) out[s] = held;
+    else if (def.venue === 'xyz') bareXyz.push(s);
+  }
+
+  if (bareXyz.length && xyzRows.size === 0) {
+    await Promise.race([
+      xyz(),
+      new Promise((resolve) => { const t2 = setTimeout(resolve, BUDGET_MS); t2.unref?.(); }),
+    ]);
+    for (const s of bareXyz) {
+      const row = xyzRows.get(BY_SYM.get(s)!.market);
+      if (row) out[s] = { ...row, sym: s };
+    }
   }
   return out;
 }
