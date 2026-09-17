@@ -40,7 +40,7 @@
  * the Exchange column says Paper, because a table that claims an exchange it never sent an order
  * to is the one lie this panel must not tell.
  */
-import { fmtUsd, fmtSize, fmtPx } from './format.js';import { listState } from '../list-states.js';
+import { fmtUsd, fmtSize, fmtPx } from './format.js';
 import { lucide } from '../icons.js';
 import { pulse } from '../haptics.js';
 
@@ -396,10 +396,12 @@ function render() {
 
   dock.rows.textContent = '';
   if (!list.length) {
-    dock.rows.appendChild(listState({
-      icon: 'clock',
-      message: dock.tab === 'positions' ? 'No open positions.' : 'No resting orders.',
-    }));
+    /* QUIET, NOT DECORATIVE. The empty state used to be the shared list-state card - a big dim
+       clock icon with a caption under it, dead centre of the table - which read as filler on a
+       surface the reference keeps austere. The dock is chrome: an empty tab is one dim line of
+       type where the first row would be, and nothing else. */
+    dock.rows.appendChild(el('div', 'exacc-empty',
+      dock.tab === 'positions' ? 'No open positions.' : 'No resting orders.'));
     return;
   }
 

@@ -123,7 +123,73 @@ export function createReplayBar(Replay, read) {
 
   const pos = el('span', 'rb-pos');
 
-  bar.append(toStart, back, play, fwd, toEnd,
+  /* THE GRIP, AND THE LIFT. The transport docks at the foot because that is where a transport
+     is expected; the owner wanted it the way the favourite toolset is - a thing floating ON the
+     chart that can be carried anywhere over it. So the bar now has a grip and the grip lifts:
+     drag it and the strip becomes a compact card that follows the pointer, clamped to the
+     viewport; let go and the position is remembered; drop it back (or double-click the grip)
+     and it docks again. The docked strip's height is reserved the whole time (see replay.css),
+     so lifting costs no layout and nothing under the card shifts mid-drag. */
+  const grip = el('button', 'rb-grip');
+  grip.type = 'button';
+  grip.appendChild(lucide('gripVertical', 13));
+  attachTip(grip, 'Drag to float the transport · double-click to dock', '', null, false);
+  const FLOAT_KEY = 'orderflow.replayFloat.v1';
+  let floatState = null;
+  try { floatState = JSON.parse(localStorage.getItem(FLOAT_KEY) || 'null'); } catch { /* session only */ }
+  const applyFloat = () => {
+    if (!floatState?.floated) return;
+    bar.classList.add('is-float');
+    bar.style.left = `${floatState.l}px`;
+    bar.style.top = `${floatState.t}px`;
+  };
+  grip.addEventListener('pointerdown', (e) => {
+    /* The phone's transport IS the thumb bar - its layout is a different sheet (mobile.css) and
+       a floating card would fight the bar that owns the bottom of that screen. */
+    if (matchMedia('(pointer: coarse)').matches) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    const hostR = bar.parentElement.getBoundingClientRect();
+    const r = bar.getBoundingClientRect();
+    grip.__fd = { x0: e.clientX, y0: e.clientY, l0: r.left - hostR.left, t0: r.top - hostR.top, moved: false };
+  });
+  grip.addEventListener('pointermove', (e) => {
+    const fd = grip.__fd;
+    if (!fd) return;
+    const dx = e.clientX - fd.x0;
+    const dy = e.clientY - fd.y0;
+    if (!fd.moved && Math.hypot(dx, dy) < 5) return;
+    if (!fd.moved) { fd.moved = true; bar.classList.add('is-float'); }
+    const hostR = bar.parentElement.getBoundingClientRect();
+    const r = bar.getBoundingClientRect();
+    const l = Math.max(4 - hostR.left, Math.min(fd.l0 + dx, innerWidth - r.width - 4 - hostR.left));
+    const t = Math.max(4 - hostR.top, Math.min(fd.t0 + dy, innerHeight - r.height - 4 - hostR.top));
+    bar.style.left = `${Math.round(l)}px`;
+    bar.style.top = `${Math.round(t)}px`;
+  });
+  const endFloat = (e) => {
+    const fd = grip.__fd;
+    if (!fd) return;
+    grip.__fd = null;
+    try { grip.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+    if (!fd.moved) return;
+    const hostR = bar.parentElement.getBoundingClientRect();
+    const r = bar.getBoundingClientRect();
+    floatState = { floated: true, l: Math.round(r.left - hostR.left), t: Math.round(r.top - hostR.top) };
+    try { localStorage.setItem(FLOAT_KEY, JSON.stringify(floatState)); } catch { /* session only */ }
+  };
+  grip.addEventListener('pointerup', endFloat);
+  grip.addEventListener('pointercancel', endFloat);
+  grip.addEventListener('dblclick', () => {
+    floatState = null;
+    try { localStorage.removeItem(FLOAT_KEY); } catch { /* session only */ }
+    bar.classList.remove('is-float');
+    bar.style.left = '';
+    bar.style.top = '';
+  });
+
+  bar.append(grip,
+    toStart, back, play, fwd, toEnd,
     el('span', 'rb-sep'), speed,
     scrub, pos,
     el('span', 'rb-sep'), stopBtn);
@@ -198,6 +264,8 @@ export function createReplayBar(Replay, read) {
     bar.hidden = !on;
     // the corner cluster lifts above the transport while it is up
     document.body.classList.toggle('replay-on', on);
+    // and a remembered float is reapplied the moment the bar can be measured again
+    if (on) applyFloat();
     if (!on) return;
 
     const bars = read().bars;

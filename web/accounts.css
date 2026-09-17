@@ -271,6 +271,20 @@ body.resizing-row canvas { cursor: ns-resize !important; }
   padding: 14px 16px;
   color: #7d7d7d;
   font-family: var(--ui);
+  white-space: nowrap;
+}
+
+/* THE DOCK HAS NO SCROLLBARS. Eleven columns can still outrun the table and a tall account list
+   can still outrun the rail - but the drag and the wheel already move both, and a browser
+   scrollbar across the foot of a ported chrome read as a web page bolted under the chart. The
+   surfaces scroll; the bars themselves are gone. */
+.exacc-table,
+.exacc-list {
+  scrollbar-width: none;
+}
+.exacc-table::-webkit-scrollbar,
+.exacc-list::-webkit-scrollbar {
+  display: none;
 }
 
 /* Collapsed: the panel is its own strip - the group tabs, the foot tabs, and nothing between.

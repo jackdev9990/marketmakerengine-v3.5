@@ -21,7 +21,7 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
-  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn,
+  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907z';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
@@ -1564,6 +1564,17 @@ try {
   if (!localStorage.getItem('orderflow.migrated.domChartScale2')) {
     if (v(S.settings, 'cprSettings.domOwnScale') === true) setV(S.settings, 'cprSettings.domOwnScale', false);
     localStorage.setItem('orderflow.migrated.domChartScale2', '1');
+    saveSettings(S.settings);
+  }
+  /* ONE SHOT, 21b: the CPL/CPR edge lines go dark. Both shipped defaulting ON - a grey hairline
+     standing between each profile and the candles - and the owner read the CPR's as a bug:
+     "there shouldn't be a line, it should just have the candles there". Only installs still
+     holding the old default move, so anyone who deliberately turned the line OFF stays OFF and
+     anyone who turns it back ON afterwards sticks. */
+  if (!localStorage.getItem('orderflow.migrated.edgeLineOff21b')) {
+    if (v(S.settings, 'cprDisplay.showEdgeLine') === true) setV(S.settings, 'cprDisplay.showEdgeLine', false);
+    if (v(S.settings, 'cpl.showEdgeLine') === true) setV(S.settings, 'cpl.showEdgeLine', false);
+    localStorage.setItem('orderflow.migrated.edgeLineOff21b', '1');
     saveSettings(S.settings);
   }
   /* ONE SHOT, PHONE ONLY: the CPR column comes alive. Accumulate is what makes the ladder
@@ -3343,8 +3354,10 @@ let paneHits = [];
    drawn and cleared with the frame. See the pointerdown handler for the other half. */
 let cursorPlusHit = null;
 let paneDrag = null;
-/* How near the seam counts as ON it, for the grab and for the cursor alike. */
-const COL_SEAM_PX = 6;
+/* How near the seam counts as ON it, for the grab and for the cursor alike. TEN, not six: the
+   owner has twice reported the CPR as "not resizable" on a handle that was there and findable
+   only by luck - a hit strip narrower than a fingertip's aim is a handle in name only. */
+const COL_SEAM_PX = 10;
 let colDrag = null; // { side: 'cpl' | 'cpr', x0, w0 } while a profile column edge is carried
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
 /* The trade level being carried: a draft limit / take profit / stop, or a resting order. */
@@ -6467,6 +6480,35 @@ function draw() {
   }
 
   /* ---- crosshair ---- */
+  /* ---- the column seams introduce themselves ----
+     The CPL/CPR width drags were shipped twice and reported unfindable twice: a cursor that
+     changes over an invisible strip is a fact you learn only by luck. While the pointer is on a
+     seam (or a seam is being carried) the seam DRAWS - a hairline down the price pane and a grip
+     pill at its middle. Drawn HERE, at the end of the frame, so nothing painted earlier - the
+     side profile, the clusters, the candles - can bury it again. */
+  if ((S.colSeamHot || colDrag) && S.colEdges) {
+    const seam = colDrag
+      ? S.colEdges[colDrag.side]
+      : (S.colEdges.cpl != null && S.colSeamX != null && Math.abs(S.colSeamX - S.colEdges.cpl) <= COL_SEAM_PX
+        ? S.colEdges.cpl
+        : (S.colEdges.cpr != null && S.colSeamX != null && Math.abs(S.colSeamX - S.colEdges.cpr) <= COL_SEAM_PX
+          ? S.colEdges.cpr : null));
+    if (seam != null) {
+      const cdpr = geomBase.dpr || 1;
+      const gy = Math.round(geomBase.clipBottom / 2);
+      const hair = crispStroke(seam, cdpr, 1);
+      ctx.fillStyle = 'rgba(148,163,184,0.55)';
+      ctx.fillRect(hair.pos - hair.width / 2, 0, hair.width, geomBase.clipBottom);
+      /* the grip: a small pill at the pane's vertical middle, the shape every splitter speaks */
+      const grip = crispStroke(seam, cdpr, 5);
+      ctx.fillStyle = 'rgba(148,163,184,0.95)';
+      ctx.fillRect(grip.pos - grip.width / 2, gy - 14, grip.width, 28);
+      ctx.fillStyle = 'rgba(15,20,28,0.9)';
+      const core = crispStroke(seam, cdpr, 1);
+      ctx.fillRect(core.pos - core.width / 2, gy - 14, core.width, 28);
+    }
+  }
+
   if (cfg('grid.showCrosshair') && S.cursor) {
     const { x, y } = S.cursor;
     if (x <= barsW) {
@@ -8760,7 +8802,15 @@ cv.addEventListener('pointermove', (e) => {
     const hy = e.clientY - rr.top;
     const nearSeam = S.colEdges && hy <= (S.toolGeom ? S.toolGeom.priceH : Infinity)
       && ['cpl', 'cpr'].some((side) => S.colEdges[side] != null && Math.abs(hx - S.colEdges[side]) <= COL_SEAM_PX);
+    /* The affordance is DRAWN on the canvas, so a change here must buy a frame - the same
+       repaint-on-change the alert hover above uses; without it the grip arrives a move late or
+       never, on a quiet chart with nothing else pending. */
+    if (S.colSeamHot !== nearSeam || (nearSeam && S.colSeamX !== hx)) schedule();
     S.colSeamHot = nearSeam;
+    /* WHICH seam, as an x the draw loop can grip: the affordance paints at the seam itself, so
+       it has to know where the pointer found it. Nulled when nothing is hot so a stale x from a
+       seam that was closed can never light a splitter over the bars. */
+    S.colSeamX = nearSeam ? hx : null;
   }
   if (paneDrag) {
     // dragging the divider DOWN shrinks the pane below it

@@ -1180,7 +1180,11 @@ function cprGroups() {
       title: 'CPR display',
       fields: {
         showOhlcCandle: bool('Show OHLC candle', false, 'Draws the period candle beside the profile.'),
-        showEdgeLine: bool('Show edge line', true),
+        /* OFF since 21b: the edge line was a grey hairline between the profile and the candles,
+           and the owner read it as dirt - "there shouldn't be a line, just the candles". The
+           profile's own rows ARE its edge. Anyone who wants the line back can still find the
+           switch; installs holding the old default are walked to OFF by a one-shot in app.js. */
+        showEdgeLine: bool('Show edge line', false),
         background: bool('Background color', false),
         backgroundColor: color('Background colour', '#10151d'),
         themeOverride: bool('Theme override', true, 'Let the chart theme own the CPR background.'),
@@ -1235,7 +1239,9 @@ function cplGroup() {
         outsideVaOpacity: num('Outside VA opacity %', 55, 1, 100, 1),
         vaPerc: num('VA %', 68, 1, 100, 1),
         showOhlcCandle: bool('Show period OHLC candle', false),
-        showEdgeLine: bool('Show edge line', true),
+        /* OFF since 21b, for the same reason the CPR's is: a grey line standing between the
+           profile and the bars read as an artifact, not as a feature. See the cprDisplay note. */
+        showEdgeLine: bool('Show edge line', false),
         removeClusterMargin: bool('Remove row margin', false),
       },
     },

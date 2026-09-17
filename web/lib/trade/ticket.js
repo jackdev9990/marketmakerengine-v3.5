@@ -666,7 +666,7 @@ export function createTicket(host, ctx) {
     levAccRow.set(acct?.ready ? `${accLev.toFixed(2)}x` : '-');
     wdRow.set(acct?.ready ? fmtUsd(acct.withdrawable) : '-');
     note.hidden = !paper;
-    note.textContent = 'Practice account. The balance lives in this browser and resets when you say so.';
+    note.textContent = 'Practice account - the balance lives in this browser.';
 
     /* THE BRACKET BLOCK. The derived half of each pair is written from the price, unless it is the
        field being typed into - overwriting under the cursor is how a form fights its user. */

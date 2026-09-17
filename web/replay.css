@@ -131,3 +131,50 @@
 /* While replay's transport is up, the corner cluster steps above it instead of sitting on its
    readout and Exit. */
 body.replay-on .tabstrip-nav { bottom: 30px; }
+
+/* THE STRIP IS RESERVED. #replayBar keeps its thirty pixels for as long as replay is on, whether
+   the transport is docked in it or lifted out as a floating card - so lifting costs no layout,
+   the chart does not jump under the pointer mid-drag, and docking back is seamless. It is also
+   the floating card's positioning context: the drag math reads offsets off this box, so it has
+   to be the box the card is absolute against. Desktop only: the phone's transport wraps to its
+   own thumb-bar height (mobile.css) and keeps its own arithmetic. */
+:root:not([data-mobile]) body.replay-on #replayBar { position: relative; height: 30px; }
+
+/* The grip: the one part of the bar that says "I move". Quiet at rest, present on hover. */
+.rb-grip {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 22px;
+  margin-right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: grab;
+  touch-action: none;
+}
+.rb-grip:hover { color: var(--ink); }
+.rb-grip:active { cursor: grabbing; }
+
+/* LIFTED. The card detaches from the strip: compact, rounded, carrying a shadow so it reads as
+   above the chart it floats over - the favourite-toolset shape, not a strip that escaped. */
+.rb.is-float {
+  position: absolute;
+  width: max-content;
+  min-width: 460px;
+  max-width: min(760px, calc(100vw - 24px));
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  z-index: 40;
+}
+/* The scrubber is the part that takes the slack in a strip; in a compact card the readout and
+   the speed must not be crushed by it, so the card keeps the scrubber honest instead. */
+.rb.is-float .rb-scrub { flex: 1 1 160px; }
+
+/* A finger never sees the grip: on the phone the transport is the thumb bar and does not lift. */
+:root[data-mobile] .rb-grip { display: none; }
+:root[data-mobile] .rb.is-float { position: static; width: auto; min-width: 0; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
