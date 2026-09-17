@@ -1,4 +1,38 @@
-# liquiditycharts.xyz - where things stand, 2026-09-13 (20t: ALL BOOKS in USD + HL coin fix; 20s: door asks; 20r: reach 80k+)
+# liquiditycharts.xyz - where things stand, 2026-09-13 (20u: news numbers plain white; 20t: ALL BOOKS USD; 20s: door asks; 20r: reach 80k+)
+
+# 20u - news prices go plain (owner: "the news on numbers and price and percent pls update cause its bad rn... just make some simple word like default typography and shit and update live price effect just plain white no green or red update effect pls make it super simple and just so it works ok")
+
+## Changed (web/lib/news-view.js stamp o -> p, web/news.css a -> b, web/lib/newtab.js stamp roll, chart.html news.css roll)
+- The live prices under headlines lost EVERY effect: the odometer roll (setNumber/odometer.js
+  import dropped - numbers are plain textContent), the 900ms tick-up/tick-down cell tint (JS +
+  CSS removed), and the day-direction green/red tone on the % and the sym-bar price (tone()
+  classes removed; both now plain). All pill numbers read var(--ink) - plain white - in the
+  default type (the .od-c/.od-s/.od-l per-digit columns and their CSS are gone; .od keeps only
+  inline-flex baseline alignment). news-view's odometer.js import is gone (file left in tree,
+  now unreferenced).
+- Verified tools/_probe21d.mjs (KEPT) on prod iPhone CDP: 60 pills all filled, ZERO .od-c
+  columns, ZERO up/down tone classes, ZERO computed colors off neutral; sample "$83.08".
+  0 page errors. GOTCHAS: phone default pill mode is 'sym' (no prices at all) - seed
+  orderflow.news.pills.v1 = JSON.stringify('both') to see prices (read() JSON.parses; a bare
+  both silently falls back). The phone picker for the DOM door is .ipp-root; its rows .iprow.
+
+## Audit (owner: "hunt for any bugs... anything that could look like AI built the site... same as TradingView's UX")
+- Byte-level sweep of 137 shipped files: no mojibake, no TODO/FIXME/debugger, no console noise
+  on a full phone walk (chart/watchlist/hub/view-sheet/news) and desktop (newtab rows, DOM
+  picker, ladder). Desktop chooser is grouped CHART/ORDER FLOW/WATCH rows; the desktop
+  instrument picker has venue pills + category columns; watchlist empty state is clean.
+- Suspected "Hypertliquid" pill typo: NOT real - source, VPS copy and live DOM all read
+  "Hyperliquid" (small-size rendering artifact in the screenshot).
+- One real cosmetic bug found and fixed this round was the HL coin=coin combined collapse (20t).
+
+## Open
+- Owner retests stack: 20u (news plain), 20t (USD ALL BOOKS), 20s (chooser), 20r (DOM reach),
+  20q (wheels), 20p (/trade gone), 20o (automarker split), 20n (blank touch), 20m (drum feel),
+  20l (replay).
+- Stale gates: verify:mobile (28), verify:levels (2), verify:labels (1) - one cleanup round.
+- Carry-overs: liqmap sweep-universe backend fix; optional phone alert-aim door (20n cost);
+  HD door = link to the real app if it ever redeploys. odometer.js now unreferenced - delete
+  when nothing else wants it.
 
 # 20t - ALL BOOKS reads USD + the HL-coin combined fix (owner: "can u make the all books dom show in usd? is it spot book or can we make so the perps orderbook can see 80k+?")
 

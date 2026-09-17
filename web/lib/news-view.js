@@ -31,9 +31,8 @@ import { lucide } from './icons.js';
 import { PHONE } from './device.js';
 import { listState } from './list-states.js';
 import { showMenuAt } from './menu.js';
-import { ago, clock, exact, pillPrice, pct, tone, monogram, CATS, KIND_GROUP } from './news-format.js';
+import { ago, clock, exact, pillPrice, pct, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
-import { setNumber } from './odometer.js';
 import { openDayPicker } from './day-picker.js';
 
 const el = (tag, cls, text) => {
@@ -454,25 +453,16 @@ export function renderNews(host, handlers = {}) {
          everything that failed to name a currency. */
       const unit = q.ccy === 'USD' ? '$' : '';
       px.classList.remove('dim');
-      setNumber(px, `${unit}${pillPrice(q.last)}`, dir);
-      if (dir) {
-        /* The cell still lights under the roll. A board does both: the digits travel and the cell
-           takes the colour of the direction, and the two say the same thing at different speeds -
-           the roll is the event, the tint is how recently. The class removes itself, so a pill
-           that has not moved in a while looks like every other pill. */
-        px.classList.add(`tick-${dir}`);
-        setTimeout(() => px.classList.remove(`tick-${dir}`), 900);
-      }
+      /* PLAIN, THE OWNER'S WORD (20u): the number is text, white, in the default type - no roll,
+         no cell tint, no direction colour. The price changed and that is the whole story. */
+      px.textContent = `${unit}${pillPrice(q.last)}`;
     }
     const pc = pill.querySelector('.nw-pill-pct.od');
     if (pc) {
       if (q.changePct == null) { pc.hidden = true; return; }
       pc.hidden = false;
-      setNumber(pc, pct(q.changePct), dir);
-      /* The DAY's direction, which is a different question from the direction of this tick - see
-         the note on .nw-pill-px in news.css. */
-      const t = tone(q.changePct);
-      if (pc.dataset.tone !== t) { pc.className = `nw-pill-pct od ${t}`; pc.dataset.tone = t; }
+      pc.textContent = pct(q.changePct);
+      pc.className = 'nw-pill-pct od';
     }
   }
 
@@ -518,7 +508,7 @@ export function renderNews(host, handlers = {}) {
     }
     if (state.pillMode !== 'pct' && state.pillMode !== 'sym') {
       const px = el('span', 'nw-pill-px od dim');
-      setNumber(px, '\u00b7');
+      px.textContent = '\u00b7';
       b.appendChild(px);
     }
     if (q) writeQuote(b, a, q, null);
@@ -691,8 +681,7 @@ export function renderNews(host, handlers = {}) {
     if (q) {
       /* The same rule the pill uses: a dollar for what is quoted in dollars, and nothing for an
          index level. See writeQuote. */
-      const t = tone(q.changePct);
-      symBar.appendChild(el('span', `nw-sympx ${t}`, `${q.ccy === 'USD' ? '$' : ''}${pillPrice(q.last)} ${pct(q.changePct)}`));
+      symBar.appendChild(el('span', 'nw-sympx', `${q.ccy === 'USD' ? '$' : ''}${pillPrice(q.last)} ${pct(q.changePct)}`));
     }
     if (handlers.onSymbol && state.rows.some((r) => r.assets.some((a) => a.sym === state.sym && a.kind === 'crypto'))) {
       const open = el('button', 'nw-symopen', 'Open chart');

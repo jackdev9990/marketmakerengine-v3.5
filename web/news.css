@@ -167,10 +167,7 @@
   padding: 1px 8px;
 }
 
-.nw-sympx { font-variant-numeric: tabular-nums; color: var(--ink-dim); }
-.nw-sympx.up { color: var(--buy-hi); }
-.nw-sympx.down { color: var(--sell-hi); }
-.nw-sympx.flat { color: var(--ink-dim); }
+.nw-sympx { font-variant-numeric: tabular-nums; color: var(--ink); }
 
 .nw-symopen {
   font: inherit;
@@ -428,31 +425,14 @@
    a row somebody has just asked to read in full is the one case where that is not wanted. */
 .nw-row.open .nw-title-line { -webkit-line-clamp: unset; }
 
-/* A price that just moved. One tick, on the number alone - the row is not repainted and the pill
-   does not change shape, because a feed where fifteen pills flash at once would be a fruit machine.
-   The colours are the app's own buy and sell, so a pill agrees with the chart beside it. */
-/* A PRICE THAT JUST MOVED, the way a terminal shows it: the CELL lights for a moment and fades,
- * rather than the number changing colour.
- *
- * Colouring the number was the first cut and it fought the percentage beside it, which is already
- * coloured - by the DAY's direction, which is a different question from the direction of the last
- * tick. A pill could show a green percentage against a red number and mean both, which is the sort
- * of thing that reads as a bug. So the day keeps the text colour and the tick gets the ground, and
- * the two never contradict because they are saying different things in different places.
- *
- * Half a second, out only. No transition in, so the light arrives on the frame the price does and
- * leaves slowly - which is what makes it feel like a print rather than an animation. */
+/* A price that just moved: NOTHING happens to it now (owner 20u) - the number is plain text in
+   the default type, white, and the only event is the value itself changing. The old roll, the
+   cell tint and the direction colour are all gone; the rule below only keeps the pill's padding
+   so the row does not shift. */
 .nw-pill-px {
   border-radius: var(--r-sm);
   padding: 0 2px;
   margin: 0 -2px;
-  transition: background-color .55s ease-out;
-}
-.nw-pill-px.tick-up { background-color: color-mix(in srgb, var(--buy) 26%, transparent); transition: none; }
-.nw-pill-px.tick-down { background-color: color-mix(in srgb, var(--sell) 26%, transparent); transition: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .nw-pill-px, .nw-pill-px.tick-up, .nw-pill-px.tick-down { transition: none; background-color: transparent; }
 }
 
 /* THE SOURCE LIST: one row per source, alphabetical, with a switch on the right.
@@ -693,12 +673,9 @@
 .nw-pill-sym { font-weight: var(--w-semi); letter-spacing: var(--tr-ticker); color: var(--ink); }
 .nw-pill.soft .nw-pill-sym { color: var(--ink-dim); font-weight: var(--w-semi); }
 
-.nw-pill-pct { font-variant-numeric: tabular-nums; }
-.nw-pill-pct.up { color: var(--buy-hi); }
-.nw-pill-pct.down { color: var(--sell-hi); }
-.nw-pill-pct.flat { color: var(--ink-faint); }
+.nw-pill-pct { font-variant-numeric: tabular-nums; color: var(--ink); }
 
-.nw-pill-px { font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.nw-pill-px { font-variant-numeric: tabular-nums; color: var(--ink); }
 .nw-pill-px.dim { color: var(--ink-faint); }
 
 /* ------------------------------------------------------------------- jump */
@@ -794,35 +771,8 @@
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
-.od-c {
-  display: inline-block;
-  overflow: hidden;
-  /* One line of single-line chrome, which is what a pill is. The window and the cells inside the
-     strip are the SAME height by construction, so exactly one digit shows and a roll lands on a
-     whole cell rather than a fraction of one - a half-digit at rest is the tell that this kind of
-     effect was eyeballed. */
-  /* ONE NUMBER, used by the window, the cells and the transform that moves them. The strip is
-     slid by whole steps of this, so a roll can only ever come to rest on a digit - it was briefly
-     stepped by a bare 1em against a 1.2em cell, which drifts a fifth of a line per digit and puts
-     a sliver of the next number in the window. lib/odometer.js reads it through calc(). */
-  --od-step: calc(1em * var(--lh-tight));
-  height: var(--od-step);
-  line-height: var(--lh-tight);
-}
-.od-s { display: block; will-change: transform; }
-.od-s > i {
-  display: block;
-  height: var(--od-step);
-  line-height: var(--lh-tight);
-  font-style: normal;
-}
-.od-l { display: inline-block; }
-
-/* The roll IS the signal when motion is off the table - so it is replaced by nothing, and the
-   number simply reads correctly. odometer.js makes the same check before animating. */
-@media (prefers-reduced-motion: reduce) {
-  .od-s { transition: none !important; transform: none !important; }
-}
+/* The odometer's per-digit columns (.od-c/.od-s/.od-l) are gone - numbers are plain text now
+   (owner 20u). Only the shared .od inline-flex base above remains, for baseline alignment. */
 
 /* THE CALENDAR. See lib/day-picker.js for why this is drawn rather than asked of the platform.
  *
