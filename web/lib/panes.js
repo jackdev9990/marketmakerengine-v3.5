@@ -361,13 +361,21 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     const step = bars.length > 1 ? bars[1].timeStart - bars[0].timeStart : 0;
+    /* AND EVERY VERTEX LANDS ON A DEVICE-PIXEL CENTRE (21e, "the line feels a bit blurry").
+       The width was already whole device pixels; the POINTS were not, so a 3-device-px stroke
+       centred between two device rows split 2/1 across both and read as a soft ribbon on any
+       scaled display. Snapping quantises the path to the pixel lattice - the staircase this
+       could put on a shallow slope is invisible at three device pixels of thickness, and the
+       crispness is exactly what was missing. */
+    const dSnap = (t) => Math.round(t * pdpr) / pdpr + (pdpr > 0 ? 0.5 / pdpr : 0.5);
     ctx.beginPath();
     let pen = false;
     for (let i = 0; i < vals.length; i++) {
       const gap = i > 0 && step > 0 && bars[i].timeStart - bars[i - 1].timeStart > step * 1.5;
-      const x = barX(i);
-      if (!pen || gap) ctx.moveTo(x, y(vals[i]));
-      else ctx.lineTo(x, y(vals[i]));
+      const x = dSnap(barX(i));
+      const yv = dSnap(y(vals[i]));
+      if (!pen || gap) ctx.moveTo(x, yv);
+      else ctx.lineTo(x, yv);
       pen = true;
     }
     ctx.stroke();
@@ -735,27 +743,27 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
          to a hairline: the ribbon recedes, the candles stand. A sampled bar that truly
          closed where it opened keeps candle weight - it is a reading, not a gap. */
       const top = Math.round(Math.min(y(o.open), y(o.close)));
-      const h = Math.round(carried ? 1 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open))));
+      const h = Math.round(carried ? 2 : Math.max(flat ? 2 : 3, Math.abs(y(o.close) - y(o.open))));
       ctx.fillStyle = col;
       /* THE BODY IS SEE-THROUGH, THE WICK IS NOT. Bodies draw at 70% so the session field and
          the grid read through the ribbon; the hairline wick keeps its full ink so the range
          stays exact. Owner: "lower opacity like 70% ... the wick is plain 100%."
          A CARRIED body runs quieter still (35%) - it is the same figure held, not a fresh
          reading, and the ribbon should recede behind the candles that mark real prints. */
-      ctx.globalAlpha = carried ? 0.35 : 0.7;
+      ctx.globalAlpha = carried ? 0.45 : 0.7;
       /* Carried readings run the FULL slot, edge to shared edge: consecutive flats fuse into one
-         stepped ribbon with no seams. Directional candles keep their inset - they are meant to
-         stand apart. Both boundaries are rounded, so the fuse is exact and so is the inset; the
-         old `barW + 0.6` overhang double-painted every seam and left a hairline down it. */
+         stepped ribbon with no seams. DIRECTIONAL candles run the full slot too now (21e, owner:
+         "too much space in between each candle ... make oi candles wider so they don't have gaps
+         in between them") - the old one-device-pixel inset per side opened a seam between every
+         pair of candles and read as a comb. The bodies are 70% alpha, so two neighbours of one
+         colour simply fuse across the old seam, and the wick still marks each candle's centre.
+         Both boundaries are rounded, so the fuse is exact; the old `barW + 0.6` overhang
+         double-painted every seam and left a hairline down it - the snap is what fixed that. */
       const s0 = paneSnap(x - barW / 2, pdpr);
       const s1 = paneSnap(x + barW / 2, pdpr);
       const st = paneSnap(top, pdpr);
       const sh = Math.max(oneDev, paneSnap(top + h, pdpr) - st);
-      if (carried || flat) ctx.fillRect(s0, st, Math.max(oneDev, s1 - s0), sh);
-      /* The inset is ONE DEVICE PIXEL, not one CSS pixel. Adding a CSS pixel to a coordinate that
-         has just been snapped takes it straight back off the grid on any scaled display, which is
-         how a careful bar ends up soft on exactly the edge the inset was drawn to sharpen. */
-      else ctx.fillRect(s0 + oneDev, st, Math.max(oneDev, s1 - s0 - 2 * oneDev), sh);
+      ctx.fillRect(s0, st, Math.max(oneDev, s1 - s0), sh);
       ctx.globalAlpha = 1;
     }
   }
@@ -1548,7 +1556,14 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
         }
       }
     }
-    const rowPrints = rowPx > 0;
+    const rowPrints = rowPx > 0 && barW >= (cfg.minTextBarW ?? 14);
+    /* THE WIDTH FLOOR (21e, owner: "it says like 1 0 1 ... either no short number when zoomed out
+       and then just have colors ... when zoomed in one can see the full numbers"). The fit test
+       above asks only whether the STRING fits, so a row of single-digit counts - net shorts on a
+       quiet 15m bar - fitted at every zoom and printed a strip of bare 1s and 0s over cells the
+       colour already describes. A cell wants to be a CELL before it wants a figure: below ~14px
+       a bar is colour only, however short its numbers are. Zoom in and the figures arrive whole
+       ("125k", "1.24M") - never a third abbreviated form, per the ruling above. */
     if (fpbsDbg) fpbsDbg.push({
       name, barW: Math.round(barW * 10) / 10, textPx, rowPx, rowPrints,
       showText, anyTextFits,

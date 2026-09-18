@@ -8361,6 +8361,18 @@ const stopGlide = () => { if (glide) { glide.stop(); glide = null; } };
 let scaleDrag = null;
 const pointers = new Map();
 let pinch = null;
+/* HOLD-TO-READ (21e). The owner: hold a finger down and the dashed XY crosshair "doesn't deploy
+ * at all" - 20n made the crosshair mouse-only because a touch cross PARKED on lift and read as a
+ * glitch. The middle ground is the reference's own long-press: hold still and the cross deploys
+ * under the finger; move and it follows the finger (the chart does not pan); lift and it is gone
+ * - nothing ever parks. Armed only for a plain press on the chart (not on legend rows, pane
+ * buttons, levels or an armed tool), cancelled the moment the finger travels. */
+let touchHold = null;
+const TOUCH_HOLD_MS = 380;
+const TOUCH_HOLD_SLOP = 12;
+const cancelTouchHold = () => {
+  if (touchHold) { clearTimeout(touchHold.timer); touchHold = null; }
+};
 
 /* 20a, THE SHEET-HANDOFF RESET. His report: after exiting the alerts menu the chart ignored
  * pans and pinches - up/down and left/right both dead - until the tab was closed and a fresh
@@ -8391,6 +8403,10 @@ addEventListener('lc:gesture-reset', () => {
 
 cv.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  /* A LONG-PRESS THAT ALREADY DEPLOYED THE CROSS owns the hold: on Android the platform fires
+     contextmenu half a second into a touch hold, and the chart menu opening over the readout is
+     two answers to one gesture. Mouse right-clicks are untouched. */
+  if (touchHold) return;
   const r = rectOf();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
@@ -8547,6 +8563,7 @@ cv.addEventListener('pointerdown', (e) => {
     const [a, b] = [...pointers.values()];
     pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), count: S.vp.count };
     drag = null;
+    cancelTouchHold();
     return;
   }
   closeMenus();
@@ -8734,6 +8751,29 @@ cv.addEventListener('pointerdown', (e) => {
          is on ice, and it is the thing no reference tool does. */
       touch: e.pointerType === 'touch',
     };
+    /* A STILL FINGER IS ASKING FOR THE READOUT, not for the chart to hold still. Armed only here -
+       the plain-chart press; everything above this (legend rows, pane buttons, levels, drawings,
+       the axes) consumed the press on purpose. The timer deploys the cross; the first slop of
+       travel cancels it and the press goes on being the pan it looked like. */
+    if (e.pointerType === 'touch') {
+      cancelTouchHold();
+      const hx = e.clientX;
+      const hy = e.clientY;
+      touchHold = {
+        x0: hx, y0: hy, active: false,
+        timer: setTimeout(() => {
+          if (!touchHold) return;
+          touchHold.active = true;
+          drag = null;               // the cross owns the finger now; the chart does not pan
+          samples = [];              // and no momentum off the readout
+          const r = rectOf();
+          S.cursor = { x: hx - r.left, y: hy - r.top };
+          hoverAt(S.cursor.x, S.cursor.y);
+          if (navigator.vibrate) { try { navigator.vibrate(10); } catch { /* not permitted */ } }
+          schedule();
+        }, TOUCH_HOLD_MS),
+      };
+    }
   }
   cv.setPointerCapture(e.pointerId);
   cv.style.cursor = 'grabbing';
@@ -8743,6 +8783,22 @@ cv.addEventListener('pointermove', (e) => {
   globalThis.__dbgMove = (globalThis.__dbgMove || 0) + 1;
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
+  /* HOLD-TO-READ. Before the hold fires, travel beyond the slop means this was a pan all along;
+     after it fires, the finger CARRIES the cross (and the readout with it) and the chart holds
+     still - a readout you cannot steer is a dialog, not a crosshair. */
+  if (touchHold) {
+    if (!touchHold.active) {
+      if (Math.hypot(e.clientX - touchHold.x0, e.clientY - touchHold.y0) > TOUCH_HOLD_SLOP) cancelTouchHold();
+    } else {
+      const r = rectOf();
+      const cx = e.clientX - r.left;
+      const cy = e.clientY - r.top;
+      S.cursor = { x: cx, y: cy };
+      hoverAt(cx, cy);
+      schedule();
+      return;
+    }
+  }
 
   /* Marker-mode hover: the triangle at the axis is the whole alert until the pointer finds
      it - then the line and the price come back. Tracked only in marker mode, only in the
@@ -9018,6 +9074,10 @@ cv.addEventListener('pointermove', (e) => {
 });
 
 const endDrag = (e) => {
+  /* HOLD-TO-READ: a lift cancels a pending hold, and a DEPLOYED cross goes with the finger -
+     the existing touch dropCursor below does the removal, so nothing ever parks (the 20n glitch,
+     which is why the touch cross was killed outright, stays dead). */
+  cancelTouchHold();
   if (tradeDrag) {
     const out = TradeLines.endDrag();
     tradeDrag = null;

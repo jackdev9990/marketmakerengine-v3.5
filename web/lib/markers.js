@@ -439,15 +439,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
       } else if (overshoot > 0) {
-        /* into history: the candle is past the frame, and the dash PEELS. Its left end slides
-           right one pixel for every pixel the candle has sunk past the frame, from its home
-           towards the frame, so the line grows shorter under the hand and arrives at zero length
-           exactly as its end touches the frame. The old answer here - x0 = plotRight, full length
-           to none in a single pan pixel - was the owner's "the automarkers de-extend instantly":
-           furniture one frame, gone the next. Continuous with the home at zero overshoot and with
-           nothing at the frame, so nothing jumps under the hand; the plate fades with the line
-           (see the group build below) so the name never lands on the axis's own price chips. */
-        s.x0 = Math.min(plotRight, s.x0 + overshoot);
+        /* into history: the candle is past the frame - the dash folds flat at the frame, name and
+           price landing together there. THE OG BEHAVIOUR, RESTORED ON THE OWNER'S CALL: the 21c
+           peel (the left end sliding right 1:1 with the sunken candle) was read as the dash
+           falling apart, and he asked for the one that worked before back. Back at live it
+           reopens to the column; the fold is one frame, not a transition, and that is what he
+           wants - the line is furniture until the candle that anchors it leaves the screen. */
+        s.x0 = plotRight;
       }
     }
     s.x1 = plotRight;
@@ -547,17 +545,6 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     const x1In = maxOf(g.members, (e) => e.s.x1);
     const anchor = grid.snap((g.minY + g.maxY) / 2);
 
-    /* THE PLATE RIDES THE TIP, SO IT FADES WITH THE DASH. A left-end plate anchored to the
-       peeling dash's left end would slide all the way into the frame and land on the axis's own
-       price chips - the exact collision the column start exists to prevent - so it dims over the
-       last stretch of its own line and is gone before the dash is. Fully readable while the
-       plate still fits inside the frame with air to spare, transparent before it can touch the
-       frame; the level's price keeps printing on the axis throughout (a faded plate no longer
-       counts as "spelled", so the axis chip takes over). Right-end plates live at the frame by
-       design and do not ride anything, so they keep their strength. */
-    const remain = (geom.plotW || geom.barsW) - x0In;
-    g.fade = g.side === 'left' ? Math.max(0, Math.min(1, (remain - w - 12) / 48)) : 1;
-
     /* A ROW IS ALSO TAKEN BY A CAPTION SOMEBODY ELSE ALREADY DREW. These tags paint last, so a
        big-trade or liquidation caption at the same height ended up underneath one - two plates,
        four lines of text, both unreadable. The frame carries what has been claimed. */
@@ -606,17 +593,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     g.bordered = g.members.some((e) => e.t.bordered);
     g.border = colours.size === 1 ? [...colours][0] : muted;
     g.single = segs.length === 1;
-    /* A plate that has already faded claims nothing: no row cut in a line it is not printed on,
-       no reservation holding overlays away from empty air. Its tags fall back to un-drawn, so
-       the axis goes on spelling the price the plate was spelling. */
-    if (g.fade > 0) {
-      boxes.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
-      /* Claimed, so the overlays drawn after this one do not print through it. */
-      if (geom.reserved) {
-        geom.reserved.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
-      }
+    boxes.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
+    /* Claimed, so the overlays drawn after this one do not print through it. */
+    if (geom.reserved) {
+      geom.reserved.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
     }
-    for (const seg of segs) for (const t of seg.tags) t.drawn = g.fade > 0 ? box : null;
+    for (const seg of segs) for (const t of seg.tags) t.drawn = box;
   }
 
   /* -------------------------------------------------------------------- lines
@@ -667,12 +649,6 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   /* --------------------------------------------------------------------- tags */
   for (const g of groups) {
     const box = g.box;
-    /* Gone with its dash: nothing to draw and nothing to point at. */
-    if (g.fade <= 0) continue;
-    /* The whole group - leader, box, glyphs - wears the fade together, so a plate dims as one
-       object rather than as text that outlived its own background. Reset after the iteration:
-       the axis chips and everything painted after this loop run at full strength. */
-    ctx.globalAlpha = g.fade;
 
     /* A LEADER BACK TO THE LINES IT NAMES. A tag sitting anywhere other than on its own line is a
        tag pointing at the wrong price; a hairline from the box's OUTER edge - the side facing
@@ -731,7 +707,6 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       ctx.fillText(seg.text, x, baseline);
       x += seg.w;
     }
-    ctx.globalAlpha = 1;
   }
 
   const tagged = [];
