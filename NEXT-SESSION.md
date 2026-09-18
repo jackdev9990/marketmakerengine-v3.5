@@ -1,6 +1,41 @@
 ﻿# liquiditycharts.xyz - where things stand, 2026-09-18 (21k: landing site + Windows Setup.exe + app. subdomain split)
 
 # 21k - split app.liquiditycharts.xyz (chart) from liquiditycharts.xyz (landing + manual + Setup.exe)
+
+# 21k.1 - app. subdomain LIVE + Windows package done "like professional teams do it"
+- DNS + TLS DONE: owner added the Namecheap A record (app -> 167.233.80.114), certbot --nginx issued
+  + deployed the cert for app.liquiditycharts.xyz with --redirect (auto-renews). https://app. 200,
+  http -> https. The domain split is fully live.
+- WINDOWS PACKAGE, the professional pass (Setup.cs rewritten, still one ~19KB exe):
+  1. VERSION 1.0.0: APP_VERSION const + [assembly: AssemblyTitle/Product/Version] attributes -
+     exe Properties > Details shows real metadata; --version flag shows it too.
+  2. ADD/REMOVE PROGRAMS: installs an HKCU Uninstall key (DisplayName/DisplayVersion/DisplayIcon/
+     Publisher/UninstallString/NoModify/NoRepair/EstimatedSize) - the app shows in Windows
+     Settings > Apps like real software; --uninstall removes the key.
+  3. SELF-UPDATE: on launch (installed exe only) it fetches /dl/version.txt (1.2s timeout), and if
+     the site is newer it Launch()s FIRST then downloads the new exe, checks the MZ header, and
+     rename-swaps (running exe -> .old is legal; .old is swept on the next launch). All failures
+     swallowed by design. build.cmd writes version.txt from APP_VERSION.
+  4. BUILD SCRIPT deploy/win-setup/build.cmd replaces the csc one-liner: builds, writes version.txt,
+     prints SHA-256 to paste into index.html. Release = bump version, build, upload exe+version.txt
+     together, paste hash into the landing page.
+  5. LANDING shows Version 1.0.0 + SHA-256 (hash has overflow-wrap:anywhere for phone) + "not
+     code-signed yet"; card 3 + manual section 6 rewritten (self-update + Settings > Apps uninstall).
+- GOTCHA (cost a debug cycle): built against 4.0 reference assemblies, HttpWebRequest defaults to
+  TLS 1.0 -> the self-update silently never fired. Fix in Main:
+  try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch {} // = Tls12
+- VERIFIED END-TO-END: install (self-copy hash-identical, 3 shortcuts, ARP v1.0.0); self-update test
+  with site version.txt=9.9.9 -> swap ran (.old created, new exe in place); version restored to 1.0.0
+  -> relaunch no-op + .old swept; uninstall -> folder + shortcuts + ARP all gone. App-mode windows
+  opened by tests closed via WM_CLOSE (tools/_closewin.ps1). md5 local==VPS x3 (index, manual, exe)
+  + version.txt serves 200 as "1.0.0". Probe _shot21k2.mjs now also shoots the phone Download
+  section (k5): hash wraps cleanly, 0 page errors. Smoke tools: _smoke21k.ps1 (full cycle; the
+  uninstaller's Yes is clicked via UIA + PostMessage WM_COMMAND IDYES=6 - SendKeys proved
+  unreliable), _uninst21k.ps1, _closewin.ps1. NOTE: never Invoke-Expression nested-quote ssh inside
+  PS scripts - it hangs on stdin; run ssh directly.
+- NOT DONE (deliberate): code signing (needs a purchased cert - SmartScreen note stays until then);
+  NSIS/MSI wrapper (unnecessary for a 19KB self-copying exe with ARP entry + self-update).
+
 - THE SPLIT: plain domain now serves a landing/info site; the chart stays at app.liquiditycharts.xyz.
   Old bookmarks safe: /chart.html still proxies to Node. Facts: DNS is NAMECHEAP (NS registrar-servers.com,
   NOT Cloudflare), VPS 167.233.80.114, Node upstream 127.0.0.1:8081, certbot covered plain+www only.

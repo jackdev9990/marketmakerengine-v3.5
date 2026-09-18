@@ -17,6 +17,12 @@ for (const vp of [{ width: 1680, height: 950 }, { width: 390, height: 844 }]) {
   await shot(vp.width < 500 ? 'k2-landing-phone' : 'k1-landing');
   await page.goto('https://liquiditycharts.xyz/manual.html', { waitUntil: 'networkidle', timeout: 60000 });
   await shot(vp.width < 500 ? 'k4-manual-phone' : 'k3-manual');
+  if (vp.width < 500) {
+    await page.goto('https://liquiditycharts.xyz/', { waitUntil: 'networkidle', timeout: 60000 });
+    await page.evaluate(() => document.getElementById('download').scrollIntoView());
+    await new Promise((r) => setTimeout(r, 400));
+    await shot('k5-landing-phone-download');
+  }
   await ctx.close();
 }
 console.log('page errors:', errs.length, errs.slice(0, 3));
