@@ -251,7 +251,14 @@ export function labelBox(x0, x1, y, w, cfg) {
    * one level that is hardest to place. Clamped rather than dropped, because the tag is still the
    * name of a line that is on screen; it slides left until it fits, and only a tag wider than the
    * whole plot starts at zero. */
-  const bx = left ? Math.max(0, Math.min(x0, x1 - bw)) : x1 - bw;
+  /* AND IT SITS A STEP TO THE RIGHT (21i, owner: plates should sit "more to the right ... of
+     where its currently"). A full move to the right end was tried and sent back long ago -
+     "the label daily POC is on the right side now, it is not like it was before" - so this is
+     the smaller ask: the plate keeps the line's START as its anchor but rests a step along the
+     dash, off the start cap, clamped so it can never run past the frame. */
+  const PLATE_NUDGE_X = 12;
+  const bx = left ? Math.min(x1 - bw, Math.max(0, Math.min(x0, x1 - bw)) + PLATE_NUDGE_X)
+    : x1 - bw;
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
      rather than floating near it. Astride is centred on it. */
   const by = cfg.labelAlign === 'On the line' ? y - bh / 2
@@ -439,13 +446,15 @@ export function drawMarkers(ctx, levels, geom, cfg) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
       } else if (overshoot > 0) {
-        /* into history: the candle is past the frame - the dash folds flat at the frame, name and
-           price landing together there. THE OG BEHAVIOUR, RESTORED ON THE OWNER'S CALL: the 21c
-           peel (the left end sliding right 1:1 with the sunken candle) was read as the dash
-           falling apart, and he asked for the one that worked before back. Back at live it
-           reopens to the column; the fold is one frame, not a transition, and that is what he
-           wants - the line is furniture until the candle that anchors it leaves the screen. */
-        s.x0 = plotRight;
+        /* into history: the candle is past the frame and the dash PEELS - its left end slides
+           right one pixel for every pixel the candle has sunk, from the column towards the
+           frame, arriving at zero length exactly as its end touches it. THE SMOOTH ONE, BACK
+           (21i): the og fold this briefly replaced is what he then named - "the deextend effect
+           isnt like the old one its not smooth" - and this time the plates keep their full ink
+           and simply ride the retracting tip (labelBox clamps them at the frame), so nothing
+           fades: the 21c fade is what read as the dash falling apart. Continuous at zero
+           overshoot (the column) and at the frame (gone). */
+        s.x0 = Math.min(plotRight, s.x0 + overshoot);
       }
     }
     s.x1 = plotRight;
