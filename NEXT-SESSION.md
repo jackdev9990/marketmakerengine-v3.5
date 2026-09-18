@@ -36,6 +36,30 @@
 - NOT DONE (deliberate): code signing (needs a purchased cert - SmartScreen note stays until then);
   NSIS/MSI wrapper (unnecessary for a 19KB self-copying exe with ARP entry + self-update).
 
+# 21k.2 - the SETUP WIZARD (owner: "there should be a setup process like setup download first and then
+# double click and finish accept terms and then it installs... like exocharts")
+- CHECKED EXOCHARTS ON HIS PC: it is an MSI (MsiExec.exe /I{DD54EDD4-868F-48FE-9076-2427DD4D7C59},
+  C:\Exocharts, v3.7.0, UAB Reaktyvines Idejos). A real MSI needs WiX/dotnet SDK - NOT installed on this
+  box. Instead the SAME WIZARD EXPERIENCE was built directly into our Setup.exe with WinForms (still one
+  ~30KB exe, still per-user with no admin prompt, keeps ARP + self-update): Welcome -> License terms
+  (must tick "I accept", Next disabled until then) -> Ready/Install with marquee progress + step status ->
+  Finish with "Launch Liquidity Charts" checkbox (default on). Cancel before install = nothing installed.
+- VERSION BUMPED 1.0.0 -> 1.1.0 (landing + version.txt + assembly attrs). Existing 1.0.0 installs
+  self-update on next launch (mechanism proven in 21k.1).
+- WIZARD GOTCHAS (each cost a cycle): (1) right-aligned footer buttons anchored Right|Bottom compute
+  from the DESIGN-TIME panel width (200px) and land OFF-PANEL - place them in foot.Resize instead;
+  (2) Get-Process.MainWindowHandle returns 0 for this window - find the hwnd by title via EnumWindows;
+  (3) WinForms controls surface to UIA only as ControlType.Pane and LegacyIAccessiblePattern is not
+  loadable from PS 5.1 - drive the wizard by Name lookup + mouse_event click at BoundingRectangle center;
+  (4) a fresh exe re-run while an install exists takes the "later run" path (launch, no wizard) - the
+  wizard only shows when InstalledExe is absent; (5) TextBox needs \r\n, bare \n collapses; ReadOnly
+  box select-all on focus needs GotFocus deselect; flat disabled buttons need hand-dimming.
+- VERIFIED: full UIA click-through (welcome->license->accept->install->finish) on the built exe -
+  installed, ARP 1.1.0, desktop shortcut, wizard exits, app launches. License/ready/finish screenshots
+  in tools/_mrk/r21-k6..k9. Landing updated (v1.1.0 + new SHA-256 0f2532..., "Run it, accept the terms,
+  click Install"). Deployed: exe+version.txt+index.html on VPS, md5 local==VPS, /dl/ 200, probe 0 errors.
+  Machine left uninstalled/clean. Wizard smoke test: tools/_wiztest21k.ps1.
+
 - THE SPLIT: plain domain now serves a landing/info site; the chart stays at app.liquiditycharts.xyz.
   Old bookmarks safe: /chart.html still proxies to Node. Facts: DNS is NAMECHEAP (NS registrar-servers.com,
   NOT Cloudflare), VPS 167.233.80.114, Node upstream 127.0.0.1:8081, certbot covered plain+www only.
