@@ -33,8 +33,14 @@
  *   gone - the strip is a real overflow scroller with scroll-snap detents, so the momentum
  *   and the refresh rate are the phone's own, and the cylinder is painted on top of
  *   scrollTop. Drag/flick vibration on iOS remains impossible (no web API fires mid-gesture;
- *   Apple gives web pages vibration only for real taps on controls) - the armed rungs' tap
- *   tick is gone too (20q: the owner asked for a silent wheel).
+ *   Apple gives web pages vibration only for real taps on controls).
+ * - 21g, THE TICKS ARE BACK (the owner reversed 20q: "each click i go through in the scroll
+ *   wheel" should buzz, "take the one from the close icon and put it in"). Two halves, by
+ *   platform: ANDROID gets a short pulse on every rung crossing - navigator.vibrate works
+ *   mid-scroll, so a flick ticks through every value it passes. IPHONE gets the close-icon
+ *   mechanism on every rung (armHapticClose): a tap ticks, because a tap is a real touch on
+ *   the armed switch. A DRAG still cannot tick on iOS - no API exists for it; that is the
+ *   same wall 20i documented, not a choice.
  *
  * It is a component, not a feature: it knows nothing about symbols or timeframes. The caller
  * hands in values, the current one, and an onSettle, and paints its own extras (a bar-type
@@ -42,6 +48,7 @@
  */
 
 import { closeSheet, isSheetOpen } from './mobile-chrome.js';
+import { pulse, armHapticClose } from './haptics.js';
 
 const ROW = 44;          /* one value's height on the drum */
 const VIEW_H = 238;      /* .wp-view's height - five-ish rows behind the fade */
@@ -66,8 +73,9 @@ let root = null;       /* the backdrop; the panel hangs off it */
 let teardown = null;   /* the current wheel's global listeners (Escape), if any */
 
 let tickLabel = null;
-/* 20q: NO VIBRATION. The owner asked the ticks off outright - the wheel is silent.
-   The old armed-switch and hidden-label machinery is gone with the old ticks. */
+/* 21g: THE TICKS ARE BACK - 20q's silence reversed by the owner's own ask. The rungs are armed
+   haptic labels again (below), so an iPhone tick fires per TAP the way the close icon ticks;
+   Android additionally buzzes on every rung crossing in styleDrum, drags included. */
 
 let activeSpec = null; /* the open wheel's spec - onClose fires once, on any close */
 let activeView = null; /* the open drum - the chip forwards its scroll into this (see wheelForward) */
@@ -200,6 +208,12 @@ function drum(spec, startIndex) {
       n.style.webkitUserSelect = 'none';
       n.style.webkitTouchCallout = 'none';
       if (spec.decorate) spec.decorate(n, v);  /* an icon, a dim suffix - the row's own furniture */
+      /* THE CLOSE ICON'S VIBRATION, ON EVERY RUNG (21g): the hidden switch + label pair is the
+         one haptic an iPhone web page can fire - the native selection tick behind a real touch
+         on the control. Arming after decorate, so the decoration's children get the
+         pointer-events:none that keeps the touch landing on the label itself. Android ticks
+         off the same change through pulse(18); iOS does the rest natively. */
+      armHapticClose(n);
       band.appendChild(n);
       items.push(n);
     }
@@ -260,6 +274,11 @@ drum scroll; 20q removed the per-rung ticks this paragraph once described. */
       lastOn?.classList.remove('on');
       on?.classList.add('on');
       lastOn = on;
+      /* THE CLICK-WHEEL TICK (21g, Android half): one short buzz per rung crossing, drag or
+         flick or glide. navigator.vibrate replays mid-scroll on Android, so a flick through
+         ten values ticks ten times - the "each click" feel he asked back. iOS ignores this
+         call silently (no navigator.vibrate); its tick lives on the rungs' armed taps. */
+      pulse(10);
     }
   };
 
