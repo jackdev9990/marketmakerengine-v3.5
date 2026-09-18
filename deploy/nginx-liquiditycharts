@@ -1,0 +1,120 @@
+# liquiditycharts.xyz
+#
+# Shares a box with atjliquidity.org, which is a live selling product. Everything here is scoped to
+# this server_name and this upstream port; nothing touches the other site's block, its certificate
+# or its service.
+
+server {
+    server_name liquiditycharts.xyz www.liquiditycharts.xyz;
+
+    # Certbot needs this reachable over plain HTTP.
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+
+    client_max_body_size 64k;
+    server_tokens off;
+
+    # ---------------------------------------------------------------- 21k LANDING
+    # The plain domain hosts the front page, the manual and the downloads as static files
+    # under /opt/liquiditycharts/site. Exact and longer-prefix matches win over location /
+    # below, so the app's own routes and the SSE endpoints keep proxying untouched.
+    # The chart itself stays reachable at /chart.html (old bookmarks) and - canonically -
+    # on app.liquiditycharts.xyz, whose block lives in sites-available/liquiditycharts-app.
+    location = / {
+        root /opt/liquiditycharts/site;
+        try_files /index.html =404;
+    }
+    location = /manual.html {
+        root /opt/liquiditycharts/site;
+    }
+    location /dl/ {
+        alias /opt/liquiditycharts/site/dl/;
+        sendfile on;
+    }
+
+    # The streaming endpoints. These are Server-Sent Events and they must NOT be buffered: nginx
+    # would hold each message until a buffer filled, which turns a live tape into a burst every few
+    # seconds and looks exactly like a stalled feed. The long read timeout is for the same reason -
+    # a quiet minute on the book is normal, not a dead connection.
+    location ~ ^/api/(live|liquidity|dom|tape|rekt|flows)$ {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection '';
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding off;
+        proxy_read_timeout 1h;
+    }
+
+    # Everything else, including the archive reads. A day of bars is megabytes of JSON and the read
+    # can take a while on a cold file, so this timeout is generous where the SSE one is indefinite.
+    location / {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+
+    gzip on;
+    # text/javascript FIRST, because that is what this server actually sends for a .js file and
+    # nginx matches gzip_types against the exact Content-Type. The list said application/javascript
+    # - the older spelling, and the one every example on the internet uses - so app.js went over the
+    # wire at 181 KB instead of 45 KB, uncompressed, on a phone. The JSON was compressing fine the
+    # whole time, which is what made it look like gzip was working.
+    #
+    # nginx comments are '#'. A C-style comment here failed the config test on the first attempt,
+    # which is exactly what a config test is for: the running site never saw it.
+    gzip_types
+        text/javascript
+        application/javascript
+        text/css
+        text/plain
+        application/json
+        image/svg+xml
+        application/manifest+json;
+    gzip_min_length 512;
+    gzip_vary on;
+
+    listen 443 ssl; # managed by Certbot
+    # HTTP/2: this app holds SEVERAL server-sent-event streams open at once (live bars, tape,
+    # order book, liquidations, the flow feed). On HTTP/1.1 a browser allows six connections per
+    # origin and an SSE stream never returns one, so the streams alone exhausted the pool and a
+    # REFRESH could not fetch its own HTML. h2 multiplexes them over one connection.
+    http2 on;
+    listen [::]:443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/liquiditycharts.xyz/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/liquiditycharts.xyz/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+
+
+}
+
+
+server {
+    if ($host = www.liquiditycharts.xyz) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    if ($host = liquiditycharts.xyz) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+
+    server_name liquiditycharts.xyz www.liquiditycharts.xyz;
+
+    listen 80;
+    listen [::]:80;
+    return 404; # managed by Certbot
+
+
+
+
+}

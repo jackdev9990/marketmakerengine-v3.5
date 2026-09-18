@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquidity Charts - footprint orderflow charts</title>
+<meta name="description" content="Live footprint, delta clusters and liquidity levels for crypto perps. Runs in the browser or as a Windows app. Free while in development.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101620'/%3E%3Crect x='14' y='26' width='9' height='24' rx='2' fill='%2326a69a'/%3E%3Crect x='30' y='16' width='9' height='28' rx='2' fill='%23ef5350'/%3E%3Crect x='44' y='30' width='9' height='20' rx='2' fill='%2326a69a'/%3E%3Crect x='10' y='44' width='44' height='2' fill='%23d0a05a'/%3E%3C/svg%3E">
+<style>
+  /* THE LANDING. Same family as the app: near-black neutral carrying everything, ONE accent
+     (the chart's TV blue) rationed to links and the primary buttons, hairlines instead of
+     boxes wherever a box isn't load-bearing. System font stack - no fetch, instant paint. */
+  :root {
+    --bg: #0f1117; --panel: #151823; --panel2: #1a1e2b;
+    --ink: #e8eaf0; --dim: #9aa1b0; --faint: #6b7280;
+    --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
+    --accent: #2962ff; --up: #26a69a; --down: #ef5350; --gold: #d0a05a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
+
+  /* top bar */
+  .bar { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
+  .bar .mark { width: 30px; height: 30px; border-radius: 8px; flex: 0 0 auto; }
+  .bar b { font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+  .bar .spacer { flex: 1; }
+  .bar a.quiet { color: var(--dim); text-decoration: none; font-size: 14px; padding: 6px 10px; border-radius: 8px; }
+  .bar a.quiet:hover { color: var(--ink); background: var(--panel); }
+
+  /* buttons: one pill shape, two weights */
+  .btn {
+    display: inline-block; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line2);
+    background: transparent; color: var(--ink); font-size: 15px; font-weight: 500;
+    text-decoration: none; transition: background .12s, border-color .12s;
+  }
+  .btn:hover { background: var(--panel); border-color: var(--line2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); }
+  .btn.primary:hover { background: #1e53e5; }
+  .btn.big { padding: 14px 26px; font-size: 16px; }
+
+  /* hero */
+  .hero { padding: 72px 0 56px; }
+  .hero h1 { font-size: 44px; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; max-width: 720px; }
+  .hero h1 span { color: var(--dim); }
+  .hero p.lead { margin: 18px 0 30px; font-size: 18px; color: var(--dim); max-width: 640px; }
+  .hero .ctas { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .hero .note { margin-top: 14px; font-size: 13px; color: var(--faint); }
+
+  /* feature grid: hairline cards, no shadows, no gradients */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 8px 0 8px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .card p { font-size: 14px; color: var(--dim); }
+  .card .tag { display: inline-block; margin-bottom: 12px; font-size: 11px; font-weight: 600;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+
+  /* phone: stack the grid, keep nav labels on one line, drop the quiet links that don't fit */
+  @media (max-width: 720px) {
+    .grid { grid-template-columns: 1fr; }
+    .hero { padding: 48px 0 40px; }
+    .hero h1 { font-size: 34px; }
+  }
+  @media (max-width: 600px) {
+    .bar { gap: 6px; }
+    .bar b { white-space: nowrap; }
+    .bar a.btn { white-space: nowrap; }
+    .bar a.quiet { display: none; }
+    section { padding: 40px 0; }
+  }
+
+  section { padding: 56px 0; }
+  section > h2 { font-size: 26px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8px; }
+  section > p.sub { color: var(--dim); margin-bottom: 26px; max-width: 640px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="bar">
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#101620"/><rect x="14" y="26" width="9" height="24" rx="2" fill="#26a69a"/><rect x="30" y="16" width="9" height="28" rx="2" fill="#ef5350"/><rect x="44" y="30" width="9" height="20" rx="2" fill="#26a69a"/><rect x="10" y="44" width="44" height="2" fill="#d0a05a"/></svg>
+    <b>Liquidity Charts</b>
+    <span class="spacer"></span>
+    <a class="quiet" href="manual.html">Manual</a>
+    <a class="quiet" href="#contact">Contact</a>
+    <a class="btn" href="https://app.liquiditycharts.xyz/">Open the app</a>
+  </nav>
+</div>
+<div class="wrap">
+  <header class="hero">
+    <h1>Footprint orderflow,<br><span>without the noise.</span></h1>
+    <p class="lead">Live footprint clusters, delta, CVD and the liquidity levels each session leaves
+    behind - BTCUSD, ETH and the majors, straight from the exchange tape. Runs in your browser
+    or as a Windows app.</p>
+    <div class="ctas">
+      <a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">Download for Windows</a>
+      <a class="btn big" href="https://app.liquiditycharts.xyz/">Use it in the browser</a>
+    </div>
+    <p class="note">Free while in development. No account needed for the web app.</p>
+  </header>
+
+  <div class="grid">
+    <div class="card"><span class="tag">Chart</span><h3>Footprint &amp; delta clusters</h3>
+      <p>Bid/ask in every cell, volume and delta profiles per bar, adaptive shading that points at the heat.</p></div>
+    <div class="card"><span class="tag">Levels</span><h3>Liquidity levels</h3>
+      <p>CPR, CPL, session opens, value areas - the lines you would otherwise draw by hand, kept current for you.</p></div>
+    <div class="card"><span class="tag">Automation</span><h3>Auto-markers</h3>
+      <p>Preset packs for day trading or swing, per-period tags that redraw as new periods form.</p></div>
+    <div class="card"><span class="tag">Trading</span><h3>Paper &amp; live ticket</h3>
+      <p>Practice against the real tape by default. Market and limit, leverage, brackets - nothing routed until you say so.</p></div>
+    <div class="card"><span class="tag">Workspace</span><h3>Tabs &amp; multi-chart</h3>
+      <p>Chart groups with synced cursors, watchlist, dock for positions and orders. Remembers your layout.</p></div>
+    <div class="card"><span class="tag">Feeds</span><h3>Live exchange tape</h3>
+      <p>Streaming Bybit, Bitget, Binance and Hyperliquid - order book, tape and liquidations, unbuffered.</p></div>
+  </div>
+
+  <section id="download">
+    <h2>Download for Windows</h2>
+    <p class="sub">One small installer. It puts Liquidity Charts on your desktop and in your Start
+    menu; the app opens in its own window, like any other software.</p>
+    <p><a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">Download LiquidityCharts-Setup.exe</a></p>
+    <p class="note" style="margin:14px 0 22px">Windows 10/11 &middot; a 15&nbsp;KB installer &middot; nothing is installed outside your user folder.</p>
+    <div class="grid">
+      <div class="card"><h3>1. Run the setup</h3><p>Open the downloaded exe. If SmartScreen asks,
+        click <b>More info &rarr; Run anyway</b> - the build is new and not yet code-signed.</p></div>
+      <div class="card"><h3>2. Launch</h3><p>The app opens in its own window. Shortcuts land on
+        your desktop and Start menu automatically.</p></div>
+      <div class="card"><h3>3. No browser needed</h3><p>The window IS the live app. Uninstall any
+        time from the Start-menu shortcut.</p></div>
+    </div>
+    <p class="note" style="margin-top:18px">Prefer no install at all? In Edge or Chrome, open
+    <a href="https://app.liquiditycharts.xyz/" style="color:var(--accent)">app.liquiditycharts.xyz</a>
+    and choose <b>Install app</b> from the address bar - same windowed app, zero downloads.</p>
+  </section>
+
+  <section id="manual">
+    <h2>Manual</h2>
+    <p class="sub">Short and practical: connecting a venue, reading the footprint, the marker
+    presets and the trade ticket.</p>
+    <a class="btn" href="manual.html">Read the manual</a>
+  </section>
+
+  <section id="contact">
+    <h2>Contact</h2>
+    <p class="sub">Questions, feature ideas, data that looks wrong - it all helps.</p>
+    <a class="btn" href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+  </section>
+
+  <footer style="border-top:1px solid var(--line);margin-top:24px;padding:26px 0 40px;
+    font-size:13px;color:var(--faint)">
+    &copy; 2026 Liquidity Charts. Not affiliated with Bybit, Bitget, Binance or Hyperliquid.
+    Charts are informational; trading involves risk.
+  </footer>
+</div>
+</body>
+</html>

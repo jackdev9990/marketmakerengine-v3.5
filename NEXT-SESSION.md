@@ -1,4 +1,197 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-17 (21c: scroll into the FUTURE, smooth automarker peel, dated future axis)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-18 (21k: landing site + Windows Setup.exe + app. subdomain split)
+
+# 21k - split app.liquiditycharts.xyz (chart) from liquiditycharts.xyz (landing + manual + Setup.exe)
+- THE SPLIT: plain domain now serves a landing/info site; the chart stays at app.liquiditycharts.xyz.
+  Old bookmarks safe: /chart.html still proxies to Node. Facts: DNS is NAMECHEAP (NS registrar-servers.com,
+  NOT Cloudflare), VPS 167.233.80.114, Node upstream 127.0.0.1:8081, certbot covered plain+www only.
+- FILES (all in repo deploy/): site/index.html (hero, feature grid, Download section w/ SmartScreen note,
+  manual + contact sections), site/manual.html (5-min manual, dark system matching app), win-setup/Setup.cs
+  (~15KB installer built with Framework64 v4.0.30319 csc.exe /target:winexe /win32icon:app.ico; icon via
+  make-icon.mjs SVG->PNG->ICO). Installer COPIES ITSELF to %LOCALAPPDATA%\LiquidityCharts\LiquidityCharts.exe,
+  Desktop+Start shortcuts, --uninstall (detached cmd rmdir), launches Edge/Chrome --app mode; probes APP_HOST
+  (const in Setup.cs, ONE line to edit on domain move) and falls back to plain-domain /chart.html.
+  Download link is RELATIVE (dl/LiquidityCharts-Setup.exe) so the installer never bundles a domain.
+- NGINX: deploy/nginx-liquiditycharts patched (location = /, = /manual.html, /dl/ alias -> /opt/liquiditycharts/site;
+  SSE/app routes untouched); NEW deploy/nginx-liquiditycharts-app vhost for app. (HTTP until DNS+certbot).
+  Both uploaded, app vhost symlinked into sites-enabled, nginx -t && reload OK.
+- DOMAIN-SWAP RUNBOOK: deploy/DOMAIN-SWAP.md - domain lives in exactly 4 places (Namecheap DNS records,
+  the 2 nginx server_name files via sed, certbot, Setup.cs consts). Rebuild installer = edit 3 consts + csc.
+- DEPLOYED + VERIFIED: site files + exe scp'd to /opt/liquiditycharts/site (dl/ subdir); routes 200:
+  /, /manual.html, /chart.html, /dl/LiquidityCharts-Setup.exe; app vhost answers 200 via Host-header probe.
+  MD5 local==VPS x3 (index.html, manual.html, Setup.exe). PHONE FIXES landed after first probe: @media
+  <=720px grid 1-col + hero 34px, <=600px nav nowrap + quiet links hidden (landing), nowrap (manual).
+  Probe tools/_shot21k2.mjs (landing/manual x desktop/phone) + re-runnable installer smoke test
+  tools/_smoke21k.ps1 (install: self-copy hash-identical + 3 shortcuts, no browser until MessageBox OK;
+  uninstall: AppActivate dialog by PROCESS NAME 'LiquidityCharts' - title is 'Uninstall Liquidity Charts'
+  with a space - then SendKeys Enter). Screenshots tools/_mrk/r21-k1..k4.
+- BLOCKED ON OWNER: add DNS A record `app` -> 167.233.80.114 at Namecheap, then on VPS:
+  certbot --nginx -d app.liquiditycharts.xyz -n --agree-tos --redirect (installer already probes APP_HOST,
+  so it flips itself over when DNS lands; until then it falls back to /chart.html).
+- NOT touched this round: src/live/aggBook.ts has an UNCOMMITTED BAND 0.05->0.03 edit (20r carry-over,
+  kept out of the 21k commit on purpose); web/panel.css\r deletion also left unstaged.
+
+# 21j - "make the settings menus more clean like the instruments menu ... trading panel more clean ... lower panel isnt as clean ... find hyperdisciplines interface and put into here"
+- HD SOURCE FOUND ON THIS PC, not ssh/github: C:\\Users\\elias\\HyperDiscipline (full React app) and
+  its TRADE_DESIGN_PUNCHLIST.md + DESIGN-REFERENCE.md are the owner's own design bible (HL/Aave
+  verdicts: eyebrow caps banned, sentence-case sweep, one field primitive, hover lifts). LC's
+  ticket.css is ALREADY the HD port (commit 0afc107); web/ticket-hd.css is an ORPHANED draft no page
+  links - candidate for deletion. HD's design docs are the reference for any future clean pass.
+- DE-EYEBROWED THE TRADE COLUMN (trade.css .tp-statlab, ticket.css .hdt-equity > span:first-child):
+  sentence case, no tracking - the owner's own HD punchlist bans caps-eyebrow captions sitting ON a
+  value. Table/column heads KEEP the micro-label caps (instruments menu uses them; a head over a
+  LIST is a different role). 
+- SENTENCE-CASE SWEEP: ticket.js rows ('Available to trade', 'Current position', 'Liquidation
+  price', 'Order value', 'Margin required', 'Reduce only'); dock headers (accounts.js: 'Size (USD)',
+  'Liq. price', 'TP/SL', 'TP trigger', 'SL trigger').
+- SETTINGS RHYTHM (windows.css): .set-page .fld rows 30->34px min-height, gap 12->16, pad 4px.
+- NOTE: the settings checkbox is NOT a browser default - theme-tv.css:378 themes
+  input[type=checkbox].fld-input:checked to the TV blue accent on purpose. A 'fix' adding fld-input
+  in settings-dialog.js was reverted (buildControl line ~236 already adds it to every control).
+- Stamps: chart.html links windows.css?v=20260907ae, trade.css?v=20260917ab, ticket.css?v=20260917ab
+  (trade/ticket had NO version before). app.js and __REL untouched (no opt-imported file changed;
+  lib/*.js static graph has no per-file version - ships the way panel.js always has).
+- Deployed: scp x7, md5-verified local==VPS all 7. Prod probe tools/_shot21j3.mjs: settings Cluster
+  + Auto-Markers pages, trade panel - sentence case live, rhythm live, dock labels live, 0 page
+  errors. verify:markers, verify:mrktags, verify:copy PASS. verify:css exit 1 is PRE-EXISTING
+  (verified by stash test on HEAD: same wl-del-label/wp-foot/pick-* list).
+- Commit 2211718 pushed via ssh.github.com:443 recipe. settings-dialog.js net-zero (reverted).
+
+
+# 21i - "automarkers should sit more to the right on the right side of where its currently yk also the deextend effect isnt like the old one its not smooth"
+- TWO PLATE/DASH TWEETS, both in markers.js. (1) PLATES A STEP RIGHT: a FULL move to the right
+  end was tried and sent back long ago ("the label daily POC is on the right side now, it is not
+  like it was before" - the comment still lives above settings-exo.js labelSide), so this is the
+  smaller ask: labelBox() left-end plates rest PLATE_NUDGE_X = 12px along the dash from the line's
+  start cap, clamped to x1 - bw so a plate can never run past the frame. Right-end plates and
+  price tags are untouched (already flush at the axis). mrk.labelSide default UNCHANGED ('Left end').
+  (2) THE SMOOTH DE-EXTENSION IS BACK - the 21c peel restored (x0 = min(plotRight, x0 + overshoot),
+  the left end sliding right 1:1 with the sunken candle, zero length exactly at the frame), but
+  WITHOUT the 21c plate fade: plates keep full ink and just ride the retracting tip (labelBox's
+  clamp docks them at the frame when fully peeled). The fade is what read as "falling apart" in
+  21c; the fold from 21d is what he then named as "not smooth". _chk20x re-aimed at the peel
+  (history at W*1.15: min0 660->840 at +180 overshoot = exactly 1:1; deep = fully retracted), PASS.
+  NOTE: at W*1.4 the tip's own plate covers the remaining dash so the recorder sees no segments -
+  not a bug, the plate IS the tip's label; harness depth reduced accordingly.
+- VERIFIED ON PROD (tools/_shot21l.mjs, KEPT): live shot shows dPOC plate 12px right of its line
+  start; single right-drag shot shows dVAH/dPOC/dVAL dashes mid-peel, plates riding the tips;
+  deeper drag = fully retracted, plates docked at the frame; 0 page errors throughout. GOTCHA for
+  probes: dragging LEFT pans into the FUTURE gap (data end 11:00, candles sit at the left edge);
+  HISTORY needs a RIGHT drag. verify:markers/mrktags green. Stamps: __REL cq->cr (markers.js is
+  __REL-stamped; app.js stays df). Commit 4b80cc4.
+- PUSH RECIPE UPDATE (local push works now): port 22 to github hangs/fails from this machine -
+  push over ssh.github.com:443 with the deploy key: GIT_SSH_COMMAND='ssh -i <key> -o
+  IdentitiesOnly=yes -o BatchMode=yes' + git -c 'url.ssh://git@ssh.github.com:443/.insteadOf=
+  git@github.com/' push origin main. Local repo now = origin/main (4b80cc4) - the VPS-clone-only
+  era ended; local main had diverged (21d-21h were committed from the VPS), reconciled by scratch
+  clone + read-tree (core.protectNTFS=false, see below) + copy the 4 files + commit + push.
+  REPO QUIRK: remote tree holds 'web/panel.css\r' (CR in the name, also 'web/panel.css?' was seen
+  in one fetch error) - illegal on Windows, so checkout/reset need core.protectNTFS=false locally
+  (set in .lc-repo config) and git add -A would stage its deletion - NEVER git add -A here; add
+  paths explicitly.
+
+# 21h - "i click trade on mobile it says pick an instrument ... i picked hl btc and the dom opened? no trade panel on mobile i couldnt trade"
+- THE PHONE HUB'S TRADE CTA OPENED THE DOM (app.js openPhoneHub: `if (id === 'trade') return
+  chromeApi.action('bookView')` - a 20p-era stand-in from when the trade column "could not run
+  here"). It routed through the DOM's instrument picker (his "pick an instrument ... Bybit or
+  Hyperliquid BTC") and landed on a ladder with no ticket. THE FIX: the CTA now does exactly
+  what the desktop tradeBtn does - toggle trade.show, saveSettings, syncFeeds, paintChrome -
+  and the trade column mounts. ON A PHONE IT IS ALREADY A FULL-SCREEN SHEET: trade.css
+  @media (max-width 640px) has .tradepanel { position:absolute; inset:0; width:auto !important }
+  (the 21b phone pass) - so the only missing piece was the route. panel.js maxW() also grows on
+  PHONE (innerWidth - 12) so the JS width agrees with the sheet look.
+- NO INSTRUMENT PICKER IN THE TRADE FLOW, and that is the answer to his "should it only show
+  hyperliquid btc and hype stocks?": YES, only Hyperliquid is tradable (the only wired broker),
+  and the panel ALREADY scopes itself - it trades the HL market of the chart's current asset
+  via hlCoinFor (trade/symbol.js): a Bybit BTC chart trades HL BTC-PERP, an HL equity chart
+  trades that equity, HIP-3 names pass through untouched. A picker filtered to HL would have
+  been a second way to say the same thing.
+- VERIFIED ON PROD (tools/_shot21k.mjs, KEPT; iPhone 13): Menu -> Trade CTA -> .tradepanel
+  mounts full-screen (390px), header coin "BTC", PAPER mode + ticket + positions, DOM NOT
+  opened, 0 page errors; second tap toggles it closed (same code path as the desktop toggle).
+- Stamps: app.js?v=20260917df, __REL 20260907cq. md5 x3 local==VPS (app.js, chart.html,
+  trade/panel.js). Commit 6c03a79. NOTE: trade/panel.js has no ?v of its own (imported bare
+  from app.js) - it has always shipped that way.
+
+# 21g - "ch click i do in the selector wheel no vibration ... take the one from the close icon and put it in"
+- THE WHEEL TICKS ARE BACK - 20q REVERSED (he asked for the silent wheel then; he wants the
+  ticks back now). web/lib/wheel-picker.js: (1) ANDROID: pulse(10) on every rung crossing in
+  styleDrum's on-change block - navigator.vibrate replays mid-scroll, so a drag or flick ticks
+  through every value it passes, drag included. (2) IPHONE: every rung is armed with the
+  close-icon mechanism (armHapticClose from lib/haptics.js - hidden switch-checkbox + label
+  for=), so a TAP on a rung fires the native UISelectionFeedbackGenerator tick exactly like
+  the close buttons do. THE HONEST LIMIT, restated in the header: a DRAG still cannot tick on
+  iOS - no web API fires mid-gesture; Apple gives pages vibration only for real taps on
+  controls. That is why the close vibrates at all (a close IS a tap on the armed control).
+- VERIFIED ON PROD (tools/_shot21j.mjs, KEPT; iPhone 13 device + stubbed navigator.vibrate):
+  528 rungs all armed (label+for+.haptic-switch); 6-rung drag -> 3 pulses (3 crossings, 1:1);
+  rung tap -> armed-switch pulse + glide notch pulses; 0 page errors. Stamps: wheel-picker
+  ?v=20260918a (its OWN stamp in app.js:56, not __REL). md5 x2 local==VPS. Commit d15a4b4.
+
+# 21f - "instead of 102 and 103 it shows the decimals as well like 103.53 - two decimals, same on eth and stocks and others"
+- THE PRICE COLUMN WENT INTEGER WHENEVER THE AXIS STEP DID (web/app.js, the priceDp block under
+  "grid + price axis"). priceDp was derived from the GRIDLINE STEP only, so zoomed out on a
+  dime-grid instrument the step fell to 1/2/5 and the whole column - the axis, the last-price
+  tag, the crosshair tag, the level tags and the automarker plates all read S.priceDp - printed
+  whole numbers while the market traded in cents. THE FIX: the venue's own tick FLOORS the
+  decimal count - priceDp = max(stepDp, tickDp), tickDp from S.exchangeTick (falling back to
+  S.finestTick). exchangeTick is the venue's quoting increment and is the right precision:
+  SOLUSD 0.01 -> 103.53 style (exactly his ask), ETHUSD 0.05 -> 2dp, BTCUSD 0.1 -> 78,090.1,
+  a 0.001 market -> 3dp. chart.tickSize is deliberately NOT in the chain - it is the CLUSTER
+  grid, raised by the readable-tick guard, and would floor a 0.01 market at whole numbers again.
+  The floor can never reintroduce the collapse bug (two labels one string): the count is still
+  at least the step's. ceil(x - 1e-9): -log10(0.01) is 2.000...004 in floats and a bare ceil
+  answers 3 - checked the whole ladder 0.001..25 (dp 3/2/2/1/1/0/0/0/0/0).
+- VERIFIED ON PROD: SOLUSD zoomed out over 5 days - axis 106.00...96.00 (2dp), level tags
+  106.44/105.36/101.46/98.33, crosshair +101.37; BTCUSD axis 78,374.0/77,090.2 (1dp), last-price
+  tag 78,073.5; 0 page errors both (tools/_shot21i.mjs KEPT - NOTE: chart.html only honours
+  ?symbol=&venue= WITH ?panel=1; without it the saved tab wins and you shoot BTC twice).
+- Stamps: app.js?v=20260917de, __REL 20260907cq. md5 x2 local==VPS. Commit 2e201aa (VPS recipe).
+
+# 21d/e - "just use the og automarker one ... hold doesn't deploy the xy lines ... OI too much space between candles ... CVD blurry ... FPBS says 1 0 1"
+- AUTOMARKER PEEL REVERTED TO THE OG FOLD (web/lib/markers.js). The 21c peel was read as the dash
+  FALLING APART ("I do not like the automark deextend effect, just use the og one we had a
+  functioning one"). History is `x0 = plotRight` again - furniture at full length until the
+  candle sinks past the frame, then gone in one frame; back at live it reopens to the column.
+  The whole 21c fade machinery (g.fade, faded-plate box/reserved/t.drawn exemption) is OUT.
+  Future branch (tip rides the candle) is UNCHANGED - he liked that half. _chk20x.mjs updated
+  back (history+deep = folded, count 0); CHK20X PASS.
+- TOUCH HOLD-TO-READ (web/app.js). 20n had made the crosshair mouse-only (a touch cross PARKED
+  on lift - "it's a glitch"), so holding a finger did NOTHING ("doesn't deploy at all"). New
+  middle ground: a plain-chart touch press arms a 380ms hold (TOUCH_HOLD_MS); still finger ->
+  cross deploys under it + hoverAt readout + 10ms vibrate; then the finger CARRIES the cross
+  (drag = null, samples = [] - chart does not pan, no momentum); lift drops it (existing touch
+  dropCursor - nothing parks, the 20n glitch stays dead). Travel > 12px (TOUCH_HOLD_SLOP) before
+  the timer = it was a pan all along. Armed ONLY in the plain-pan fall-through branch (legend
+  rows, pane buttons, levels, drawings, axes all consume earlier); cancelled on pinch (2nd
+  finger) and in endDrag. `if (touchHold) return` in the contextmenu handler stops Android's
+  long-press chart menu opening over the readout. Prod probe _shot21h.mjs (CDP touch events):
+  tap-lift false, 650ms hold true, carried while moving true, lift false, pan false - ALL PASS.
+- OI CANDLES FULL-SLOT (panes.js drawOi). Directional bodies dropped the one-device-px per-side
+  inset -> the slot's full snapped width, neighbours touch (owner: "make oi candles wider so
+  they don't have gaps in between them"). Carried bodies 1->2 device px tall, alpha 0.35->0.45
+  (the carried ribbon was nearly invisible = the "space between candles" read). Wicks/centre
+  unchanged. Harness-verified: body w == barW exactly, 0.7/0.45 alphas.
+- CVD LINE ON DEVICE PIXELS (panes.js drawDBars CVD branch). Width was already whole device px;
+  the VERTICES were not - a 3-device-px stroke centred between rows split 2/1 = the "blurry".
+  Every vertex now dSnap'd to a device-pixel centre (round(t*pdpr)/pdpr + 0.5/pdpr). Staircase
+  risk at this thickness is nil; round joins stay. Harness: every vertex frac(t*dpr)==0.5.
+- FPBS FIGURES WIDTH FLOOR (panes.js drawFpbs). rowPrints now ALSO requires
+  barW >= (cfg.minTextBarW ?? 14). The fit test only asked whether the STRING fits, so a row of
+  single-digit counts (net shorts "1 0 1" on quiet 15m bars) printed at every zoom. Below ~14px
+  a row is COLOUR ONLY; zoom in and the full figures arrive whole (the no-abbreviation ruling
+  stands). Harness: 8px bars -> 0 figures; 60px -> full "80,000".
+- VERIFIED: CHK21E PASS (new tools/_chk21e.mjs, recorder-canvas harness for all three pane
+  fixes); CHK20X PASS; verify:markers/mrktags/viewport/timefmt/glide green; PROD BOOT 0 page
+  errors. Stamps: app.js?v=20260917dd, __REL 20260907cq. md5 x4 local==VPS. Commit 81e0b87
+  (pushed from the VPS /tmp/lc-repo recipe; git -c user.name=cline -c user.email=cline@liquiditycharts.xyz).
+- PROBE NOTES: _shot21f.mjs DELETED (an editor append corrupted it beyond use); _shot21g.mjs
+  (OI/CVD pane shots + __fpbsOn text-decision dump) and _shot21h.mjs (touch-hold prod probe)
+  are the kept 21d/e probes. Seeding panes via orderflow.settings.v7 in a FRESH browser DOES
+  NOT STICK - the app's own boot overwrites oi.show back to false (even nested, even pre-boot);
+  pane-layout screenshots in a fresh browser are a dead end; use the node harness instead.
+- PowerShell: (Get-Content -Raw) -replace | Set-Content added a UTF-8 BOM to chart.html
+  (stripped immediately with .NET WriteAllBytes). Absolute paths + byte check after any PS
+  rewrite of chart.html - this is the second near-miss.
 
 # 21c - "it's stopping me from scrolling into the future ... at the last candle on the left side of my screen; and the automarkers de-extend instantly when I scroll back - they should shrink smoothly until they touch the right frame"
 - FUTURE OVERSCROLL 1 -> 10 SCREENS (web/lib/viewport.js OVERSCROLL). The old allowance was exactly

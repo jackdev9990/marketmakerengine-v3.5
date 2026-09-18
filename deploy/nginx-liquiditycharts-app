@@ -1,0 +1,61 @@
+# app.liquiditycharts.xyz - THE CHART APP.
+#
+# The plain domain (sites-available/liquiditycharts) is the product's front door: landing page,
+# manual, downloads. This host IS the product - the same Node upstream the plain domain used to
+# serve exclusively, proxied identically so the app behaves on app. exactly as it did on the
+# plain domain. TLS is added by certbot once the app. DNS record exists - see deploy/DOMAIN-SWAP.md.
+#
+# DOMAIN SWAP: the server_name lines here and in sites-available/liquiditycharts are the only
+# nginx lines to touch; the app itself never hard-codes the domain.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name app.liquiditycharts.xyz;
+
+    # Certbot needs this reachable over plain HTTP for the app. certificate.
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+
+    client_max_body_size 64k;
+    server_tokens off;
+
+    # The streaming endpoints. These are Server-Sent Events and they must NOT be buffered: nginx
+    # would hold each message until a buffer filled, which turns a live tape into a burst every
+    # few seconds and looks exactly like a stalled feed.
+    location ~ ^/api/(live|liquidity|dom|tape|rekt|flows)$ {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection '';
+        proxy_buffering off;
+        proxy_cache off;
+        chunked_transfer_encoding off;
+        proxy_read_timeout 1h;
+    }
+
+    # Everything else, including the archive reads.
+    location / {
+        proxy_pass http://127.0.0.1:8081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+
+    gzip on;
+    gzip_types
+        text/javascript
+        application/javascript
+        text/css
+        text/plain
+        application/json
+        image/svg+xml
+        application/manifest+json;
+    gzip_min_length 512;
+    gzip_vary on;
+}
