@@ -113,7 +113,16 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   flex: 0 0 auto;
 }
 .tp-stat { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-/* .tp-statlab is a micro-label - see the one rule in style.css. */
+/* THE DE-EYEBROW. HD's own design audit called this exact pattern the ban: small caps, tracked,
+   sitting on a value, is an "AI eyebrow", not a label. Sentence case keeps the caption; the
+   value below it stays the loudest thing in its column. (Table and column heads elsewhere keep
+   the micro-label - a head over a LIST is a different role from a caption ON one number.) */
+.tp-statlab {
+  text-transform: none;
+  letter-spacing: var(--tr-none);
+  font-weight: var(--w-medium);
+}
+/* .tp-statval carries the number */
 .tp-statval {
   font: var(--w-medium) var(--t-md)/1 var(--mono);
   color: var(--ink);

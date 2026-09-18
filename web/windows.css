@@ -324,9 +324,9 @@
      full width and runs off the edge of the dialog instead of wrapping inside it. */
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
-  gap: 12px;
-  min-height: 30px;
-  padding: 3px 0;
+  gap: 16px;
+  min-height: 34px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--line);
 }
 .set-page .fld:last-child { border-bottom: 0; }
@@ -338,7 +338,7 @@
   align-items: start;
   grid-template-columns: 92px minmax(0, 1fr);
 }
-.set-page .dw-block .fld-label { padding-top: 3px; }
+.set-page .dw-block .fld-label { padding-top: 6px; }
 
 /* Eight columns, stated. Nested flex rows kept being re-flowed by whichever parent rule won; a
    grid with an explicit column count cannot be reinterpreted by its container. */

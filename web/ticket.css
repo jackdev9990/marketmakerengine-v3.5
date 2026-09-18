@@ -460,7 +460,15 @@
   gap: 10px;
 }
 .hdt-equity { display: flex; align-items: baseline; justify-content: space-between; }
-/* .hdt-equity's first span is a micro-label - see the one rule in style.css. */
+/* De-eyebrowed with the account bar (see trade.css): 'Total equity' in plain sentence case,
+   the way HD's audit rewrote its own equity box - the $ figure is the hero, the caption
+   retreats. It leaves the micro-label roster in spirit only; style.css still claims the
+   selector, so the size and colour stay the system's. */
+.hdt-equity > span:first-child {
+  text-transform: none;
+  letter-spacing: var(--tr-none);
+  font-weight: var(--w-medium);
+}
 .hdt-equity > span:last-child {
   font: var(--w-medium) var(--t-xl)/1 var(--mono);
   letter-spacing: var(--tr-tight);

@@ -161,8 +161,8 @@ export function createTicket(host, ctx) {
   levRow.append(levBtn, modeBtn);
 
   const availRows = el('div', 'hdt-rows');
-  const availRow = makeRow('Available to Trade', '-');
-  const posRow = makeRow('Current Position', '0');
+  const availRow = makeRow('Available to trade', '-');
+  const posRow = makeRow('Current position', '0');
   availRows.append(availRow.el, posRow.el);
 
   cluster.append(types, levRow, availRows);
@@ -217,7 +217,7 @@ export function createTicket(host, ctx) {
 
   /* --------------------------------------------------------------- flags */
   const flags = el('div', 'hdt-flags');
-  const reduceChk = makeCheck('Reduce Only');
+  const reduceChk = makeCheck('Reduce only');
   const tpslChk = makeCheck('Take profit / stop loss');
   flags.append(reduceChk.el, tpslChk.el);
 
@@ -247,9 +247,9 @@ export function createTicket(host, ctx) {
   /* --------------------------------------------------------------- commit */
   const submit = el('button', 'hdt-submit', 'Enter a size');
   const summary = el('div', 'hdt-summary');
-  const liqRow = makeRow('Liquidation Price', 'N/A', 'The price at which this position would be closed by the exchange.');
-  const valRow = makeRow('Order Value', 'N/A');
-  const marRow = makeRow('Margin Required', 'N/A');
+  const liqRow = makeRow('Liquidation price', 'N/A', 'The price at which this position would be closed by the exchange.');
+  const valRow = makeRow('Order value', 'N/A');
+  const marRow = makeRow('Margin required', 'N/A');
   const slipRow = makeRow('Slippage', 'Est: 0.00% / Max: 5.00%', 'How far a market order is allowed to cross the book.');
   const feeRow = makeRow('Fees', '0.0450% / 0.0150%', 'Taker and maker, at Hyperliquid’s ordinary tier.');
   summary.append(liqRow.el, valRow.el, marRow.el, slipRow.el, feeRow.el);
