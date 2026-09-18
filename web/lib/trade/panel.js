@@ -46,6 +46,7 @@ import { askConfirm, notice } from '../ask.js';
 import { toast, resolveToast, clearToasts, dismissToast } from './toast.js';
 import { preloadFillSound, playFillChime } from './sound.js';
 import { setPositionContext } from '../position-draw.js';
+import { PHONE } from '../device.js';
 
 const MIN_W = 260;
 const KEY_W = 'orderflow.trade.panelWidth.v1';
@@ -61,7 +62,13 @@ let panel = null;
 let onViewportResize = null;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-const maxW = () => Math.max(MIN_W, Math.round(innerWidth * 0.5));
+/* ON A PHONE THE PANEL IS NEARLY THE SCREEN (21h, the trade door reaching mobile): a 260px
+   docked column on a 390px handset leaves a 130px chart, which is not a chart. Phone width is
+   the viewport minus a finger's margin each side - the panel reads as a sheet over the tape,
+   closed with its own X. A stored desktop width arrives here too wide and the clamp seats it. */
+const maxW = () => (PHONE
+  ? Math.max(MIN_W, innerWidth - 12)
+  : Math.max(MIN_W, Math.round(innerWidth * 0.5)));
 
 function applyWidth(w) {
   const width = clamp(Math.round(w), MIN_W, maxW());

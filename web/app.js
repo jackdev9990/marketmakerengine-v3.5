@@ -11762,11 +11762,21 @@ function openPhoneHub() {
     if (id === 'indicators') return openIndicatorsMenu(chromeApi);
     /* THE HUB'S GRADIENT CTA: the one card the reference paints with colour - the connect/trade
        door. Ours goes to the DOM, the order flow trade surface, the same view the dock reaches. */
-    /* THE TRADE DOOR GOES TO THE DOM: the order flow trade surface, the same view the dock
-       reaches. (It briefly went to the reconstructed HD /trade view - removed 20p when the
-       owner asked for the real HyperDiscipline terminal or nothing; the real one cannot run
-       here, so the door went back to the DOM.) */
-    if (id === 'trade') return chromeApi.action('bookView');
+    /* THE TRADE DOOR OPENS THE TRADE COLUMN (21h, owner: "i picked hl btc and the dom opened?
+       no trade panel on mobile i couldnt trade"). It briefly went to the reconstructed HD /trade
+       view (removed 20p), then to the DOM - both because the trade column could not run here.
+       It can: the panel trades the Hyperliquid market of whatever asset the chart is on
+       (hlCoinFor), which is the only tradable venue this site has - so the phone gets the same
+       toggle the tradeBtn wears, and no instrument picker at all. Nothing to pick: a Bybit BTC
+       chart trades HL BTC-PERP; an HL equity chart trades that equity. The DOM stays where the
+       dock and the view sheet reach it. */
+    if (id === 'trade') {
+      setV(S.settings, 'trade.show', !cfg('trade.show'));
+      saveSettings(S.settings);
+      syncFeeds();
+      paintChrome();
+      return;
+    }
     if (id === 'theme') return $('themeBtn')?.click();
     if (id === 'frvp') return chromeApi.setTool('frvp');
     if (id === 'alerts') return chromeApi.action('addAlert');
