@@ -4689,7 +4689,24 @@ function draw() {
    * once per frame and used by the axis, the last-price tag, the crosshair tag and the level tags
    * so the whole column agrees with itself. */
   const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : (cfg('chart.tickSize') || 1);
-  const priceDp = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step))));
+  const stepDp = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step) - 1e-9)));
+  /* THE INSTRUMENT'S OWN GRID SETS THE FLOOR (owner: SOL's axis read "102 / 103" where the
+     market prints 103.53 - "it shows the decimals as well ... two decimals, same on eth and
+     stocks and others"). The step says how many decimals the ZOOM can resolve; the venue tick
+     says how many the SYMBOL can express. Zoomed out on a dime-grid instrument the step falls
+     to whole numbers and the whole price column - this axis, the last-price tag, the crosshair
+     tag, the level tags and the automarker plates all read S.priceDp - went integer while the
+     market traded in cents. The tick's decimal count is the floor; the step can only add to it
+     as you zoom in. Two labels can never collapse back to one string, because the count is
+     still at least the step's.
+     EXCHANGE TICK FIRST: it is the venue's own quoting increment (SOLUSD 0.01 -> 103.53,
+     BTCUSD 0.1 -> 78,090.1, a dime stock -> 2dp), the precision prices are actually spoken in.
+     chart.tickSize is deliberately NOT in the chain - it is the CLUSTER grid, raised by the
+     readable-tick guard, and would floor a 0.01 market at whole numbers again. (ceil(x - eps):
+     log10 is not binary-exact - -log10(0.01) comes back 2.000...004 and a bare ceil answers 3.) */
+  const dspTick = (S.exchangeTick > 0 ? S.exchangeTick : S.finestTick) || 0;
+  const tickDp = dspTick > 0 ? Math.max(0, Math.min(8, Math.ceil(-Math.log10(dspTick) - 1e-9))) : 0;
+  const priceDp = Math.max(stepDp, tickDp);
   S.priceDp = priceDp;
 
   /* Dotted, the owner's ask: "lines, but dots" - one dot with a two-pixel breath reads as a
