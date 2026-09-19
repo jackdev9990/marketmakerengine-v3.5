@@ -1,3 +1,37 @@
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.15: BRAND KIT APPLIED - app strip mark + Bricolage wordmark + kit icons + site lockup, v1.3.6)
+
+Owner: "brandkit on my desktop use it". Kit at C:/Users/elias/Desktop/Liquiditycharts-Brand-Kit
+(zip; also unpacked next to it): BRAND-SPEC.md + tokens.json are the law. Icon immutable - three
+stadium candles #00C752/#FF6C52/#00C752, wick columns, white volume pills (geometry in
+06-svg/mark-for-dark-ui.svg). Wordmark: Bricolage Grotesque 500, -0.02em, never Inter/Arial for
+the logo; snow #F3F5F7 on dark. Lockup: mark left + word right, gap 0.72em, navbar mark 36px.
+Kit ground token is #0D1117 but we KEPT #131722 as the product black (yesterday's colour run;
+flagged to owner - one-token repaint if he wants kit-exact ground). Commit 0b5ee54, v1.3.6 built
++ uploaded (dl/version.txt=1.3.6, sha 3659d3af...), web+site deployed, pushed.
+
+# 21k.15 - brand application
+- APP STRIP (Setup.cs): DrawLogo redrawn to the kit mark verbatim (GDI capsules from the SVG's
+  own rect+radius numbers, volume pills at kit opacities; Stadium/Pill static helpers - csc is
+  C#5, NO local functions). Strip wordmark = Bricolage Grotesque 500: static TTF fetched from
+  gstatic (css2 with curl UA), embedded via /res:...,lc.bricolage.ttf, loaded once through
+  PrivateFontCollection.AddMemoryFont (BrandFont(); do NOT dispose the cached font - the owned/
+  fallback dance in OnPaint handles it). Splash uses the same mark at 4x.
+- APP ICON: app.ico rebuilt from kit app-icon-{16,32,48,256}-dark.png (PNG-entry ICO,
+  tools-side script was _mkico.ps1, run once manually).
+- WEB PWA: web/favicon.svg <- kit mark svg; apple-touch-icon.png <- kit 180; pwa-192/512 +
+  favicon-32 added; manifest icons array + background_color #131722 (regex replace had silently
+  missed the icons array - verify edits, don't trust -replace exit codes).
+- SITE: header lockup per spec (Bricolage links, /img/mark-for-dark-ui.svg 36px + word), favicon
+  -> the mark, og:title/description/image added. Assets live under /img/ NOT /brand/ - the site
+  nginx block whitelists exact locations (=, /dl/, /img/) and everything else proxies to Node,
+  which 404s unknown paths; /img/ is an existing alias. og-image + marks in deploy/site/img/.
+- GOTCHAS hit: csc C#5 only; local `f`/`tf` name collisions in OnPaint; /brand/ 404 (moved to
+  /img/); manifest icons regex miss. Both hosts verified: manifest pwa-512 OK, /img/* 200,
+  favicon brand green, landing lockup + v1.3.6 + sha. Shot: _mrk/r21n-brand.png.
+- NEXT: indicator-settings row/field pass (21k.14 carry-over); kit ground #0D1117 vs our
+  #131722 - owner's call; code-signing cert still awaiting OWNER PURCHASE.
+
+
 ﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.14: native-quiet caption + ONE-BLACK colour run + settings chrome quieted, v1.3.5)
 
 Owner: caption icons/strip "isnt windows native size... fix it so its exactly the same as theirs
