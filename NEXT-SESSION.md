@@ -1,4 +1,35 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.20: DEFAULT THEME NEUTRALIZED - the blue tint is gone from the shipped look, v1.4.2 web)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-20 (21k.21: TASKBAR ICON FIXED - PNG-frame ICO was the weird-squares bug, v1.4.3)
+
+Owner: 'still got the old logo in the lower thingy and when i hover on it its weird squares
+logos instead of the new logo... like tab on windows'. TWO stacked causes: (1) AppHost/AuthGate
+never set Form.Icon - the taskbar/Alt-Tab/hover showed the DEFAULT WinForms glyph; (2) even the
+new app.ico could not save it, because ALL its frames were PNG-compressed - Explorer reads those
+but classic GDI+ (Form.Icon, taskbar draw paths, .NET Icon class) CANNOT decode PNG frames, so
+bigger renders came out as noise squares. Direct evidence: New-Object Icon(app.ico,48,48)
+returned garbage pixels; frame table listed 4 PNG entries.
+
+# 21k.21 - real multi-size icon end to end
+- app.ico REBUILT (tools/_mkico21p.ps1): 7 BMP-format frames 16/20/24/32/48/64/256, each
+  downscaled from the kit's own app-icon-N-dark.png (HighQualityBicubic), written as raw
+  BITMAPINFOHEADER + bottom-up BGRA XOR + zeroed AND mask (biHeight doubled, biSizeImage
+  actual). Verified: frame table all BMP, Icon(path,48,48) renders the crisp kit mark
+  (_mrk/r21p-ico48.png). FIRST builder attempt wrote a 125-byte file: PS byte[]+byte[]
+  concatenation produced Object[] that BinaryWriter.Write silently swallowed as nothing -
+  fixed by assembling into a pre-sized byte[] with [Array]::Copy. ALWAYS verify ICO len +
+  first8 bytes (28 00 00 00...) after building.
+- Setup.cs: AppIcon() helper (lc.app.ico resource -> new Icon(stream), fallback
+  ExtractAssociatedIcon, fallback SystemIcons); AppHost + AuthGate + Wizard all set Icon now
+  (AppHost/AuthGate never had one - the default-glyph source). build.cmd embeds
+  /res:app.ico,lc.app.ico.
+- Live test: marker install -> launch -> full-taskbar CopyFromScreen crop
+  (_mrk/r21p-taskbar.png): kit tile icon visible in the taskbar next to Edge.
+- v1.4.3 (sha 580be519..., md5 4a8cc297...): exe+version.txt+versioned dl deployed, landing
+  links 1.4.3 x3 live. GOTCHA AGAIN: PS .Replace mutation did not persist once - always
+  re-read + count after mutating files.
+- NEXT unchanged: owner versioned-download + Repair; Exocharts screenshot pass; sexier site
+  pass after blessing; candle colour call; indicator-settings pass; cert purchase.
+
+# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.20: DEFAULT THEME NEUTRALIZED - the blue tint is gone from the shipped look, v1.4.2 web)
 
 Continuing 21k.18's colour run: the first pass had neutralized PALETTE + Dark chrome, but the
 SHIPPED DEFAULT is the 'TradingView' appearance preset (appearance.js line ~39: 'The default'),

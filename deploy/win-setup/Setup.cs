@@ -39,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.4.2.0")]
-[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyFileVersion("1.4.3.0")]
 
 class Setup
 {
@@ -51,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.4.2";
+    public const string APP_VERSION = "1.4.3";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -204,7 +204,7 @@ class Setup
                 FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                 StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(512, 380),
                 ShowInTaskbar = false, Font = new Font("Segoe UI", 9F) };
-            try { f.Icon = Icon.ExtractAssociatedIcon(self); } catch { }
+            try { f.Icon = AppIcon(); } catch { }
 
             var foot = new Panel { Dock = DockStyle.Bottom, Height = 44 };
             cancel = new Button { Text = "Cancel", Left = 12, Top = 8, Width = 75, Height = 26 };
@@ -636,6 +636,24 @@ class Setup
             return sr.ReadToEnd();
     }
 
+    /* THE WINDOW ICON, one source for every window: the multi-size kit ICO embedded at build
+       time (/res:app.ico,lc.app.ico). The taskbar, the Alt-Tab switcher and the hover thumbnail
+       each pull the size they need from the ICO, so the mark is crisp everywhere instead of one
+       scaled bitmap - and the default WinForms "squares" glyph never shows. Falls back to the
+       exe's own icon resource. Each caller gets its own Icon instance; none are disposed while
+       the process lives. */
+    internal static Icon AppIcon()
+    {
+        try
+        {
+            var rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("lc.app.ico");
+            if (rs != null) return new Icon(rs);
+        }
+        catch { }
+        try { return Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); }
+        catch { return SystemIcons.Application; }
+    }
+
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     static void DownloadTo(string url, string path, int timeoutMs)
@@ -797,6 +815,7 @@ class Setup
             ClientSize = new Size(380, 300);
             Text = "Liquidity Charts";
             ShowInTaskbar = true;
+            Icon = AppIcon();
 
             prompt = new Label
             {
@@ -973,6 +992,7 @@ class Setup
             Bounds = new Rectangle(work.X + (work.Width - 420) / 2, work.Y + (work.Height - 280) / 2, 420, 280);
             BackColor = BAR_BG;
             Text = "Liquidity Charts";
+            Icon = AppIcon();          // the taskbar + hover thumbnail carry the kit mark, all sizes
             DoubleBuffered = true;
             Load += (s, e) =>
             {
