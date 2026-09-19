@@ -36,13 +36,13 @@ export function createViewport(defaults = {}) {
  * where you look when you are asking what happens next. */
 /* How far past the newest bar the view may be pushed, as a fraction of the visible count.
  *
- * Half a screen was too mean, and ONE screen turned out to be its own wall: the owner panning into
- * the future ran out of allowance exactly as the newest candle reached his left edge - "it's like a
- * stopping me from scrolling into the future". The allowance is now ten screens, which is past any
- * reading distance a level projection or a drawing plan needs and reads as unbounded, while still
- * being a bound: the Now button and the live lock can always walk the view home, and the time axis
- * extrapolates its labels into the space (timeTicks) so the blank is dated, not dead. */
-export const OVERSCROLL = 10;
+ * Half a screen was too mean; one screen was its own wall; ten screens still was one - the owner
+ * planning levels ahead hit it twice and asked for the real thing: "unlimited". So the allowance
+ * is now unbounded. Nothing downstream needs a bound: the renderer only ever draws bars that
+ * exist (the blank is background plus the extrapolated time axis, and timeTicks labels only what
+ * is on screen), the automarker peel saturates at the frame, and the Now button and the live
+ * lock always walk the view home. The blank past the wall was never protecting anything. */
+export const OVERSCROLL = Infinity;
 
 /* HOW FAR OUT THIS PARTICULAR CHART MAY ZOOM.
  *

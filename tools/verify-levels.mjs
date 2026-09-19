@@ -288,8 +288,13 @@ check('while the periods that are whole are not flagged',
      what turned one level into three floating pieces. */
   check('a right-hand tag ends exactly on the line’s right end',
     right.bx + right.bw === 500, `${right.bx}..${right.bx + right.bw}, wanted ..500`);
-  check('a left-hand tag starts exactly on the line’s LEFT END, not at the pane edge',
-    left.bx === 100, `bx ${left.bx} for a line starting at 100`);
+  /* CENTRED (21k.5, owner: "the label isnt centered and its sticking out the dash line"): a
+     left-hand plate takes the middle of the dash's visible run, not its start cap. */
+  check('a left-hand tag is centred on its dash',
+    left.bx === 100 + (400 - left.bw) / 2, `bx ${left.bx}, dash 100..500`);
+  const short = labelBox(460, 500, 200, 40, { ...F, labelSide: 'Left end', labelAlign: 'Above the line' });
+  check('a dash barely the plate width docks the plate flush at the frame',
+    short.bx === 450, `bx ${short.bx} on a dash that clamps to 450..500`);
   check('the two are the same size', left.bw === right.bw && left.bh === right.bh);
 
   const above = labelBox(0, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'Above the line' });

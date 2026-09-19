@@ -684,9 +684,10 @@ function markerGroups() {
            before when it was correct". The price axis and its tags are already there; the left end
            of a level line is empty on every chart, which is why it is where the tag goes. */
         labelSide: pick('Name tags sit at the', 'Left end', MARKER_LABEL_SIDES,
-          'Which end of the level line the tag is attached to. The line stops where its tag '
-          + 'starts either way, so the two never overprint. The left end keeps the tags clear of '
-          + 'the price axis and the tags already on it.'),
+          'Where on the level line the tag is attached to. The line stops where its tag '
+          + 'starts either way, so the two never overprint. Left end centres the tag on the '
+          + 'line itself, so it reads as ON the dash and rides it when the line retracts; '
+          + 'right end docks it against the price axis.'),
         labelAlign: pick('Name tags sit', 'On the line', MARKER_LABEL_ALIGNS,
           'Above and below clear the line so it runs unbroken past the text; on the line puts the '
           + 'tag astride it, which is tighter and reads better when levels are far apart.'),

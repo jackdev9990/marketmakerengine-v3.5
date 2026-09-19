@@ -6,7 +6,7 @@
  *
  *   node tools/verify-viewport.mjs
  */
-import { createViewport, range, pan, clamp, zoom, OVERSCROLL } from '../web/lib/viewport.js';
+import { createViewport, range, pan, clamp, zoom } from '../web/lib/viewport.js';
 
 let failed = 0;
 const check = (name, cond, detail) => {
@@ -42,11 +42,13 @@ check('the slice still stops at the last real bar', r.to === TOTAL - 1, `to = ${
 check('the window is short by the overscrolled amount, leaving blank space',
   r.to - r.from + 1 < r.count, `${r.to - r.from + 1} bars in a window of ${r.count}`);
 
-// the limit is proportional to the zoom, so it is half a screen at any zoom level
+// the wall is GONE (owner: "wont let me scroll the chart unlimited in future"): the allowance
+// is unbounded, so an enormous push just keeps going - the blank is background plus the
+// extrapolated time axis, and Now / the live lock always walk the view home
 vp = fresh(50);
 pan(vp, TOTAL, 9999);
-check('overscroll is capped at half a screen', vp.right === TOTAL - 1 + Math.floor(50 * OVERSCROLL),
-  `vp.right = ${vp.right}`);
+check('overscroll is unbounded - a huge push lands exactly where it was sent',
+  vp.right === TOTAL - 1 + 9999, `vp.right = ${vp.right}`);
 
 // sub-bar drags must accumulate rather than being rounded away
 vp = fresh();
