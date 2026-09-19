@@ -36,8 +36,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.3.1.0")]
-[assembly: AssemblyFileVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyFileVersion("1.3.2.0")]
 
 class Setup
 {
@@ -48,7 +48,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.3.1";
+    public const string APP_VERSION = "1.3.2";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -514,6 +514,7 @@ class Setup
         const int WS_POPUP = unchecked((int)0x80000000);
         const int SWP_NOZORDER = 0x0004, SWP_SHOWWINDOW = 0x0040, SWP_FRAMECHANGED = 0x0020;
         const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
+        const int WM_CLOSE = 0x0010;
 
         static readonly Color BAR_BG = Color.FromArgb(13, 17, 23);
         static readonly Color BAR_LINE = Color.FromArgb(30, 37, 48);
@@ -531,10 +532,12 @@ class Setup
             int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
 
         readonly Action<string> log;
         readonly string url;
@@ -545,6 +548,8 @@ class Setup
         bool updateApplied;        // the new exe is swapped in; the chip now asks for a restart
         RectangleF rMin, rClose, rChip;   // hot regions on the strip, recomputed on paint
         bool overMin, overClose, overChip;
+        System.Windows.Forms.Timer splashTimer;         // animates the splash dots until the browser is embedded
+        int splashTicks;
 
         public AppHost(string url, bool installed, Action<string> log)
         {
@@ -556,6 +561,16 @@ class Setup
             BackColor = BAR_BG;
             Text = "Liquidity Charts";
             DoubleBuffered = true;
+            // The splash: while the browser boots (seconds), the window shows a proper loading
+            // screen instead of an empty black box - a native app starts with one (owner: theirs
+            // "has a loading screen first and then opens the software"). Dots tick until Adopt.
+            splashTimer = new System.Windows.Forms.Timer { Interval = 400 };
+            splashTimer.Tick += (s, e) =>
+            {
+                if (child == IntPtr.Zero) { splashTicks++; Invalidate(); }
+                else splashTimer.Stop();
+            };
+            splashTimer.Start();
             Load += (s, e) => { BeginLaunch(); CheckForUpdate(); };
         }
 
@@ -597,8 +612,31 @@ class Setup
                 var sz = g.MeasureString(title, f);
                 float logoW = 26f, gap = 9f;
                 float x0 = (ClientSize.Width - (logoW + gap + sz.Width)) / 2f;
-                DrawLogo(g, x0);
+                DrawLogo(g, x0, BAR_H / 2f, 1f);
                 g.DrawString(title, f, b, x0 + logoW + gap, (BAR_H - sz.Height) / 2f);
+            }
+
+            // the splash (only until the browser is adopted - the child then covers this area)
+            if (child == IntPtr.Zero)
+            {
+                float cx = ClientSize.Width / 2f, cy = BAR_H + (ClientSize.Height - BAR_H) / 2f;
+                DrawLogo(g, cx - 52f, cy - 60f, 4f);
+                using (var f = new Font("Segoe UI Semibold", 20f))
+                using (var b = new SolidBrush(INK))
+                {
+                    var sz = g.MeasureString("liquiditycharts", f);
+                    g.DrawString("liquiditycharts", f, b, cx - sz.Width / 2f, cy - 24f);
+                }
+                using (var f = new Font("Segoe UI", 9.5f))
+                using (var b = new SolidBrush(Color.FromArgb(148, 163, 184)))
+                {
+                    string sub = "starting up" + new string('.', 1 + splashTicks % 3);
+                    var sz = g.MeasureString(sub, f);
+                    g.DrawString(sub, f, b, cx - sz.Width / 2f, cy + 16f);
+                    string v = "v" + APP_VERSION;
+                    sz = g.MeasureString(v, f);
+                    g.DrawString(v, f, b, cx - sz.Width / 2f, cy + 40f);
+                }
             }
 
             rMin = new RectangleF(ClientSize.Width - 2 * BTN_W, 0, BTN_W, BAR_H);
@@ -636,21 +674,21 @@ class Setup
         }
 
         /* The mark from the site favicon: three candles (up, down, up) with wicks - teal + red,
-           the same two colors the chart prints. Sits left of the centred title in the strip. */
-        static void DrawLogo(Graphics g, float x)
+           the same two colors the chart prints. (x, mid) = left edge + vertical centre of the
+           mark, s = scale (1f on the strip, 4f on the splash). */
+        static void DrawLogo(Graphics g, float x, float mid, float s)
         {
-            float mid = BAR_H / 2f;
-            using (var pu = new Pen(TEAL, 1.8f))
-            using (var pd = new Pen(Color.FromArgb(239, 83, 80), 1.8f))
+            using (var pu = new Pen(TEAL, 1.8f * s))
+            using (var pd = new Pen(Color.FromArgb(239, 83, 80), 1.8f * s))
             using (var bu = new SolidBrush(TEAL))
             using (var bd = new SolidBrush(Color.FromArgb(239, 83, 80)))
             {
-                g.DrawLine(pu, x + 3f, mid - 9f, x + 3f, mid + 9f);
-                g.FillRectangle(bu, x, mid - 4f, 6f, 9f);
-                g.DrawLine(pd, x + 13f, mid - 11f, x + 13f, mid + 6f);
-                g.FillRectangle(bd, x + 10f, mid - 1f, 6f, 9f);
-                g.DrawLine(pu, x + 23f, mid - 6f, x + 23f, mid + 11f);
-                g.FillRectangle(bu, x + 20f, mid - 4f, 6f, 9f);
+                g.DrawLine(pu, x + 3f * s, mid - 9f * s, x + 3f * s, mid + 9f * s);
+                g.FillRectangle(bu, x, mid - 4f * s, 6f * s, 9f * s);
+                g.DrawLine(pd, x + 13f * s, mid - 11f * s, x + 13f * s, mid + 6f * s);
+                g.FillRectangle(bd, x + 10f * s, mid - 1f * s, 6f * s, 9f * s);
+                g.DrawLine(pu, x + 23f * s, mid - 6f * s, x + 23f * s, mid + 11f * s);
+                g.FillRectangle(bu, x + 20f * s, mid - 4f * s, 6f * s, 9f * s);
             }
         }
 
@@ -781,6 +819,18 @@ class Setup
                         h = FindBrowserWindow(browser.Id);
                     }
                     if (h == IntPtr.Zero) { Fallback("browser window not found"); return; }
+                    // Hold the browser offscreen until the page has actually rendered - the splash
+                    // covers the whole boot, and the chart appears fully formed (native-app feel).
+                    // The page's <title> shows up in the window title once the HTML is in; then a
+                    // beat for the first paint. Timeout falls through to adopt whatever we have.
+                    for (int i = 0; i < 100; i++)
+                    {
+                        var t2 = new StringBuilder(128);
+                        GetWindowText(h, t2, 128);
+                        if (t2.ToString().IndexOf("liquidity", StringComparison.OrdinalIgnoreCase) >= 0) break;
+                        Thread.Sleep(200);
+                    }
+                    Thread.Sleep(1200);
                     BeginInvoke((Action)(() => Adopt(h)));
                 }
                 catch (Exception ex) { Fallback("launch: " + ex.Message); }
@@ -830,6 +880,7 @@ class Setup
                 SetParent(h, Handle);
                 child = h;
                 PlaceChild();
+                if (splashTimer != null) splashTimer.Stop();
                 log("browser embedded");
             }
             catch (Exception ex) { log("adopt: " + ex.Message); }
@@ -862,11 +913,29 @@ class Setup
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             base.OnFormClosed(e);
+            // THE SETTINGS FIX: the chart's settings live in the browser profile's localStorage,
+            // and Chromium only guarantees them on disk after a CLEAN shutdown - taskkill /F
+            // threw every recent save away (owner: "it doesnt save my settings when i exit the
+            // app and restart it"). Close the window properly first, let it flush and exit,
+            // and force-kill only as the backup path.
             try
             {
                 if (browser != null && !browser.HasExited)
-                    Process.Start(new ProcessStartInfo("taskkill", "/pid " + browser.Id + " /T /F")
-                        { CreateNoWindow = true, UseShellExecute = false });
+                {
+                    if (child != IntPtr.Zero) PostMessage(child, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                    var t = new Thread(() =>
+                    {
+                        try
+                        {
+                            if (!browser.WaitForExit(6000))
+                                Process.Start(new ProcessStartInfo("taskkill",
+                                    "/pid " + browser.Id + " /T /F")
+                                { CreateNoWindow = true, UseShellExecute = false });
+                        }
+                        catch { }
+                    }) { IsBackground = true };
+                    t.Start();
+                }
             }
             catch { }
         }
