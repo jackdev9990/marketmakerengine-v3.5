@@ -2864,6 +2864,34 @@ module, the way the ladder is, rather than a case in the drawing switch.
 
 ## 08-22 LATER (prod e0ba3c0)
 
+## 21k.23 (2026-09-19) — PRICE DECIMALS: Exo-match auto + user pick (4eb1248, web LIVE)
+Owner: "my exocharts doesn't show btcusd decimals it's just 80955, ours has
+80955.53? pls fix also should that be added in settings maybe on last price
+section a setting for the user."
+- **Auto now Exo-matches the majors**: five-figure instruments read whole —
+  BTCUSD 80,955 not 80,955.5. Rule in the axis-draw priceDp block (app.js
+  ~4710): `if (tickDp <= 1 && lastClose >= 10000) priceDp = 0`. Lower-priced
+  symbols keep the venue tick's decimals exactly as the 21k-era tick floor
+  built (SOL 103.53, ETH 3,123.45, stocks 2dp) — the 10k threshold keeps his
+  old ETH/SOL ask intact while fixing BTC on any venue (Binance tick 0.01
+  would otherwise pin 2dp).
+- **New setting `mrk.lastPriceDecimals`** (pick Auto/0/1/2/3/4/5/6/8, default
+  Auto) in settings-exo.js — field in the mrk group after
+  lastPriceAxisLabelBordered, row in the **Last price** section (mrkLast,
+  ungated: it rules the axis even with the line off). Explicit number
+  overrides the auto rule; `let priceDp` + override before `S.priceDp =` so it
+  flows EVERYWHERE (axis labels, last-price tag via mcfg, crosshair, level
+  tags, automarker plates — all priceDp readers).
+- Stamps: app.js v=20260919h. settings-exo.js imported unversioned (etag) —
+  no bump needed. Verified live: probe shot r21q-decimals.png — axis
+  81,200/81,150/81,100 whole, last-price tag 81,191, crosshair +81,070,
+  OHLC header keeps .0 (untouched, correct), 0 page errors.
+- Git: push needs `GIT_SSH_COMMAND` with deploy key this session (first push
+  failed bare); stderr-wrapped exit-1 with refmap `3a93d26..4eb1248` in body =
+  success (read the refmap, as ever).
+
+
+
 - ICON SET = ICONOIR (MIT, npm devDependency `iconoir`, 24-grid stroke 1.5px). gen-icons MAP2
   maps our names to iconoir file names and WINS over CUSTOM and MAP; CUSTOM keeps the
   charting-only glyphs (fib, channels, forks, rays, brush, highlighter, keyboard, measure,

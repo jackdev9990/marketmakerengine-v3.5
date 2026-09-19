@@ -1,0 +1,28 @@
+﻿/* 21r: typing probe - tick chip + settings search accept real keystrokes? */
+import { chromium } from 'playwright-core';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+const dir = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))[0];
+const exe = join(root, dir, readdirSync(join(root, dir)).find((s) => s.startsWith('chrome-')), 'chrome.exe');
+const browser = await chromium.launch({ executablePath: exe });
+const pg = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+const errs = [];
+pg.on('pageerror', (e) => errs.push(String(e).slice(0, 120)));
+await pg.goto('https://app.liquiditycharts.xyz/chart.html', { waitUntil: 'domcontentloaded' });
+await pg.waitForTimeout(3000);
+await pg.click('#tickVal');
+await pg.keyboard.press('Control+a');
+await pg.keyboard.type('25', { delay: 60 });
+await pg.keyboard.press('Enter');
+await pg.waitForTimeout(1500);
+console.log('tick typed ->', JSON.stringify(await pg.inputValue('#tickVal')));
+await pg.click('#settingsBtn');
+await pg.waitForTimeout(800);
+const s = pg.locator('.set-search').first();
+await s.click();
+await pg.keyboard.type('auto mark', { delay: 60 });
+await pg.waitForTimeout(700);
+console.log('search typed ->', JSON.stringify(await s.inputValue()));
+console.log('page errors:', errs.length, errs.slice(0, 2));
+await browser.close();

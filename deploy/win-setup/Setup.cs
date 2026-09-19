@@ -39,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.4.3.0")]
-[assembly: AssemblyFileVersion("1.4.3.0")]
+[assembly: AssemblyVersion("1.4.4.0")]
+[assembly: AssemblyFileVersion("1.4.4.0")]
 
 class Setup
 {
@@ -51,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.4.3";
+    public const string APP_VERSION = "1.4.4";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -964,6 +964,9 @@ class Setup
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr hWnd);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int val, int size);
 
         readonly Action<string> log;
@@ -1465,6 +1468,22 @@ class Setup
                     work.Y + (work.Height - 900) / 2, 1600, 900);
                 if (marquee != null) marquee.Visible = false;
                 PlaceChild();
+                /* THE KEYS (owner: "won't let me type in the software - the tick size and the
+                   settings search both ignore the keyboard"): a cross-process WS_CHILD can
+                   never be given the OS focus - keystrokes kept landing in this form, which
+                   has nowhere to put them, while clicks (routed by position) worked. Merge
+                   the two threads' input queues so the browser CAN hold focus, then hand it
+                   over; anything that still lands here is forwarded by WndProc below, so not
+                   one keystroke is lost whichever way Windows rules. */
+                try
+                {
+                    uint mine = GetCurrentThreadId();
+                    uint pidDummy;
+                    uint theirs = GetWindowThreadProcessId(h, out pidDummy);
+                    if (theirs != 0 && theirs != mine) AttachThreadInput(mine, theirs, true);
+                    SetFocus(h);
+                }
+                catch (Exception ex) { log("focus: " + ex.Message); }
                 Invalidate();
                 log("browser embedded");
             }
@@ -1483,6 +1502,27 @@ class Setup
             base.OnResize(e);
             PlaceChild();
             Invalidate();
+        }
+
+        /* THE KEYS, PART TWO. While the chart holds the OS focus this form sees nothing; if
+         * focus ever falls back here - queue attach refused, an alt-tab back, Windows reset -
+         * a keydown would simply vanish, and that vanish is exactly what the owner reported.
+         * So every key message that arrives is posted to the chart instead. KEYDOWN/KEYUP and
+         * the SYS pair only: forwarding WM_CHAR too would double-type, because the browser
+         * translates its own characters from the keydowns it receives. Alt+F4 stays native -
+         * it belongs to this frame's close, not to the page. */
+        const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
+        const int VK_F4 = 0x73;
+        protected override void WndProc(ref Message m)
+        {
+            if (child != IntPtr.Zero &&
+                (m.Msg == WM_KEYDOWN || m.Msg == WM_KEYUP || m.Msg == WM_SYSKEYDOWN || m.Msg == WM_SYSKEYUP) &&
+                !(m.Msg == WM_SYSKEYDOWN && m.WParam.ToInt64() == VK_F4))
+            {
+                PostMessage(child, m.Msg, m.WParam, m.LParam);
+                return;
+            }
+            base.WndProc(ref m);
         }
 
         /* The one thing this path will never do again is hand the URL to the default browser:
