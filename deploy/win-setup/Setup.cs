@@ -36,8 +36,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.3.3.0")]
-[assembly: AssemblyFileVersion("1.3.3.0")]
+[assembly: AssemblyVersion("1.3.4.0")]
+[assembly: AssemblyFileVersion("1.3.4.0")]
 
 class Setup
 {
@@ -48,7 +48,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.3.3";
+    public const string APP_VERSION = "1.3.4";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -67,8 +67,16 @@ class Setup
             // Built against the 4.0 reference assemblies, so HttpWebRequest defaults to TLS 1.0,
             // which modern servers refuse - the self-update would then silently never fire.
             try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { } // = Tls12
-            var dbg = new StreamWriter(Path.Combine(Path.GetTempPath(), "lcsetup.log"), false);
-            dbg.AutoFlush = true; dbg.WriteLine("start " + APP_VERSION);
+            // The debug log must never take the app down: the installed instance and a dev run
+            // can be alive at once (the owner just hit exactly that), so append, share reads,
+            // and if the file is held against us, log nothing and carry on.
+            TextWriter dbg = TextWriter.Null;
+            try
+            {
+                dbg = new StreamWriter(Path.Combine(Path.GetTempPath(), "lcsetup.log"), true) { AutoFlush = true };
+                dbg.WriteLine("start " + APP_VERSION);
+            }
+            catch { dbg = TextWriter.Null; }
 
             if (args.Length > 0 && args[0] == "--uninstall") return Uninstall();
             if (args.Length > 0 && args[0] == "--version")
@@ -106,8 +114,13 @@ class Setup
             // site is newer, and minimize / close buttons drawn by the same hand as the rest of
             // the app. The site runs in its own browser window planted as a child under the strip.
             // Every step is guarded - if the embed refuses, the host opens the site the old way.
+            // THE LOGIN GATE (owner: "build so the auth window like a login screen before it
+            // opens the main app"): a small native window asks for the PIN - created on first
+            // run, asked for on every launch. Nothing loads until it says OK; closing it quits.
             try { SetProcessDPIAware(); } catch { }
             string url = ResolveUrl();
+            var gate = new AuthGate(runningInstalled, m => dbg.WriteLine(m));
+            if (gate.ShowDialog() != DialogResult.OK) { dbg.Close(); return 0; }
             Application.Run(new AppHost(url, runningInstalled, m => dbg.WriteLine(m)));
             dbg.Close();
             return 0;
@@ -503,6 +516,154 @@ class Setup
     // (a HTCAPTION hit). Anything refusing at any step falls back to opening the site in the
     // browser the old way: the app always comes up, frame or no frame.
 
+    /* THE LOGIN GATE - owner: "build so the auth window like a login screen before it opens the
+       main app". A small native window asks for the PIN: created on first run (typed twice),
+       asked on every launch after; nothing loads until it says OK. The PIN lives only as a
+       salted SHA-256 hash next to the app - it is a gate, not a vault, so "forgot PIN" resets
+       it locally. Native controls on the app's black, per DESIGN LAW: nothing hand-drawn. */
+    class AuthGate : Form
+    {
+        const string SALT = "liquiditycharts.pin.v1:";
+        const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
+        readonly Action<string> log;
+        readonly string authFile;
+        bool creating;
+        TextBox box, box2;
+        Label prompt, err;
+        Button go;
+        LinkLabel forgot;
+
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int val, int size);
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
+
+        public AuthGate(bool installed, Action<string> log)
+        {
+            this.log = log;
+            string dir = installed
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiquidityCharts")
+                : Path.GetTempPath();
+            authFile = Path.Combine(dir, "auth.dat");
+            creating = !File.Exists(authFile);
+
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.FromArgb(13, 17, 23);
+            ClientSize = new Size(380, 300);
+            Text = "Liquidity Charts";
+            ShowInTaskbar = true;
+
+            prompt = new Label
+            {
+                Text = creating ? "Create a PIN" : "Enter your PIN",
+                ForeColor = Color.FromArgb(228, 233, 240),
+                Font = new Font("Segoe UI Semibold", 11f),
+                Left = 0, Top = 126, Width = 380, Height = 22, TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = Color.Transparent,
+            };
+            box = new TextBox { Left = 70, Top = 158, Width = 240, UseSystemPasswordChar = true };
+            box2 = new TextBox { Left = 70, Top = 192, Width = 240, UseSystemPasswordChar = true, Visible = creating };
+            go = new Button
+            {
+                Text = creating ? "Create PIN" : "Unlock",
+                Left = 70, Top = creating ? 228 : 194, Width = 240, Height = 30,
+                UseVisualStyleBackColor = true,
+            };
+            go.Click += (s, e) => Submit();
+            err = new Label
+            {
+                ForeColor = Color.FromArgb(239, 83, 80), Font = new Font("Segoe UI", 9f),
+                Left = 0, Top = creating ? 262 : 228, Width = 380, Height = 18,
+                TextAlign = ContentAlignment.MiddleCenter, BackColor = Color.Transparent,
+            };
+            forgot = new LinkLabel
+            {
+                Text = "Forgot PIN? Reset it",
+                Left = 0, Top = 272, Width = 380, Height = 18, TextAlign = ContentAlignment.MiddleCenter,
+                LinkColor = Color.FromArgb(148, 163, 184), BackColor = Color.Transparent,
+                Visible = !creating,
+            };
+            forgot.LinkClicked += (s, e) =>
+            {
+                try { File.Delete(authFile); } catch { }
+                creating = true;
+                prompt.Text = "Create a PIN";
+                box2.Visible = true;
+                go.Top = 228; go.Text = "Create PIN";
+                err.Top = 262;
+                forgot.Visible = false;
+                err.Text = "";
+                log("auth: pin reset");
+            };
+            Controls.AddRange(new Control[] { prompt, box, box2, go, err, forgot });
+            AcceptButton = go;
+        }
+
+        void Submit()
+        {
+            if (creating)
+            {
+                if (box.Text.Length < 4) { err.Text = "At least 4 characters."; return; }
+                if (box.Text != box2.Text) { err.Text = "PINs don't match."; return; }
+                try { File.WriteAllText(authFile, "pin.v1:" + Hash(box.Text)); }
+                catch (Exception ex) { err.Text = "Could not save: " + ex.Message; return; }
+                log("auth: pin created");
+            }
+            else
+            {
+                string want = "";
+                try { want = File.ReadAllText(authFile); } catch { }
+                if (want != "pin.v1:" + Hash(box.Text)) { err.Text = "Wrong PIN."; box.Clear(); return; }
+                log("auth: unlocked");
+            }
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        static string Hash(string pin)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                var b = sha.ComputeHash(Encoding.UTF8.GetBytes(SALT + pin));
+                var sb = new StringBuilder(b.Length * 2);
+                foreach (var by in b) sb.Append(by.ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
+            box.Focus();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            float cx = ClientSize.Width / 2f;
+            AppHost.DrawLogo(g, cx - 39f, 66f, 3f);
+            using (var f = new Font("Segoe UI Semibold", 14f))
+            {
+                var sz = TextRenderer.MeasureText("liquiditycharts", f);
+                TextRenderer.DrawText(g, "liquiditycharts", f,
+                    new Point((int)(cx - sz.Width / 2f), 92), Color.FromArgb(228, 233, 240));
+            }
+        }
+
+        /* the whole window drags by its face, like a caption */
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left)
+            {
+                ReleaseCapture();
+                SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+            }
+        }
+    }
+
     class AppHost : Form
     {
         int BAR_H = 38;            // scaled to the display DPI on Load
@@ -598,12 +759,11 @@ class Setup
         RectangleF UpdateChipRect(Graphics g)
         {
             if (updateVer == null) return RectangleF.Empty;
-            using (var f = new Font("Segoe UI", 9f, FontStyle.Bold))
+            using (var f = new Font("Segoe UI", 9f))
             {
-                string t = "update > v" + updateVer;
+                string t = updateApplied ? "restart to update" : "update v" + updateVer;
                 var sz = TextRenderer.MeasureText(t, f);
-                float w = sz.Width + 22;
-                return new RectangleF(ClientSize.Width - 3 * BTN_W - w - 12, (BAR_H - sz.Height) / 2f, w, sz.Height + 6);
+                return new RectangleF(ClientSize.Width - 3 * BTN_W - sz.Width - 18, (BAR_H - sz.Height) / 2f, sz.Width, sz.Height);
             }
         }
 
@@ -653,16 +813,17 @@ class Setup
             rClose = new RectangleF(ClientSize.Width - BTN_W, 0, BTN_W, BAR_H);
             rChip = UpdateChipRect(g);
 
+            // THE UPDATE NUDGE - owner: "just small grey clean native windows text typography,
+            // update v1.4.14 - just say update or in yellow orange ish, same place". No button
+            // chrome any more: quiet amber text in plain Segoe UI, the way Windows itself
+            // announces an update, where the old teal chip sat. Brightens on hover.
             if (!rChip.IsEmpty)
             {
-                using (var f = new Font("Segoe UI", 9f, FontStyle.Bold))
+                using (var f = new Font("Segoe UI", 9f))
                 {
-                    string t = updateApplied ? "restart to update" : "update > v" + updateVer;
-                    var r = new RectangleF(rChip.X + 5, rChip.Y + 2, rChip.Width - 10, rChip.Height - 4);
-                    using (var bg = new SolidBrush(overChip ? Color.FromArgb(31, 137, 128) : TEAL))
-                        g.FillRectangle(bg, r);
-                    TextRenderer.DrawText(g, t, f, Rectangle.Round(r), Color.FromArgb(10, 14, 18),
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    string t = updateApplied ? "restart to update" : "update v" + updateVer;
+                    TextRenderer.DrawText(g, t, f, new Point((int)rChip.X, (int)rChip.Y),
+                        overChip ? Color.FromArgb(255, 205, 66) : Color.FromArgb(255, 185, 0));
                 }
             }
 
@@ -686,7 +847,7 @@ class Setup
         /* The mark from the site favicon: three candles (up, down, up) with wicks - teal + red,
            the same two colors the chart prints. (x, mid) = left edge + vertical centre of the
            mark, s = scale (1f on the strip, 4f on the splash). */
-        static void DrawLogo(Graphics g, float x, float mid, float s)
+        internal static void DrawLogo(Graphics g, float x, float mid, float s)
         {
             using (var pu = new Pen(TEAL, 1.8f * s))
             using (var pd = new Pen(Color.FromArgb(239, 83, 80), 1.8f * s))
@@ -815,6 +976,12 @@ class Setup
                     var work = Screen.PrimaryScreen.WorkingArea;
                     string profile = Path.Combine(installed ? InstallDir : Path.GetTempPath(), "browser-profile");
                     Directory.CreateDirectory(profile);
+                    // A leftover kiosk Edge from a previous run can still own the profile: the new
+                    // launch then hands the URL to IT, and what appears can be the browser's own
+                    // start page (Bing) instead of the app - the owner hit exactly that. Sweep any
+                    // browser process whose command line names OUR profile before starting. His
+                    // own browsing never matches, so it is untouched.
+                    KillStaleProfileBrowser(profile);
                     // A profile of its own means the process we started IS the browser that owns
                     // the window - without it a running Edge hands the URL to the existing
                     // instance and exits, and there is no window of ours to find.
@@ -855,6 +1022,35 @@ class Setup
                 catch (Exception ex) { Fallback("launch: " + ex.Message); }
             }) { IsBackground = true };
             t.Start();
+        }
+
+        /* Any browser process whose command line carries OUR profile path is a leftover kiosk
+           from a previous run - it would swallow the new launch (owner saw Bing appear). Kill
+           only those; the owner's own browsing has a different command line and is untouched. */
+        void KillStaleProfileBrowser(string profile)
+        {
+            try
+            {
+                using (var q = new System.Management.ManagementObjectSearcher(
+                    "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='msedge.exe' OR Name='chrome.exe'"))
+                {
+                    foreach (var o in q.Get())
+                    {
+                        string cl = (o["CommandLine"] as string) ?? "";
+                        if (cl.IndexOf(profile, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        uint pid = (uint)o["ProcessId"];
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo("taskkill", "/pid " + pid + " /T /F")
+                                { CreateNoWindow = true, UseShellExecute = false });
+                            log("stale sweep: killed " + pid);
+                        }
+                        catch { }
+                    }
+                }
+                Thread.Sleep(1200);
+            }
+            catch (Exception ex) { log("stale sweep: " + ex.Message); }
         }
 
         static string BrowserExe()
