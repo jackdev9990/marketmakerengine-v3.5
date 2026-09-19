@@ -55,3 +55,7 @@ Owner: labels 'isnt on the utter left edge of the dashed line'; 'dextend effect 
 
 
 
+
+## 2026-09-19 - 21k.14: native-quiet caption + one-black colour run + settings chrome started (b36343d, v1.3.5 LIVE)
+
+Owner: caption not native size, wants smaller/quieter/cleaner matching other apps; one black for frame+software+website; indicator settings to join the instruments-menu family. (1) Setup.cs: BAR_H 38->32, title Segoe UI 9pt regular (was Semibold 9.75), MDL2 glyphs 7.5pt = native 10px (was 10pt ~13px - GDI fonts are POINTS), logo 0.85x; strip hairline #2a2e39. (2) Colour run: THE black is #131722 (19,23,34) - frame strip + AuthGate (were #0d1117), web --bg (was #0f0f11), site (was #0f1117), canvas already #131722; CHROME_THEMES.Dark rewritten to the canvas palette verbatim so DOM and chart can never split again (verified live --bg #131722). (3) windows.css: win-head 28px, win-title regular t-sm, set-tabs 34px t-sm - settings family STARTED; next: row/field pass in indicator settings. v1.3.5 built + dl/ uploaded (sha 4fbb7373...), landing updated, both hosts verified. Owner restarts to get 1.3.5. Detail: NEXT-SESSION.md.

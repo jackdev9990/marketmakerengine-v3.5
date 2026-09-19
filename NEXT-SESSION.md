@@ -1,3 +1,34 @@
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.14: native-quiet caption + ONE-BLACK colour run + settings chrome quieted, v1.3.5)
+
+Owner: caption icons/strip "isnt windows native size... fix it so its exactly the same as theirs
+and smaller and more quiet and clean" + "should match in colors... do a color run, frame and
+software black and website too" + indicator settings should join the instruments-menu family
+("clean and quiet... thats what i want for the whole software"). Commit b36343d, v1.3.5 built +
+uploaded (dl/version.txt=1.3.5, sha 4fbb7373...), web+site deployed, pushed. Earlier today:
+21k.5 unbounded scroll, 21k.8-11 app polish rounds, 21k.12 column handles, 21k.13 markers/pan.
+
+# 21k.14 - the quiet pass
+- ANSWER TO "whats our default colors? just black 0000?": NO - the software black is #131722
+  (RGB 19,23,34), a blue-black; pure #000 is only text/shadows. The run made #131722 THE black:
+  frame strip + AuthGate (were #0d1117), web chrome --bg (was #0f0f11), site (was #0f1117),
+  canvas already #131722. Hairline under the strip now #2a2e39 (web PALETTE.line).
+- DEFAULT THEME (web/lib/appearance.js CHROME_THEMES.Dark) rewritten to the canvas palette
+  verbatim: #131722/#1a1e29/#2a2e39/#d1d4dc/#9598a1/#2a2e39 - was neutral #0d0d0f, which is why
+  the DOM and the canvas wore two blacks. Verified live: getComputedStyle --bg = #131722.
+- NATIVE CAPTION (deploy/win-setup/Setup.cs): BAR_H 38->32, title Segoe UI 9pt REGULAR (was
+  Semibold 9.75), glyphs MDL2 7.5pt = the native 10px box (was 10pt = ~13px - GDI fonts are
+  POINTS; SetProcessDPIAware is on), logo scaled 0.85. Lands in v1.3.5 - owner restarts to get it.
+- SETTINGS FAMILY, STARTED (web/windows.css): .win-head 30->28px, .win-title regular t-sm var(--ui)
+  (was semibold display face + ticker tracking), .set-tab strip 36->34px + t-sm. NEXT: the
+  row/field pass inside indicator settings (labels, inputs, selects, gear rows) to finish the
+  instruments-menu quiet; then the rest of the software in that direction.
+- STAMPS: __REL cv->cw (appearance.js has no ?v= of its own - served no-cache). Verified:
+  dl/version.txt=1.3.5, installer 200, style.css/windows.css/appearance.js live on both hosts,
+  landing v1.3.5 + sha updated. site/lib does not exist (site host proxies /lib -> web/lib).
+- CARRY-OVERS: code-signing cert awaiting OWNER PURCHASE; aggBook BAND + panel.css\r uncommitted;
+  grey-vs-amber update text one-liner; F11/Esc kiosk quirk.
+
+
 ﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.13: plates ON the dash tip, fold keyed at the real frame, future scroll verified unbounded)
 
 Owner: labels "isnt on the utter left edge of the dashed line... looks glitched" + "the dextend
