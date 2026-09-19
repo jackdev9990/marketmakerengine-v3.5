@@ -106,7 +106,11 @@ export function drawCpr(ctx, profile, geom, cfg) {
     labelW = Math.min(gutterW * 0.5, Math.ceil(labelW) + 6);
   }
   /* Which END the numbers stand at: the one the bars grow AWAY from. */
-  const barSpan = Math.max(2, gutterW - 2 - labelW);
+  /* FLUSH TO THE CANDLES (owner: the bars sat "inside of it, not on the edge"): the gutter's
+     inner edge IS the boundary with the chart's own candles, so the rows run all the way to it.
+     The old 2px holdback left a hairline of empty gutter between every row and the chart, and
+     read as a column that had been placed wrong rather than padded on purpose. */
+  const barSpan = Math.max(2, gutterW - labelW);
   const barOrigin = cfg.flipSide ? gutterX + gutterW : gutterX + labelW;
   const textX = cfg.flipSide ? gutterX + labelW - 4 : gutterX + gutterW - 2;
 
@@ -196,9 +200,11 @@ export function drawCpr(ctx, profile, geom, cfg) {
   }
 
   if (cfg.showOhlcCandle && profile.ohlc) {
-    /* The gutter's OUTER edge, which is the end the bars grow out of - the opposite end is the
-       reserved label column, and a candle standing in it would be back on top of the numbers. */
-    const cx = cfg.flipSide ? gutterX + gutterW - 6 : gutterX + 6;
+    /* THE PERIOD CANDLE STANDS ON THE EDGE THAT FACES THE CHART'S CANDLES, on both columns -
+       six pixels in from the inner edge, where the profile bars already end. It used to sit
+       wherever flipSide parked it: on the CPR that was the gutter's OUTER edge - inside the
+       column, a gutter away from the chart (owner: "inside of it, not on the edge"). */
+    const cx = gutterX + gutterW - 6;
     const o = profile.ohlc;
     ctx.strokeStyle = PALETTE.inkDim;
     ctx.lineWidth = 1;

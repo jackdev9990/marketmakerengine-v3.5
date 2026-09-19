@@ -6529,11 +6529,19 @@ function draw() {
         || (S.colSeamX != null && !colDrag && Math.abs(S.colSeamX - seam) <= COL_SEAM_PX);
       const cdpr = geomBase.dpr || 1;
       const gy = Math.round(geomBase.clipBottom / 2);
+      /* THE PANE-SEAM GRAMMAR, turned 90 degrees - the owner compared the two directly ("same
+         as the oi or cvd indicator"): a permanent divider rule ON the edge where column meets
+         candles, a seven-pixel band that lights across the full column height under the hand,
+         and the grip pill on the rule itself. Before this the edge only spoke on hover, and a
+         boundary you cannot see is a boundary the chart does not have. */
+      const band = crispStroke(seam, cdpr, 7);
       if (hot) {
-        const hair = crispStroke(seam, cdpr, 1);
-        ctx.fillStyle = 'rgba(148,163,184,0.55)';
-        ctx.fillRect(hair.pos - hair.width / 2, 0, hair.width, geomBase.clipBottom);
+        ctx.fillStyle = 'rgba(228,233,240,0.1)';
+        ctx.fillRect(band.pos - band.width / 2, 0, band.width, geomBase.clipBottom);
       }
+      const rule = crispStroke(seam, cdpr, 2);
+      ctx.fillStyle = hot ? PALETTE.inkDim : PALETTE.line;
+      ctx.fillRect(rule.pos - rule.width / 2, 0, rule.width, geomBase.clipBottom);
       /* the grip: a small pill at the pane's vertical middle, the shape every splitter speaks -
          visible at rest (0.55, not furniture-dim any more - three "it can't be resized" reports
          say a shy affordance is the same as none), bright under the hand so it reads as live. */
