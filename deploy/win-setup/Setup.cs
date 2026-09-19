@@ -36,8 +36,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
 
 class Setup
 {
@@ -48,7 +48,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.3.0";
+    public const string APP_VERSION = "1.3.1";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -589,13 +589,16 @@ class Setup
             using (var pen = new Pen(BAR_LINE))
                 g.DrawLine(pen, 0, BAR_H - 1, ClientSize.Width, BAR_H - 1);
 
-            // the name and the version, dead centre, where a title belongs
+            // the mark (three candles) + the name and the version, dead centre, where a title belongs
             string title = "liquiditycharts  v" + APP_VERSION;
             using (var f = new Font("Segoe UI Semibold", 9.75f))
             using (var b = new SolidBrush(INK))
             {
                 var sz = g.MeasureString(title, f);
-                g.DrawString(title, f, b, (ClientSize.Width - sz.Width) / 2f, (BAR_H - sz.Height) / 2f);
+                float logoW = 26f, gap = 9f;
+                float x0 = (ClientSize.Width - (logoW + gap + sz.Width)) / 2f;
+                DrawLogo(g, x0);
+                g.DrawString(title, f, b, x0 + logoW + gap, (BAR_H - sz.Height) / 2f);
             }
 
             rMin = new RectangleF(ClientSize.Width - 2 * BTN_W, 0, BTN_W, BAR_H);
@@ -629,6 +632,25 @@ class Setup
                 float c = BTN_W / 2f;
                 g.DrawLine(p, rClose.X + c - 5.5f, BAR_H / 2f - 5.5f, rClose.X + c + 5.5f, BAR_H / 2f + 5.5f);
                 g.DrawLine(p, rClose.X + c - 5.5f, BAR_H / 2f + 5.5f, rClose.X + c + 5.5f, BAR_H / 2f - 5.5f);
+            }
+        }
+
+        /* The mark from the site favicon: three candles (up, down, up) with wicks - teal + red,
+           the same two colors the chart prints. Sits left of the centred title in the strip. */
+        static void DrawLogo(Graphics g, float x)
+        {
+            float mid = BAR_H / 2f;
+            using (var pu = new Pen(TEAL, 1.8f))
+            using (var pd = new Pen(Color.FromArgb(239, 83, 80), 1.8f))
+            using (var bu = new SolidBrush(TEAL))
+            using (var bd = new SolidBrush(Color.FromArgb(239, 83, 80)))
+            {
+                g.DrawLine(pu, x + 3f, mid - 9f, x + 3f, mid + 9f);
+                g.FillRectangle(bu, x, mid - 4f, 6f, 9f);
+                g.DrawLine(pd, x + 13f, mid - 11f, x + 13f, mid + 6f);
+                g.FillRectangle(bd, x + 10f, mid - 1f, 6f, 9f);
+                g.DrawLine(pu, x + 23f, mid - 6f, x + 23f, mid + 11f);
+                g.FillRectangle(bu, x + 20f, mid - 4f, 6f, 9f);
             }
         }
 

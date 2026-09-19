@@ -251,18 +251,13 @@ export function labelBox(x0, x1, y, w, cfg) {
    * one level that is hardest to place. Clamped rather than dropped, because the tag is still the
    * name of a line that is on screen; it slides left until it fits, and only a tag wider than the
    * whole plot starts at zero. */
-  /* AND IT IS CENTRED ON THE DASH. The round the houses history: tried at the right end and sent
-     back ("the label daily POC is on the right side now, it is not like it was before"), then a
-     12px step from the line's start (21i) - which still left the plate hanging off the FRONT of
-     the dash, half of it on empty space before the first dash segment, and on a short or
-     peeling dash running clean out past the line. The owner named it exactly: "the label isnt
-     centered and its sticking out the dash line". */
-  const dashStart = Math.max(0, Math.min(x0, x1 - bw));
-  const dashLen = Math.max(0, x1 - dashStart);
-  const bx = left
-    ? Math.max(0, Math.min(
-        dashLen >= bw ? dashStart + (dashLen - bw) / 2 : dashStart,
-        x1 - bw))
+  /* AND IT SITS A STEP TO THE RIGHT (21i, owner: plates should sit "more to the right ... of
+     where its currently"). A full move to the right end was tried and sent back long ago -
+     "the label daily POC is on the right side now, it is not like it was before" - so this is
+     the smaller ask: the plate keeps the line's START as its anchor but rests a step along the
+     dash, off the start cap, clamped so it can never run past the frame. */
+  const PLATE_NUDGE_X = 12;
+  const bx = left ? Math.min(x1 - bw, Math.max(0, Math.min(x0, x1 - bw)) + PLATE_NUDGE_X)
     : x1 - bw;
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
      rather than floating near it. Astride is centred on it. */

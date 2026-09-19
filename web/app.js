@@ -3354,10 +3354,10 @@ let paneHits = [];
    drawn and cleared with the frame. See the pointerdown handler for the other half. */
 let cursorPlusHit = null;
 let paneDrag = null;
-/* How near the seam counts as ON it, for the grab and for the cursor alike. TEN, not six: the
-   owner has twice reported the CPR as "not resizable" on a handle that was there and findable
-   only by luck - a hit strip narrower than a fingertip's aim is a handle in name only. */
-const COL_SEAM_PX = 10;
+/* How near the seam counts as ON it, for the grab and for the cursor alike. TWELVE now: the owner
+   has reported the columns as unresizeable three times, and each miss was a few pixels - a hit
+   strip narrower than a fingertip's aim is a handle in name only. */
+const COL_SEAM_PX = 12;
 let colDrag = null; // { side: 'cpl' | 'cpr', x0, w0 } while a profile column edge is carried
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
 /* The trade level being carried: a draft limit / take profit / stop, or a resting order. */
@@ -6516,7 +6516,7 @@ function draw() {
      21k.6: "can u fix the cpr and cpl they should be able to stretch and adjust it like the
      other indicators". The drag WORKS (probe _chkcols21k6 proves the edges move); what fails is
      the finding: an invisible strip you learn about by luck is not a control. So the grip pill
-     is now ALWAYS drawn on each column edge - dim furniture at rest (0.30), the full hairline
+     is now ALWAYS drawn on each column edge - plainly visible at rest (0.55), the full hairline
      and bright pill only while the pointer is on it or it is being carried - the way a real
      splitter looks before you reach it. Drawn HERE, at the end of the frame, so nothing painted
      earlier - the side profile, the clusters, the candles - can bury it again. */
@@ -6535,13 +6535,14 @@ function draw() {
         ctx.fillRect(hair.pos - hair.width / 2, 0, hair.width, geomBase.clipBottom);
       }
       /* the grip: a small pill at the pane's vertical middle, the shape every splitter speaks -
-         dim at rest so it reads as furniture, bright under the hand so it reads as live. */
-      const grip = crispStroke(seam, cdpr, 5);
-      ctx.fillStyle = hot ? 'rgba(148,163,184,0.95)' : 'rgba(148,163,184,0.30)';
-      ctx.fillRect(grip.pos - grip.width / 2, gy - 14, grip.width, 28);
+         visible at rest (0.55, not furniture-dim any more - three "it can't be resized" reports
+         say a shy affordance is the same as none), bright under the hand so it reads as live. */
+      const grip = crispStroke(seam, cdpr, 7);
+      ctx.fillStyle = hot ? 'rgba(148,163,184,0.95)' : 'rgba(148,163,184,0.55)';
+      ctx.fillRect(grip.pos - grip.width / 2, gy - 17, grip.width, 34);
       const core = crispStroke(seam, cdpr, 1);
       ctx.fillStyle = hot ? 'rgba(15,20,28,0.9)' : 'rgba(15,20,28,0.55)';
-      ctx.fillRect(core.pos - core.width / 2, gy - 14, core.width, 28);
+      ctx.fillRect(core.pos - core.width / 2, gy - 17, core.width, 34);
     }
   }
 
