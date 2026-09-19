@@ -6512,30 +6512,35 @@ function draw() {
 
   /* ---- crosshair ---- */
   /* ---- the column seams introduce themselves ----
-     The CPL/CPR width drags were shipped twice and reported unfindable twice: a cursor that
-     changes over an invisible strip is a fact you learn only by luck. While the pointer is on a
-     seam (or a seam is being carried) the seam DRAWS - a hairline down the price pane and a grip
-     pill at its middle. Drawn HERE, at the end of the frame, so nothing painted earlier - the
-     side profile, the clusters, the candles - can bury it again. */
-  if ((S.colSeamHot || colDrag) && S.colEdges) {
-    const seam = colDrag
-      ? S.colEdges[colDrag.side]
-      : (S.colEdges.cpl != null && S.colSeamX != null && Math.abs(S.colSeamX - S.colEdges.cpl) <= COL_SEAM_PX
-        ? S.colEdges.cpl
-        : (S.colEdges.cpr != null && S.colSeamX != null && Math.abs(S.colSeamX - S.colEdges.cpr) <= COL_SEAM_PX
-          ? S.colEdges.cpr : null));
-    if (seam != null) {
+     The CPL/CPR width drags were shipped twice and reported unfindable twice - three times now,
+     21k.6: "can u fix the cpr and cpl they should be able to stretch and adjust it like the
+     other indicators". The drag WORKS (probe _chkcols21k6 proves the edges move); what fails is
+     the finding: an invisible strip you learn about by luck is not a control. So the grip pill
+     is now ALWAYS drawn on each column edge - dim furniture at rest (0.30), the full hairline
+     and bright pill only while the pointer is on it or it is being carried - the way a real
+     splitter looks before you reach it. Drawn HERE, at the end of the frame, so nothing painted
+     earlier - the side profile, the clusters, the candles - can bury it again. */
+  if (S.colEdges) {
+    for (const side of ['cpl', 'cpr']) {
+      const seam = S.colEdges[side];
+      if (seam == null) continue;
+      const carrying = colDrag && colDrag.side === side;
+      const hot = carrying
+        || (S.colSeamX != null && !colDrag && Math.abs(S.colSeamX - seam) <= COL_SEAM_PX);
       const cdpr = geomBase.dpr || 1;
       const gy = Math.round(geomBase.clipBottom / 2);
-      const hair = crispStroke(seam, cdpr, 1);
-      ctx.fillStyle = 'rgba(148,163,184,0.55)';
-      ctx.fillRect(hair.pos - hair.width / 2, 0, hair.width, geomBase.clipBottom);
-      /* the grip: a small pill at the pane's vertical middle, the shape every splitter speaks */
+      if (hot) {
+        const hair = crispStroke(seam, cdpr, 1);
+        ctx.fillStyle = 'rgba(148,163,184,0.55)';
+        ctx.fillRect(hair.pos - hair.width / 2, 0, hair.width, geomBase.clipBottom);
+      }
+      /* the grip: a small pill at the pane's vertical middle, the shape every splitter speaks -
+         dim at rest so it reads as furniture, bright under the hand so it reads as live. */
       const grip = crispStroke(seam, cdpr, 5);
-      ctx.fillStyle = 'rgba(148,163,184,0.95)';
+      ctx.fillStyle = hot ? 'rgba(148,163,184,0.95)' : 'rgba(148,163,184,0.30)';
       ctx.fillRect(grip.pos - grip.width / 2, gy - 14, grip.width, 28);
-      ctx.fillStyle = 'rgba(15,20,28,0.9)';
       const core = crispStroke(seam, cdpr, 1);
+      ctx.fillStyle = hot ? 'rgba(15,20,28,0.9)' : 'rgba(15,20,28,0.55)';
       ctx.fillRect(core.pos - core.width / 2, gy - 14, core.width, 28);
     }
   }

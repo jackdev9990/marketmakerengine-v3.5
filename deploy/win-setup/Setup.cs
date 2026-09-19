@@ -26,6 +26,8 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -34,8 +36,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 class Setup
 {
@@ -46,7 +48,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.2.0";
+    public const string APP_VERSION = "1.3.0";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -98,9 +100,16 @@ class Setup
             }
 
             if (runningInstalled) CleanOld();     // sweep a .old the previous update could not delete
-            bool updatePending = runningInstalled && SiteIsNewer();
-            Launch();
-            if (updatePending) SwapInNewVersion();  // after Launch: the browser window is already up
+
+            // THE APP WINDOW IS OURS NOW (owner: the browser's white caption had to go): a
+            // borderless black frame with the version centred at the top, an update chip when the
+            // site is newer, and minimize / close buttons drawn by the same hand as the rest of
+            // the app. The site runs in its own browser window planted as a child under the strip.
+            // Every step is guarded - if the embed refuses, the host opens the site the old way.
+            try { SetProcessDPIAware(); } catch { }
+            string url = ResolveUrl();
+            Application.Run(new AppHost(url, runningInstalled, m => dbg.WriteLine(m)));
+            dbg.Close();
             return 0;
         }
         catch (Exception ex)
@@ -287,7 +296,7 @@ class Setup
             if (step == 2) { DoInstall(); return; }
             if (step == 4)
             {
-                if (launch != null && launch.Checked) Launch();
+                if (launch != null && launch.Checked) Process.Start(InstalledExe);
                 f.Close();
                 return;
             }
@@ -342,39 +351,25 @@ class Setup
 
     // ---- launch + self-update ------------------------------------------------
 
-    static void Launch()
+    // The subdomain is probed first and the plain domain's /chart.html is the fallback, so an
+    // un-propagated DNS move never dead-ends.
+    static string ResolveUrl()
     {
-        string url = APP_URL;
-        try { Dns.GetHostEntry(APP_HOST); }    // subdomain not live / not propagated yet
-        catch { url = FALLBACK_URL; }
-
-        string edge = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            @"Microsoft\Edge\Application\msedge.exe");
-        string chrome = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            @"Google\Chrome\Application\chrome.exe");
-
-        // App mode: the site gets the whole window - no tabs, no address bar - and the site's
-        // own icon shows in the taskbar, so it reads as software, which it is.
-        if (File.Exists(edge)) Process.Start(edge, "--app=" + url);
-        else if (File.Exists(chrome)) Process.Start(chrome, "--app=" + url);
-        else Process.Start(url);                          // last resort: default browser, normal window
+        try { Dns.GetHostEntry(APP_HOST); return APP_URL; }
+        catch { return FALLBACK_URL; }
     }
 
-    // True when the site's version.txt parses to a version greater than ours. ANY failure -
-    // offline, timeout, 404, garbage in the file - means "no update" and costs at most 1.2s.
-    static bool SiteIsNewer()
+    // The site's version.txt as text, or null when anything is wrong (offline, timeout, 404,
+    // garbage). Parsing to a Version is the caller's business.
+    static string SiteVersion()
     {
         try
         {
-            string remote = HttpGet(VERSION_URL, 1200);
-            Version r; Version l;
-            if (!Version.TryParse(remote.Trim(), out r)) return false;
-            if (!Version.TryParse(APP_VERSION, out l)) return false;
-            return r > l;
+            string remote = HttpGet(VERSION_URL, 1200).Trim();
+            Version r;
+            return Version.TryParse(remote, out r) ? remote : null;
         }
-        catch { return false; }
+        catch { return null; }
     }
 
     // Download the new exe, then rename-swap: Windows forbids overwriting a RUNNING exe but
@@ -411,6 +406,8 @@ class Setup
         using (var sr = new StreamReader(res.GetResponseStream()))
             return sr.ReadToEnd();
     }
+
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     static void DownloadTo(string url, string path, int timeoutMs)
     {
@@ -493,4 +490,364 @@ class Setup
             { CreateNoWindow = true, UseShellExecute = false });
         return 0;
     }
+
+    // ---- the app window: a frame of our own ----------------------------------
+    //
+    // The site in browser app mode read as software, but the frame around it was the browser's -
+    // white, with a caption nobody chose. The frame is OURS now: a borderless black window whose
+    // top strip carries the version centred, an update chip when the site is newer, and
+    // minimize / close buttons drawn by the same hand as the rest of the app. The site's own
+    // browser window - launched with a profile of its own, so its process and its window are
+    // findable - is stripped of its caption and planted as a child under the strip. Drag, snap,
+    // maximize and double-click on the strip behave like a real caption because the strip IS one
+    // (a HTCAPTION hit). Anything refusing at any step falls back to opening the site in the
+    // browser the old way: the app always comes up, frame or no frame.
+
+    class AppHost : Form
+    {
+        const int BAR_H = 38;
+        const int BTN_W = 44;
+        const int GWL_STYLE = -16;
+        const int WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000;
+        const int WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000, WS_SYSMENU = 0x00080000;
+        const int WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
+        const int WS_POPUP = unchecked((int)0x80000000);
+        const int SWP_NOZORDER = 0x0004, SWP_SHOWWINDOW = 0x0040, SWP_FRAMECHANGED = 0x0020;
+        const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
+
+        static readonly Color BAR_BG = Color.FromArgb(13, 17, 23);
+        static readonly Color BAR_LINE = Color.FromArgb(30, 37, 48);
+        static readonly Color INK = Color.FromArgb(228, 233, 240);
+        static readonly Color HOVER = Color.FromArgb(31, 38, 48);
+        static readonly Color CLOSE_HOVER = Color.FromArgb(198, 44, 58);
+        static readonly Color TEAL = Color.FromArgb(38, 166, 154);
+
+        delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr after,
+            int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
+
+        readonly Action<string> log;
+        readonly string url;
+        readonly bool installed;
+        Process browser;
+        IntPtr child = IntPtr.Zero;
+        string updateVer;          // site's version once it is newer than ours, else null
+        bool updateApplied;        // the new exe is swapped in; the chip now asks for a restart
+        RectangleF rMin, rClose, rChip;   // hot regions on the strip, recomputed on paint
+        bool overMin, overClose, overChip;
+
+        public AppHost(string url, bool installed, Action<string> log)
+        {
+            this.url = url; this.installed = installed; this.log = log;
+            var work = Screen.PrimaryScreen.WorkingArea;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(work.X + (work.Width - 1600) / 2, work.Y + (work.Height - 900) / 2, 1600, 900);
+            BackColor = BAR_BG;
+            Text = "Liquidity Charts";
+            DoubleBuffered = true;
+            Load += (s, e) => { BeginLaunch(); CheckForUpdate(); };
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            var poll = new System.Windows.Forms.Timer { Interval = 30 * 60 * 1000 };
+            poll.Tick += (s, ev) => CheckForUpdate();
+            poll.Start();
+        }
+
+        // ---- the strip -------------------------------------------------------
+
+        RectangleF UpdateChipRect(Graphics g)
+        {
+            if (updateVer == null) return RectangleF.Empty;
+            using (var f = new Font("Segoe UI", 9f, FontStyle.Bold))
+            {
+                string t = "update > v" + updateVer;
+                var sz = g.MeasureString(t, f);
+                float w = sz.Width + 22;
+                return new RectangleF(ClientSize.Width - 2 * BTN_W - w - 12, (BAR_H - sz.Height) / 2f, w, sz.Height + 6);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.Clear(BAR_BG);
+            using (var pen = new Pen(BAR_LINE))
+                g.DrawLine(pen, 0, BAR_H - 1, ClientSize.Width, BAR_H - 1);
+
+            // the name and the version, dead centre, where a title belongs
+            string title = "liquiditycharts  v" + APP_VERSION;
+            using (var f = new Font("Segoe UI Semibold", 9.75f))
+            using (var b = new SolidBrush(INK))
+            {
+                var sz = g.MeasureString(title, f);
+                g.DrawString(title, f, b, (ClientSize.Width - sz.Width) / 2f, (BAR_H - sz.Height) / 2f);
+            }
+
+            rMin = new RectangleF(ClientSize.Width - 2 * BTN_W, 0, BTN_W, BAR_H);
+            rClose = new RectangleF(ClientSize.Width - BTN_W, 0, BTN_W, BAR_H);
+            rChip = UpdateChipRect(g);
+
+            if (!rChip.IsEmpty)
+            {
+                using (var f = new Font("Segoe UI", 9f, FontStyle.Bold))
+                {
+                    string t = updateApplied ? "restart to update" : "update > v" + updateVer;
+                    var r = new RectangleF(rChip.X + 5, rChip.Y + 2, rChip.Width - 10, rChip.Height - 4);
+                    using (var bg = new SolidBrush(overChip ? Color.FromArgb(31, 137, 128) : TEAL))
+                        g.FillRectangle(bg, r);
+                    using (var fg = new SolidBrush(Color.FromArgb(10, 14, 18)))
+                    {
+                        var sz = g.MeasureString(t, f);
+                        g.DrawString(t, f, fg, r.X + (r.Width - sz.Width) / 2f, r.Y + (r.Height - sz.Height) / 2f);
+                    }
+                }
+            }
+
+            // minimize: a horizontal line; close: the cross. Hover fills like the native buttons.
+            if (overMin) using (var b = new SolidBrush(HOVER)) g.FillRectangle(b, rMin);
+            using (var p = new Pen(INK, 1.6f))
+                g.DrawLine(p, rMin.X + BTN_W / 2f - 6, BAR_H / 2f, rMin.X + BTN_W / 2f + 6, BAR_H / 2f);
+
+            if (overClose) using (var b = new SolidBrush(CLOSE_HOVER)) g.FillRectangle(b, rClose);
+            using (var p = new Pen(overClose ? Color.White : INK, 1.6f))
+            {
+                float c = BTN_W / 2f;
+                g.DrawLine(p, rClose.X + c - 5.5f, BAR_H / 2f - 5.5f, rClose.X + c + 5.5f, BAR_H / 2f + 5.5f);
+                g.DrawLine(p, rClose.X + c - 5.5f, BAR_H / 2f + 5.5f, rClose.X + c + 5.5f, BAR_H / 2f - 5.5f);
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (e.Y > BAR_H)
+            {
+                if (overMin || overClose || overChip) { overMin = overClose = overChip = false; Invalidate(); }
+                return;
+            }
+            bool m = rMin.Contains(e.Location), c = rClose.Contains(e.Location), u = rChip.Contains(e.Location);
+            Cursor = u ? Cursors.Hand : Cursors.Default;
+            if (m != overMin || c != overClose || u != overChip)
+            {
+                overMin = m; overClose = c; overChip = u;
+                Invalidate(new Rectangle(ClientSize.Width - 2 * BTN_W - 8, 0, 2 * BTN_W + 8, BAR_H));
+                if (!rChip.IsEmpty) Invalidate(new Rectangle((int)rChip.X - 4, 0, (int)rChip.Width + 12, BAR_H));
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            overMin = overClose = overChip = false;
+            Cursor = Cursors.Default;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || e.Y > BAR_H) return;
+            if (rClose.Contains(e.Location)) { Close(); return; }
+            if (rMin.Contains(e.Location)) { WindowState = FormWindowState.Minimized; return; }
+            if (rChip.Contains(e.Location)) { UpdateClicked(); return; }
+            // the rest of the strip IS a caption: drag, Aero snap, double-click maximize all come free
+            ReleaseCapture();
+            SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        }
+
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (e.Button == MouseButtons.Left && e.Y <= BAR_H && !rClose.Contains(e.Location)
+                && !rMin.Contains(e.Location) && !rChip.Contains(e.Location))
+                WindowState = WindowState == FormWindowState.Maximized
+                    ? FormWindowState.Normal : FormWindowState.Maximized;
+        }
+
+        void UpdateClicked()
+        {
+            if (!installed) { try { Process.Start(DOWNLOAD_URL); } catch { } return; }
+            if (updateApplied)
+            {
+                if (MessageBox.Show("Liquidity Charts was updated to v" + updateVer +
+                        ".\nRestart now to apply it?", "Liquidity Charts",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    try { Process.Start(InstalledExe); } catch { }
+                    Close();
+                }
+                return;
+            }
+            // found but not yet swapped: swap now, then the chip asks for a restart
+            var t = new Thread(() =>
+            {
+                SwapInNewVersion();
+                BeginInvoke((Action)(() => { updateApplied = true; Invalidate(); }));
+            }) { IsBackground = true };
+            t.Start();
+        }
+
+        // ---- the update check ------------------------------------------------
+
+        void CheckForUpdate()
+        {
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    string remote = SiteVersion();
+                    if (remote == null) return;
+                    Version r, l;
+                    if (!Version.TryParse(remote, out r) || !Version.TryParse(APP_VERSION, out l) || r <= l) return;
+                    if (installed) { SwapInNewVersion(); updateApplied = true; }
+                    BeginInvoke((Action)(() => { updateVer = remote; Invalidate(); }));
+                    log("update chip: site v" + remote);
+                }
+                catch (Exception ex) { log("update check: " + ex.Message); }
+            }) { IsBackground = true };
+            t.Start();
+        }
+
+        // ---- the browser inside ---------------------------------------------
+
+        void BeginLaunch()
+        {
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    string exe = BrowserExe();
+                    if (exe == null) { Fallback("no edge/chrome"); return; }
+                    var work = Screen.PrimaryScreen.WorkingArea;
+                    string profile = Path.Combine(installed ? InstallDir : Path.GetTempPath(), "browser-profile");
+                    Directory.CreateDirectory(profile);
+                    // A profile of its own means the process we started IS the browser that owns
+                    // the window - without it a running Edge hands the URL to the existing
+                    // instance and exits, and there is no window of ours to find.
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = exe,
+                        // KIOSK, not app mode: app mode draws Chromium's own caption INSIDE the
+                        // window, and no style strip removes a client-drawn bar. Kiosk has none -
+                        // the page is the whole window, so our strip is the only bar there is.
+                        Arguments = "--kiosk \"" + url + "\" --user-data-dir=\"" + profile + "\"" +
+                            " --no-first-run --no-default-browser-check --edge-kiosk-type=fullscreen" +
+                            " --window-size=" + (work.Width - 80) + "," + (work.Height - 80) +
+                            " --window-position=-32000,-32000",
+                        UseShellExecute = true
+                    };
+                    browser = Process.Start(psi);
+                    IntPtr h = IntPtr.Zero;
+                    for (int i = 0; i < 100 && h == IntPtr.Zero; i++)
+                    {
+                        Thread.Sleep(100);
+                        h = FindBrowserWindow(browser.Id);
+                    }
+                    if (h == IntPtr.Zero) { Fallback("browser window not found"); return; }
+                    BeginInvoke((Action)(() => Adopt(h)));
+                }
+                catch (Exception ex) { Fallback("launch: " + ex.Message); }
+            }) { IsBackground = true };
+            t.Start();
+        }
+
+        static string BrowserExe()
+        {
+            string edge = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                @"Microsoft\Edge\Application\msedge.exe");
+            string chrome = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                @"Google\Chrome\Application\chrome.exe");
+            if (File.Exists(edge)) return edge;
+            if (File.Exists(chrome)) return chrome;
+            return null;
+        }
+
+        IntPtr FindBrowserWindow(int pid)
+        {
+            IntPtr[] found = new IntPtr[1];
+            EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                uint p;
+                GetWindowThreadProcessId(h, out p);
+                if (p == (uint)pid && IsWindowVisible(h))
+                {
+                    var sb = new StringBuilder(64);
+                    GetClassName(h, sb, 64);
+                    if (sb.ToString() == "Chrome_WidgetWin_1") { found[0] = h; return false; }
+                }
+                return true;
+            }, IntPtr.Zero);
+            return found[0];
+        }
+
+        void Adopt(IntPtr h)
+        {
+            try
+            {
+                int style = GetWindowLong(h, GWL_STYLE);
+                style &= ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_POPUP);
+                style |= WS_CHILD | WS_VISIBLE;
+                SetWindowLong(h, GWL_STYLE, style);
+                SetParent(h, Handle);
+                child = h;
+                PlaceChild();
+                log("browser embedded");
+            }
+            catch (Exception ex) { log("adopt: " + ex.Message); }
+        }
+
+        void PlaceChild()
+        {
+            if (child == IntPtr.Zero) return;
+            SetWindowPos(child, IntPtr.Zero, 0, BAR_H, ClientSize.Width, ClientSize.Height - BAR_H,
+                (uint)(SWP_NOZORDER | SWP_SHOWWINDOW | SWP_FRAMECHANGED));
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            PlaceChild();
+            Invalidate();
+        }
+
+        void Fallback(string why)
+        {
+            log("frame fallback: " + why);
+            try
+            {
+                BeginInvoke((Action)(() => { try { Process.Start(url); } catch { } Close(); }));
+            }
+            catch { }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            try
+            {
+                if (browser != null && !browser.HasExited)
+                    Process.Start(new ProcessStartInfo("taskkill", "/pid " + browser.Id + " /T /F")
+                        { CreateNoWindow = true, UseShellExecute = false });
+            }
+            catch { }
+        }
+    }
 }
+
