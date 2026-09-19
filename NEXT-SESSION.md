@@ -1,4 +1,27 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.11: amber update text + LOGIN GATE + Bing fix, v1.3.4)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.12: CPR/CPL handles in pane-seam grammar + flush columns)
+
+Owner: 'cpr and cpl should have handles on them to adjust size... not the same as i have on the
+oi or cvd indicator? should be same' + 'glitched, not on the edge of the candles... its inside
+of it not on the edge'. Commit 1c47f86, LIVE (app.js/chart.html x2 roots + cpr.js, stamps
+verified on both public hosts), pushed. Earlier: 21k.8 revert/grips/logo, 21k.9 splash/settings,
+21k.10 native caption + DESIGN LAW, 21k.11 amber update text + login gate + Bing fix.
+
+# 21k.12 - column handles + flush (1c47f86)
+- HANDLES = PANE-SEAM GRAMMAR ROTATED 90 DEGREES (web/app.js seam block): the OI/CVD panes
+  resize over a permanent divider rule + a 7px band that lights under the hand; the CPR/CPL
+  edges now do the same vertically - 2px PALETTE.line rule (inkDim hot) the full price-pane
+  height at the column edge, 7px withAlpha(ink,.1) band full height on hover/carry, grip pill
+  on the rule. Drag unchanged (probe green, 0 errors). This is the "same as oi/cvd" ask.
+- FLUSH (web/lib/cpr.js): barSpan gutterW-2-labelW -> gutterW-labelW - bars now run all the way
+  to the candle boundary on the CPR (the 2px holdback read as "inside, not on the edge").
+- PERIOD CANDLE ON THE EDGE both columns: showOhlcCandle cx was flipSide-dependent (CPR's sat
+  on the OUTER edge); now always gutterX + gutterW - 6 - six px in from the chart-facing edge,
+  same side both columns, where the bars end.
+- STAMPS: __REL ct->cu, app.js?v=20260919d. Both hosts verified via curl (chart.html stamp,
+  app.js PANE-SEAM GRAMMAR marker, cpr.js FLUSH marker). Gates: node --check, _chkcols21k6,
+  _chk20x PASS. Keep tool tools/_chipshot.ps1 (PrintWindow strip capture for the app frame).
+- CARRY-OVERS: code-signing cert awaiting OWNER PURCHASE; aggBook BAND + panel.css\r uncommitted;
+  F11/Esc kiosk quirk; if the amber update text should be grey, one-line change.
 
 Owner: 'the restart update button isnt what i wanted - small grey clean native windows text
 typography, update v1.4.14, just say update or in yellow orange ish, same place' + 'when i
