@@ -39,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 
 class Setup
 {
@@ -51,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.4.0";
+    public const string APP_VERSION = "1.4.1";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -129,9 +129,16 @@ class Setup
             // opens the main app"): a small native window asks for the PIN - created on first
             // run, asked for on every launch. Nothing loads until it says OK; closing it quits.
             try { SetProcessDPIAware(); } catch { }
+            // THE LOGIN GATE is switched off for now (owner: entering the PIN every start got
+            // annoying - "remove the pin for now and ill add it back later"). One constant
+            // brings it back; the AuthGate class stays exactly as it was.
+            const bool REQUIRE_PIN = false;
             string url = ResolveUrl();
-            var gate = new AuthGate(runningInstalled, m => dbg.WriteLine(m));
-            if (gate.ShowDialog() != DialogResult.OK) { dbg.Close(); return 0; }
+            if (REQUIRE_PIN)
+            {
+                var gate = new AuthGate(runningInstalled, m => dbg.WriteLine(m));
+                if (gate.ShowDialog() != DialogResult.OK) { dbg.Close(); return 0; }
+            }
             Application.Run(new AppHost(url, runningInstalled, m => dbg.WriteLine(m)));
             dbg.Close();
             return 0;
@@ -786,7 +793,7 @@ class Setup
 
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.FromArgb(19, 23, 34);
+            BackColor = Color.FromArgb(20, 20, 20);
             ClientSize = new Size(380, 300);
             Text = "Liquidity Charts";
             ShowInTaskbar = true;
@@ -916,9 +923,9 @@ class Setup
         const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
         const int WM_CLOSE = 0x0010;
 
-        static readonly Color BAR_BG = Color.FromArgb(19, 23, 34);
-        static readonly Color BAR_LINE = Color.FromArgb(42, 46, 57);
-        static readonly Color INK = Color.FromArgb(228, 233, 240);
+        static readonly Color BAR_BG = Color.FromArgb(20, 20, 20);
+        static readonly Color BAR_LINE = Color.FromArgb(42, 42, 42);
+        static readonly Color INK = Color.FromArgb(232, 232, 232);
         static readonly Color CAPTION_HOVER = Color.FromArgb(31, 255, 255, 255); // native light fill on dark
         static readonly Color CLOSE_HOVER = Color.FromArgb(196, 43, 28);         // native Win11 close hover
         static readonly Color TEAL = Color.FromArgb(38, 166, 154);
@@ -949,8 +956,7 @@ class Setup
         bool updateApplied;        // the new exe is swapped in; the chip now asks for a restart
         RectangleF rMin, rMax, rClose, rChip;   // hot regions on the strip, recomputed on paint
         bool overMin, overMax, overClose, overChip;
-        System.Windows.Forms.Timer splashTimer;         // animates the splash dots until the browser is embedded
-        int splashTicks;
+        ProgressBar marquee;             // the loading box's native "working" indicator
 
         public AppHost(string url, bool installed, Action<string> log)
         {
@@ -958,20 +964,16 @@ class Setup
             var work = Screen.PrimaryScreen.WorkingArea;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
-            Bounds = new Rectangle(work.X + (work.Width - 1600) / 2, work.Y + (work.Height - 900) / 2, 1600, 900);
+            /* THE LOADING BOX (owner: "build a proper loading screen... a spinning circle and
+               something clean and native looking", auth-style): the window starts as a small
+               borderless box - the kit mark, "Starting Liquidity Charts", the version and a
+               NATIVE marquee progress bar (the working indicator Windows itself uses; a
+               hand-spun circle would be a fake). When the chart is actually ready, Adopt
+               grows this same window into the app frame - one continuous launch. */
+            Bounds = new Rectangle(work.X + (work.Width - 420) / 2, work.Y + (work.Height - 280) / 2, 420, 280);
             BackColor = BAR_BG;
             Text = "Liquidity Charts";
             DoubleBuffered = true;
-            // The splash: while the browser boots (seconds), the window shows a proper loading
-            // screen instead of an empty black box - a native app starts with one (owner: theirs
-            // "has a loading screen first and then opens the software"). Dots tick until Adopt.
-            splashTimer = new System.Windows.Forms.Timer { Interval = 400 };
-            splashTimer.Tick += (s, e) =>
-            {
-                if (child == IntPtr.Zero) { splashTicks++; Invalidate(); }
-                else splashTimer.Stop();
-            };
-            splashTimer.Start();
             Load += (s, e) =>
             {
                 // native metrics: everything on the strip scales with the display DPI, exactly
@@ -980,6 +982,16 @@ class Setup
                 BAR_H = (int)Math.Round(32 * dpiS);
                 BTN_W = 46f * dpiS;
                 try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
+                marquee = new ProgressBar
+                {
+                    Style = ProgressBarStyle.Marquee,
+                    MarqueeAnimationSpeed = 30,
+                    Width = 260,
+                    Height = 8,
+                    Left = (ClientSize.Width - 260) / 2,
+                    Top = ClientSize.Height - 52,
+                };
+                Controls.Add(marquee);
                 BeginLaunch(); CheckForUpdate();
             };
         }
@@ -1010,6 +1022,26 @@ class Setup
             base.OnPaint(e);
             var g = e.Graphics;
             g.Clear(BAR_BG);
+            // THE LOADING BOX paints its own face and nothing else; the strip only exists once
+            // the window has grown into the app frame around the chart.
+            if (child == IntPtr.Zero)
+            {
+                float cx = ClientSize.Width / 2f;
+                DrawLogo(g, cx - 31f, 104f, 2.7f);
+                using (var f = new Font("Segoe UI Semibold", 12f))
+                {
+                    var sz = TextRenderer.MeasureText("Starting Liquidity Charts", f);
+                    TextRenderer.DrawText(g, "Starting Liquidity Charts", f,
+                        new Point((int)(cx - sz.Width / 2f), 166), INK);
+                }
+                using (var f = new Font("Segoe UI", 9f))
+                {
+                    var sz = TextRenderer.MeasureText("v" + APP_VERSION, f);
+                    TextRenderer.DrawText(g, "v" + APP_VERSION, f,
+                        new Point((int)(cx - sz.Width / 2f), 194), Color.FromArgb(150, 150, 150));
+                }
+                return;
+            }
             using (var pen = new Pen(BAR_LINE))
                 g.DrawLine(pen, 0, BAR_H - 1, ClientSize.Width, BAR_H - 1);
 
@@ -1030,27 +1062,6 @@ class Setup
                 TextRenderer.DrawText(g, title, titleFont, new Point((int)(x0 + logoW + gap), (int)((BAR_H - sz.Height) / 2f)), INK);
             }
             if (ownedTf) titleFont.Dispose();
-
-            // the splash (only until the browser is adopted - the child then covers this area)
-            if (child == IntPtr.Zero)
-            {
-                float cx = ClientSize.Width / 2f, cy = BAR_H + (ClientSize.Height - BAR_H) / 2f;
-                DrawLogo(g, cx - 44f, cy - 60f, 4f);
-                using (var f = new Font("Segoe UI Semibold", 20f))
-                {
-                    var sz = TextRenderer.MeasureText("liquiditycharts", f);
-                    TextRenderer.DrawText(g, "liquiditycharts", f, new Point((int)(cx - sz.Width / 2f), (int)(cy - 24f)), INK);
-                }
-                using (var f = new Font("Segoe UI", 9.5f))
-                {
-                    string sub = "starting up" + new string('.', 1 + splashTicks % 3);
-                    var sz = TextRenderer.MeasureText(sub, f);
-                    TextRenderer.DrawText(g, sub, f, new Point((int)(cx - sz.Width / 2f), (int)(cy + 16f)), Color.FromArgb(148, 163, 184));
-                    string v = "v" + APP_VERSION;
-                    sz = TextRenderer.MeasureText(v, f);
-                    TextRenderer.DrawText(g, v, f, new Point((int)(cx - sz.Width / 2f), (int)(cy + 40f)), Color.FromArgb(148, 163, 184));
-                }
-            }
 
             rMin = new RectangleF(ClientSize.Width - 3 * BTN_W, 0, BTN_W, BAR_H);
             rMax = new RectangleF(ClientSize.Width - 2 * BTN_W, 0, BTN_W, BAR_H);
@@ -1425,8 +1436,14 @@ class Setup
                 SetWindowLong(h, GWL_STYLE, style);
                 SetParent(h, Handle);
                 child = h;
+                // THE MORPH: the loading box grows into the app frame now that the chart is
+                // actually here - the swap reads as one continuous launch, splash to software.
+                var work = Screen.PrimaryScreen.WorkingArea;
+                Bounds = new Rectangle(work.X + (work.Width - 1600) / 2,
+                    work.Y + (work.Height - 900) / 2, 1600, 900);
+                if (marquee != null) marquee.Visible = false;
                 PlaceChild();
-                if (splashTimer != null) splashTimer.Stop();
+                Invalidate();
                 log("browser embedded");
             }
             catch (Exception ex) { log("adopt: " + ex.Message); }

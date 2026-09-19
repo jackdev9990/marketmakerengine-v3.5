@@ -130,7 +130,7 @@
   /* A NEUTRAL near-black ground, not a blue-tinted one. The cool slate ramp that ships as the
      default in every CSS framework is the single most recognisable "generated" signature; real
      desk tools sit on neutral grey so that the only colour on screen is data. */
-  --bg: #131722;
+  --bg: #141414;
   --panel: #151517;
   --panel-2: #1b1b1e;
   --panel-3: #232327;

@@ -11,14 +11,14 @@
  */
 
 export const PALETTE = {
-  bg: '#131722',
-  panel: '#1a1e29',
-  panel2: '#222634',
-  line: '#2a2e39',
-  grid: '#1e222d',
-  ink: '#d1d4dc',
-  inkDim: '#9598a1',
-  inkFaint: '#6a6d78',
+  bg: '#141414',
+  panel: '#1d1d1d',
+  panel2: '#222222',
+  line: '#2a2a2a',
+  grid: '#1e1e1e',
+  ink: '#d4d4d4',
+  inkDim: '#989898',
+  inkFaint: '#6d6d6d',
   buy: '#26a69a',
   buyHi: '#3bc9bc',
   sell: '#ef5350',
@@ -26,7 +26,7 @@ export const PALETTE = {
   poc: '#e3b341',
   pocHi: '#c99a3c',
   vwap: '#7c9cf5',
-  va: '#232838',
+  va: '#232323',
   cvd: '#e3b341',
   oi: '#5b8ff9',
   /* Open interest gets its own pair. Rising OI is positions being OPENED and falling OI is

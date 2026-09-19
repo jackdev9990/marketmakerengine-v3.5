@@ -440,7 +440,7 @@ export const CHROME_THEMES = {
    * the seam between them was the first thing the eye caught. The default chrome now reads the
    * canvas palette verbatim - bg / panel / line / ink / dim / sel - so a theme change can never
    * split them again. Light stays neutral: a white that is actually white. */
-  Dark:                ['#131722', '#1a1e29', '#2a2e39', '#d1d4dc', '#9598a1', '#2a2e39'],
+  Dark:                ['#141414', '#1d1d1d', '#2a2a2a', '#d4d4d4', '#989898', '#2a2a2a'],
   Light:               ['#ffffff', '#f7f8fa', '#e3e5ea', '#131316', '#5f6470', '#eceef2'],
   /* The TradingView grammar: a blue-black ground rather than a neutral one, panels a step lighter
    * than the chart, borders that are barely there, and text that is off-white rather than white.

@@ -1,222 +1,190 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liquidity Charts - footprint orderflow charts</title>
-<meta name="description" content="Footprint charts for crypto perps. Bybit, Bitget, Binance, Hyperliquid. Windows app or browser.">
+<meta name="description" content="Footprint charts for crypto perps. Bid x ask in every candle - free, no account. Windows app or browser.">
 <link rel="icon" href="/img/mark-for-dark-ui.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500&display=swap" rel="stylesheet">
 <meta property="og:title" content="Liquidity Charts - footprint orderflow charts">
-<meta property="og:description" content="Bid × ask in every candle. Footprint charts for crypto perps - Windows app or browser.">
+<meta property="og:description" content="Bid x ask in every candle. Footprint charts for crypto perps - free, Windows app or browser.">
 <meta property="og:image" content="/img/og-image-1200x630.png">
+<meta name="theme-color" content="#141414">
 <style>
-  /* No cards, no tags, no gradients: a spec sheet in hairline rows and a changelog.
-     Same family as the app - near-black, one teal accent. */
-  :root {
-    --bg: #131722; --panel: #151823; --ink: #e8eaf0; --dim: #9aa1b0; --faint: #6b7280;
-    --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
-    --accent: #26a69a; --up: #26a69a; --down: #ef5350;
-    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { background: var(--bg); color: var(--ink);
-    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased; }
-  a { color: inherit; }
-  .wrap { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
-  .bar { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
-  /* THE LOCKUP, per brand kit: mark left, word right, gap 0.72em, mark 36px in the navbar,
-     word in Bricolage Grotesque 500 at ~38% of mark height, -0.02em, snow on dark. */
-  .logo { display: flex; align-items: center; gap: 0.72em; text-decoration: none; }
-  .logo .logo-mark { height: 36px; width: auto; flex: 0 0 auto; }
-  .logo .logo-word {
-    font-family: "Bricolage Grotesque", Inter, system-ui, sans-serif;
-    font-weight: 500; font-size: 1.35rem; letter-spacing: -0.02em; line-height: 1;
-    color: #F3F5F7;
-  }
-  .bar .spacer { flex: 1; }
-  .bar a.quiet { color: var(--dim); text-decoration: none; font-size: 14px; padding: 6px 10px; border-radius: 8px; }
-  .bar a.quiet:hover { color: var(--ink); background: var(--panel); }
-  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line2);
-    background: transparent; color: var(--ink); font-size: 15px; font-weight: 500;
-    text-decoration: none; white-space: nowrap; }
-  .btn:hover { background: var(--panel); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #07211d; font-weight: 600; }
-  .btn.primary:hover { background: #2cb9ab; }
-  .btn.big { padding: 13px 24px; font-size: 16px; }
-  .hero { padding: 64px 0 44px; }
-  .hero h1 { font-size: 40px; line-height: 1.1; font-weight: 650; letter-spacing: -.02em; max-width: 720px; }
-  .hero p.lead { margin: 16px 0 28px; font-size: 17px; color: var(--dim); max-width: 660px; }
-  .hero .ctas { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .hero .note { margin-top: 14px; font-size: 13px; color: var(--faint); }
-  h2 { font-size: 22px; font-weight: 650; letter-spacing: -.01em; padding-top: 40px; margin-bottom: 6px; }
-  h2 .idx { font: 500 13px/1 var(--mono); color: var(--faint); margin-right: 10px; vertical-align: 2px; }
-  a { color: var(--accent); }
-  p.sub a { text-decoration: none; }
-  p.sub { color: var(--dim); max-width: 640px; margin-bottom: 18px; }
-  section { padding-bottom: 34px; }
-
-  /* the live strip: the site's own tape, unbuffered, same endpoint the app uses */
-  .tick { border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
-    font: 13px/1 var(--mono); color: var(--dim); padding: 10px 14px; margin: 26px 0 8px;
-    display: flex; gap: 8px 22px; flex-wrap: wrap; align-items: baseline; }
-  .tick b { color: var(--ink); font-weight: 600; }
-  .tick .up { color: var(--up); }
-  .tick .down { color: var(--down); }
-  .tick .live { color: var(--accent); }
-  .tick .live::before { content: ""; display: inline-block; width: 7px; height: 7px;
-    border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
-  .specs { border-top: 1px solid var(--line); margin-top: 14px; }
-  .specs .row { display: grid; grid-template-columns: 190px 1fr; gap: 18px;
-    padding: 13px 0; border-bottom: 1px solid var(--line); }
-  .specs .row b { font-size: 14.5px; font-weight: 600; }
-  .specs .row span { font-size: 14.5px; color: var(--dim); }
-  .chlog { border-top: 1px solid var(--line); margin-top: 14px; }
-  .chlog .row { display: grid; grid-template-columns: 110px 1fr; gap: 18px;
-    padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .chlog .row time { font: 12.5px/1.7 ui-monospace, Consolas, monospace; color: var(--faint); }
-  .chlog .row span { font-size: 14.5px; color: var(--dim); }
-  ol.steps { margin: 0 0 8px 20px; color: var(--dim); font-size: 14.5px; }
-  ol.steps li { margin-bottom: 6px; }
-  ol.steps b { color: var(--ink); }
-  @media (max-width: 680px) {
-    .hero { padding: 44px 0 32px; }
-    .hero h1 { font-size: 30px; }
-    .specs .row, .chlog .row { grid-template-columns: 1fr; gap: 2px; }
-    .bar { gap: 6px; }
-    .bar a.quiet { display: none; }
-    .bar b, .bar a.btn { white-space: nowrap; }
-    .tick { font-size: 12px; gap: 4px 14px; }
-  }
+  :root { --bg:#141414; --panel:#1c1c1c; --ink:#f5f5f7; --dim:#a6a6a6; --faint:#7a7a7a;
+    --line:rgba(255,255,255,.08); --accent:#00c752; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--ink);
+    font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:inherit; }
+  .wrap { max-width:1060px; margin:0 auto; padding:0 24px; }
+  .bar { display:flex; align-items:center; gap:10px; padding:18px 0; border-bottom:1px solid var(--line); }
+  .logo { display:flex; align-items:center; gap:.72em; text-decoration:none; }
+  .logo img { height:34px; width:auto; }
+  .logo b { font-family:"Bricolage Grotesque",system-ui,sans-serif; font-weight:500; font-size:1.3rem;
+    letter-spacing:-.02em; color:#f5f5f7; }
+  .bar .sp { flex:1; }
+  .bar nav { display:flex; align-items:center; gap:4px; }
+  .bar nav a { color:var(--dim); text-decoration:none; font-size:14px; padding:6px 10px; }
+  .bar nav a:hover { color:var(--ink); }
+  .btn { display:inline-block; padding:9px 16px; border:1px solid rgba(255,255,255,.16); font-size:14px;
+    color:var(--ink); text-decoration:none; white-space:nowrap; }
+  .btn:hover { background:var(--panel); }
+  .btn.pri { background:var(--accent); border-color:var(--accent); color:#04150a; font-weight:600; }
+  .btn.pri:hover { background:#0ad45c; }
+  .btn.big { padding:12px 22px; font-size:15px; }
+  .hero { padding:72px 0 48px; }
+  .kicker { font:600 12px/1 system-ui,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); }
+  h1 { font-size:44px; line-height:1.08; letter-spacing:-.02em; font-weight:650; max-width:780px; margin:14px 0 18px; }
+  .lead { font-size:17px; color:var(--dim); max-width:660px; }
+  .ctas { display:flex; gap:12px; flex-wrap:wrap; margin:28px 0 10px; }
+  .note { font-size:13px; color:var(--faint); }
+  .shot { margin:44px 0 0; border:1px solid var(--line); }
+  .shot img { display:block; width:100%; height:auto; }
+  section { border-top:1px solid var(--line); padding:56px 0; }
+  h2 { font-size:24px; letter-spacing:-.01em; font-weight:650; margin-bottom:8px; }
+  .sub { color:var(--dim); max-width:640px; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:28px; }
+  .opt { border:1px solid var(--line); padding:22px; }
+  .opt .tag { font:600 11px/1 system-ui,sans-serif; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); }
+  .opt h3 { font-size:16px; margin:8px 0 6px; }
+  .opt p { color:var(--dim); font-size:14px; margin:0 0 18px; }
+  ul.feat { list-style:none; margin-top:26px; columns:2; column-gap:44px; }
+  ul.feat li { padding:9px 0; border-bottom:1px solid var(--line); color:var(--dim); font-size:15px;
+    break-inside:avoid; }
+  ul.feat li b { color:var(--ink); font-weight:600; }
+  .free h2 { font-size:36px; }
+  .free p { color:var(--dim); max-width:660px; font-size:17px; }
+  details { border-bottom:1px solid var(--line); padding:14px 0; }
+  summary { cursor:pointer; font-weight:600; font-size:15px; }
+  details p { color:var(--dim); margin-top:8px; font-size:15px; max-width:720px; }
+  footer { border-top:1px solid var(--line); padding:30px 0 46px; color:var(--faint); font-size:13px; }
+  footer .flogo { display:flex; align-items:center; gap:.6em; margin-bottom:14px;
+    font-family:"Bricolage Grotesque",system-ui,sans-serif; font-weight:500; letter-spacing:-.02em;
+    color:#f5f5f7; font-size:1.05rem; }
+  footer .flogo img { height:22px; }
+  footer nav { margin-bottom:10px; }
+  footer a { color:var(--dim); text-decoration:none; margin-right:16px; }
+  footer a:hover { color:var(--ink); }
+  @media (max-width:760px){ .cols{grid-template-columns:1fr;} ul.feat{columns:1;} h1{font-size:34px;} .bar nav a{padding:6px 5px;} }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <nav class="bar">
-    <a class="logo" href="/">
-      <img class="logo-mark" src="/img/mark-for-dark-ui.svg" alt="">
-      <span class="logo-word">Liquiditycharts</span>
-    </a>
-    <span class="spacer"></span>
-    <a class="quiet" href="manual.html">Manual</a>
-    <a class="quiet" href="#contact">Contact</a>
-    <a class="btn" href="https://app.liquiditycharts.xyz/">Open the app</a>
-  </nav>
-</div>
-<div class="wrap">
-  <header class="hero">
-    <h1>Footprint charts for crypto perps.</h1>
-    <p class="lead">Bid &times; ask in every candle. Liquidity levels, DOM, live tape, paper
-    trading. Bybit, Bitget, Binance, Hyperliquid.</p>
-    <div class="ctas">
-      <a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">Download for Windows</a>
-      <a class="btn big" href="https://app.liquiditycharts.xyz/">Open in browser</a>
-    </div>
-    <p class="note">Free. No account.</p>
-  </header>
-
-  <div class="tick" id="tick" hidden>
-    <span class="live" id="tickState">connecting</span>
-    <span>BTCUSD Perp <b id="tickPx">-</b> Bybit</span>
-    <span>since you opened this page <b class="up" id="tickBuy">-</b> / <b class="down" id="tickSell">-</b></span>
-    <span id="tickN">-</span>
+  <div class="bar">
+    <a class="logo" href="/"><img src="/img/mark-for-dark-ui.svg" alt=""><b>liquiditycharts</b></a>
+    <span class="sp"></span>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#faq">FAQ</a>
+      <a href="/manual.html">Manual</a>
+      <a href="https://app.liquiditycharts.xyz/">Open app</a>
+    </nav>
+    <a class="btn pri" href="/dl/LiquidityCharts-Setup-1.4.1.exe">Download</a>
   </div>
 
+  <div class="hero">
+    <div class="kicker">Professional-grade orderflow</div>
+    <h1>Footprint charts for crypto perps. Free.</h1>
+    <p class="lead">Bid &times; ask inside every candle. Volume profiles, TPO, CPR columns,
+      liquidations, open interest and replay - on Bybit, Bitget, Binance and Hyperliquid.</p>
+    <div class="ctas">
+      <a class="btn pri big" href="/dl/LiquidityCharts-Setup-1.4.1.exe">Download for Windows</a>
+      <a class="btn big" href="https://app.liquiditycharts.xyz/">Open the web app</a>
+    </div>
+    <p class="note">Free &middot; no account &middot; Windows 10/11, or any browser.</p>
+    <div class="shot"><img src="/img/app-shot.png" alt="Liquidity Charts footprint chart with CPR column against the price axis"></div>
+  </div>
+
+  <section id="platforms">
+    <h2>Desktop or browser</h2>
+    <p class="sub">Same chart, two ways to run it. The desktop app is the full experience; the
+      browser is the same engine one click away.</p>
+    <div class="cols">
+      <div class="opt">
+        <div class="tag">Recommended</div>
+        <h3>Windows app</h3>
+        <p>Its own window and taskbar icon, auto-updates, built on the same engine as the web
+          version. Install once - no admin rights needed.</p>
+        <a class="btn pri" href="/dl/LiquidityCharts-Setup-1.4.1.exe">Download for Windows</a>
+      </div>
+      <div class="opt">
+        <div class="tag">Zero install</div>
+        <h3>Web app</h3>
+        <p>Nothing to install and nothing to update - the current chart, instantly, in any
+          modern browser on any operating system.</p>
+        <a class="btn" href="https://app.liquiditycharts.xyz/">Open the web app</a>
+      </div>
+    </div>
+  </section>
+
   <section id="features">
-    <h2><span class="idx">01</span>Features</h2>
-    <div class="specs">
-      <div class="row"><b>Footprint</b><span>Bid &times; ask per row. Volume and delta profiles.</span></div>
-      <div class="row"><b>Liquidity levels</b><span>Day, week, month opens. CPR, CPL, value areas.</span></div>
-      <div class="row"><b>Auto markers</b><span>Day trading and swing presets.</span></div>
-      <div class="row"><b>DOM ladder</b><span>Depth at your price. Live tape, liquidations.</span></div>
-      <div class="row"><b>Trade ticket</b><span>Paper by default. Market, limit, brackets.</span></div>
-      <div class="row"><b>Workspaces</b><span>Multi-chart tabs, one shared cursor.</span></div>
-    </div>
+    <h2>What's inside</h2>
+    <p class="sub">Everything a footprint chart needs, and nothing that gets in the way.</p>
+    <ul class="feat">
+      <li><b>Footprint candles</b> - bid &times; ask in every row</li>
+      <li><b>Delta clusters</b> - per-price buy and sell splits</li>
+      <li><b>Volume profile</b> - session and composite</li>
+      <li><b>TPO profiles</b></li>
+      <li><b>CPR / CPL columns</b> - period profiles, resizable</li>
+      <li><b>DOM ladder</b> - the live book</li>
+      <li><b>VWAP</b></li>
+      <li><b>Liquidation map</b></li>
+      <li><b>Open interest</b> - live, with direction</li>
+      <li><b>Auto markers</b> - stops, sweeps, naked POCs</li>
+      <li><b>Replay</b> - bar by bar</li>
+      <li><b>Bybit, Bitget, Binance, Hyperliquid</b></li>
+    </ul>
   </section>
 
-  <section id="download">
-    <h2><span class="idx">02</span>Download</h2>
-    <p><a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">LiquidityCharts-Setup.exe</a></p>
-    <p class="note" style="margin:14px 0 2px">v1.4.0 &middot; Windows 10/11 &middot; no admin &middot; auto-updates</p>
-    <p class="note" style="margin:0 0 16px">SHA-256:
-    <span class="mono" style="overflow-wrap:anywhere">b0cb6ccd45179678756b8fbebf3d008256be3b4c999232e4f54afebd3939103f</span></p>
-    <ol class="steps">
-      <li>Run the exe. SmartScreen: <b>More info &rarr; Run anyway</b> (not signed yet).</li>
-      <li>Install. Shortcut goes on your desktop.</li>
-    </ol>
-    <p class="note">No install? <a href="https://app.liquiditycharts.xyz/" style="color:var(--accent)">app.liquiditycharts.xyz</a> in the browser.</p>
+  <section id="free" class="free">
+    <h2>Free.</h2>
+    <p>No subscription. No account. No feature gates. Every profile, every marker, every market -
+      the whole chart, at the price of nothing. That is the whole pitch.</p>
   </section>
 
-  <section id="changelog">
-    <h2><span class="idx">03</span>Changelog</h2>
-    <div class="chlog">
-      <div class="row"><time>2026-09-19</time><span>Custom app window. In-app update notice.</span></div>
-      <div class="row"><time>2026-09-19</time><span>CPR / CPL columns resize by drag.</span></div>
-      <div class="row"><time>2026-09-18</time><span>New installer. Auto-update on start.</span></div>
-      <div class="row"><time>2026-09-18</time><span>Marker plates centered. Decimal price axis.</span></div>
-      <div class="row"><time>2026-09-17</time><span>Unlimited scroll into the future.</span></div>
-      <div class="row"><time>2026-09-17</time><span>Floating replay controls. Bigger touch handles.</span></div>
-    </div>
+  <section id="faq">
+    <h2>Frequently asked questions</h2>
+    <details>
+      <summary>Is it really free?</summary>
+      <p>Yes. Every feature on this page is free - the desktop app and the web app. No trial, no
+        tiers, no account.</p>
+    </details>
+    <details>
+      <summary>Which exchanges are supported?</summary>
+      <p>Bybit, Bitget, Binance and Hyperliquid perpetuals, with aggregated books where the venue
+        provides one.</p>
+    </details>
+    <details>
+      <summary>Do I need an account?</summary>
+      <p>No. Download the app or open the web app and start charting.</p>
+    </details>
+    <details>
+      <summary>Does it run on Mac or Linux?</summary>
+      <p>The desktop app is Windows 10/11. The web app runs in any modern browser, so Mac and
+        Linux users chart there.</p>
+    </details>
+    <details>
+      <summary>Is Liquidity Charts affiliated with the exchanges?</summary>
+      <p>No. It is an independent charting tool. Charts are informational only and are not trading
+        advice; trading involves substantial risk of loss.</p>
+    </details>
   </section>
 
-  <section id="manual">
-    <h2><span class="idx">04</span>Manual</h2>
-    <a class="btn" href="manual.html">Read the manual</a>
-  </section>
-
-  <section id="contact">
-    <h2><span class="idx">05</span>Contact</h2>
-    <p class="sub"><a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a></p>
-  </section>
-
-  <footer style="border-top:1px solid var(--line);margin-top:24px;padding:26px 0 40px;
-    font-size:13px;color:var(--faint)">
-    &copy; 2026 Liquidity Charts. Not affiliated with Bybit, Bitget, Binance or Hyperliquid.
-    Charts are informational; trading involves risk.
+  <footer>
+    <div class="flogo"><img src="/img/mark-for-dark-ui.svg" alt="">liquiditycharts</div>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#faq">FAQ</a>
+      <a href="/manual.html">Manual</a>
+      <a href="https://app.liquiditycharts.xyz/">Web app</a>
+      <a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+    </nav>
+    <p>&copy; 2026 Liquidity Charts. Not affiliated with Bybit, Bitget, Binance or Hyperliquid.
+      Charts are informational; trading involves risk.</p>
   </footer>
-
-</div>
-
-<script>
-/* The landing reads the same unbuffered tape endpoint the app does - no widget, no third party.
-   If this strip is moving, the servers behind the chart are healthy. Fails quiet: any error
-   before the first batch just hides the strip. */
-(() => {
-  const el = document.getElementById('tick');
-  if (!el || !window.EventSource) return;
-  el.hidden = false;
-  const $ = (id) => document.getElementById(id);
-  const state = $('tickState'), px = $('tickPx'), buy = $('tickBuy'), sell = $('tickSell'), n = $('tickN');
-  let buys = 0, sells = 0, prints = 0, lastPx = 0, dir = 0, alive = false;
-  const usd = (v) => v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'k' : String(Math.round(v));
-  const es = new EventSource('/api/tape?symbol=BTCUSD&venue=bybit');
-  es.onopen = () => { alive = true; state.textContent = 'tape live'; };
-  es.onerror = () => {
-    if (!alive) { el.hidden = true; es.close(); }
-    else state.textContent = 'reconnecting';
-  };
-  es.onmessage = (ev) => {
-    let batch; try { batch = JSON.parse(ev.data); } catch { return; }
-    if (!Array.isArray(batch)) return;
-    for (const t of batch) {
-      if (typeof t.price !== 'number' || !t.price) continue;
-      if (lastPx && t.price !== lastPx) dir = t.price > lastPx ? 1 : -1;
-      lastPx = t.price;
-      if (t.side === 'buy') buys += t.size; else sells += t.size;
-      prints++;
-    }
-    if (!lastPx) return;
-    px.textContent = lastPx.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    px.style.color = dir > 0 ? 'var(--up)' : dir < 0 ? 'var(--down)' : '';
-    buy.textContent = usd(buys) + ' bought';
-    sell.textContent = usd(sells) + ' sold';
-    n.textContent = prints.toLocaleString('en-US') + ' prints';
-  };
-})();
-</script>
 </body>
 </html>

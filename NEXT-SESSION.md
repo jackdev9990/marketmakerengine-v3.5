@@ -1,4 +1,49 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.17: NEW NATIVE SETUP with Repair/Modify/Remove + BING LAUNCH KILLED, v1.4.0)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.18: SITE REBUILT exocharts-style + NEUTRAL BLACK colour run + native loading box + PIN off + versioned downloads, v1.4.1)
+
+Owner: site 'looks so ai... live tape and this bs its ai sloppy stuff... study how the other
+competitors do and 1 to 1 copy theirs and just our uniqueness is that its free'; 'dark blue tint
+lets do black or mac grey black mix something other than the blue pls on software'; 'build a
+proper loading screen like minimized small window... a spinning circle... clean and native';
+'pin is a bit annoying each time... remove the pin for now'. v1.4.1 built (sha baed9337...),
+web+site+dl deployed, all curl-verified, live shots taken.
+
+# 21k.18 - competitor-clone site + neutral black + loading box + no pin
+- SITE REBUILD (deploy/site/index.html, full rewrite): Exocharts page structure 1:1 - nav
+  (mark+word / Features FAQ Manual Open app / green Download), hero (kicker + 'Footprint charts
+  for crypto perps. Free.' + real product screenshot img/app-shot.png), Desktop-or-browser two-
+  column, plain two-column feature list (no icons/cards), 'Free.' section (THE differentiator,
+  owner's words), FAQ as native <details>, minimal footer. LIVE TAPE DELETED (script + /api/tape
+  strip gone - zero JS on the page). No changelog section, no testimonials (fake = slop).
+- COLOUR RUN to NEUTRAL black (owner: blue tint out, 'black or mac grey black mix'), site AND
+  software: draw.js PALETTE bg #131722->#141414, panel->#1d1d1d, panel2->#222222, line->#2a2a2a,
+  grid->#1e1e1e, ink->#d4d4d4, inkDim->#989898, inkFaint->#6d6d6d, va->#232323; appearance.js
+  CHROME_THEMES.Dark array same values; style.css --bg #141414 (cache v=20260919q); chart.html
+  theme-color #141414; Setup.cs BAR_BG 20,20,20 / BAR_LINE 42,42,42 / INK 232,232,232 / AuthGate
+  bg 20,20,20. CANDLE/teal data colours UNCHANGED (deliberate - candidate for the sexier pass).
+  appearance.js TradingView presets untouched (user-selectable, intentionally TV).
+- LOADING BOX (Setup.cs AppHost): window starts as a SMALL 420x280 borderless box - kit mark,
+  'Starting Liquidity Charts', version, NATIVE marquee ProgressBar (not a hand-drawn spinner);
+  Adopt() GROWS the same window into the 1600x900 app frame when the chart lands (one continuous
+  launch). Full-screen splash + dots timer deleted. Shots: _mrk/r21p-loading.png, r21p-grown.png
+  (marquee/version overlap found in the first shot and fixed: marquee Top = H-52).
+- PIN OFF: REQUIRE_PIN=false const in Main; AuthGate class untouched for the later comeback.
+- VERSIONED DOWNLOADS: site serves /dl/LiquidityCharts-Setup-1.4.1.exe (landing links it x3);
+  plain LiquidityCharts-Setup.exe kept for the auto-updater. This kills the 're-downloaded but
+  still old' trap - his browser was cache/Downloads-serving the stale exe.
+- BING (owner: 'still launches bing and then bing disappears'): his box still RUNS the old
+  installed exe - v1.4.0+ physically cannot open anything but the kiosk (Fallback deleted in
+  21k.17). Fix for his box: download the VERSIONED setup, run it, Repair. Desktop shortcuts get
+  the kit icon from the new exe (Windows icon cache may briefly show stale pictures).
+- VERIFIED: build clean (155,136b); exe md5 local==VPS (c4edaa8c...); version.txt 1.4.1; landing
+  live (versioned links, tape gone, app-shot 200); draw.js/style.css live neutral; chart prod
+  0 page errors, colEdges cpr=1464/plotW=1554 (wall park intact); landing full-page shot
+  _mrk/r21p-site.png. Web cache-bust: style.css?v=q; draw/appearance ride module graph.
+- NEXT: owner re-downloads (versioned!) + Repair, or restarts twice for auto-update; Exocharts
+  screenshot pass (save to disk + path); 'sexier' site pass AFTER he blesses this structure;
+  candle colour decision (teal vs kit #00C752/#FF6C52); indicator-settings pass (21k.14
+  carry-over); PIN return criteria (owner will ask); code-signing cert still OWNER PURCHASE.
+
+# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.17: NEW NATIVE SETUP with Repair/Modify/Remove + BING LAUNCH KILLED, v1.4.0)
 
 Owner: 'its still the old logo and its glitched... when i open the app its the old logo and it
 openes it in bing? stop opening it in bing' + 'just make a new stup thingy also in the setup
