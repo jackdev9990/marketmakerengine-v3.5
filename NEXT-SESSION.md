@@ -1,5 +1,43 @@
 ﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.4: live-tape landing + poison-symbol feed fix)
 
+Owner: automarkers 'still glitched - the label isnt centered and its sticking out the dash
+line, the deextend is not at the right place', and the future scroll 'stops at the last
+candle'. Commit 6d89d40, LIVE (scp x5 md5-verified), pushed.
+
+# 21k.5 - "still glitched" plates + unlimited future scroll (6d89d40)
+- PLATES CENTRED ON THE DASH (web/lib/markers.js labelBox): 21i's PLATE_NUDGE_X = 12 retired.
+  A left-end plate now takes the MIDDLE of the dash's visible run:
+    dashStart = max(0, min(x0, x1 - bw)); dashLen = x1 - dashStart;
+    bx = dashLen >= bw ? dashStart + (dashLen - bw)/2 : dashStart  (clamped >=0, <= x1-bw).
+  Right-end plates and price tags untouched (x1 - bw).
+- WHY THIS IS ALSO THE DE-EXTEND FIX: during the history peel the plate now rides the
+  remaining dash run and leaves the frame WITH the line - before, it anchored at the tip and
+  floated detached in front of the retracting stub ("deextend not at the right place").
+  A dash too short for the plate keeps the plate at the tip (overflow right unavoidable).
+- UNBOUNDED FUTURE (web/lib/viewport.js): OVERSCROLL 10 -> Infinity. range()/clamp() math
+  stays safe (maxRight=Infinity; vp.right itself is always finite). Renderer draws only real
+  bars; timeTicks labels only the on-screen blank; peel saturates at plotRight; Now/lock walk
+  home. liqheat.js has its OWN OVERSCROLL=1 (NOT imported from viewport) - verify-liqheat
+  stayed green, do not "fix" it to match.
+- SETTINGS COPY: settings-exo.js labelSide description now says Left end = centred, rides the
+  line when it retracts (stored value still 'Left end' - no migration).
+- GATES: tools/verify-viewport.mjs 'capped at half a screen' -> 'a huge push lands exactly
+  where it was sent' (OVERSCROLL import dropped); tools/verify-levels.mjs left-tag check ->
+  centred (bx === 100 + (400 - bw)/2 on the 100..500 dash) + short-dash dock at 450. Green:
+  verify-viewport/-markers/-mrktags/_chk20x; verify-levels keeps ONLY its 2 documented
+  pre-existing stale fails.
+- STAMPS: chart.html __REL 20260907cr->cs (markers.js rides opt()/__REL), app.js?v=
+  20260917df->20260919a, app.js's viewport import ?v=20260905b->20260919a (app.js static
+  import of settings-exo is covered by the app.js bump).
+- PROOF (tools/_shot21m.mjs, KEPT): r21-m1 live plates astride dashes; m5 mid-peel plates
+  riding the stubs; m4 deep future (candle parked far left, dated blank axis); m2-vs-m3 time
+  axis strip BYTES differ past the old 10-screen mark = still panning where the wall used to
+  clamp. 0 page errors.
+- GOTCHAS: PS single-quoted GIT_SSH_COMMAND eats backslash paths - use forward slashes
+  (ssh -i C:/Users/...); node -e with template literals dies in PS quoting - write commit
+  messages to a file with the editor and git commit -F; probes' mkdirSync('_mrk') lands at
+  the process CWD (repo root), not tools/.
+
 # 21k.4 - "website still kinda ai default... a mix" + the Defender question (4a52386)
 - LANDING "MIX" PASS: kept the clean structure, injected the product's DNA. (1) LIVE TAPE STRIP
   between hero and screenshot: EventSource to /api/tape?symbol=BTCUSD&venue=bybit (same endpoint
