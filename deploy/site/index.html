@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liquidity Charts - footprint orderflow charts</title>
-<meta name="description" content="Live footprint, delta clusters and liquidity levels for crypto perps. Runs in the browser or as a Windows app. Free while in development.">
+<meta name="description" content="Footprint charts for crypto perps. Bybit, Bitget, Binance, Hyperliquid. Windows app or browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101620'/%3E%3Crect x='14' y='26' width='9' height='24' rx='2' fill='%2326a69a'/%3E%3Crect x='30' y='16' width='9' height='28' rx='2' fill='%23ef5350'/%3E%3Crect x='44' y='30' width='9' height='20' rx='2' fill='%2326a69a'/%3E%3Crect x='10' y='44' width='44' height='2' fill='%23d0a05a'/%3E%3C/svg%3E">
 <style>
-  /* No cards, no tags, no gradients: a screenshot that IS the product, a spec sheet in
-     hairline rows, a changelog. Same family as the app - near-black, one blue accent. */
+  /* No cards, no tags, no gradients: a spec sheet in hairline rows and a changelog.
+     Same family as the app - near-black, one teal accent. */
   :root {
     --bg: #0f1117; --panel: #151823; --ink: #e8eaf0; --dim: #9aa1b0; --faint: #6b7280;
     --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
@@ -40,9 +40,6 @@
   .hero p.lead { margin: 16px 0 28px; font-size: 17px; color: var(--dim); max-width: 660px; }
   .hero .ctas { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .hero .note { margin-top: 14px; font-size: 13px; color: var(--faint); }
-  figure.shot { margin: 10px 0 6px; }
-  figure.shot img { width: 100%; display: block; border: 1px solid var(--line2); border-radius: 6px; }
-  figure.shot figcaption { margin-top: 10px; font-size: 13px; color: var(--faint); }
   h2 { font-size: 22px; font-weight: 650; letter-spacing: -.01em; padding-top: 40px; margin-bottom: 6px; }
   h2 .idx { font: 500 13px/1 var(--mono); color: var(--faint); margin-right: 10px; vertical-align: 2px; }
   a { color: var(--accent); }
@@ -98,14 +95,13 @@
 <div class="wrap">
   <header class="hero">
     <h1>Footprint charts for crypto perps.</h1>
-    <p class="lead">Bid and ask in every cell. Liquidity levels that draw themselves and redraw
-    as the day develops. A trade ticket that stays in paper mode until you say otherwise.
-    Bybit, Bitget, Binance and Hyperliquid, straight from the tape.</p>
+    <p class="lead">Bid &times; ask in every candle. Liquidity levels, DOM, live tape, paper
+    trading. Bybit, Bitget, Binance, Hyperliquid.</p>
     <div class="ctas">
       <a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">Download for Windows</a>
-      <a class="btn big" href="https://app.liquiditycharts.xyz/">Use it in the browser</a>
+      <a class="btn big" href="https://app.liquiditycharts.xyz/">Open in browser</a>
     </div>
-    <p class="note">Free while in development. No account needed for the web app.</p>
+    <p class="note">Free. No account.</p>
   </header>
 
   <div class="tick" id="tick" hidden>
@@ -115,68 +111,51 @@
     <span id="tickN">-</span>
   </div>
 
-  <figure class="shot">
-    <img src="img/app.png" alt="Liquidity Charts: BTCUSD perpetual on Bybit, 15m, delta cluster view with dPOC tag and volume profile" width="1600" height="900">
-    <figcaption>BTCUSD perpetual, Bybit, 15m, delta cluster view. That is the actual app in a
-    browser tab - the Windows app is the same thing in its own window.</figcaption>
-  </figure>
-
   <section id="features">
-    <h2><span class="idx">01</span>The short version</h2>
+    <h2><span class="idx">01</span>Features</h2>
     <div class="specs">
-      <div class="row"><b>Footprint cells</b><span>Bid &times; ask per price row on every bar, with volume and delta profiles riding the price axis.</span></div>
-      <div class="row"><b>Liquidity levels</b><span>Day, week and month opens, CPR, CPL, value areas - drawn for you, redrawn as each period forms.</span></div>
-      <div class="row"><b>Auto-markers</b><span>Preset packs for day trading or swing. Tags sit by the dash and peel back smoothly while a period is still young.</span></div>
-      <div class="row"><b>Trade ticket</b><span>Paper against the real tape by default. Market, limit, leverage, brackets. Going live is a deliberate, separate step.</span></div>
-      <div class="row"><b>Workspaces</b><span>Tabs that group into multi-charts sharing one cursor - watch a perp against its spot. Your layout persists.</span></div>
-      <div class="row"><b>Order book ladder</b><span>Depth at your price, with a reach pill for levels further out. Tape and liquidations, unbuffered.</span></div>
+      <div class="row"><b>Footprint</b><span>Bid &times; ask per row. Volume and delta profiles.</span></div>
+      <div class="row"><b>Liquidity levels</b><span>Day, week, month opens. CPR, CPL, value areas.</span></div>
+      <div class="row"><b>Auto markers</b><span>Day trading and swing presets.</span></div>
+      <div class="row"><b>DOM ladder</b><span>Depth at your price. Live tape, liquidations.</span></div>
+      <div class="row"><b>Trade ticket</b><span>Paper by default. Market, limit, brackets.</span></div>
+      <div class="row"><b>Workspaces</b><span>Multi-chart tabs, one shared cursor.</span></div>
     </div>
   </section>
 
   <section id="download">
-    <h2><span class="idx">02</span>Download for Windows</h2>
-    <p class="sub">One small installer. Run it, accept the terms, click Install. Files go to your
-    user folder only - no admin prompt, and it uninstalls cleanly from Settings &rarr; Apps.</p>
-    <p><a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">Download LiquidityCharts-Setup.exe</a></p>
-    <p class="note" style="margin:14px 0 2px">Version 1.3.0 &middot; Windows 10/11 &middot; about 30&nbsp;KB &middot;
-    the launcher updates itself, the charts come straight from the site on every launch.</p>
+    <h2><span class="idx">02</span>Download</h2>
+    <p><a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">LiquidityCharts-Setup.exe</a></p>
+    <p class="note" style="margin:14px 0 2px">v1.3.0 &middot; Windows 10/11 &middot; no admin &middot; auto-updates</p>
     <p class="note" style="margin:0 0 16px">SHA-256:
-    <span class="mono" style="overflow-wrap:anywhere">8ca28a15a3c990aed1cf70275236c2f37e732af733d90a610615e693c059f318</span>
-    &middot; not code-signed yet, so verify the hash if that matters to you.</p>
+    <span class="mono" style="overflow-wrap:anywhere">8ca28a15a3c990aed1cf70275236c2f37e732af733d90a610615e693c059f318</span></p>
     <ol class="steps">
-      <li>Run the exe. If SmartScreen asks, choose <b>More info &rarr; Run anyway</b> - the build is new and not signed.</li>
-      <li>Accept the terms and click <b>Install</b>. A shortcut lands on your desktop and Start menu.</li>
-      <li>The app opens in its own custom window - black frame, version at the top, updates itself.</li>
+      <li>Run the exe. SmartScreen: <b>More info &rarr; Run anyway</b> (not signed yet).</li>
+      <li>Install. Shortcut goes on your desktop.</li>
     </ol>
-    <p class="note">Prefer no install at all? In Edge or Chrome, open
-    <a href="https://app.liquiditycharts.xyz/" style="color:var(--accent)">app.liquiditycharts.xyz</a>
-    and pick <b>Install app</b> from the address bar.</p>
+    <p class="note">No install? <a href="https://app.liquiditycharts.xyz/" style="color:var(--accent)">app.liquiditycharts.xyz</a> in the browser.</p>
   </section>
 
   <section id="changelog">
-    <h2><span class="idx">03</span>What's new</h2>
+    <h2><span class="idx">03</span>Changelog</h2>
     <div class="chlog">
-      <div class="row"><time>2026-09-19</time><span>The app got its own frame: a black custom window with the version centred at the top and an update chip that appears when a new build is live. The old white browser caption is gone.</span></div>
-      <div class="row"><time>2026-09-19</time><span>CPR and CPL: the stretch grips on the column edges are now always visible - drag one left or right to resize the column, just like the panes below the chart resize up and down.</span></div>
-      <div class="row"><time>2026-09-18</time><span>Setup wizard rewritten the old-school way: license terms, install log, native Windows controls. The launcher checks for its own updates on every start.</span></div>
-      <div class="row"><time>2026-09-18</time><span>Automarker plates now sit along the dash, and peel back smoothly as you scroll into new sessions. The price axis spells out the instrument's decimals.</span></div>
-      <div class="row"><time>2026-09-17</time><span>You can scroll up to ten screens into the future to plan levels ahead - the future axis is dated for you.</span></div>
-      <div class="row"><time>2026-09-17</time><span>CPR's gray edge line is off by default (it kept getting mistaken for a level). Drag a cluster's seam to widen it.</span></div>
-      <div class="row"><time>2026-09-17</time><span>Replay transport now floats anywhere on the chart, and drawing-tool handles are twice as big on touch.</span></div>
+      <div class="row"><time>2026-09-19</time><span>Custom app window. In-app update notice.</span></div>
+      <div class="row"><time>2026-09-19</time><span>CPR / CPL columns resize by drag.</span></div>
+      <div class="row"><time>2026-09-18</time><span>New installer. Auto-update on start.</span></div>
+      <div class="row"><time>2026-09-18</time><span>Marker plates centered. Decimal price axis.</span></div>
+      <div class="row"><time>2026-09-17</time><span>Unlimited scroll into the future.</span></div>
+      <div class="row"><time>2026-09-17</time><span>Floating replay controls. Bigger touch handles.</span></div>
     </div>
   </section>
 
   <section id="manual">
     <h2><span class="idx">04</span>Manual</h2>
-    <p class="sub">Short and practical: connecting a venue, reading the footprint, the marker
-    presets and the trade ticket. About five minutes.</p>
     <a class="btn" href="manual.html">Read the manual</a>
   </section>
 
   <section id="contact">
     <h2><span class="idx">05</span>Contact</h2>
-    <p class="sub">Questions, feature ideas, data that looks wrong - it all helps.</p>
-    <a class="btn" href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+    <p class="sub"><a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a></p>
   </section>
 
   <footer style="border-top:1px solid var(--line);margin-top:24px;padding:26px 0 40px;
