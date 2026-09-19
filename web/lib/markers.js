@@ -251,12 +251,13 @@ export function labelBox(x0, x1, y, w, cfg) {
    * one level that is hardest to place. Clamped rather than dropped, because the tag is still the
    * name of a line that is on screen; it slides left until it fits, and only a tag wider than the
    * whole plot starts at zero. */
-  /* AND IT SITS A STEP TO THE RIGHT (21i, owner: plates should sit "more to the right ... of
-     where its currently"). A full move to the right end was tried and sent back long ago -
-     "the label daily POC is on the right side now, it is not like it was before" - so this is
-     the smaller ask: the plate keeps the line's START as its anchor but rests a step along the
-     dash, off the start cap, clamped so it can never run past the frame. */
-  const PLATE_NUDGE_X = 12;
+  /* AND IT SITS ON THE TIP (21m, owner: the label "isnt on the utter left edge of the dashed
+     line... it looks glitched"). 21i rested the plate a 12px step along the dash, off the start
+     cap - and a plate hovering a step away from the line's first pixel is exactly the
+     not-quite-attached look he was describing, so the step is gone: the plate's left edge is
+     the dash's left edge, whatever that edge is (wall, column, riding tip), clamped so it can
+     never run past the frame. */
+  const PLATE_NUDGE_X = 0;
   const bx = left ? Math.min(x1 - bw, Math.max(0, Math.min(x0, x1 - bw)) + PLATE_NUDGE_X)
     : x1 - bw;
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
@@ -441,7 +442,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * ends, so nothing jumps under the hand. */
     const plotRight = geom.plotW || geom.barsW;
     if (Number.isFinite(geom.lastX)) {
-      const overshoot = geom.lastX - plotRight;
+      /* THE FOLD KEYS ON THE BARS' RIGHT EDGE - where candles actually stop - not on the axis.
+         lastX is the newest candle's canvas x (gutter included, 21m), and the frame it can pass
+         or fall short of is gutter + barsW. Keying on plotW instead made every reading short by
+         exactly the width of the columns that happen to be switched on: the peel began a gutter
+         late in history, and a live chart sat permanently inside the future branch. */
+      const frameX = (Number.isFinite(geom.left) ? geom.left : 0) + geom.barsW;
+      const overshoot = geom.lastX - frameX;
       if (overshoot < 0) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));

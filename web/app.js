@@ -5308,10 +5308,16 @@ function draw() {
            pans into the future (the candle is still on screen, short of the frame). Markers.js
            reads the sign: positive folds the dash, negative stretches it from the candle to the
            axis with the plates docked at the frame. */
+        /* AND lastX IS CANVAS-X, GUTTER INCLUDED (21m). It went out as barsW + overshoot*bw -
+           measured from the bars' left edge - while markers.js folds against the bars' RIGHT
+           edge and the axis, both counted from the window's left wall. With the CPL gutter on,
+           every comparison was off by that gutter: the peel started a gutter late, the ride a
+           few bars early, and at live the chart sat ~190px inside the "future" branch. The
+           candle's true x = gutter + bars + overshoot. */
         const OVERSHOOT_BARS = S.vp.right == null
           ? 0
           : (SRC.length - 1) - S.vp.right;
-        const lastX = barsW + OVERSHOOT_BARS * bw;
+        const lastX = (geomBase.left ?? 0) + barsW + OVERSHOOT_BARS * bw;
         markerTags = MRK.drawMarkers(ctx, levels,
           { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
@@ -7391,8 +7397,8 @@ let vpTrace = { why: '', at: 0, from: null, to: null };
 
 /* A read-only viewport peek next to the trace, for the same reason the trace exists: when "the
    chart pulled me back" gets reported, the first question is what right/count/total actually
-   were, and a screenshot cannot answer it. */
-globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count, total: S.bars.length });
+   were, and a screenshot cannot answer it. See the camera snapshot further down - ONE
+   definition, or the second silently shadows the first and the field probe loses `total`. */
 /* The TPO row ladder in force, for the harness that asks how often it moves during a zoom. Every
    move re-buckets every session, so "how many times did this change over twenty notches" is the
    measurement behind "it feels glitchy when I zoom" - see tools/_tporung.mjs. */
@@ -7404,8 +7410,10 @@ globalThis.__tpoRung = () => S.tpoAutoMult || 0;
  * position, which is what a test measuring a MOVE needs - the trace says where it jumped to, and
  * a glide is the frames in between. Screenshotting the canvas cannot see them: one capture costs
  * more than the whole 190ms move. Two lines, no behaviour, and it is the difference between a
- * camera whose feel is asserted and one whose feel is asserted about. */
-globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count });
+ * camera whose feel is asserted and one whose feel is asserted about. Carries `total` too:
+ * "how far past the last bar am I" is the first question about any future position, and the
+ * probe that needed it had to ask twice while a second definition shadowed this one. */
+globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count, total: S.bars.length });
 
 function setRight(value, why) {
   const from = S.vp.right;

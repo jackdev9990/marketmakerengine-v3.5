@@ -1,3 +1,35 @@
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.13: plates ON the dash tip, fold keyed at the real frame, future scroll verified unbounded)
+
+Owner: labels "isnt on the utter left edge of the dashed line... looks glitched" + "the dextend
+effect isnt 100% yet" + "it stops me at the last candle so i cant go into 2027... remove the
+invisible border". LIVE on both hosts (app.js?v=20260919e, __REL cv, markers.js), pushed.
+Earlier today: 21k.12 column handles (1c47f86), 21k.8-11 revert/splash/caption/gate/Bing.
+
+# 21k.13 - markers/pan polish
+- PLATES ON THE TIP (web/lib/markers.js): PLATE_NUDGE_X 12 -> 0. 21i's "a step to the right"
+  read as a plate floating off the line's first pixel; now the plate's left edge IS the dash's
+  left edge (wall, column, or riding tip). Visual: _mrk/r21m-plates.png (dVAH flush).
+- FOLD KEYED AT THE REAL FRAME (markers.js + web/app.js): lastX went out as barsW + overshoot*bw
+  (bars-space) but markers folded it against plotW (canvas-space) - off by exactly the CPL+CPR
+  widths when columns are on: peel started a gutter late, live sat ~190px inside the "future"
+  branch. Now app.js sends the candle's TRUE canvas x ((geomBase.left??0)+barsW+OVERSHOOT_BARS*bw)
+  and markers.js keys on frameX = gutter + barsW. CHK20X PASS ("peeling, shorter than live" +
+  "deep history: fully retracted at the frame").
+- FUTURE SCROLL VERIFIED UNBOUNDED (no code change): OVERSCROLL=Infinity went live 13:21 today
+  (21k.5); his wall was the stale in-app session - the wrapper keeps the old page until restart.
+  Probe (tools/_chk21m-pan.mjs): zoomed to count 438, dragged 1400px, overshoot +466.7 bars past
+  the last candle, held 10s, no snap-back, 0 errors. Tell owner: RESTART THE APP (or reload the
+  page) and the border is gone.
+- __vp duplicate fixed (app.js): a second globalThis.__vp definition shadowed the first and
+  dropped `total`; now one definition carrying right/count/total (broke field probes).
+- New tools: _chk21m-pan.mjs (future-pan wall probe + future-field shot), _shot21m-plates.mjs
+  (plate-flush shot). Shots: _mrk/r21m-future.png, _mrk/r21m-plates.png.
+- STAMPS: __REL cu->cv, app.js?v=20260919e. Both hosts curl-verified (chart.html stamp, markers
+  SITS ON THE TIP, app.js GUTTER INCLUDED). Gates: node --check x2, CHK20X PASS.
+- CARRY-OVERS: code-signing cert awaiting OWNER PURCHASE; aggBook BAND + panel.css\r uncommitted;
+  F11/Esc kiosk quirk; grey-vs-amber update text one-liner if he wants it.
+
+
 ﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.12: CPR/CPL handles in pane-seam grammar + flush columns)
 
 Owner: 'cpr and cpl should have handles on them to adjust size... not the same as i have on the
