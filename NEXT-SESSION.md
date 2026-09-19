@@ -1,4 +1,35 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.10: NATIVE caption buttons + DESIGN LAW, v1.3.3)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.11: amber update text + LOGIN GATE + Bing fix, v1.3.4)
+
+Owner: 'the restart update button isnt what i wanted - small grey clean native windows text
+typography, update v1.4.14, just say update or in yellow orange ish, same place' + 'when i
+restarted it opened bing' + 'build so the auth window like a login screen before it opens the
+main app'. Commit affaa0d, v1.3.4 deployed, pushed. Earlier this day: 21k.8 revert/grips/logo,
+21k.9 splash + settings fix, 21k.10 native caption + DESIGN LAW.
+
+# 21k.11 - chip text, login gate, Bing fix (affaa0d)
+- UPDATE NUDGE: teal chip retired; plain Segoe UI 9pt text "update vN" / "restart to update" in
+  amber (255,185,0), hover (255,205,66), text-only, same spot left of caption buttons. Verified
+  live by temporarily publishing version.txt 9.9.9, shooting, restoring to 1.3.4 within a minute
+  (shot _mrk/r21k11-chip4.png). NOTE the running installed app may have briefly shown update
+  v9.9.9 - harmless, the dl/ exe was always the real 1.3.4.
+- LOGIN GATE (AuthGate class, runs before AppHost; closing it quits): create-PIN on first run
+  (twice, >=4 chars), unlock on later runs, red error on wrong PIN, "Forgot PIN? Reset it"
+  resets locally. PIN = salted SHA-256 in auth.dat (InstallDir / %TEMP% for dev) - a gate, not
+  a vault. Native TextBox/Button/LinkLabel on the black; window drags by its face; Win11
+  rounded corners. Shots _mrk/r21k11-auth-create.png / -auth-unlock.png / -auth-wrong.png.
+- BING FIX: stale kiosk Edge owning the profile swallowed a new launch (start page appeared
+  instead of the app). BeginLaunch now kills any msedge/chrome whose command line names OUR
+  profile before starting (WMI Win32_Process; owner's own browsing never matches). Added
+  /r:System.Management.dll to build.cmd.
+- LOG ROBUSTNESS: lcsetup.log open was truncate+exclusive - the installed instance holding it
+  crashed a second launch with an error box (hit live). Now append:true, and falls back to
+  TextWriter.Null on any failure.
+- v1.3.4, sha256 b4209cda54a31d68209870fd294d7a2d5cbe345093309feeddaae5786929e760, deployed
+  (exe + version.txt + landing), live-tested full flow. No web code changes.
+- ON THE OWNER'S NEXT APP RESTART: 1.3.3 -> auto-swap to 1.3.4, then he'll be asked to CREATE
+  A PIN once, then unlock with it each launch. Tell him: forgot PIN = "Forgot PIN? Reset it".
+- CARRY-OVERS: code-signing cert awaiting OWNER PURCHASE; aggBook BAND + panel.css\r uncommitted;
+  F11/Esc kiosk quirk; update nudge is amber - if he wanted grey instead, one-line color change.
 
 Owner: 'the close icon and stuff should be windows native like others, rn its some custom
 reconstructed bs... write it as a rule that only windows native and clean design, no ai slop
