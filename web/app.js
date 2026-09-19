@@ -4391,10 +4391,11 @@ function draw() {
   lastVpSig = vpSig;
   /* THE LIVE FLOW'S LANE, in absolute plot coordinates.
    *
-   * The empty space is not beside the last candle - it is at the far right, PAST the volume
-   * profile and the CPR column, because that is the order the columns are laid out in. A flow
-   * clipped to the bar area therefore had two pixels to live in and drew nothing at all. */
-  const flowLo = cplW + barsW + profW + cprW;
+   * The empty space is not beside the last candle - it sits between the composite profile and
+   * the CPR column, because that is the order the columns are laid out in: candles, profile,
+   * the breathing lane, and CPR parked against the right wall. A flow clipped to the bar area
+   * therefore had two pixels to live in and drew nothing at all. */
+  const flowLo = cplW + barsW + profW;
   /* ONE FRAME, ONE LIST OF LABEL BOXES.
    *
    * Each overlay used to declutter against its OWN captions and nothing else, so a level tag and
@@ -4410,7 +4411,7 @@ function draw() {
   /* Cleared every frame: the liquidation layer fills it while it draws, and a key left over from
      the frame before is a legend for an overlay that has since been switched off. */
   S.rektSizeKey = null;
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW, reserved, hits: markHits, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
+  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW - cprW, reserved, hits: markHits, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
   /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
      the composite profile and CPR column to their right. Every hit test, drag and zoom outside
@@ -4910,7 +4911,7 @@ function draw() {
         () => PRO.volumeProfile(bars, {
           valueAreaPct: cfg('va.vaPerc') / 100, tickSize: tick, mode: 'volume',
         }));
-      drawSideProfile(ctx, prof, { ...geomBase, gutterX: barsW, gutterW: profW }, {
+      drawSideProfile(ctx, prof, { ...geomBase, gutterX: cplW + barsW, gutterW: profW }, {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
@@ -4931,19 +4932,34 @@ function draw() {
   if (cprW > 0) {
     try {
       const ccfg = CPR.buildCprConfig(cfg, fontStack(cfg('chart.font')));
-      const cgeom = { ...geomBase, gutterX: cplW + barsW + profW, gutterW: cprW };
-      if (ccfg.period === 'Live DOM') {
-        // no book yet - a connecting feed shows the traded profile rather than an empty column
-        /* domVenueTick: the ladder bins 1:1 with the venue's own minimum tick, like the reference */
-        if (S.book) CPR.drawDom(ctx, S.book, cgeom, { ...ccfg, domVenueTick: exchangeTick() });
-        else {
-          const prof = CPR.cprProfile(bars, { ...ccfg, period: 'Visible range' }, 0);
+      /* PARKED ON THE WALL (owner: the column "should sit more to the right side on the wall
+         frame side"): the CPR's right edge is the plot's right edge, so its seam - the handle
+         x published in S.colEdges - is also its true drawn edge. The old parking spot sat
+         edgePad short of the wall (the breathing lane lay to its RIGHT), so the handle floated
+         up to two hundred pixels away from the column it resized, dragged the chart while the
+         column barely seemed to move, and every adjustment read as glitched. */
+      const cgeom = { ...geomBase, gutterX: plotW - cprW, gutterW: cprW };
+      /* NOTHING CROSSES THE SEAM: per-frame insurance. Mid-drag fractional geometry can put a
+         row or the period candle a half-pixel past the boundary, and the owner saw exactly
+         that as "red and blue candles sticking out" while adjusting. */
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotW - cprW, 0, cprW, geomBase.clipBottom);
+      ctx.clip();
+      try {
+        if (ccfg.period === 'Live DOM') {
+          // no book yet - a connecting feed shows the traded profile rather than an empty column
+          /* domVenueTick: the ladder bins 1:1 with the venue's own minimum tick, like the reference */
+          if (S.book) CPR.drawDom(ctx, S.book, cgeom, { ...ccfg, domVenueTick: exchangeTick() });
+          else {
+            const prof = CPR.cprProfile(bars, { ...ccfg, period: 'Visible range' }, 0);
+            if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
+          }
+        } else {
+          const prof = CPR.cprProfile(bars, ccfg, sessionName());
           if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
         }
-      } else {
-        const prof = CPR.cprProfile(bars, ccfg, sessionName());
-        if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
-      }
+      } finally { ctx.restore(); }
     } catch (e) { overlayError('CPR', e); }
   }
 
@@ -6521,10 +6537,9 @@ function draw() {
      The CPL/CPR width drags were shipped twice and reported unfindable twice - three times now,
      21k.6: "can u fix the cpr and cpl they should be able to stretch and adjust it like the
      other indicators". The drag WORKS (probe _chkcols21k6 proves the edges move); what fails is
-     the finding: an invisible strip you learn about by luck is not a control. So the grip pill
-     is now ALWAYS drawn on each column edge - plainly visible at rest (0.55), the full hairline
-     and bright pill only while the pointer is on it or it is being carried - the way a real
-     splitter looks before you reach it. Drawn HERE, at the end of the frame, so nothing painted
+     the finding: an invisible strip you learn about by luck is not a control. So each column
+     edge now wears the pane-seam grammar, permanently visible: the rule at rest, the band and
+     the bright rule under the hand. Drawn HERE, at the end of the frame, so nothing painted
      earlier - the side profile, the clusters, the candles - can bury it again. */
   if (S.colEdges) {
     for (const side of ['cpl', 'cpr']) {
@@ -6534,12 +6549,11 @@ function draw() {
       const hot = carrying
         || (S.colSeamX != null && !colDrag && Math.abs(S.colSeamX - seam) <= COL_SEAM_PX);
       const cdpr = geomBase.dpr || 1;
-      const gy = Math.round(geomBase.clipBottom / 2);
-      /* THE PANE-SEAM GRAMMAR, turned 90 degrees - the owner compared the two directly ("same
-         as the oi or cvd indicator"): a permanent divider rule ON the edge where column meets
-         candles, a seven-pixel band that lights across the full column height under the hand,
-         and the grip pill on the rule itself. Before this the edge only spoke on hover, and a
-         boundary you cannot see is a boundary the chart does not have. */
+      /* THE PANE-SEAM GRAMMAR, turned 90 degrees, MINUS THE GRIP (owner: the handle should be
+         "square just a line like the volume indicator handle adjuster, same size"): exactly the
+         two elements the volume pane's splitter wears - a two-pixel rule on the boundary and a
+         seven-pixel hover band across the full column height - and nothing else. The grip pill
+         read as a different control with different rules; a seam is a seam in any orientation. */
       const band = crispStroke(seam, cdpr, 7);
       if (hot) {
         ctx.fillStyle = 'rgba(228,233,240,0.1)';
@@ -6548,15 +6562,6 @@ function draw() {
       const rule = crispStroke(seam, cdpr, 2);
       ctx.fillStyle = hot ? PALETTE.inkDim : PALETTE.line;
       ctx.fillRect(rule.pos - rule.width / 2, 0, rule.width, geomBase.clipBottom);
-      /* the grip: a small pill at the pane's vertical middle, the shape every splitter speaks -
-         visible at rest (0.55, not furniture-dim any more - three "it can't be resized" reports
-         say a shy affordance is the same as none), bright under the hand so it reads as live. */
-      const grip = crispStroke(seam, cdpr, 7);
-      ctx.fillStyle = hot ? 'rgba(148,163,184,0.95)' : 'rgba(148,163,184,0.55)';
-      ctx.fillRect(grip.pos - grip.width / 2, gy - 17, grip.width, 34);
-      const core = crispStroke(seam, cdpr, 1);
-      ctx.fillStyle = hot ? 'rgba(15,20,28,0.9)' : 'rgba(15,20,28,0.55)';
-      ctx.fillRect(core.pos - core.width / 2, gy - 17, core.width, 34);
     }
   }
 
