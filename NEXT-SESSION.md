@@ -2939,6 +2939,54 @@ says watermark so i can remove the watermark BTCUSD bYBIT easier thanks."
   next app start; no reinstall.
 
 
+
+## ===== SESSION WRAP 2026-09-19 (21k.23-25) — READ THIS FIRST NEXT TIME =====
+
+Owner left for the day; new chat will start with "work on liquiditycharts". State:
+
+- **Everything in this wrap is COMMITTED, PUSHED (GitHub main @ 9943fac) and LIVE**
+  (site liquiditycharts.xyz + app.liquiditycharts.xyz; installed app on the owner's
+  PC is already v1.4.4 with the typing fix, running).
+- Shipped today, newest last:
+  1. **21k.23** price decimals — five-figure symbols read whole (BTC 80,955), user pick
+     in Settings → Last price ("Price label decimals", Auto/0-8).
+  2. **21k.24 v1.4.4** — kiosk typing fix (tick size + settings search dead = WS_CHILD
+     focus loss; AttachThreadInput + SetFocus + WndProc key forwarding). Site serves
+     LiquidityCharts-Setup-1.4.4.exe; version.txt bumped → other installs self-update
+     via the chip.
+  3. **21k.25** — right-click → Show → **Watermark** (first row) toggles the
+     BTCUSD/Bybit ghost; persists.
+- Wait — one detail if continuing any of these: stamps currently app.js?v=20260919h;
+  menu.js and settings-exo.js are imported UNVERSIONED (etag) — no stamp needed for
+  lib-only edits; bump chart.html only when app.js/chart.html change.
+
+### Owner's open items (his words/asks, do NOT start unprompted except where noted)
+1. **Code-signing cert** — owner must buy (Azure Trusted Signing ~$9.99/mo advised).
+   Then: uncomment signtool line in build.cmd (sign BEFORE sha256), rebuild, upload.
+2. **Exocharts 1:1 chart pass** — blocked on owner saving an Exo screenshot to disk
+   and giving the path (chat paste needs a vision model his Z.ai Lite plan lacks).
+3. **"Sexier" landing page pass** — after he explicitly blesses the current
+   competitor-style structure. Do not redesign unbidden.
+4. **Candle colour call** — teal (current) vs kit `#00C752`/`#FF6C52`. ASK, don't pick.
+5. **Indicator-settings row/field pass** (21k.14 carry-over) — tighten the settings
+   rows; owner hinted, never green-lit details.
+6. **PIN** — currently OFF (`REQUIRE_PIN = false`, AuthGate intact). Re-enable only
+   when he asks.
+7. **MS Defender/SmartScreen false positive** — owner deferred the filesubmission;
+   remind once when he's back, then drop.
+8. Icon-cache note: if his taskbar/desktop icon ever looks stale after an update:
+   unpin/re-pin or restart Explorer.
+
+### New-session pickup protocol
+- Say "work on liquiditycharts" → read repo `AGENTS.md` (design law + session
+  protocol) → tail of this file (three 21k.23/24/25 entries above + this wrap) →
+  workspace MEMORY.md top entry (2026-09-19). Then ask what's first from the list.
+- Repo noise still present, DO NOT commit blindly: `src/live/aggBook.ts` modified,
+  `web/panel.css\r` deleted, stray `tmp-commitmsg.txt`, `deploy/win-setup/_mkico.ps1`,
+  `tools/_chipshot.ps1`, `tools/_chk21e.mjs`, old `LiquidityCharts-Setup-1.4.3.exe`.
+- Deploy recipe + PS/git gotchas: see the 21k.23/24 entries above and AGENTS.md.
+
+
   than the pipe.
 
 
