@@ -1,4 +1,31 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-20 (21k.21: TASKBAR ICON FIXED - PNG-frame ICO was the weird-squares bug, v1.4.3)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-20 (21k.22: CPR/CPL ARE TRUE OVERLAYS - resizing never moves the chart)
+
+Owner: 'when i adjust cpr or cpl it should move the chart only like a overlay so dont make it
+move the chart like it currently is doing... it should be able to move cpr without it moving
+the chart'. Deployed, gates + live drag probe verified.
+
+# 21k.22 - overlay columns
+- GEOMETRY: barsW = plotW - profW - edgePad (cplW/cprW no longer subtract from the bar
+  budget). barX drops the cplW offset - candles span [0, barsW). geomBase.left = 0,
+  S.plot = { left: 0, width: barsW }. flow lane: flowLo = barsW + profW, flowHi stays
+  plotW - cprW. liqmap ladderW = plotW - profW. side profile gutterX = barsW.
+- CPR stays parked on the wall: gutterX = plotW - cprW, colEdges.cpr = plotW - cprW;
+  CPL hugs the left wall at [0, cplW); colEdges.cpl = cplW. Both are overlays with their
+  opaque gutter backgrounds - resizing covers/reveals chart, the chart itself CANNOT move:
+  barsW no longer references cprW/cplW and barX no longer references cplW.
+- 6 straggler boundaries 'cplW + barsW' -> 'barsW' (culls, chip x, label clamps).
+- markers.js frameX needed NO change: geom.left published as 0 makes frameX = barsW.
+- VERIFIED: node --check; _chkcols21k6 (cpl 90, cpr 1464->1514->1354 on drags, 0 errors);
+  _chk21m-pan (+410 bars, no snap-back); live overlay drag probe _shot21q-overlay.mjs:
+  CPR +120 -> colEdges.cpr 1464->1344 exactly, 0 errors, screenshot r21q-overlay.png shows
+  the wider CPR overlaying the chart while candles keep scale/position.
+- SIDE EFFECTS: chart gained ~cplW+cprW px of candle space (one-time rescale/shift on first
+  load after deploy - expected); wide CPR now COVERS the right-most candles instead of
+  squeezing them (that is what overlay means); liqmap ladder can extend under CPR.
+- NEXT: owner blessing + Exocharts screenshot pass; sexier site pass; candle colour call;
+  indicator-settings pass; PIN return criteria; cert purchase; MS FP submission (owner).
+
+# liquiditycharts.xyz - where things stand, 2026-09-20 (21k.21: TASKBAR ICON FIXED - PNG-frame ICO was the weird-squares bug, v1.4.3)
 
 Owner: 'still got the old logo in the lower thingy and when i hover on it its weird squares
 logos instead of the new logo... like tab on windows'. TWO stacked causes: (1) AppHost/AuthGate

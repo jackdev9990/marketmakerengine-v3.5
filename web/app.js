@@ -4291,7 +4291,13 @@ function draw() {
   const edgePad = atLiveEdge
     ? Math.max(Math.min(edgeWant, plotW * (PHONE ? 0.06 : 0.4)), flowLane)
     : 0;
-  const barsW = plotW - profW - cprW - cplW - edgePad;
+  /* OVERLAY COLUMNS (owner: "adjust cpr... without it moving the chart - it should be able to
+     move cpr without it moving the chart"): the CPL and CPR widths take NOTHING from the bar
+     budget. The candles own [0, plotW) and the columns are overlays pinned to the walls on top
+     of them - resizing a column slides the column, never rescales or shifts the chart. The
+     composite profile stays a real reserved column and edgePad keeps the newest candle clear
+     of it. */
+  const barsW = plotW - profW - edgePad;
   /* THE PANE CHANGED SIZE, SO THE VIEW HOLDS ITS BAR WIDTH AND CHANGES ITS COUNT.
    *
    * Not a zoom: nothing was asked for. A window resize, a split divider dragged, a side column
@@ -4314,7 +4320,7 @@ function draw() {
      flip of this remainder cancel exactly, so motion stays pixel-continuous across the boundary. */
   const panFrac = S.vp.right == null ? 0 : S.vp.right - Math.round(S.vp.right);
   const panOff = panFrac * bw;
-  const barX = (i) => cplW + i * bw + bw / 2 - panOff;
+  const barX = (i) => i * bw + bw / 2 - panOff;
   /* Place a timestamp on the x axis: find its bar, then interpolate inside it. Trades land
      between bar boundaries, and rounding them to the bar centre would stack every print of a
      minute into one column. */
@@ -4395,7 +4401,7 @@ function draw() {
    * the CPR column, because that is the order the columns are laid out in: candles, profile,
    * the breathing lane, and CPR parked against the right wall. A flow clipped to the bar area
    * therefore had two pixels to live in and drew nothing at all. */
-  const flowLo = cplW + barsW + profW;
+  const flowLo = barsW + profW;
   /* ONE FRAME, ONE LIST OF LABEL BOXES.
    *
    * Each overlay used to declutter against its OWN captions and nothing else, so a level tag and
@@ -4411,16 +4417,12 @@ function draw() {
   /* Cleared every frame: the liquidation layer fills it while it draws, and a key left over from
      the frame before is a legend for an overlay that has since been switched off. */
   S.rektSizeKey = null;
-  const geomBase = { plotW, barsW, left: cplW, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW - cprW, reserved, hits: markHits, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
+  const geomBase = { plotW, barsW, left: 0, yOf, barX, barW: bw, tick, clipTop: 0, clipBottom: L.price.h, xOfTime, xOfPrint, flowLo, flowHi: plotW - cprW, reserved, hits: markHits, dpr: Math.min(2, devicePixelRatio || 1), crisp: still };
 
-  /* The bars occupy [cplW, cplW + barsW), NOT the whole plot: the CPL gutter is to their left and
-     the composite profile and CPR column to their right. Every hit test, drag and zoom outside
-     this function measured against the full plot width instead, so the bar under the cursor was
-     off by the gutters and by a scaled bar width - the error growing across the screen. That is
-     one root cause for three separate complaints: the crosshair reading the wrong bar, dragging
-     not tracking the hand, and zoom landing somewhere other than where you pointed. Published
-     here rather than recomputed there, so the two can never drift again. */
-  S.plot = { left: cplW, width: barsW };
+  /* The bars occupy [0, barsW): the columns are overlays on top of them now, so every hit
+     test, drag and zoom measures the full bar area. Published here rather than recomputed
+     there, so the two can never drift again. */
+  S.plot = { left: 0, width: barsW };
   S.colEdges = {
     cpl: cplW > 0 ? cplW : null,
     cpr: cprW > 0 ? plotW - cprW : null,
@@ -4764,7 +4766,7 @@ function draw() {
          centre, or on a footprint the gridline for 13:00 runs down the middle of that bar's
          CELLS while the candle it labels stands half a slot to its left. */
       const x = Math.round(anchorX(t.index)) + 0.5;
-      if (x > cplW + barsW) continue;
+      if (x > barsW) continue;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, L.timeY);
@@ -4827,7 +4829,7 @@ function draw() {
     /* The BLOCK is centred, not the first line: with the venue underneath, centring line one
        leaves the pair sitting low. */
     const top = L.price.h / 2 - (cap + gap + sub) / 2;
-    const cx = snap(cplW + barsW / 2);
+    const cx = snap(barsW / 2);
     ctx.textAlign = 'center';
     ctx.fillText(line1, cx, snap(top + cap));
     /* Right edge of the symbol, which is where the reference hangs the venue. */
@@ -4911,7 +4913,7 @@ function draw() {
         () => PRO.volumeProfile(bars, {
           valueAreaPct: cfg('va.vaPerc') / 100, tickSize: tick, mode: 'volume',
         }));
-      drawSideProfile(ctx, prof, { ...geomBase, gutterX: cplW + barsW, gutterW: profW }, {
+      drawSideProfile(ctx, prof, { ...geomBase, gutterX: barsW, gutterW: profW }, {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
@@ -6120,7 +6122,7 @@ function draw() {
       /* The bar's ANCHOR, same as the price pane's pass above and the label below - the line, the
          candle it crosses and the timestamp under it are one object in three places. */
       const x = Math.round(anchorX(t.index)) + 0.5;
-      if (x > cplW + barsW) continue;
+      if (x > barsW) continue;
       for (const pane of L.list) {
         ctx.beginPath();
         ctx.moveTo(x, pane.y);
@@ -6503,10 +6505,10 @@ function draw() {
        frame (the future slots), and the nudge would drag the nearest of them back ONTO the frame
        and stack it on the last real one. A tick that starts beyond the frame is simply skipped -
        it reappears on its own boundary as the view scrolls towards it. */
-    if (x - half > cplW + barsW - 2) continue;
+    if (x - half > barsW - 2) continue;
     let lx = x;
     if (lx - half < cplW + 2) lx = cplW + 2 + half;
-    if (lx + half > cplW + barsW - 2) lx = cplW + barsW - 2 - half;
+    if (lx + half > barsW - 2) lx = barsW - 2 - half;
     if (gapXs.some((gx) => Math.abs(gx - lx) < half + 9)) continue;
     /* Against EVERY label already placed, not just the previous one: the ticks arrive in order
        and a nudge can still walk one back into a neighbour it did not start beside. */
@@ -6773,7 +6775,7 @@ function draw() {
        for a price ladder: it left a gap between the levels and the scale they are read against.
        The right-hand columns are still subtracted, because a profile docked there is a real
        object; the edge pad is not. */
-    const ladderW = plotW - profW - cprW - cplW;
+    const ladderW = plotW - profW;
     const geom = { yOf, plotW: ladderW, priceH: L.price.h, priceLo: S.vp.priceLo, priceHi: S.vp.priceHi };
     const opts = {
       width: cfg('liqmap.width'),
