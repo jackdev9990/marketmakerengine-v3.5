@@ -1,4 +1,29 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.8: automarkers REVERTED to 21i + grips unmissable + v1.3.1 strip logo)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.9: SPLASH SCREEN + settings survive exit, v1.3.2)
+
+Owner round 21k.9: 'is this a web inside an app... exocharts has a loading screen first then
+opens the software, can u do that' + 'it doesnt save my settings when i exit the app and restart
+it'. Commit c09c682, v1.3.2 deployed (exe + version.txt + landing, md5-verified), pushed.
+Prior this session: 21k.8 (84f5a59) - automarkers reverted to 21i, CPR/CPL grips unmissable,
+v1.3.1 strip logo; white-strip scare = he was looking at an old 1.2.0 Edge window.
+
+# 21k.9 - splash + graceful shutdown (c09c682)
+- SPLASH: AppHost paints big 4x candle logo + "liquiditycharts" + animated "starting up..." +
+  version while the browser boots; 400ms timer ticks dots until Adopt. KEY: the browser window is
+  now HELD OFFSCREEN until the page renders - after FindBrowserWindow, poll GetWindowText until
+  the page <title> ("liquidity...") shows, +1200ms paint beat, then SetParent. Chart appears
+  fully formed; no black flash. Shot _mrk/r21k9-splash3-crop.png. DrawLogo(g, x, mid, scale).
+- SETTINGS FIX: root cause of lost settings = OnFormClosed taskkill /T /F on Edge; localStorage
+  is only guaranteed on disk after a CLEAN Chromium shutdown. Now: PostMessage WM_CLOSE to the
+  browser, background WaitForExit(6000), taskkill only as backup. VERIFIED: WM_CLOSE to host ->
+  dedicated-profile Edge exits by itself (msedge 12->5, remainder = owner's own browsing),
+  LevelDB clean (LOG.old rotated). browser-profile in InstallDir was never deleted - the flush
+  was the problem. NOTE: exit now takes up to ~6s worst case before the process fully goes away.
+- APP MODEL (answered to owner): site in a borderless Edge/Chrome window + our frame - the
+  Discord/Slack/Teams model; exocharts is native Java, splash is the native-feel fix.
+- v1.3.2, sha256 03ca587f6b6bb10fba66c768d54da4d82226c731162e380f7e6db32a9a7f8b7a. Live-tested:
+  splash shot, rendered adoption, graceful close x2, no stray processes. No web changes this round.
+- CARRY-OVERS: code-signing cert still awaiting OWNER PURCHASE (then ~10 min wiring + copy fixes);
+  aggBook BAND 0.05->0.03 + panel.css\r deletion uncommitted; F11/Esc kiosk quirk remains.
 
 Owner round 21k.8: 'automarkers are fucked completely, revert to the old ones the ones that
 worked' + 'u didnt fix cpr and cpl' + 'the strip is white, i said black, it should carry the
