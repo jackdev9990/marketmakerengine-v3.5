@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liquidity Charts - footprint orderflow charts</title>
 <meta name="description" content="Footprint charts for crypto perps. Bybit, Bitget, Binance, Hyperliquid. Windows app or browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101620'/%3E%3Crect x='14' y='26' width='9' height='24' rx='2' fill='%2326a69a'/%3E%3Crect x='30' y='16' width='9' height='28' rx='2' fill='%23ef5350'/%3E%3Crect x='44' y='30' width='9' height='20' rx='2' fill='%2326a69a'/%3E%3Crect x='10' y='44' width='44' height='2' fill='%23d0a05a'/%3E%3C/svg%3E">
+<link rel="icon" href="/img/mark-for-dark-ui.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&display=swap" rel="stylesheet">
+<meta property="og:title" content="Liquidity Charts - footprint orderflow charts">
+<meta property="og:description" content="Bid × ask in every candle. Footprint charts for crypto perps - Windows app or browser.">
+<meta property="og:image" content="/img/og-image-1200x630.png">
 <style>
   /* No cards, no tags, no gradients: a spec sheet in hairline rows and a changelog.
      Same family as the app - near-black, one teal accent. */
@@ -23,8 +29,15 @@
   a { color: inherit; }
   .wrap { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
   .bar { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
-  .bar .mark { width: 30px; height: 30px; border-radius: 8px; flex: 0 0 auto; }
-  .bar b { font-size: 15px; font-weight: 600; }
+  /* THE LOCKUP, per brand kit: mark left, word right, gap 0.72em, mark 36px in the navbar,
+     word in Bricolage Grotesque 500 at ~38% of mark height, -0.02em, snow on dark. */
+  .logo { display: flex; align-items: center; gap: 0.72em; text-decoration: none; }
+  .logo .logo-mark { height: 36px; width: auto; flex: 0 0 auto; }
+  .logo .logo-word {
+    font-family: "Bricolage Grotesque", Inter, system-ui, sans-serif;
+    font-weight: 500; font-size: 1.35rem; letter-spacing: -0.02em; line-height: 1;
+    color: #F3F5F7;
+  }
   .bar .spacer { flex: 1; }
   .bar a.quiet { color: var(--dim); text-decoration: none; font-size: 14px; padding: 6px 10px; border-radius: 8px; }
   .bar a.quiet:hover { color: var(--ink); background: var(--panel); }
@@ -84,8 +97,10 @@
 <body>
 <div class="wrap">
   <nav class="bar">
-    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#101620"/><rect x="14" y="26" width="9" height="24" rx="2" fill="#26a69a"/><rect x="30" y="16" width="9" height="28" rx="2" fill="#ef5350"/><rect x="44" y="30" width="9" height="20" rx="2" fill="#26a69a"/><rect x="10" y="44" width="44" height="2" fill="#d0a05a"/></svg>
-    <b>Liquidity Charts</b>
+    <a class="logo" href="/">
+      <img class="logo-mark" src="/img/mark-for-dark-ui.svg" alt="">
+      <span class="logo-word">Liquiditycharts</span>
+    </a>
     <span class="spacer"></span>
     <a class="quiet" href="manual.html">Manual</a>
     <a class="quiet" href="#contact">Contact</a>
@@ -126,9 +141,9 @@
   <section id="download">
     <h2><span class="idx">02</span>Download</h2>
     <p><a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">LiquidityCharts-Setup.exe</a></p>
-    <p class="note" style="margin:14px 0 2px">v1.3.5 &middot; Windows 10/11 &middot; no admin &middot; auto-updates</p>
+    <p class="note" style="margin:14px 0 2px">v1.3.6 &middot; Windows 10/11 &middot; no admin &middot; auto-updates</p>
     <p class="note" style="margin:0 0 16px">SHA-256:
-    <span class="mono" style="overflow-wrap:anywhere">4fbb7373587dc70253c4a2fb1988fcf4e03da1e78958aa792140276fc68e0048</span></p>
+    <span class="mono" style="overflow-wrap:anywhere">3659d3af734aa2a215c07584899ca6b43c686491802643aa53f7127c8b2302d1</span></p>
     <ol class="steps">
       <li>Run the exe. SmartScreen: <b>More info &rarr; Run anyway</b> (not signed yet).</li>
       <li>Install. Shortcut goes on your desktop.</li>

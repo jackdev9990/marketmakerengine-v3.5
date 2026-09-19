@@ -15,7 +15,7 @@ set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
 
 "%CSC%" /nologo /target:winexe /out:LiquidityCharts-Setup.exe /win32icon:app.ico ^
-  /r:System.dll /r:System.Core.dll /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll Setup.cs
+  /r:System.dll /r:System.Core.dll /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /res:BricolageGrotesque-Medium.ttf,lc.bricolage.ttf Setup.cs
 if errorlevel 1 ( echo BUILD FAILED & exit /b 1 )
 
 rem version.txt next to the exe: what installed launchers poll to self-update.

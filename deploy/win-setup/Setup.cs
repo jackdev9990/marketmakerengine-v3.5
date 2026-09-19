@@ -36,8 +36,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.3.5.0")]
-[assembly: AssemblyFileVersion("1.3.5.0")]
+[assembly: AssemblyVersion("1.3.6.0")]
+[assembly: AssemblyFileVersion("1.3.6.0")]
 
 class Setup
 {
@@ -48,7 +48,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.3.5";
+    public const string APP_VERSION = "1.3.6";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -782,14 +782,16 @@ class Setup
                be - he wants quieter). The system title is Segoe UI 9pt REGULAR on the caption
                height; ours was Semibold 9.75 on a 38px bar and read as a banner. The mark scales
                down with it so the row keeps one optical size. */
-            using (var f = new Font("Segoe UI", 9f))
+            Font titleFont = BrandFont(); bool ownedTf = titleFont == null;
+            if (ownedTf) titleFont = new Font("Segoe UI", 9f);
             {
-                var sz = TextRenderer.MeasureText(title, f);
-                float logoW = 21 * dpiS, gap = 8 * dpiS;
+                var sz = TextRenderer.MeasureText(title, titleFont);
+                float logoW = 18 * dpiS, gap = 8 * dpiS;
                 float x0 = (ClientSize.Width - (logoW + gap + sz.Width)) / 2f;
                 DrawLogo(g, x0, BAR_H / 2f, 0.85f * dpiS);
-                TextRenderer.DrawText(g, title, f, new Point((int)(x0 + logoW + gap), (int)((BAR_H - sz.Height) / 2f)), INK);
+                TextRenderer.DrawText(g, title, titleFont, new Point((int)(x0 + logoW + gap), (int)((BAR_H - sz.Height) / 2f)), INK);
             }
+            if (ownedTf) titleFont.Dispose();
 
             // the splash (only until the browser is adopted - the child then covers this area)
             if (child == IntPtr.Zero)
@@ -851,23 +853,100 @@ class Setup
             }
         }
 
-        /* The mark from the site favicon: three candles (up, down, up) with wicks - teal + red,
-           the same two colors the chart prints. (x, mid) = left edge + vertical centre of the
-           mark, s = scale (1f on the strip, 4f on the splash). */
+        /* THE BRAND MARK, verbatim from the kit's mark-for-dark-ui.svg (the owner's Brand-Kit:
+           immutable - never restyle, never recolour). Three stadium candles #00C752/#FF6C52,
+           wick column + fat body each, white volume pills ascending inside. Geometry is the
+           SVG's own, scaled: k maps one svg unit to pixels, s=1f draws the mark ~24px tall
+           (the strip uses 0.85f*dpiS, the splash 4f). */
         internal static void DrawLogo(Graphics g, float x, float mid, float s)
         {
-            using (var pu = new Pen(TEAL, 1.8f * s))
-            using (var pd = new Pen(Color.FromArgb(239, 83, 80), 1.8f * s))
-            using (var bu = new SolidBrush(TEAL))
-            using (var bd = new SolidBrush(Color.FromArgb(239, 83, 80)))
+            float k = 0.0913f * s;                 // 241 svg units of mark height -> ~22*s px
+            float oy = mid - 119.5f * k;           // vertical centre of the mark's y -1..240
+            Color green = Color.FromArgb(0, 199, 82), coral = Color.FromArgb(255, 108, 82);
+
+            Stadium(g, x, oy, k, 27f, 44f, 45f, 191f, 9f, green);    // candle 1 wick
+            Stadium(g, x, oy, k, 8f, 100f, 64f, 172f, 28f, green);   // candle 1 body
+            Stadium(g, x, oy, k, 101f, 8f, 119f, 231f, 9f, coral);   // candle 2 wick
+            Stadium(g, x, oy, k, 82f, 72f, 138f, 172f, 28f, coral);  // candle 2 body
+            Stadium(g, x, oy, k, 175f, 88f, 193f, 211f, 9f, green);  // candle 3 wick
+            Stadium(g, x, oy, k, 156f, 112f, 212f, 172f, 28f, green);// candle 3 body
+
+            Pill(g, x, oy, k, 21.91f, 50.09f, 108.10f, 120.23f, 6.07f, .30f);  // candle 1 volume
+            Pill(g, x, oy, k, 19.36f, 52.64f, 122.43f, 134.57f, 6.07f, .34f);
+            Pill(g, x, oy, k, 16.30f, 55.70f, 136.77f, 148.90f, 6.07f, .38f);
+            Pill(g, x, oy, k, 14.00f, 58.00f, 151.10f, 163.23f, 6.07f, .42f);
+            Pill(g, x, oy, k, 18.59f, 53.41f, 165.43f, 177.57f, 6.07f, .35f);
+            Pill(g, x, oy, k, 21.66f, 50.34f, 179.77f, 191.90f, 6.07f, .30f);
+            Pill(g, x, oy, k, 96.93f, 123.07f, 80.10f, 94.19f, 7.04f, .28f);   // candle 2 volume
+            Pill(g, x, oy, k, 94.89f, 125.11f, 96.39f, 110.47f, 7.04f, .31f);
+            Pill(g, x, oy, k, 91.57f, 128.43f, 112.67f, 126.76f, 7.04f, .36f);
+            Pill(g, x, oy, k, 88.00f, 132.00f, 128.96f, 143.04f, 7.04f, .42f);
+            Pill(g, x, oy, k, 89.79f, 130.21f, 145.24f, 159.33f, 7.04f, .39f);
+            Pill(g, x, oy, k, 94.12f, 125.88f, 161.53f, 175.61f, 7.04f, .32f);
+            Pill(g, x, oy, k, 96.68f, 123.32f, 177.81f, 191.90f, 7.04f, .28f);
+            Pill(g, x, oy, k, 169.40f, 198.60f, 120.10f, 132.70f, 6.30f, .30f); // candle 3 volume
+            Pill(g, x, oy, k, 165.83f, 202.17f, 134.90f, 147.50f, 6.30f, .36f);
+            Pill(g, x, oy, k, 162.00f, 206.00f, 149.70f, 162.30f, 6.30f, .42f);
+            Pill(g, x, oy, k, 165.32f, 196.38f, 164.50f, 177.10f, 6.30f, .37f);
+            Pill(g, x, oy, k, 169.15f, 198.85f, 179.30f, 191.90f, 6.30f, .31f);
+        }
+
+        /* One stadium (capsule) from its SVG rect + corner radius, in mark units. */
+        static void Stadium(Graphics g, float x, float oy, float k,
+            float x0, float y0, float x1, float y1, float r, Color c)
+        {
+            using (System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath())
             {
-                g.DrawLine(pu, x + 3f * s, mid - 9f * s, x + 3f * s, mid + 9f * s);
-                g.FillRectangle(bu, x, mid - 4f * s, 6f * s, 9f * s);
-                g.DrawLine(pd, x + 13f * s, mid - 11f * s, x + 13f * s, mid + 6f * s);
-                g.FillRectangle(bd, x + 10f * s, mid - 1f * s, 6f * s, 9f * s);
-                g.DrawLine(pu, x + 23f * s, mid - 6f * s, x + 23f * s, mid + 11f * s);
-                g.FillRectangle(bu, x + 20f * s, mid - 4f * s, 6f * s, 9f * s);
+                float rr = r * k, a = x + x0 * k, b = oy + y0 * k, cc = x + x1 * k, d = oy + y1 * k;
+                p.AddArc(a, b, rr * 2f, rr * 2f, 180f, 180f);
+                p.AddArc(cc - rr * 2f, b, rr * 2f, rr * 2f, 270f, 180f);
+                p.AddArc(cc - rr * 2f, d - rr * 2f, rr * 2f, rr * 2f, 0f, 180f);
+                p.AddArc(a, d - rr * 2f, rr * 2f, rr * 2f, 90f, 180f);
+                p.CloseFigure();
+                using (SolidBrush br = new SolidBrush(c)) g.FillPath(br, p);
             }
+        }
+
+        /* A volume pill: white at the SVG's own opacity, capsule from rect + radius. */
+        static void Pill(Graphics g, float x, float oy, float k,
+            float x0, float x1, float y0, float y1, float r, float op)
+        {
+            Stadium(g, x, oy, k, x0, y0 - r, x1, y1 + r, r,
+                Color.FromArgb((int)(op * 255f), 255, 255, 255));
+        }
+
+        /* THE WORDMARK FACE (kit type lock): Bricolage Grotesque 500, embedded at build time
+           (/res:BricolageGrotesque-Medium.ttf,lc.bricolage.ttf). Segoe UI falls back if the
+           resource is ever missing - the strip still reads, it just loses the face. */
+        static Font _brandFont;
+        static Font BrandFont()
+        {
+            if (_brandFont != null) return _brandFont;
+            try
+            {
+                using (var rs = System.Reflection.Assembly.GetExecutingAssembly()
+                    .GetManifestResourceStream("lc.bricolage.ttf"))
+                {
+                    if (rs != null)
+                    {
+                        var data = new byte[rs.Length];
+                        int read = 0;
+                        while (read < data.Length) { int n = rs.Read(data, read, data.Length - read); if (n <= 0) break; read += n; }
+                        var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal(data.Length);
+                        try
+                        {
+                            System.Runtime.InteropServices.Marshal.Copy(data, 0, ptr, data.Length);
+                            var pfc = new System.Drawing.Text.PrivateFontCollection();
+                            pfc.AddMemoryFont(ptr, data.Length);
+                            if (pfc.Families.Length > 0)
+                                _brandFont = new Font(pfc.Families[0], 9f, FontStyle.Regular);
+                        }
+                        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(ptr); }
+                    }
+                }
+            }
+            catch { /* fall back to Segoe UI below */ }
+            return _brandFont;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
