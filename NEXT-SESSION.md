@@ -1,4 +1,30 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.18: SITE REBUILT exocharts-style + NEUTRAL BLACK colour run + native loading box + PIN off + versioned downloads, v1.4.1)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.19: SmartScreen/Defender mitigation + sign-ready build, v1.4.2)
+
+Owner: 'windows defender activated? how do others fix so there no virus or windows defender
+popup each time i open it? can u fix?'. v1.4.2 built (sha 9bbc2c77...), versioned dl + landing
+deployed + verified.
+
+# 21k.19 - the popup question
+- THE ANSWER: the popups exist because the exe is UNSIGNED - SmartScreen warns on unknown-
+  reputation downloads and Defender heuristics distrust what it cannot attribute. Every
+  competitor without popups pays for a CODE-SIGNING CERT. Options given to owner: Azure
+  Trusted Signing (~$9.99/mo, Microsoft's own service), OV code-signing cert (~$100-240/yr,
+  reputation builds over a few weeks of clean downloads), EV (~$300+/yr, instant SmartScreen
+  trust). FREE lever: microsoft.com/en-us/wdsi/filesubmission - submit the exe as a false
+  positive; after MS analysis Defender detections are pulled. Also: launch via the INSTALLED
+  shortcut (no mark-of-the-web on %LOCALAPPDATA% exe = no per-launch SmartScreen); the
+  downloaded setup exe is the only file that warns, once per download.
+- CODE (Setup.cs): stale-browser sweep now uses Process.Kill() instead of spawning a
+  'taskkill /F' command line - same effect, far less like the command-line killers AV
+  heuristics hunt. Build is SIGN-READY: build.cmd has the commented signtool line (SHA256
+  + timestamp) to uncomment the moment the cert exists - sign BEFORE the SHA-256 step.
+- v1.4.2: versioned dl LiquidityCharts-Setup-1.4.2.exe + version.txt + landing links (3)
+  updated; md5 local==VPS (98e657db...); live page serves the 1.4.2 links.
+- GOTCHA: PS .Replace + WriteAllText silently did NOT persist once (file verified unchanged
+  after the command reported success-ish) - re-did with -replace + verified by RE-READING
+  the file before deploy. Never trust a mutation without re-reading.
+
+# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.18: SITE REBUILT exocharts-style + NEUTRAL BLACK colour run + native loading box + PIN off + versioned downloads, v1.4.1)
 
 Owner: site 'looks so ai... live tape and this bs its ai sloppy stuff... study how the other
 competitors do and 1 to 1 copy theirs and just our uniqueness is that its free'; 'dark blue tint

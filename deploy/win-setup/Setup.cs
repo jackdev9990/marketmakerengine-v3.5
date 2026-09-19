@@ -39,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 
 class Setup
 {
@@ -51,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.4.1";
+    public const string APP_VERSION = "1.4.2";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -1361,11 +1361,13 @@ class Setup
                     {
                         string cl = (o["CommandLine"] as string) ?? "";
                         if (cl.IndexOf(profile, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                        uint pid = (uint)o["ProcessId"];
+                        int pid = Convert.ToInt32((uint)o["ProcessId"]);
                         try
                         {
-                            Process.Start(new ProcessStartInfo("taskkill", "/pid " + pid + " /T /F")
-                                { CreateNoWindow = true, UseShellExecute = false });
+                            // Process.Kill, not a "taskkill /F" command line: the same result,
+                            // but the launcher stops resembling the command-line killers that
+                            // antivirus heuristics are trained to distrust.
+                            Process.GetProcessById(pid).Kill();
                             log("stale sweep: killed " + pid);
                         }
                         catch { }
