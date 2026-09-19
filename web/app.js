@@ -4709,7 +4709,16 @@ function draw() {
      log10 is not binary-exact - -log10(0.01) comes back 2.000...004 and a bare ceil answers 3.) */
   const dspTick = (S.exchangeTick > 0 ? S.exchangeTick : S.finestTick) || 0;
   const tickDp = dspTick > 0 ? Math.max(0, Math.min(8, Math.ceil(-Math.log10(dspTick) - 1e-9))) : 0;
-  const priceDp = Math.max(stepDp, tickDp);
+  let priceDp = Math.max(stepDp, tickDp);
+  /* EXO-MATCH FOR THE MAJORS + THE OWNER'S OWN PICK (mrk.lastPriceDecimals, in the Last price
+     section): a five-figure instrument reads cleaner whole - Exocharts spells BTCUSD 80,955,
+     not 80,955.5 - so Auto drops to whole numbers at 10k+. Lower-priced symbols keep the
+     venue tick's decimals exactly as the floor above was built to do (SOL 103.53, ETH
+     3,123.45, stocks 2dp), and an explicit number in the pick overrides both. */
+  const livePx = bars.length ? bars[bars.length - 1].close : 0;
+  if (tickDp <= 1 && livePx >= 10000) priceDp = 0;
+  const userDp = cfg('mrk.lastPriceDecimals');
+  if (userDp && userDp !== 'Auto') priceDp = Math.max(0, Math.min(8, parseInt(userDp, 10) || 0));
   S.priceDp = priceDp;
 
   /* Dotted, the owner's ask: "lines, but dots" - one dot with a two-pixel breath reads as a

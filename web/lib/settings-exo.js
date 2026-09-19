@@ -764,6 +764,8 @@ function markerGroups() {
         lastPriceChartLabelBordered: bool('Chart label bordered', false),
         lastPriceAxisLabel: bool('Show Last Price Axis Label', true),
         lastPriceAxisLabelBordered: bool('Axis label bordered', false),
+        lastPriceDecimals: pick('Price label decimals', 'Auto', ['Auto', '0', '1', '2', '3', '4', '5', '6', '8'],
+          'Auto keeps the venue tick precision, whole numbers on five-figure symbols (BTCUSD 80,955). A number forces that many decimals on the axis, the last-price tag, the crosshair and every price label.'),
         /* THE ROW SIZE EACH FAMILY IS MEASURED ON, in multiples of the instrument's own tick.
          *
          * This is the reference's own reading of its Daily / Weekly / Monthly Tick, and it was
@@ -1742,6 +1744,7 @@ export function markerPages() {
       { path: 'mrk.lastPriceExtendLeft', gate: 'mrk.lastPrice' },
       { row: ['mrk.lastPriceChartLabel', 'mrk.lastPriceChartLabelBordered'], label: 'Show Last Price Chart Label / Bordered', gate: 'mrk.lastPrice' },
       { row: ['mrk.lastPriceAxisLabel', 'mrk.lastPriceAxisLabelBordered'], label: 'Show Last Price Axis Label / Bordered', gate: 'mrk.lastPrice' },
+      { path: 'mrk.lastPriceDecimals', label: 'Price label decimals' },
     ] },
   ];
 
