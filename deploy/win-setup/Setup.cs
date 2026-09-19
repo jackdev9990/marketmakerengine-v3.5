@@ -36,8 +36,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.3.2.0")]
-[assembly: AssemblyFileVersion("1.3.2.0")]
+[assembly: AssemblyVersion("1.3.3.0")]
+[assembly: AssemblyFileVersion("1.3.3.0")]
 
 class Setup
 {
@@ -48,7 +48,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.3.2";
+    public const string APP_VERSION = "1.3.3";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -505,8 +505,9 @@ class Setup
 
     class AppHost : Form
     {
-        const int BAR_H = 38;
-        const int BTN_W = 44;
+        int BAR_H = 38;            // scaled to the display DPI on Load
+        float BTN_W = 46f;         // native caption-button width, DPI-scaled on Load
+        float dpiS = 1f;           // DPI scale (96dpi = 1)
         const int GWL_STYLE = -16;
         const int WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000;
         const int WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000, WS_SYSMENU = 0x00080000;
@@ -519,8 +520,8 @@ class Setup
         static readonly Color BAR_BG = Color.FromArgb(13, 17, 23);
         static readonly Color BAR_LINE = Color.FromArgb(30, 37, 48);
         static readonly Color INK = Color.FromArgb(228, 233, 240);
-        static readonly Color HOVER = Color.FromArgb(31, 38, 48);
-        static readonly Color CLOSE_HOVER = Color.FromArgb(198, 44, 58);
+        static readonly Color CAPTION_HOVER = Color.FromArgb(31, 255, 255, 255); // native light fill on dark
+        static readonly Color CLOSE_HOVER = Color.FromArgb(196, 43, 28);         // native Win11 close hover
         static readonly Color TEAL = Color.FromArgb(38, 166, 154);
 
         delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
@@ -538,6 +539,7 @@ class Setup
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int val, int size);
 
         readonly Action<string> log;
         readonly string url;
@@ -546,8 +548,8 @@ class Setup
         IntPtr child = IntPtr.Zero;
         string updateVer;          // site's version once it is newer than ours, else null
         bool updateApplied;        // the new exe is swapped in; the chip now asks for a restart
-        RectangleF rMin, rClose, rChip;   // hot regions on the strip, recomputed on paint
-        bool overMin, overClose, overChip;
+        RectangleF rMin, rMax, rClose, rChip;   // hot regions on the strip, recomputed on paint
+        bool overMin, overMax, overClose, overChip;
         System.Windows.Forms.Timer splashTimer;         // animates the splash dots until the browser is embedded
         int splashTicks;
 
@@ -571,7 +573,16 @@ class Setup
                 else splashTimer.Stop();
             };
             splashTimer.Start();
-            Load += (s, e) => { BeginLaunch(); CheckForUpdate(); };
+            Load += (s, e) =>
+            {
+                // native metrics: everything on the strip scales with the display DPI, exactly
+                // like a real caption; Win11 gets its rounded window corners back
+                try { using (var g = CreateGraphics()) dpiS = g.DpiX / 96f; } catch { }
+                BAR_H = (int)Math.Round(38 * dpiS);
+                BTN_W = 46f * dpiS;
+                try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
+                BeginLaunch(); CheckForUpdate();
+            };
         }
 
         protected override void OnShown(EventArgs e)
@@ -590,9 +601,9 @@ class Setup
             using (var f = new Font("Segoe UI", 9f, FontStyle.Bold))
             {
                 string t = "update > v" + updateVer;
-                var sz = g.MeasureString(t, f);
+                var sz = TextRenderer.MeasureText(t, f);
                 float w = sz.Width + 22;
-                return new RectangleF(ClientSize.Width - 2 * BTN_W - w - 12, (BAR_H - sz.Height) / 2f, w, sz.Height + 6);
+                return new RectangleF(ClientSize.Width - 3 * BTN_W - w - 12, (BAR_H - sz.Height) / 2f, w, sz.Height + 6);
             }
         }
 
@@ -604,16 +615,16 @@ class Setup
             using (var pen = new Pen(BAR_LINE))
                 g.DrawLine(pen, 0, BAR_H - 1, ClientSize.Width, BAR_H - 1);
 
-            // the mark (three candles) + the name and the version, dead centre, where a title belongs
+            // the mark (three candles) + the name and the version, dead centre, where a title
+            // belongs. TextRenderer, not DrawString - GDI text is what native captions use.
             string title = "liquiditycharts  v" + APP_VERSION;
             using (var f = new Font("Segoe UI Semibold", 9.75f))
-            using (var b = new SolidBrush(INK))
             {
-                var sz = g.MeasureString(title, f);
-                float logoW = 26f, gap = 9f;
+                var sz = TextRenderer.MeasureText(title, f);
+                float logoW = 26 * dpiS, gap = 9 * dpiS;
                 float x0 = (ClientSize.Width - (logoW + gap + sz.Width)) / 2f;
-                DrawLogo(g, x0, BAR_H / 2f, 1f);
-                g.DrawString(title, f, b, x0 + logoW + gap, (BAR_H - sz.Height) / 2f);
+                DrawLogo(g, x0, BAR_H / 2f, dpiS);
+                TextRenderer.DrawText(g, title, f, new Point((int)(x0 + logoW + gap), (int)((BAR_H - sz.Height) / 2f)), INK);
             }
 
             // the splash (only until the browser is adopted - the child then covers this area)
@@ -622,24 +633,23 @@ class Setup
                 float cx = ClientSize.Width / 2f, cy = BAR_H + (ClientSize.Height - BAR_H) / 2f;
                 DrawLogo(g, cx - 52f, cy - 60f, 4f);
                 using (var f = new Font("Segoe UI Semibold", 20f))
-                using (var b = new SolidBrush(INK))
                 {
-                    var sz = g.MeasureString("liquiditycharts", f);
-                    g.DrawString("liquiditycharts", f, b, cx - sz.Width / 2f, cy - 24f);
+                    var sz = TextRenderer.MeasureText("liquiditycharts", f);
+                    TextRenderer.DrawText(g, "liquiditycharts", f, new Point((int)(cx - sz.Width / 2f), (int)(cy - 24f)), INK);
                 }
                 using (var f = new Font("Segoe UI", 9.5f))
-                using (var b = new SolidBrush(Color.FromArgb(148, 163, 184)))
                 {
                     string sub = "starting up" + new string('.', 1 + splashTicks % 3);
-                    var sz = g.MeasureString(sub, f);
-                    g.DrawString(sub, f, b, cx - sz.Width / 2f, cy + 16f);
+                    var sz = TextRenderer.MeasureText(sub, f);
+                    TextRenderer.DrawText(g, sub, f, new Point((int)(cx - sz.Width / 2f), (int)(cy + 16f)), Color.FromArgb(148, 163, 184));
                     string v = "v" + APP_VERSION;
-                    sz = g.MeasureString(v, f);
-                    g.DrawString(v, f, b, cx - sz.Width / 2f, cy + 40f);
+                    sz = TextRenderer.MeasureText(v, f);
+                    TextRenderer.DrawText(g, v, f, new Point((int)(cx - sz.Width / 2f), (int)(cy + 40f)), Color.FromArgb(148, 163, 184));
                 }
             }
 
-            rMin = new RectangleF(ClientSize.Width - 2 * BTN_W, 0, BTN_W, BAR_H);
+            rMin = new RectangleF(ClientSize.Width - 3 * BTN_W, 0, BTN_W, BAR_H);
+            rMax = new RectangleF(ClientSize.Width - 2 * BTN_W, 0, BTN_W, BAR_H);
             rClose = new RectangleF(ClientSize.Width - BTN_W, 0, BTN_W, BAR_H);
             rChip = UpdateChipRect(g);
 
@@ -651,25 +661,25 @@ class Setup
                     var r = new RectangleF(rChip.X + 5, rChip.Y + 2, rChip.Width - 10, rChip.Height - 4);
                     using (var bg = new SolidBrush(overChip ? Color.FromArgb(31, 137, 128) : TEAL))
                         g.FillRectangle(bg, r);
-                    using (var fg = new SolidBrush(Color.FromArgb(10, 14, 18)))
-                    {
-                        var sz = g.MeasureString(t, f);
-                        g.DrawString(t, f, fg, r.X + (r.Width - sz.Width) / 2f, r.Y + (r.Height - sz.Height) / 2f);
-                    }
+                    TextRenderer.DrawText(g, t, f, Rectangle.Round(r), Color.FromArgb(10, 14, 18),
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
                 }
             }
 
-            // minimize: a horizontal line; close: the cross. Hover fills like the native buttons.
-            if (overMin) using (var b = new SolidBrush(HOVER)) g.FillRectangle(b, rMin);
-            using (var p = new Pen(INK, 1.6f))
-                g.DrawLine(p, rMin.X + BTN_W / 2f - 6, BAR_H / 2f, rMin.X + BTN_W / 2f + 6, BAR_H / 2f);
-
+            // THE CAPTION BUTTONS, drawn the way Windows itself draws them - Segoe MDL2 Assets
+            // glyphs (the same font every native caption uses), the native light hover fill, the
+            // native red close hover with a white glyph. DESIGN RULE: system controls are never
+            // hand-drawn stand-ins.
+            if (overMin) using (var b = new SolidBrush(CAPTION_HOVER)) g.FillRectangle(b, rMin);
+            if (overMax) using (var b = new SolidBrush(CAPTION_HOVER)) g.FillRectangle(b, rMax);
             if (overClose) using (var b = new SolidBrush(CLOSE_HOVER)) g.FillRectangle(b, rClose);
-            using (var p = new Pen(overClose ? Color.White : INK, 1.6f))
+            using (var f = new Font("Segoe MDL2 Assets", 10f))
             {
-                float c = BTN_W / 2f;
-                g.DrawLine(p, rClose.X + c - 5.5f, BAR_H / 2f - 5.5f, rClose.X + c + 5.5f, BAR_H / 2f + 5.5f);
-                g.DrawLine(p, rClose.X + c - 5.5f, BAR_H / 2f + 5.5f, rClose.X + c + 5.5f, BAR_H / 2f - 5.5f);
+                var tf = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+                TextRenderer.DrawText(g, "\uE921", f, Rectangle.Round(rMin), INK, tf);
+                TextRenderer.DrawText(g, WindowState == FormWindowState.Maximized ? "\uE923" : "\uE922", f,
+                    Rectangle.Round(rMax), INK, tf);
+                TextRenderer.DrawText(g, "\uE8BB", f, Rectangle.Round(rClose), overClose ? Color.White : INK, tf);
             }
         }
 
@@ -697,15 +707,17 @@ class Setup
             base.OnMouseMove(e);
             if (e.Y > BAR_H)
             {
-                if (overMin || overClose || overChip) { overMin = overClose = overChip = false; Invalidate(); }
+                if (overMin || overMax || overClose || overChip)
+                { overMin = overMax = overClose = overChip = false; Invalidate(); }
                 return;
             }
-            bool m = rMin.Contains(e.Location), c = rClose.Contains(e.Location), u = rChip.Contains(e.Location);
+            bool m = rMin.Contains(e.Location), x = rMax.Contains(e.Location),
+                  c = rClose.Contains(e.Location), u = rChip.Contains(e.Location);
             Cursor = u ? Cursors.Hand : Cursors.Default;
-            if (m != overMin || c != overClose || u != overChip)
+            if (m != overMin || x != overMax || c != overClose || u != overChip)
             {
-                overMin = m; overClose = c; overChip = u;
-                Invalidate(new Rectangle(ClientSize.Width - 2 * BTN_W - 8, 0, 2 * BTN_W + 8, BAR_H));
+                overMin = m; overMax = x; overClose = c; overChip = u;
+                Invalidate(new Rectangle((int)(ClientSize.Width - 3 * BTN_W - 8), 0, (int)(3 * BTN_W + 8), BAR_H));
                 if (!rChip.IsEmpty) Invalidate(new Rectangle((int)rChip.X - 4, 0, (int)rChip.Width + 12, BAR_H));
             }
         }
@@ -713,7 +725,7 @@ class Setup
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            overMin = overClose = overChip = false;
+            overMin = overMax = overClose = overChip = false;
             Cursor = Cursors.Default;
             Invalidate();
         }
@@ -724,6 +736,13 @@ class Setup
             if (e.Button != MouseButtons.Left || e.Y > BAR_H) return;
             if (rClose.Contains(e.Location)) { Close(); return; }
             if (rMin.Contains(e.Location)) { WindowState = FormWindowState.Minimized; return; }
+            if (rMax.Contains(e.Location))
+            {
+                WindowState = WindowState == FormWindowState.Maximized
+                    ? FormWindowState.Normal : FormWindowState.Maximized;
+                Invalidate();
+                return;
+            }
             if (rChip.Contains(e.Location)) { UpdateClicked(); return; }
             // the rest of the strip IS a caption: drag, Aero snap, double-click maximize all come free
             ReleaseCapture();
@@ -734,7 +753,7 @@ class Setup
         {
             base.OnMouseDoubleClick(e);
             if (e.Button == MouseButtons.Left && e.Y <= BAR_H && !rClose.Contains(e.Location)
-                && !rMin.Contains(e.Location) && !rChip.Contains(e.Location))
+                && !rMin.Contains(e.Location) && !rMax.Contains(e.Location) && !rChip.Contains(e.Location))
                 WindowState = WindowState == FormWindowState.Maximized
                     ? FormWindowState.Normal : FormWindowState.Maximized;
         }

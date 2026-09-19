@@ -2,6 +2,19 @@
 
 Notes for any AI agent (or human) picking this project up. Read this first.
 
+## DESIGN LAW (owner, 2026-09-19 — PERMANENT RULE, never violate)
+
+- **Windows app: native Windows conventions ONLY.** Caption buttons are drawn with Segoe MDL2
+  Assets glyphs (ChromeMinimize/Maximize/Restore/Close), native hover fills (light fill on
+  min/max, `#C42B1C` + white glyph on close), native 46px DPI-scaled metrics, Win11 rounded
+  corners. NEVER hand-drawn line-art stand-ins for system controls.
+- **Clean, professional design everywhere — website and app.** The shipped language: flat,
+  near-black surfaces, hairlines, one teal accent, tabular figures, monospace only where it
+  earns its place.
+- **NO AI SLOP. No gratuitous gradients, no glass/blur, no emoji as UI, no rounded-everything,
+  no decorative bloat, no "generated landing page" look, no fake marketing copy.** If a control
+  looks reconstructed or a page looks auto-generated, it is wrong — redo it native or delete it.
+
 ## Where things run
 
 - **Production VPS**: `ssh liquiditycharts-vps` (root@167.233.80.114, Hetzner nbg1).
