@@ -1,4 +1,26 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-18 (21k: landing site + Windows Setup.exe + app. subdomain split)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-18 (21k.3: NATIVE setup wizard + anti-template landing)
+
+# 21k.3 - "it feels a bit AI and cheap in the setup and the website" -> make it anti-AI / native (0add9b9)
+- WIZARD REBUILT NATIVE (the dark custom wizard was itself the "AI tell"): classic light Windows
+  installer look, MSI/Inno-style - system colors, standard 75px buttons (< Back / Next > / Cancel,
+  Cancel bottom-left), "Setup - Liquidity Charts" title, pages: Welcome ("close all other
+  applications...") -> License Agreement with RADIO BUTTONS "I accept / I do not accept" (decline
+  pre-checked, Next gated on accept radio) -> Choose Install Location (path box + "Space required:
+  0.1 MB") -> Installing with a real ProgressBar + Consolas INSTALL LOG ("Extract: ...
+  Shortcut: ... Registry: ... Done.") -> Finish + Launch checkbox. Version 1.2.0.
+- LANDING ANTI-TEMPLATE: killed the 6-card grid + tags entirely. New structure: tight hero ->
+  REAL SCREENSHOT of the live app (deploy/site/img/app.png, captured from prod via
+  tools/_shotapp21k.mjs, 136KB) -> "The short version" SPEC SHEET (6 hairline rows, no cards) ->
+  Download (v1.2.0 + SHA-256 76caaf6f...c6b) -> "What's new" CHANGELOG (5 dated mono entries, human
+  voice - the most anti-AI element there is) -> manual/contact/footer. Served via NEW nginx
+  `location /img/` alias (deploy/nginx-liquiditycharts updated + reloaded).
+- SHIPPED: exe+version.txt v1.2.0 on VPS (md5 local==VPS), /dl/ 200, landing hash matches
+  sha256sum, probe 0 errors, wiztest full pass (ARP 1.2.0, shortcuts, launch). Machine left clean.
+- GOTCHAS: (1) _wiztest21k.ps1 matched the OLD exact window title 'Liquidity Charts Setup' - the
+  native title is 'Setup - Liquidity Charts', so hwnd=0; now matches *Liquidity Charts* + visible.
+  (2) After rebuilding, the /dl/ upload step is SEPARATE from build.cmd - first deploy attempt left
+  1.1.0 on the VPS; always re-check md5 after upload. (3) _wipe21k.ps1 = clean-state helper
+  (folder+ARP+shortcuts); use before _wiztest21k.ps1.
 
 # 21k - split app.liquiditycharts.xyz (chart) from liquiditycharts.xyz (landing + manual + Setup.exe)
 
