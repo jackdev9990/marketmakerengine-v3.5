@@ -1,4 +1,32 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.9: SPLASH SCREEN + settings survive exit, v1.3.2)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.10: NATIVE caption buttons + DESIGN LAW, v1.3.3)
+
+Owner: 'the close icon and stuff should be windows native like others, rn its some custom
+reconstructed bs... write it as a rule that only windows native and clean design, no ai slop
+like ur doing on the website and on the app'. Commit ff03d22, v1.3.3 deployed, pushed.
+Prior this session: 21k.8 (84f5a59) automarkers reverted to 21i + grips unmissable + strip logo;
+21k.9 (c09c682) splash screen + settings survive exit (graceful browser shutdown).
+
+# 21k.10 - native caption + the rule (ff03d22)
+- DESIGN LAW added to repo AGENTS.md (top, permanent): Windows app = native conventions only
+  (MDL2 glyphs, native hovers, DPI-scaled metrics); web + app = the shipped flat/hairline/teal
+  language; NO AI slop (gradients, glass, emoji UI, decorative bloat, generated-looking pages).
+  Every future session reads this first - it is the owner's standing instruction.
+- CAPTION BUTTONS REDONE NATIVELY (deploy/win-setup/Setup.cs AppHost): Segoe MDL2 Assets glyphs
+  E921/E922/E923/E8BB via TextRenderer.DrawText, native light hover fill on min/max
+  (alpha-31 white), native Win11 close hover #C42B1C + white glyph, TRUE maximize/restore button
+  added (third button, toggles WindowState), 46px buttons + 38px strip DPI-scaled on Load
+  (CreateGraphics().DpiX), Win11 rounded corners via DwmSetWindowAttribute(33, 2). All strip +
+  splash text switched from GDI+ DrawString to TextRenderer (crisp, native). HOVER const removed,
+  CLOSE_HOVER -> (196,43,28), CAPTION_HOVER added. Shot _mrk/r21k10-caption5-crop.png shows the
+  native -/square/x rendering (PrintWindow capture - CopyFromScreen shows occluding windows).
+- v1.3.3, sha256 164147b9f20b434176d93f024a8b997939ba493ff1dc0adece2437531b4eb393, landing
+  version + hash updated, exe + version.txt + index.html deployed md5-verified, live-tested
+  (launch, native glyphs, graceful close). No web code changes.
+- GOTCHA: testing the app on the owner's live desktop - CopyFromScreen captures whatever is
+  VISIBLE (his windows occlude ours); use PrintWindow(hwnd, hdc, 2) for the host window's own
+  content, and SetForegroundWindow first for screen shots.
+- CARRY-OVERS: code-signing cert awaiting OWNER PURCHASE; aggBook BAND + panel.css\r deletions
+  uncommitted; F11/Esc kiosk quirk; owner to confirm the new caption looks right to him.
 
 Owner round 21k.9: 'is this a web inside an app... exocharts has a loading screen first then
 opens the software, can u do that' + 'it doesnt save my settings when i exit the app and restart
