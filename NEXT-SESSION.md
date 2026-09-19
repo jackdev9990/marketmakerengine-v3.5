@@ -2918,6 +2918,27 @@ the tick size and settings search wont let me?"
   swallowed; "ahead 1" after fetch -> re-push, read the refmap.
 - If the owner reports more dead keys: the forwarding is unconditional once
   adopted, so suspect the browser's own DOM focus (nothing focused) rather
+
+## 21k.25 (2026-09-19) — WATERMARK IN THE RIGHT-CLICK SHOW MENU (2906f84, web LIVE)
+Owner: "add so when i right click on chart and click show that inside there it
+says watermark so i can remove the watermark BTCUSD bYBIT easier thanks."
+- One-line feature: `{ label: 'Watermark', path: 'chart.showWatermark' }` at
+  the TOP of SHOW_MENU in menu.js (before 'Show main chart') - the menu's
+  generic path-toggle flips, saves, applies. The setting already existed
+  (settings.js:410, default true, shipped-on migration 21k-era) but lived
+  only in the settings dialog; the owner wanted it where his hand is.
+- **Probe gotchas:** (1) the page shows a BOOT OVERLAY (div#bootSym.boot-sym)
+  for the first few seconds - right-clicks during it land on the overlay, not
+  CANVAS#chart, and no menu opens; wait for #chart + ~5s. (2) settings
+  storage key is orderflow.settings.**v7**, not v1. (3) persistence needs a
+  SAME-CONTEXT reload (fresh launch = clean storage, proves nothing).
+- Verified end-to-end: right-click 900,430 -> Show -> Watermark first row;
+  flag true->false; **survives reload (still false)**; ghost gone in
+  _mrk/r21s-after.png + r21s-reload.png; 0 page errors. Web-only change (no
+  stamp bump - menu.js imported unversioned, etag) -> kiosk picks it up on
+  next app start; no reinstall.
+
+
   than the pipe.
 
 
