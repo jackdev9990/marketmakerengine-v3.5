@@ -1,0 +1,34 @@
+﻿/* 21s: right-click -> Show -> Watermark toggle flips the setting and clears the ghost. */
+import { chromium } from 'playwright-core';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+const dir = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))[0];
+const exe = join(root, dir, readdirSync(join(root, dir)).find((s) => s.startsWith('chrome-')), 'chrome.exe');
+const browser = await chromium.launch({ executablePath: exe });
+const pg = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+const errs = [];
+pg.on('pageerror', (e) => errs.push(String(e).slice(0, 120)));
+await pg.goto('https://app.liquiditycharts.xyz/chart.html', { waitUntil: 'domcontentloaded' });
+await pg.waitForSelector('#chart', { state: 'visible' });
+await pg.waitForTimeout(5000);
+await pg.screenshot({ path: '_mrk/r21s-before.png' });
+await pg.mouse.click(900, 430, { button: 'right' });
+await pg.waitForSelector('.ctxmenu', { timeout: 4000 });
+await pg.locator('.ctxmenu .ctx-item', { hasText: 'Show' }).first().hover();
+await pg.waitForSelector('.ctxsub', { timeout: 4000 });
+const sub = await pg.locator('.ctxsub .ctx-label').allTextContents();
+console.log('submenu first rows:', JSON.stringify(sub.slice(0, 4)));
+console.log('watermark row present + checked:', await pg.locator('.ctxsub .ctx-item', { hasText: 'Watermark' }).count());
+await pg.screenshot({ path: '_mrk/r21s-menu.png' });
+await pg.locator('.ctxsub .ctx-item', { hasText: 'Watermark' }).first().click();
+await pg.waitForTimeout(1200);
+const flag = await pg.evaluate(() => {
+  const raw = localStorage.getItem('orderflow.settings.v1') || '';
+  const m = raw.match(/showWatermark[^,}]*/);
+  return m ? m[0] : 'not-found';
+});
+console.log('setting after click:', flag);
+await pg.screenshot({ path: '_mrk/r21s-after.png' });
+console.log('page errors:', errs.length, errs.slice(0, 2));
+await browser.close();

@@ -139,6 +139,9 @@ const ROOT_MENU = [
 
 /* Chart furniture: every entry is a boolean about what is drawn AROUND the data. */
 const SHOW_MENU = [
+  /* First, because it is the one the owner reaches for - the symbol+venue ghost behind the
+     price (BTCUSD Bybit) is exactly what a screenshot for the feed does not want. */
+  { label: 'Watermark', path: 'chart.showWatermark' },
   { label: 'Show main chart', path: 'chart.showMainChart' },
   { label: 'Short numbers', path: 'chart.shortNumbers' },
   { sep: true },
