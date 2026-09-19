@@ -1,4 +1,94 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.15: BRAND KIT APPLIED - app strip mark + Bricolage wordmark + kit icons + site lockup, v1.3.6)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.17: NEW NATIVE SETUP with Repair/Modify/Remove + BING LAUNCH KILLED, v1.4.0)
+
+Owner: 'its still the old logo and its glitched... when i open the app its the old logo and it
+openes it in bing? stop opening it in bing' + 'just make a new stup thingy also in the setup
+other apps have repair or modify add that as a step... make it clean and no ai slop in the setup
+only native style'. Commit pending, v1.4.0 built (dl/version.txt=1.4.0, sha b0cb6ccd...),
+deployed + curl-verified, wizard live-verified via PrintWindow shots.
+
+# 21k.17 - maintenance wizard + the end of Bing
+- BING ROOT CAUSE: AppHost.Fallback() did Process.Start(url) whenever the kiosk window was not
+  found fast enough - that opens the DEFAULT browser on ITS start page (Bing). Also the window
+  find only checked browser.Id, but Chromium hands the URL to a DIFFERENT process and exits, so
+  the pid we had was often dead and the find timed out into the fallback.
+- FIX (Setup.cs AppHost): Fallback DELETED -> NoBrowser() = native MessageBox + clean close,
+  never the default browser. BeginLaunch now tries the embedded kiosk THREE times (profile
+  sweep before each); window find is FindOurWindow(): WMI-enumerate msedge/chrome processes
+  whose cmdline carries browser-profile, EnumWindows for a visible Chrome_WidgetWin_1 of any
+  of those pids, preferring a title containing liquidity; poll up to ~20s (500ms ticks).
+- MAINTENANCE WIZARD (owner's repair/modify ask): running the setup exe again on an installed
+  machine - or ARP Change (--modify, ModifyPath now registered) - opens the classic
+  Repair / Modify / Remove page. Repair = replace InstalledExe with this setup exe + rebuild
+  shortcuts + ARP (this is what pulls a stale install to current). Modify = desktop/start-menu
+  shortcut + start-with-Windows checkboxes (HKCU Run, StartupSet/StartupOn). Remove = existing
+  Uninstall(). --repair/--modify args preselect. Fresh installs keep
+  Welcome(kit mark PNG) -> License -> Ready (now with the same options as checkboxes) ->
+  Progress -> Finish. All native: SystemColors, Segoe UI 9, standard buttons, FixedDialog -
+  zero custom chrome. AppHost.ResBitmap/MarkBig now internal (wizard wears the kit mark).
+- REGISTER ARP: NoModify/NoRepair=1 dropped, ModifyPath = "exe" --modify.
+- UNINSTALL also clears the Run value. Installer version bump: 1.4.0 (auto-update chain will
+  offer it; Repair from the downloaded setup also lands it instantly).
+- VERIFIED: build clean (155,136 b); wizard live-tested via tools/_wiz21o.ps1 (Start-Process +
+  PrintWindow by title + WM_CLOSE): fresh-flow shot r21o-wizard-*.png + maintenance shot
+  (marker exe dropped in %LOCALAPPDATA%\LiquidityCharts then removed) - mark, radios, native
+  caption all correct. Deployed exe+version.txt+landing, md5 local==VPS (c776e865...), landing
+  v1.4.0+sha curl-verified.
+- CPR WALL PARK re-verified on prod (tools/_shot21o-cprwall.mjs): colEdges cpr=1464/plotW=1554
+  (=90px column flush to the axis), single plain seam rule visible at the edge, no pill,
+  0 page errors. Crop: _mrk/r21o-cpr-crop.png.
+- GOTCHAS: PS-in-PS -replace script generation broke (nested quoting) - write probe .ps1 files
+  with the editor tool, run directly. git status has PRE-EXISTING noise (src/live/aggBook.ts
+  modified, web/panel.css\r deleted) from an earlier session - left untouched, do not commit
+  blindly. _-prefixed tools + _mrk/ shots stay untracked by convention.
+- NEXT: owner runs the new setup -> Repair (or restarts the app twice for the auto-update
+  chain) to finally see the kit logo + wall-parked CPR; CPR 1:1 pass when he sends the
+  Exocharts screenshot (SAVE TO DISK + tell Cline the path); indicator-settings row/field pass
+  (21k.14 carry-over); kit ground #0D1117 vs kept #131722 owner's call; code-signing cert
+  awaiting OWNER PURCHASE.
+
+# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.16: CPR ON THE WALL + PLAIN-LINE SEAMS + KIT-PIXEL LOGO, v1.3.7)
+
+Owner: "the logo looks off; cpr and cpl are wrong with the adjust; cpr should sit more to the
+right side on the wall frame side; the handle to adjust changes the chart more than the cpr;
+handle should be square just a line like the volume indicator handle adjuster, same size; cpr's
+line/red-blue candles are sticking out too much, looks glitched when adjusting". Commit 7bf036e,
+v1.3.7 built + uploaded (dl/version.txt=1.3.7, sha 70695cc6...), web+site deployed, both hosts
+curl-verified, gates green, pushed.
+
+# 21k.16 - CPR wall park + plain-line seam + logo pixels
+- ROOT CAUSE of "adjusting is glitched": CPR was DRAWN at cplW+barsW+profW but the seam handle
+  (S.colEdges.cpr) was plotW-cprW - edgePad (up to ~250px of last-candle breathing lane) sat
+  between them. The handle floated off the column's true edge; dragging squeezed the bars while
+  the column barely seemed to move.
+- FIX (app.js): CPR parked ON the wall (cgeom.gutterX = plotW - cprW) - handle x == drawn edge
+  by construction; flow lane moved between profile and CPR (flowLo = cplW+barsW+profW,
+  geomBase.flowHi = plotW - cprW); side profile gutterX fixed to cplW+barsW (was barsW - it
+  overlapped the candles by cplW whenever CPL was on). CPR draw wrapped in save/clip(rect
+  plotW-cprW,0,cprW,clipBottom)/restore-in-finally - nothing bleeds past the seam mid-drag
+  (the "red and blue candles sticking out").
+- SEAM LOOK: grip pill DELETED - column seams are now exactly the volume-pane splitter
+  grammar: permanent 2px rule (PALETTE.line, inkDim hot) + 7px hover band, nothing else.
+- LOGO (Setup.cs v1.3.7): vector DrawLogo (Stadium/Pill, k=0.0913) DELETED - at strip size the
+  six volume pills were ~1px and GDI arcs mushed them ("logo looks off"). DrawLogo now blits
+  the kit's own transparent PNGs: mark-32.png (kit app-icon-32-transparent) for the strip
+  (s<=1.5), mark-256.png for splash/AuthGate (s>1.5), bicubic + PixelOffsetMode, h=22*s,
+  w=h (square). Cached statics like BrandFont - NEVER disposed (GDI+ holds the stream).
+  build.cmd: /res:mark-32.png,lc.mark32.png /res:mark-256.png,lc.mark256.png. Strip logoW
+  18->20*dpiS; AuthGate mark x cx-33 (was -39); splash cx-44 (was -52).
+- GATES: node --check OK; _chkcols21k6: cpr 1464->1514 (right; clamps at min width 40)
+  ->1354 (left), cpl 90->170, 0 page errors; _chk21m-pan: +466.7 bars overshoot, holds 10s,
+  no snap-back. Stamps __REL cx / app.js?v=20260919f; site v1.3.7 + sha; md5 exe local==VPS.
+- GOTCHAS rerun: PS Set-Content put BOM + CRLF into chart.html - normalized via
+  [IO.File]::WriteAllText(UTF8Encoding($false)) + CR strip before scp. PS turns git's stderr
+  host-key warning into exit-1 NativeCommandError - the PUSH SUCCEEDED (25e8a91..7bf036e);
+  read the refmap line, not the exit code. ssh.github.com:443 needed
+  StrictHostKeyChecking=accept-new this time (BatchMode refused the prompt).
+- NEXT: owner restart (still on <=1.3.6 on his box); Exocharts 1:1 pass when he sends the
+  screenshot (have him SAVE IT TO DISK + give Cline the path - chat paste needs a vision
+  model his Lite plan lacks); indicator-settings row/field pass (21k.14 carry-over); kit
+  ground #0D1117 vs kept #131722 - owner's call; code-signing cert awaiting OWNER PURCHASE.
+
+# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.15: BRAND KIT APPLIED - app strip mark + Bricolage wordmark + kit icons + site lockup, v1.3.6)
 
 Owner: "brandkit on my desktop use it". Kit at C:/Users/elias/Desktop/Liquiditycharts-Brand-Kit
 (zip; also unpacked next to it): BRAND-SPEC.md + tokens.json are the law. Icon immutable - three

@@ -11,6 +11,9 @@
  *                        Install with progress, Finish with a "Launch" checkbox. Installs to
  *                        %LOCALAPPDATA%\LiquidityCharts (per-user, no admin prompt), puts
  *                        Desktop + Start Menu shortcuts, registers an Add/Remove Programs entry.
+ *   Run again on an      opens the MAINTENANCE page every real installer has: Repair (reinstall
+ *   installed machine:   files + shortcuts + ARP entry), Modify (shortcuts + start-with-Windows),
+ *                        Remove (uninstall). The ARP entry's Change button lands here too.
  *   Later runs:          opens the app; before that, checks dl/version.txt on the site and
  *                        silently swaps itself if the site is newer.
  *   --version:           shows the version.
@@ -36,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.3.7.0")]
-[assembly: AssemblyFileVersion("1.3.7.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 class Setup
 {
@@ -48,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.3.7";
+    public const string APP_VERSION = "1.4.0";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -92,13 +95,21 @@ class Setup
             string self = Assembly.GetExecutingAssembly().Location;
             bool runningInstalled = self.Equals(InstalledExe, StringComparison.OrdinalIgnoreCase);
 
-            if (firstRun && !runningInstalled)
+            // THE SETUP EXE IS ALSO THE MAINTENANCE EXE (owner: "other apps have repair or
+            // modify - add that as a step"): run again on an installed machine it opens the
+            // classic Repair / Modify / Remove page instead of installing a second copy, and
+            // the Add/Remove Programs entry's Change button lands here with --modify.
+            string pre = null;
+            if (args.Length > 0 && args[0] == "--repair") pre = "repair";
+            if (args.Length > 0 && args[0] == "--modify") pre = "modify";
+            if (!runningInstalled || (pre != null && !firstRun))
             {
-                dbg.WriteLine("wizard path, self=" + self);
+                dbg.WriteLine("wizard path, self=" + self + " maintain=" + (!firstRun) + " pre=" + pre);
                 dbg.Flush();
                 // First run = the setup wizard. It copies files, makes shortcuts, registers the
                 // ARP entry and launches the app on Finish if asked. Cancel = nothing installed.
-                var wiz = new Wizard(self, m => dbg.WriteLine(m));
+                // Installed = the maintenance wizard over the existing copy.
+                var wiz = new Wizard(self, m => dbg.WriteLine(m), firstRun ? null : (pre ?? "choose"));
                 dbg.WriteLine("wizard built");
                 dbg.Flush();
                 bool ok = wiz.Run();
@@ -144,15 +155,25 @@ class Setup
     {
         readonly string self;
         readonly Action<string> log;
+        readonly bool maintain;   // run on an installed machine: Repair / Modify / Remove
+        readonly string pre;      // "repair" / "modify" preselect (from ARP), "choose", or null
         Form f; Button back, next, cancel;
-        Panel pWelcome, pLicense, pReady, pProgress, pFinish;
-        RadioButton accept, decline;
-        CheckBox launch;
+        Panel pWelcome, pLicense, pReady, pProgress, pFinish, pMaintain, pModify;
+        Panel[] flow;
+        RadioButton accept, decline, repairOpt, modifyOpt, removeOpt;
+        CheckBox launch, chkDesktop, chkMenu, chkStartup, mDesktop, mMenu, mStartup;
+        Label progTitle, finishLabel;
+        string doneText;
         ProgressBar prog;
         TextBox installLog;
         int step; bool installed;
 
-        public Wizard(string self, Action<string> log) { this.self = self; this.log = log; }
+        public Wizard(string self, Action<string> log, string pre)
+        {
+            this.self = self; this.log = log;
+            maintain = pre != null;
+            this.pre = pre;
+        }
 
         public bool Run()
         {
@@ -196,6 +217,19 @@ class Setup
             var content = new Panel { Dock = DockStyle.Fill };
             pWelcome = Welcome(); pLicense = License(); pReady = Ready();
             pProgress = Progress(); pFinish = FinishPage();
+            /* Two flows, one native shell: a fresh machine walks the install wizard; an already
+               installed machine gets the maintenance page every real installer has - the step
+               the owner asked for by name ("other apps have repair or modify"). */
+            if (maintain)
+            {
+                pMaintain = Maintain(); pModify = ModifyPage();
+                flow = new Panel[] { pMaintain, pProgress, pModify, pFinish };
+                content.Controls.Add(pMaintain); content.Controls.Add(pModify);
+            }
+            else
+            {
+                flow = new Panel[] { pWelcome, pLicense, pReady, pProgress, pFinish };
+            }
             content.Controls.Add(pWelcome); content.Controls.Add(pLicense);
             content.Controls.Add(pReady); content.Controls.Add(pProgress);
             content.Controls.Add(pFinish);
@@ -207,13 +241,17 @@ class Setup
         Panel Welcome()
         {
             var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            /* The kit's own mark, straight from the embedded PNG - the same pixels the app's
+               frame wears. No banner art, no colour blocks: a native wizard with the logo on it. */
+            p.Controls.Add(new PictureBox { Image = AppHost.MarkBig(), SizeMode = PictureBoxSizeMode.Zoom,
+                Left = 0, Top = 2, Width = 48, Height = 48 });
             p.Controls.Add(L("Welcome to the Liquidity Charts " + APP_VERSION + " Setup Wizard",
-                0, 4, 480, 22, true));
+                60, 4, 424, 40, true));
             p.Controls.Add(L("This wizard will install Liquidity Charts on your computer.\n\n" +
                 "It is recommended that you close all other applications before continuing.\n\n" +
                 "The installer puts a shortcut on your desktop and in your Start menu, and writes " +
                 "nothing outside your user folder.\n\nClick Next to continue.",
-                0, 34, 480, 220, false));
+                0, 64, 480, 220, false));
             return p;
         }
 
@@ -258,18 +296,76 @@ class Setup
                 Width = 484, Height = 23 };
             p.Controls.Add(dir);
             p.Controls.Add(L("Space required: 0.1 MB          Space available: plenty", 0, 98, 484, 20, false));
+            /* The options a real installer offers on its way through - the same ones the
+               maintenance wizard's Modify step can change later. */
+            chkDesktop = new CheckBox { Text = "Desktop shortcut", Left = 0, Top = 124,
+                Width = 484, Height = 22, Checked = true };
+            chkMenu = new CheckBox { Text = "Start Menu shortcut", Left = 0, Top = 148,
+                Width = 484, Height = 22, Checked = true };
+            chkStartup = new CheckBox { Text = "Start Liquidity Charts when Windows starts",
+                Left = 0, Top = 172, Width = 484, Height = 22 };
+            p.Controls.Add(chkDesktop); p.Controls.Add(chkMenu); p.Controls.Add(chkStartup);
             p.Controls.Add(L("Click Install to start the installation. Click Back to change any " +
-                "settings, or Cancel to exit the wizard.", 0, 130, 484, 40, false));
+                "settings, or Cancel to exit the wizard.", 0, 204, 484, 40, false));
             return p;
+        }
+
+        /* THE MAINTENANCE PAGE - the step the owner asked for ("other apps have repair or
+           modify... they have it in there"): the three-way choice a Windows installer shows
+           when its program is already on the machine. */
+        Panel Maintain()
+        {
+            var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            p.Controls.Add(new PictureBox { Image = AppHost.MarkBig(), SizeMode = PictureBoxSizeMode.Zoom,
+                Left = 0, Top = 2, Width = 48, Height = 48 });
+            p.Controls.Add(L("Change, Repair, or Remove Liquidity Charts", 60, 4, 424, 40, true));
+            p.Controls.Add(L("Liquidity Charts " + APP_VERSION + " is installed on this computer.",
+                0, 60, 484, 20, false));
+            repairOpt = new RadioButton { Text = "&Repair Liquidity Charts",
+                Left = 0, Top = 92, Width = 484, Height = 22, Checked = pre != "modify" };
+            p.Controls.Add(repairOpt);
+            p.Controls.Add(L("Reinstalls the files, shortcuts and registration in place.",
+                18, 114, 466, 18, false));
+            modifyOpt = new RadioButton { Text = "&Modify which shortcuts and options are set up",
+                Left = 0, Top = 140, Width = 484, Height = 22, Checked = pre == "modify" };
+            p.Controls.Add(modifyOpt);
+            p.Controls.Add(L("Choose the shortcuts and the start-with-Windows option.",
+                18, 162, 466, 18, false));
+            removeOpt = new RadioButton { Text = "Re&move Liquidity Charts from this computer",
+                Left = 0, Top = 188, Width = 484, Height = 22 };
+            p.Controls.Add(removeOpt);
+            p.Controls.Add(L("Removes everything, the way Add/Remove Programs does.",
+                18, 210, 466, 18, false));
+            return p;
+        }
+
+        Panel ModifyPage()
+        {
+            var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            p.Controls.Add(L("Modify Liquidity Charts", 0, 4, 480, 22, true));
+            p.Controls.Add(L("Choose which shortcuts and options stay set up. Nothing else is changed.",
+                0, 30, 484, 20, false));
+            mDesktop = new CheckBox { Text = "Desktop shortcut", Left = 0, Top = 66, Width = 484, Height = 22 };
+            mMenu = new CheckBox { Text = "Start Menu shortcuts", Left = 0, Top = 92, Width = 484, Height = 22 };
+            mStartup = new CheckBox { Text = "Start Liquidity Charts when Windows starts",
+                Left = 0, Top = 118, Width = 484, Height = 22 };
+            p.Controls.Add(mDesktop); p.Controls.Add(mMenu); p.Controls.Add(mStartup);
+            return p;
+        }
+
+        void LoadModifyState()
+        {
+            mDesktop.Checked = File.Exists(Path.Combine(Desktop(), "LiquidityCharts.lnk"));
+            mMenu.Checked = File.Exists(Path.Combine(Menu(), "LiquidityCharts.lnk"));
+            mStartup.Checked = StartupOn();
         }
 
         Panel FinishPage()
         {
             var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
             p.Controls.Add(L("Completing the Liquidity Charts Setup Wizard", 0, 4, 480, 22, true));
-            p.Controls.Add(L("Setup has finished installing Liquidity Charts on your computer. " +
-                "Shortcuts are on the desktop and in the Start menu; uninstall any time from " +
-                "Settings > Apps.", 0, 34, 484, 52, false));
+            finishLabel = L("", 0, 34, 484, 52, false);
+            p.Controls.Add(finishLabel);
             launch = new CheckBox { Text = "Launch Liquidity Charts", Left = 0, Top = 96,
                 Width = 484, Height = 22, Checked = true };
             p.Controls.Add(launch);
@@ -280,7 +376,8 @@ class Setup
         Panel Progress()
         {
             var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
-            p.Controls.Add(L("Installing Liquidity Charts", 0, 4, 480, 22, true));
+            progTitle = L("Installing Liquidity Charts", 0, 4, 480, 22, true);
+            p.Controls.Add(progTitle);
             p.Controls.Add(L("Please wait while the Setup Wizard installs Liquidity Charts.",
                 0, 30, 484, 20, false));
             prog = new ProgressBar { Left = 0, Top = 58, Width = 484, Height = 20 };
@@ -294,20 +391,53 @@ class Setup
         void Go(int n)
         {
             step = n;
-            pWelcome.Visible = n == 0; pLicense.Visible = n == 1;
-            pReady.Visible = n == 2; pProgress.Visible = n == 3; pFinish.Visible = n == 4;
-            back.Enabled = n >= 1 && n <= 2;
-            if (n == 0) { next.Text = "Next >"; next.Enabled = true; }
-            if (n == 1) { next.Text = "Next >"; next.Enabled = accept != null && accept.Checked; }
-            if (n == 2) { next.Text = "Install"; next.Enabled = true; }
-            if (n == 3) { next.Text = "Next >"; next.Enabled = false; back.Enabled = false; }
-            if (n == 4) { next.Text = "Finish"; next.Enabled = true; back.Enabled = false; cancel.Visible = false; }
+            for (int i = 0; i < flow.Length; i++) flow[i].Visible = i == n;
+            back.Enabled = false; cancel.Visible = true;
+            if (!maintain)
+            {
+                back.Enabled = n >= 1 && n <= 2;
+                if (n == 0) { next.Text = "Next >"; next.Enabled = true; }
+                if (n == 1) { next.Text = "Next >"; next.Enabled = accept != null && accept.Checked; }
+                if (n == 2) { next.Text = "Install"; next.Enabled = true; }
+                if (n == 3) { next.Text = "Next >"; next.Enabled = false; back.Enabled = false; }
+                if (n == 4)
+                {
+                    next.Text = "Finish"; next.Enabled = true; back.Enabled = false; cancel.Visible = false;
+                    if (finishLabel != null) finishLabel.Text = doneText ??
+                        "Setup has finished installing Liquidity Charts on your computer. " +
+                        "Shortcuts are on the desktop and in the Start menu; uninstall any time " +
+                        "from Settings > Apps.";
+                }
+            }
+            else
+            {
+                if (n == 0) { next.Text = "Next >"; next.Enabled = true; }
+                if (n == 1) { next.Text = "Next >"; next.Enabled = false; back.Enabled = false; }
+                if (n == 2) { next.Text = "Apply"; next.Enabled = true; back.Enabled = true; }
+                if (n == 3)
+                {
+                    next.Text = "Finish"; next.Enabled = true; back.Enabled = false; cancel.Visible = false;
+                    if (finishLabel != null) finishLabel.Text = doneText ?? "Click Finish to exit Setup.";
+                }
+            }
         }
 
         void Next()
         {
-            if (step == 2) { DoInstall(); return; }
-            if (step == 4)
+            if (!maintain && step == 2) { DoInstall(); return; }
+            if (maintain)
+            {
+                if (step == 0)
+                {
+                    if (repairOpt.Checked) { DoRepair(); return; }
+                    if (modifyOpt.Checked) { LoadModifyState(); Go(2); return; }
+                    Uninstall();          // confirms its own dialog before anything is removed
+                    f.Close();
+                    return;
+                }
+                if (step == 2) { ApplyModify(); return; }
+            }
+            if (step == flow.Length - 1)
             {
                 if (launch != null && launch.Checked) Process.Start(InstalledExe);
                 f.Close();
@@ -319,6 +449,7 @@ class Setup
         void DoInstall()
         {
             next.Enabled = back.Enabled = cancel.Enabled = false;
+            progTitle.Text = "Installing Liquidity Charts";
             Go(3);
             try
             {
@@ -326,14 +457,22 @@ class Setup
                 Directory.CreateDirectory(InstallDir);
                 File.Copy(self, InstalledExe, true);
                 Step(25, null);
-                Step(35, "Shortcut: Desktop\\LiquidityCharts.lnk");
-                Shortcut(Path.Combine(Desktop(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
-                Step(45, "Shortcut: Start Menu\\Programs\\LiquidityCharts.lnk");
-                Shortcut(Path.Combine(Menu(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
-                Step(55, "Shortcut: Start Menu\\Programs\\Uninstall LiquidityCharts.lnk");
-                Shortcut(Path.Combine(Menu(), "Uninstall LiquidityCharts.lnk"), InstalledExe, InstallDir, true);
+                if (chkDesktop.Checked)
+                {
+                    Step(35, "Shortcut: Desktop\\LiquidityCharts.lnk");
+                    Shortcut(Path.Combine(Desktop(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                }
+                if (chkMenu.Checked)
+                {
+                    Step(45, "Shortcut: Start Menu\\Programs\\LiquidityCharts.lnk");
+                    Shortcut(Path.Combine(Menu(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                    Step(55, "Shortcut: Start Menu\\Programs\\Uninstall LiquidityCharts.lnk");
+                    Shortcut(Path.Combine(Menu(), "Uninstall LiquidityCharts.lnk"), InstalledExe, InstallDir, true);
+                }
                 Step(70, "Registry: Add/Remove Programs entry");
                 RegisterArp();
+                Step(90, chkStartup.Checked ? "Option: start with Windows" : "Option: no start with Windows");
+                StartupSet(chkStartup.Checked);
                 Step(100, "Done.");
                 installed = true;
                 Go(4);
@@ -345,6 +484,76 @@ class Setup
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 f.Close();
             }
+        }
+
+        /* REPAIR - the maintenance job that fixes an install in place: this setup exe becomes
+           the installed exe again, shortcuts and the ARP entry are rebuilt. It is what brings
+           an install that has fallen behind (the owner's box) fully up to date. */
+        void DoRepair()
+        {
+            next.Enabled = back.Enabled = cancel.Enabled = false;
+            progTitle.Text = "Repairing Liquidity Charts";
+            Go(1);
+            try
+            {
+                Step(10, "Replace: LiquidityCharts.exe ...");
+                Directory.CreateDirectory(InstallDir);
+                File.Copy(self, InstalledExe, true);
+                Step(45, "Shortcuts: Desktop + Start Menu");
+                Shortcut(Path.Combine(Desktop(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                Shortcut(Path.Combine(Menu(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                Shortcut(Path.Combine(Menu(), "Uninstall LiquidityCharts.lnk"), InstalledExe, InstallDir, true);
+                Step(80, "Registry: Add/Remove Programs entry");
+                RegisterArp();
+                Step(100, "Done.");
+                doneText = "Liquidity Charts has been repaired. Version " + APP_VERSION + " is installed.";
+                installed = true;
+            }
+            catch (Exception ex)
+            {
+                LogLine("ERROR: " + ex.Message);
+                MessageBox.Show("Repair failed: " + ex.Message, "Setup - Liquidity Charts",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                f.Close();
+                return;
+            }
+            Go(3);
+        }
+
+        void ApplyModify()
+        {
+            next.Enabled = back.Enabled = cancel.Enabled = false;
+            progTitle.Text = "Applying your changes";
+            Go(1);
+            try
+            {
+                Step(20, mDesktop.Checked ? "Shortcut: Desktop\\LiquidityCharts.lnk" : "Removing desktop shortcut");
+                if (mDesktop.Checked)
+                    Shortcut(Path.Combine(Desktop(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                else { try { File.Delete(Path.Combine(Desktop(), "LiquidityCharts.lnk")); } catch { } }
+                Step(55, mMenu.Checked ? "Shortcuts: Start Menu" : "Removing Start Menu shortcuts");
+                if (mMenu.Checked)
+                {
+                    Shortcut(Path.Combine(Menu(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                    Shortcut(Path.Combine(Menu(), "Uninstall LiquidityCharts.lnk"), InstalledExe, InstallDir, true);
+                }
+                else
+                {
+                    try { File.Delete(Path.Combine(Menu(), "LiquidityCharts.lnk")); } catch { }
+                    try { File.Delete(Path.Combine(Menu(), "Uninstall LiquidityCharts.lnk")); } catch { }
+                }
+                Step(85, mStartup.Checked ? "Option: start with Windows" : "Option: no start with Windows");
+                StartupSet(mStartup.Checked);
+                Step(100, "Done.");
+                doneText = "Your changes have been applied.";
+            }
+            catch (Exception ex)
+            {
+                LogLine("ERROR: " + ex.Message);
+                MessageBox.Show("Could not apply the changes: " + ex.Message, "Setup - Liquidity Charts",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            Go(3);
         }
 
         void Step(int pct, string line)
@@ -446,8 +655,9 @@ class Setup
             k.SetValue("InstallLocation", InstallDir);
             k.SetValue("Publisher", "Liquidity Charts");
             k.SetValue("URLInfoAbout", SITE);
-            k.SetValue("NoModify", 1, Microsoft.Win32.RegistryValueKind.DWord);
-            k.SetValue("NoRepair", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            // Change/Repair land in our own maintenance wizard (the classic installer step):
+            // --modify preselects the Modify options, and Repair reinstalls in place.
+            k.SetValue("ModifyPath", "\"" + InstalledExe + "\" --modify");
             try { k.SetValue("EstimatedSize", (int)(new FileInfo(InstalledExe).Length / 1024),
                 Microsoft.Win32.RegistryValueKind.DWord); } catch { }
         }
@@ -482,7 +692,7 @@ class Setup
         lnk.Save();
     }
 
-    static int Uninstall()
+    internal static int Uninstall()
     {
         var r = MessageBox.Show(
             "Remove Liquidity Charts and its shortcuts?", "Uninstall Liquidity Charts",
@@ -495,6 +705,7 @@ class Setup
             if (File.Exists(p)) File.Delete(p);
 
         UnregisterArp();
+        StartupSet(false);
 
         // The uninstaller IS the installed exe, so a detached cmd deletes the folder a beat
         // after this process exits.
@@ -502,6 +713,33 @@ class Setup
             "/c ping -n 2 127.0.0.1 > nul & rmdir /s /q \"" + InstallDir + "\"")
             { CreateNoWindow = true, UseShellExecute = false });
         return 0;
+    }
+
+    // Start-with-Windows lives where per-user autostart belongs: HKCU's Run value. The
+    // maintenance wizard's Modify step and the installer's options page both drive these.
+    const string RUN_KEY = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    internal static bool StartupOn()
+    {
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RUN_KEY))
+                return k != null && k.GetValue("LiquidityCharts") != null;
+        }
+        catch { return false; }
+    }
+
+    internal static void StartupSet(bool on)
+    {
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RUN_KEY))
+            {
+                if (on) k.SetValue("LiquidityCharts", "\"" + InstalledExe + "\"");
+                else k.DeleteValue("LiquidityCharts", false);
+            }
+        }
+        catch { }
     }
 
     // ---- the app window: a frame of our own ----------------------------------
@@ -513,8 +751,8 @@ class Setup
     // browser window - launched with a profile of its own, so its process and its window are
     // findable - is stripped of its caption and planted as a child under the strip. Drag, snap,
     // maximize and double-click on the strip behave like a real caption because the strip IS one
-    // (a HTCAPTION hit). Anything refusing at any step falls back to opening the site in the
-    // browser the old way: the app always comes up, frame or no frame.
+    // (a HTCAPTION hit). Anything refusing at any step ends in a clear message and a clean
+    // exit - NEVER the default browser, whose own start page is what read as "opens in Bing".
 
     /* THE LOGIN GATE - owner: "build so the auth window like a login screen before it opens the
        main app". A small native window asks for the PIN: created on first run (typed twice),
@@ -879,12 +1117,12 @@ class Setup
             if (_markSmall == null) _markSmall = ResBitmap("lc.mark32.png");
             return _markSmall;
         }
-        static Bitmap MarkBig()
+        internal static Bitmap MarkBig()
         {
             if (_markBig == null) _markBig = ResBitmap("lc.mark256.png");
             return _markBig;
         }
-        static Bitmap ResBitmap(string name)
+    internal static Bitmap ResBitmap(string name)
         {
             var rs = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
             if (rs == null) throw new InvalidOperationException("missing embedded resource: " + name);
@@ -1033,55 +1271,67 @@ class Setup
             {
                 try
                 {
-                    string exe = BrowserExe();
-                    if (exe == null) { Fallback("no edge/chrome"); return; }
                     var work = Screen.PrimaryScreen.WorkingArea;
                     string profile = Path.Combine(installed ? InstallDir : Path.GetTempPath(), "browser-profile");
                     Directory.CreateDirectory(profile);
-                    // A leftover kiosk Edge from a previous run can still own the profile: the new
-                    // launch then hands the URL to IT, and what appears can be the browser's own
-                    // start page (Bing) instead of the app - the owner hit exactly that. Sweep any
-                    // browser process whose command line names OUR profile before starting. His
-                    // own browsing never matches, so it is untouched.
-                    KillStaleProfileBrowser(profile);
-                    // A profile of its own means the process we started IS the browser that owns
-                    // the window - without it a running Edge hands the URL to the existing
-                    // instance and exits, and there is no window of ours to find.
-                    var psi = new ProcessStartInfo
+                    /* THREE EMBEDDED TRIES, AND THE LAST RESORT IS NEVER THE DEFAULT BROWSER.
+                       The owner's "it opens in Bing" was the old fallback: when the kiosk window
+                       was slow to appear it handed the URL to Process.Start(url) - whatever
+                       browser Windows felt like, on ITS OWN start page, which is Bing. Every
+                       path from here shows OUR chart in OUR profile, or a clear message and
+                       nothing at all. */
+                    for (int attempt = 1; attempt <= 3; attempt++)
                     {
-                        FileName = exe,
-                        // KIOSK, not app mode: app mode draws Chromium's own caption INSIDE the
-                        // window, and no style strip removes a client-drawn bar. Kiosk has none -
-                        // the page is the whole window, so our strip is the only bar there is.
-                        Arguments = "--kiosk \"" + url + "\" --user-data-dir=\"" + profile + "\"" +
-                            " --no-first-run --no-default-browser-check --edge-kiosk-type=fullscreen" +
-                            " --window-size=" + (work.Width - 80) + "," + (work.Height - 80) +
-                            " --window-position=-32000,-32000",
-                        UseShellExecute = true
-                    };
-                    browser = Process.Start(psi);
-                    IntPtr h = IntPtr.Zero;
-                    for (int i = 0; i < 100 && h == IntPtr.Zero; i++)
-                    {
-                        Thread.Sleep(100);
-                        h = FindBrowserWindow(browser.Id);
+                        string exe = BrowserExe();
+                        if (exe == null) break;
+                        // A leftover kiosk from a previous run can still own the profile: the new
+                        // launch then hands the URL to IT, and what appears can be the browser's
+                        // own start page instead of the app. Sweep any browser process whose
+                        // command line names OUR profile before starting. His own browsing never
+                        // matches, so it is untouched.
+                        KillStaleProfileBrowser(profile);
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = exe,
+                            // KIOSK, not app mode: app mode draws Chromium's own caption INSIDE the
+                            // window, and no style strip removes a client-drawn bar. Kiosk has none -
+                            // the page is the whole window, so our strip is the only bar there is.
+                            Arguments = "--kiosk \"" + url + "\" --user-data-dir=\"" + profile + "\"" +
+                                " --no-first-run --no-default-browser-check --edge-kiosk-type=fullscreen" +
+                                " --window-size=" + (work.Width - 80) + "," + (work.Height - 80) +
+                                " --window-position=-32000,-32000",
+                            UseShellExecute = true
+                        };
+                        browser = Process.Start(psi);
+                        /* Chromium may hand the URL to a DIFFERENT process and exit, so look for
+                           our profile's window wherever it landed - not just this pid's. Cold
+                           starts (Edge updating, first run of a profile) can take a while. */
+                        IntPtr h = IntPtr.Zero;
+                        for (int i = 0; i < 40 && h == IntPtr.Zero; i++)
+                        {
+                            Thread.Sleep(500);
+                            h = FindOurWindow();
+                        }
+                        if (h == IntPtr.Zero) { log("embed try " + attempt + ": no window"); continue; }
+                        // Hold the browser offscreen until the page has actually rendered - the
+                        // splash covers the whole boot, and the chart appears fully formed (native
+                        // -app feel). The page's <title> shows up once the HTML is in; then a beat
+                        // for the first paint. Timeout falls through to adopt whatever we have.
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var t2 = new StringBuilder(128);
+                            GetWindowText(h, t2, 128);
+                            if (t2.ToString().IndexOf("liquidity", StringComparison.OrdinalIgnoreCase) >= 0) break;
+                            Thread.Sleep(200);
+                        }
+                        Thread.Sleep(1200);
+                        IntPtr adopt = h;
+                        BeginInvoke((Action)(() => Adopt(adopt)));
+                        return;
                     }
-                    if (h == IntPtr.Zero) { Fallback("browser window not found"); return; }
-                    // Hold the browser offscreen until the page has actually rendered - the splash
-                    // covers the whole boot, and the chart appears fully formed (native-app feel).
-                    // The page's <title> shows up in the window title once the HTML is in; then a
-                    // beat for the first paint. Timeout falls through to adopt whatever we have.
-                    for (int i = 0; i < 100; i++)
-                    {
-                        var t2 = new StringBuilder(128);
-                        GetWindowText(h, t2, 128);
-                        if (t2.ToString().IndexOf("liquidity", StringComparison.OrdinalIgnoreCase) >= 0) break;
-                        Thread.Sleep(200);
-                    }
-                    Thread.Sleep(1200);
-                    BeginInvoke((Action)(() => Adopt(h)));
+                    NoBrowser("no edge/chrome kiosk after three tries");
                 }
-                catch (Exception ex) { Fallback("launch: " + ex.Message); }
+                catch (Exception ex) { NoBrowser("launch: " + ex.Message); }
             }) { IsBackground = true };
             t.Start();
         }
@@ -1128,22 +1378,41 @@ class Setup
             return null;
         }
 
-        IntPtr FindBrowserWindow(int pid)
+        /* OUR kiosk window, whoever owns it now: Chromium hands a launch to an existing process
+           and exits, so the window can belong to a pid we never saw. Enumerate the browser
+           processes carrying OUR profile and match a visible top-level window against any of
+           them, preferring the one whose page title says liquidity. */
+        IntPtr FindOurWindow()
         {
-            IntPtr[] found = new IntPtr[1];
+            var pids = new System.Collections.Generic.List<uint>();
+            try
+            {
+                using (var q = new System.Management.ManagementObjectSearcher(
+                    "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='msedge.exe' OR Name='chrome.exe'"))
+                    foreach (var o in q.Get())
+                    {
+                        string cl = (o["CommandLine"] as string) ?? "";
+                        if (cl.IndexOf("browser-profile", StringComparison.OrdinalIgnoreCase) >= 0)
+                            pids.Add((uint)o["ProcessId"]);
+                    }
+            }
+            catch { }
+            IntPtr[] best = new IntPtr[] { IntPtr.Zero }, plain = new IntPtr[] { IntPtr.Zero };
             EnumWindows(delegate(IntPtr h, IntPtr l)
             {
                 uint p;
                 GetWindowThreadProcessId(h, out p);
-                if (p == (uint)pid && IsWindowVisible(h))
-                {
-                    var sb = new StringBuilder(64);
-                    GetClassName(h, sb, 64);
-                    if (sb.ToString() == "Chrome_WidgetWin_1") { found[0] = h; return false; }
-                }
-                return true;
+                if (!pids.Contains(p) || !IsWindowVisible(h)) return true;
+                var sb = new StringBuilder(64);
+                GetClassName(h, sb, 64);
+                if (sb.ToString() != "Chrome_WidgetWin_1") return true;
+                var tb = new StringBuilder(128);
+                GetWindowText(h, tb, 128);
+                if (tb.ToString().IndexOf("liquidity", StringComparison.OrdinalIgnoreCase) >= 0) best[0] = h;
+                else if (plain[0] == IntPtr.Zero) plain[0] = h;
+                return best[0] == IntPtr.Zero;
             }, IntPtr.Zero);
-            return found[0];
+            return best[0] != IntPtr.Zero ? best[0] : plain[0];
         }
 
         void Adopt(IntPtr h)
@@ -1177,12 +1446,27 @@ class Setup
             Invalidate();
         }
 
-        void Fallback(string why)
+        /* The one thing this path will never do again is hand the URL to the default browser:
+            that window is the owner's own browser on its own start page - which is exactly the
+            Bing he kept seeing. A clear native message and a clean close instead; relaunching
+            is one click. */
+        void NoBrowser(string why)
         {
             log("frame fallback: " + why);
             try
             {
-                BeginInvoke((Action)(() => { try { Process.Start(url); } catch { } Close(); }));
+                BeginInvoke((Action)(() =>
+                {
+                    try
+                    {
+                        MessageBox.Show("Liquidity Charts needs Microsoft Edge or Google Chrome to show the chart, " +
+                            "and the embedded browser did not start.\r\n\r\n" +
+                            "Check that Edge or Chrome is installed, then start Liquidity Charts again.",
+                            "Liquidity Charts", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    catch { }
+                    Close();
+                }));
             }
             catch { }
         }
