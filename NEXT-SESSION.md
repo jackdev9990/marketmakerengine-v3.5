@@ -1,4 +1,35 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.6: CUSTOM APP FRAME v1.3.0 + CPR/CPL grips always visible)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.8: automarkers REVERTED to 21i + grips unmissable + v1.3.1 strip logo)
+
+Owner round 21k.8: 'automarkers are fucked completely, revert to the old ones the ones that
+worked' + 'u didnt fix cpr and cpl' + 'the strip is white, i said black, it should carry the
+logo'. Commit 84f5a59, LIVE (deployed x8 to web/ + site/ + web/lib/ + site/dl/, md5-verified,
+both public hosts serve the new stamps), pushed.
+
+# 21k.8 - revert + unmissable grips + strip logo (84f5a59)
+- AUTOMARKERS REVERTED: web/lib/markers.js checked out from 4b80cc4 (21i) - labelBox() back to
+  PLATE_NUDGE_X = 12 (plate rests a step along the dash from the line start), 21k.5's
+  centre-on-dash placement retired in full. verify-markers green on the reverted code. NOTE: the
+  21i state is what "the old ones" meant here; if he still hates it, the next-older state is
+  81e0b87 (21d/e, no peel at all).
+- CPR/CPL THIRD ROUND - grab band + grip made unmissable (the drag was never broken): COL_SEAM_PX
+  10 -> 12 (every report was a miss by a few px), at-rest grip alpha .30 -> .55, pill 5x28 ->
+  7x34. _chkcols21k6 re-run: cpr 1464->1514->1354, cpl 90->170, 0 errors; fresh grip shots in
+  _mrk/r21-grip-cpl.png / r21-grip-cpr.png show the pill clearly at rest. Width sliders ALSO
+  already exist in the CPR/CPL settings dialogs (cprDisplay.width / cpl.width) - tell the owner.
+- WHITE STRIP MYSTERY SOLVED: the owner was looking at an OLD 1.2.0 Edge app-window (white
+  caption, favicon + min/max/close - exactly his description). The v1.3.x host strip is and was
+  BLACK - live screenshot at 5:07 PM proved it (his app had auto-updated and relaunched at
+  5:05:59 PM, log 'start 1.3.0 / browser embedded'). The two 'LiquidityCh' tiles he might click
+  are just DESKTOP SHORTCUTS, not stale windows.
+- STRIP LOGO (his ask 'where its liquiditycharts - logo'): Setup.cs DrawLogo() draws the
+  3-candle favicon mark (TEAL + #ef5350, wicks 1.8px) left of the centred title; title block now
+  centres logoW 26 + gap 9 + text as one group. APP_VERSION/assembly 1.3.0 -> 1.3.1, sha256
+  b06075517d6661842918b96c18f544d15edb5f44409d29e5cda600a0444fe86c, version.txt = 1.3.1, landing
+  hash + version line updated. Live-tested: launched repo exe, shot _mrk/r21k7-strip131-crop.png
+  (logo + v1.3.1 on black), then taskkill /T. His installed copy auto-updates on next launch.
+- STAMPS: window.__REL 20260907cs -> ct (markers.js), app.js?v=20260919b -> 20260919c.
+- VS CODE SLOW (owner report, same box): Code.exe was burning >1 core (delta +5.5s/5s) - huge
+  Cline session histories in this window; advised reload window / new task, not a chart bug.
 
 Owner: 'remove the white frame... black custom frame, close and minimize icons there, top center
 "liquiditycharts v1.0.0", and if theres an update it will say update > v1.0.1', plus CPR/CPL
