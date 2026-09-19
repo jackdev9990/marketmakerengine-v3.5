@@ -40,9 +40,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  flex: 0 0 30px;
-  padding: 0 2px 0 11px;
+  height: 28px;
+  flex: 0 0 28px;
+  padding: 0 2px 0 10px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--line);
   cursor: default;
@@ -51,11 +51,10 @@
 .win.focused .win-head { background: var(--panel-3); }
 
 .win-title {
-  font-family: var(--ui-display);
-  letter-spacing: var(--tr-tight);
-  font-size: var(--t-md);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-ticker);
+  font-family: var(--ui);
+  font-size: var(--t-sm);
+  font-weight: 400;
+  letter-spacing: normal;
   color: var(--ink-dim);
   flex: 1 1 auto;
   overflow: hidden;
@@ -134,19 +133,18 @@
 }
 .set-tabs::-webkit-scrollbar { display: none; }
 
-/* Thirty-six, not twenty-nine: the strip has to hold a 28px field and the three pixels of focus
-   halo around it, and it is a horizontal scroll container - anything taller than the strip is cut
-   off rather than overflowing it. At twenty-nine the search box filled the strip edge to edge and
-   read as something wedged into a gap. */
+/* Thirty-four: still holds the 28px field plus its three-pixel focus halo exactly (28+6), and
+   the two pixels it gave back make the strip quieter - the tabs are furniture the eye crosses,
+   not a header it reads. */
 .set-tab {
   flex: 0 0 auto;
-  height: 36px;
-  padding: 0 13px;
+  height: 34px;
+  padding: 0 11px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ink-faint);
-  font: var(--t-md)/1 var(--ui);
+  font: var(--t-sm)/1 var(--ui);
   cursor: pointer;
   white-space: nowrap;
   transition: color var(--t-tap) var(--ease);

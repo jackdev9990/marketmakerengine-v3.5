@@ -434,14 +434,13 @@ export function applyAppearance(name, settings, opts = {}) {
 export const CHROME_THEMES = {
   /* Plain dark and plain light, first in the list and the default.
    *
-   * Everything under these is somebody else's palette - TradingView's blue-black, Exocharts' grey,
-   * a dozen editor themes, the Windows control colours. Shipping one of those as the DEFAULT means
-   * the product opens wearing another product's identity, and TradingView Dark's #131722 in
-   * particular is a distinctly blue ground that reads as a tint rather than as dark.
-   *
-   * These two are neutral on purpose: a near-black that is actually black, and a white that is
-   * actually white. No hue in the ground, so the only colour on screen is the data. */
-  Dark:                ['#0d0d0f', '#151517', '#26262b', '#e6e6e8', '#8e8e95', '#26262b'],
+   * DARK IS THE SOFTWARE'S OWN BLACK NOW (owner's colour run: one black for frame, software and
+   * website). It used to be a neutral #0d0d0f - "no hue in the ground" - while the chart canvas
+   * itself is PALETTE.bg #131722, so the furniture and the chart wore two different blacks and
+   * the seam between them was the first thing the eye caught. The default chrome now reads the
+   * canvas palette verbatim - bg / panel / line / ink / dim / sel - so a theme change can never
+   * split them again. Light stays neutral: a white that is actually white. */
+  Dark:                ['#131722', '#1a1e29', '#2a2e39', '#d1d4dc', '#9598a1', '#2a2e39'],
   Light:               ['#ffffff', '#f7f8fa', '#e3e5ea', '#131316', '#5f6470', '#eceef2'],
   /* The TradingView grammar: a blue-black ground rather than a neutral one, panels a step lighter
    * than the chart, borders that are barely there, and text that is off-white rather than white.

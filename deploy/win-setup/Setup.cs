@@ -36,8 +36,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.3.4.0")]
-[assembly: AssemblyFileVersion("1.3.4.0")]
+[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
 
 class Setup
 {
@@ -48,7 +48,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.3.4";
+    public const string APP_VERSION = "1.3.5";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -548,7 +548,7 @@ class Setup
 
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.FromArgb(13, 17, 23);
+            BackColor = Color.FromArgb(19, 23, 34);
             ClientSize = new Size(380, 300);
             Text = "Liquidity Charts";
             ShowInTaskbar = true;
@@ -666,7 +666,7 @@ class Setup
 
     class AppHost : Form
     {
-        int BAR_H = 38;            // scaled to the display DPI on Load
+        int BAR_H = 32;            // native caption height, scaled to the display DPI on Load
         float BTN_W = 46f;         // native caption-button width, DPI-scaled on Load
         float dpiS = 1f;           // DPI scale (96dpi = 1)
         const int GWL_STYLE = -16;
@@ -678,8 +678,8 @@ class Setup
         const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
         const int WM_CLOSE = 0x0010;
 
-        static readonly Color BAR_BG = Color.FromArgb(13, 17, 23);
-        static readonly Color BAR_LINE = Color.FromArgb(30, 37, 48);
+        static readonly Color BAR_BG = Color.FromArgb(19, 23, 34);
+        static readonly Color BAR_LINE = Color.FromArgb(42, 46, 57);
         static readonly Color INK = Color.FromArgb(228, 233, 240);
         static readonly Color CAPTION_HOVER = Color.FromArgb(31, 255, 255, 255); // native light fill on dark
         static readonly Color CLOSE_HOVER = Color.FromArgb(196, 43, 28);         // native Win11 close hover
@@ -739,7 +739,7 @@ class Setup
                 // native metrics: everything on the strip scales with the display DPI, exactly
                 // like a real caption; Win11 gets its rounded window corners back
                 try { using (var g = CreateGraphics()) dpiS = g.DpiX / 96f; } catch { }
-                BAR_H = (int)Math.Round(38 * dpiS);
+                BAR_H = (int)Math.Round(32 * dpiS);
                 BTN_W = 46f * dpiS;
                 try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
                 BeginLaunch(); CheckForUpdate();
@@ -778,12 +778,16 @@ class Setup
             // the mark (three candles) + the name and the version, dead centre, where a title
             // belongs. TextRenderer, not DrawString - GDI text is what native captions use.
             string title = "liquiditycharts  v" + APP_VERSION;
-            using (var f = new Font("Segoe UI Semibold", 9.75f))
+            /* NATIVE TYPE (owner, next to Exocharts: ours "is not as bold or big" as theirs should
+               be - he wants quieter). The system title is Segoe UI 9pt REGULAR on the caption
+               height; ours was Semibold 9.75 on a 38px bar and read as a banner. The mark scales
+               down with it so the row keeps one optical size. */
+            using (var f = new Font("Segoe UI", 9f))
             {
                 var sz = TextRenderer.MeasureText(title, f);
-                float logoW = 26 * dpiS, gap = 9 * dpiS;
+                float logoW = 21 * dpiS, gap = 8 * dpiS;
                 float x0 = (ClientSize.Width - (logoW + gap + sz.Width)) / 2f;
-                DrawLogo(g, x0, BAR_H / 2f, dpiS);
+                DrawLogo(g, x0, BAR_H / 2f, 0.85f * dpiS);
                 TextRenderer.DrawText(g, title, f, new Point((int)(x0 + logoW + gap), (int)((BAR_H - sz.Height) / 2f)), INK);
             }
 
@@ -834,7 +838,10 @@ class Setup
             if (overMin) using (var b = new SolidBrush(CAPTION_HOVER)) g.FillRectangle(b, rMin);
             if (overMax) using (var b = new SolidBrush(CAPTION_HOVER)) g.FillRectangle(b, rMax);
             if (overClose) using (var b = new SolidBrush(CLOSE_HOVER)) g.FillRectangle(b, rClose);
-            using (var f = new Font("Segoe MDL2 Assets", 10f))
+            /* NATIVE GLYPH SIZE: the system draws the caption glyphs in a 10px box (7.5pt - GDI
+               fonts are in POINTS and scale with the DPI-aware process). At 10pt they rendered
+               ~13px and read oversized next to every other app on the desk. */
+            using (var f = new Font("Segoe MDL2 Assets", 7.5f))
             {
                 var tf = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
                 TextRenderer.DrawText(g, "\uE921", f, Rectangle.Round(rMin), INK, tf);
