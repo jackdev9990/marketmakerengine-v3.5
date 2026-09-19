@@ -2888,6 +2888,39 @@ section a setting for the user."
   OHLC header keeps .0 (untouched, correct), 0 page errors.
 - Git: push needs `GIT_SSH_COMMAND` with deploy key this session (first push
   failed bare); stderr-wrapped exit-1 with refmap `3a93d26..4eb1248` in body =
+
+## 21k.24 (2026-09-19) — KIOSK KEYBOARD FIX v1.4.4 (488b54e, shipped + LIVE-VERIFIED)
+Owner: "won't let me type in the software - im trying to type in numbers into
+the tick size and settings search wont let me?"
+- **Root cause is the SHELL, not the web.** Playwright probe (tools/
+  _probe21r-typing.mjs) proved the page types fine (tick 25->30 guard-clamp,
+  search takes "auto mark", 0 errors). The killer: AppHost.Adopt() makes
+  Chromium a CROSS-PROCESS WS_CHILD via SetParent - Windows never gives OS
+  keyboard focus to such a child, so clicks (routed by position) worked while
+  every keystroke landed in the form and died. Both reported fields, one pipe.
+- **Fix (Setup.cs, two layers):** Adopt() now AttachThreadInput(formThread,
+  browserThread) + SetFocus(child) so the chart can HOLD focus; and a
+  WndProc override forwards any WM_KEYDOWN/KEYUP/SYS pair that still lands on
+  the form into the child via PostMessage (no WM_CHAR - browser translates
+  its own, forwarding both would double-type; Alt+F4 exempted so the frame
+  still closes). New P/Invokes: AttachThreadInput, GetCurrentThreadId,
+  SetFocus. C#5 compiler: NO `out _` discards (build caught it).
+- **Live proof on this machine** (tools/_key21r.ps1 + _key21r2.ps1): swapped
+  the installed exe to 1.4.4, launched, clicked the tick field, sent REAL
+  SendKeys (^a, "40", Enter) while the form held focus -> field shows 40,
+  ladder refits to $4 rows, status bar "Tick 40 - $4 - 15m". Screenshots
+  _mrk/r21r-launch.png + r21r-typed.png. App left RUNNING the fixed build;
+  old exe kept at LiquidityCharts.exe.143.bak.
+- Shipped: build.cmd v1.4.4, sha256 2a0b9b77...cf55, 757,248 bytes. scp'd
+  Setup.exe + version.txt + versioned name to /site/dl/, index.html 3 links
+  bumped, curl-verified (version.txt 1.4.4, exe bytes match). Committed
+  488b54e - NOTE first push attempt inside a 300s-timeout command got
+  swallowed; "ahead 1" after fetch -> re-push, read the refmap.
+- If the owner reports more dead keys: the forwarding is unconditional once
+  adopted, so suspect the browser's own DOM focus (nothing focused) rather
+  than the pipe.
+
+
   success (read the refmap, as ever).
 
 
