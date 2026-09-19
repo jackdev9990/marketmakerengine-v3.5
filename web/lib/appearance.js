@@ -42,12 +42,14 @@ const PALETTES = {
      in a dark room: TradingView's blue-black chrome wrapped around Win32's white chart with its
      cream-and-amber ladder. Nobody chose that; it was a gap.
 
-     Their grammar, our values. A blue-black ground rather than a neutral one, a grid that is
-     barely a shade off it, and - the part that carries the look - the ladder is a WASH. Colour is
+     Their grammar, our values. The owner has since called the ground: NEUTRAL black, no blue
+     tint ("black or mac grey black mix") - so the blue-black is gone and the values below are
+     the same neutral family the rest of the software wears. A grid that is barely a shade off
+     it, and - the part that carries the look - the ladder is a WASH. Colour is
      spent on the candle body, the POC and the imbalance marks, and nowhere else. */
   TradingView: {
-    background: '#131722',
-    grid: '#1e222d',
+    background: '#141414',
+    grid: '#1e1e1e',
     /* The teal-green / coral-red pair every chart-literate eye already knows - Material's teal
        400 and red 400, which is an open palette, not anyone's trade dress. One hue pair on the
        whole pane: candle, volume, ladder wash and imbalance all agree, which is most of what
@@ -67,8 +69,8 @@ const PALETTES = {
     oi: '#5b8ff9',
     rektLong: '#ef5350',
     rektShort: '#26a69a',
-    sessionMarker: '#242835',
-    dayMarker: '#454b5e',
+    sessionMarker: '#242424',
+    dayMarker: '#4a4a4a',
   },
   /* The same application with the lights on. Half the people who know this look know it light,
      and pairing their light chrome with a dark chart would reproduce the mismatch in reverse.

@@ -73,17 +73,17 @@
   /* The blue-black ground, stated here as the stylesheet fallback. The chrome-theme machinery
      writes the same family inline once settings load; this is what the first frame and a fresh
      install stand on. */
-  --bg: #131722;
-  --panel: #131722;
-  --panel-2: #1e222d;
-  --panel-3: #2a2e39;
-  --line: #2a2e39;
+  --bg: #141414;
+  --panel: #1d1d1d;
+  --panel-2: #222222;
+  --panel-3: #2a2a2a;
+  --line: #2a2a2a;
   --line-2: #363a45;
   --grid: #1c2030;
   --ink: #d1d4dc;
   --ink-dim: #9598a1;
   --ink-faint: #6a6d78;
-  --sel: #2a2e39;
+  --sel: #2a2a2a;
   --focus: #2962ff;
   /* The quiet chip ground (tab period chips and the like) - a wash, not a well. */
   --track: rgba(255, 255, 255, .06);

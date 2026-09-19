@@ -1,4 +1,26 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.19: SmartScreen/Defender mitigation + sign-ready build, v1.4.2)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.20: DEFAULT THEME NEUTRALIZED - the blue tint is gone from the shipped look, v1.4.2 web)
+
+Continuing 21k.18's colour run: the first pass had neutralized PALETTE + Dark chrome, but the
+SHIPPED DEFAULT is the 'TradingView' appearance preset (appearance.js line ~39: 'The default'),
+and it still carried bg #131722 + theme-tv.css chrome vars in the blue family - fresh visitors
+still saw blue. Fixed at the source.
+
+# 21k.20 - default theme neutralized
+- appearance.js 'TradingView' preset: background #131722->#141414, grid #1e222d->#1e1e1e,
+  sessionMarker #242835->#242424, dayMarker #454b5e->#4a4a4a. Data colours (teal/red candles,
+  poc, vwap, oi, imbs) UNCHANGED - owner's complaint was the black's tint, not data colours.
+- theme-tv.css (chrome vars active whenever the default theme is on): --bg #141414, --panel
+  #1d1d1d, --panel-2 #222222, --panel-3 #2a2a2a, --line #2a2a2a, --sel #2a2a2a.
+- 'Own identity'/'Familiar'/Win32/TV-Light presets untouched (opt-in). picker.css hit was a
+  comment only. All other web css already clean (21k.18 sweep).
+- Deployed appearance.js + theme-tv.css; live curls NEUTRAL OK both; prod shot
+  _mrk/r21p-neutral.png: default view fully neutral, colEdges intact (cpr=1464/plotW=1554),
+  0 page errors. node --check appearance.js OK.
+- NEXT (unchanged): owner Repair/restart on his box; Exocharts screenshot pass; sexier site
+  pass after blessing; candle colour call (teal vs kit); indicator-settings pass; PIN return
+  criteria; code-signing cert pending; owner to file the Microsoft FP submission when he can.
+
+# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.19: SmartScreen/Defender mitigation + sign-ready build, v1.4.2)
 
 Owner: 'windows defender activated? how do others fix so there no virus or windows defender
 popup each time i open it? can u fix?'. v1.4.2 built (sha 9bbc2c77...), versioned dl + landing
