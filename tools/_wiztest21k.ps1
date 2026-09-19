@@ -70,7 +70,7 @@ $cb = {
     param($h, $l)
     $sb = New-Object System.Text.StringBuilder 256
     [WF]::GetWindowText($h, $sb, 256) | Out-Null
-    if ($sb.ToString() -eq 'Liquidity Charts Setup' -and [WF]::IsWindowVisible($h)) { $script:hwnd = $h; return $false }
+    if ($sb.ToString() -like '*Liquidity Charts*' -and [WF]::IsWindowVisible($h)) { $script:hwnd = $h; return $false }
     return $true
 }
 1..40 | ForEach-Object {

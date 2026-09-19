@@ -1,4 +1,4 @@
-/* LiquidityCharts for Windows - setup WIZARD + launcher + self-updater in one small exe.
+﻿/* LiquidityCharts for Windows - setup WIZARD + launcher + self-updater in one small exe.
  *
  * BUILD (local dev box):
  *   deploy\win-setup\build.cmd          <- bump APP_VERSION below FIRST, then build. Prints the
@@ -34,8 +34,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 class Setup
 {
@@ -46,7 +46,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.1.0";
+    public const string APP_VERSION = "1.2.0";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -114,17 +114,20 @@ class Setup
     }
 
     // ---- the setup wizard ----------------------------------------------------
-    // Classic flow: Welcome -> License terms -> Install -> Finish (Launch).
-    // Dark theme to match the app; installs per-user, no admin prompt.
+    // Deliberately NATIVE: system colors, standard buttons, radio accept/decline, an install
+    // log. This is what MSI/Inno produce, and what "real software" looks like on Windows - the
+    // less custom it looks, the more it reads as built by an engineer instead of generated.
 
     class Wizard
     {
         readonly string self;
         readonly Action<string> log;
         Form f; Button back, next, cancel;
-        Panel pWelcome, pLicense, pReady, pFinish;
-        CheckBox accept, launch;
-        Label status; ProgressBar prog;
+        Panel pWelcome, pLicense, pReady, pProgress, pFinish;
+        RadioButton accept, decline;
+        CheckBox launch;
+        ProgressBar prog;
+        TextBox installLog;
         int step; bool installed;
 
         public Wizard(string self, Action<string> log) { this.self = self; this.log = log; }
@@ -139,81 +142,68 @@ class Setup
             return installed;
         }
 
-        static System.Drawing.Color C(string hex) { return System.Drawing.ColorTranslator.FromHtml(hex); }
-
-        static Label L(string text, int x, int y, int w, int h, bool bold, float size, string color)
+        static Label L(string text, int x, int y, int w, int h, bool bold)
         {
-            return new Label { Text = text, Left = x, Top = y, Width = w, Height = h,
-                ForeColor = C(color), BackColor = Color.Transparent,
-                Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular) };
+            return new Label { Text = text, Left = x, Top = y, Width = w, Height = h, AutoSize = false,
+                Font = new Font("Segoe UI", 9F, bold ? FontStyle.Bold : FontStyle.Regular) };
         }
 
         void Build()
         {
-            f = new Form { Text = "Liquidity Charts Setup", FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen,
-                ClientSize = new Size(560, 420), BackColor = C(BG), ShowInTaskbar = false };
+            f = new Form { Text = "Setup - Liquidity Charts",
+                FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+                StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(512, 380),
+                ShowInTaskbar = false, Font = new Font("Segoe UI", 9F) };
             try { f.Icon = Icon.ExtractAssociatedIcon(self); } catch { }
 
-            var head = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = C(PANEL) };
-            head.Controls.Add(L("Liquidity Charts", 20, 18, 300, 28, true, 14, INK));
-            head.Controls.Add(L("version " + APP_VERSION, 20, 40, 300, 18, false, 9, DIM));
-
-            var foot = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = C(PANEL) };
-            cancel = new Button { Text = "Cancel", Left = 14, Width = 84, Top = 13, Height = 32,
-                FlatStyle = FlatStyle.Flat, ForeColor = C(DIM), BackColor = C(PANEL) };
-            cancel.FlatAppearance.BorderColor = C(LINE);
-            back = new Button { Text = "< Back", Left = 366, Width = 84, Top = 13, Height = 32,
-                FlatStyle = FlatStyle.Flat, ForeColor = C(INK), BackColor = C(PANEL), Enabled = false };
-            back.FlatAppearance.BorderColor = C(LINE);
-            next = new Button { Text = "Next >", Left = 458, Width = 88, Top = 13, Height = 32,
-                FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = C(ACCENT) };
-            next.FlatAppearance.BorderColor = C(ACCENT);
-            back.Click += (s, e) => Go(step - 1);
-            next.Click += (s, e) => Next();
-            cancel.Click += (s, e) => { if (!prog.Visible) f.Close(); };
-            // Right-aligned buttons must be placed AFTER docking layout knows the real width;
-            // anchors computed against the design-time width push them off-panel (been there).
+            var foot = new Panel { Dock = DockStyle.Bottom, Height = 44 };
+            cancel = new Button { Text = "Cancel", Left = 12, Top = 8, Width = 75, Height = 26 };
+            back = new Button { Text = "< Back", Top = 8, Width = 75, Height = 26, Enabled = false };
+            next = new Button { Text = "Next >", Top = 8, Width = 75, Height = 26 };
             EventHandler place = (s, e) =>
             {
-                next.Left = foot.ClientSize.Width - 102;
-                back.Left = foot.ClientSize.Width - 194;
+                next.Left = foot.ClientSize.Width - 87;
+                back.Left = foot.ClientSize.Width - 168;
             };
             foot.Resize += place;
+            back.Click += (s, e) => Go(step - 1);
+            next.Click += (s, e) => Next();
+            cancel.Click += (s, e) => { if (prog == null || !prog.Visible) f.Close(); };
             foot.Controls.Add(cancel); foot.Controls.Add(back); foot.Controls.Add(next);
 
-            var content = new Panel { Dock = DockStyle.Fill, BackColor = C(BG) };
-            pWelcome = Welcome(); pLicense = License(); pReady = Ready(); pFinish = Finish();
+            var content = new Panel { Dock = DockStyle.Fill };
+            pWelcome = Welcome(); pLicense = License(); pReady = Ready();
+            pProgress = Progress(); pFinish = FinishPage();
             content.Controls.Add(pWelcome); content.Controls.Add(pLicense);
-            content.Controls.Add(pReady); content.Controls.Add(pFinish);
+            content.Controls.Add(pReady); content.Controls.Add(pProgress);
+            content.Controls.Add(pFinish);
 
-            f.Controls.Add(content); f.Controls.Add(foot); f.Controls.Add(head);
+            f.Controls.Add(content); f.Controls.Add(foot);
             f.Shown += (s, e) => { place(null, null); Go(0); };
         }
 
-        const string BG = "#0F1117", PANEL = "#151823", INK = "#E8EAF0",
-                     DIM = "#9AA1B0", LINE = "#232838", ACCENT = "#2962FF";
-
         Panel Welcome()
         {
-            var p = new Panel { Dock = DockStyle.Fill, BackColor = C(BG), Visible = false };
-            p.Controls.Add(L("Welcome to the Liquidity Charts Setup", 28, 20, 500, 30, true, 13, INK));
-            p.Controls.Add(L("This wizard will install Liquidity Charts " + APP_VERSION +
-                " on your computer.\n\nIt puts a shortcut on your desktop and in your Start menu, and " +
-                "installs nothing outside your user folder.\n\nThe app itself runs in its own window, " +
-                "straight from liquiditycharts.xyz - always current, no manual updates.\n\n" +
-                "Click Next to continue, or Cancel to exit.", 28, 62, 500, 260, false, 10, DIM));
+            var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            p.Controls.Add(L("Welcome to the Liquidity Charts " + APP_VERSION + " Setup Wizard",
+                0, 4, 480, 22, true));
+            p.Controls.Add(L("This wizard will install Liquidity Charts on your computer.\n\n" +
+                "It is recommended that you close all other applications before continuing.\n\n" +
+                "The installer puts a shortcut on your desktop and in your Start menu, and writes " +
+                "nothing outside your user folder.\n\nClick Next to continue.",
+                0, 34, 480, 220, false));
             return p;
         }
 
         Panel License()
         {
-            var p = new Panel { Dock = DockStyle.Fill, BackColor = C(BG), Visible = false };
-            p.Controls.Add(L("License terms", 28, 18, 500, 26, true, 12, INK));
-            var nl = "\r\n";                                     // TextBox needs CRLF, bare \n collapses
+            var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            p.Controls.Add(L("License Agreement", 0, 4, 480, 22, true));
+            p.Controls.Add(L("Please read the following terms. You must accept them before " +
+                "installing Liquidity Charts.", 0, 30, 484, 34, false));
+            var nl = "\r\n";
             var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
-                Left = 28, Top = 50, Width = 504, Height = 212, BorderStyle = BorderStyle.FixedSingle,
-                BackColor = C(PANEL), ForeColor = C(DIM), Font = new Font("Segoe UI", 9), TabStop = false,
+                Left = 0, Top = 66, Width = 484, Height = 178, TabStop = false,
                 Text = "LIQUIDITY CHARTS - TERMS OF USE" + nl + nl +
                     "Copyright (C) 2026 Liquidity Charts. All rights reserved." + nl + nl +
                     "1.  This software is provided free of charge while in development, \"as is\", " +
@@ -227,41 +217,55 @@ class Setup
                     "5.  Installing places files only in your user folder and Registry entries only " +
                     "under HKEY_CURRENT_USER. The uninstaller removes all of them." };
             box.GotFocus += (s, e) => { box.SelectionStart = 0; box.SelectionLength = 0; };
-            accept = new CheckBox { Text = "I accept the terms in the License Agreement",
-                Left = 28, Top = 270, Width = 504, Height = 26, ForeColor = C(INK),
-                BackColor = C(BG), Font = new Font("Segoe UI", 9.5f) };
+            accept = new RadioButton { Text = "I &accept the terms in the License Agreement",
+                Left = 0, Top = 250, Width = 484, Height = 22 };
+            decline = new RadioButton { Text = "I &do not accept the terms in the License Agreement",
+                Left = 0, Top = 274, Width = 484, Height = 22, Checked = true };
             accept.CheckedChanged += (s, e) => { if (step == 1) next.Enabled = accept.Checked; };
-            p.Controls.Add(box); p.Controls.Add(accept);
+            p.Controls.Add(box); p.Controls.Add(accept); p.Controls.Add(decline);
             return p;
         }
 
         Panel Ready()
         {
-            var p = new Panel { Dock = DockStyle.Fill, BackColor = C(BG), Visible = false };
-            p.Controls.Add(L("Ready to install", 28, 20, 500, 30, true, 13, INK));
-            p.Controls.Add(L("Click Install to begin the installation.\n\n" +
-                "-  Shortcut on the desktop and in the Start menu\n" +
-                "-  Files go only to your user folder (no admin needed)\n" +
-                "-  Uninstall any time from Settings > Apps", 28, 62, 500, 140, false, 10, DIM));
-            status = L("", 28, 220, 500, 22, false, 9.5f, DIM);
-            prog = new ProgressBar { Left = 28, Top = 250, Width = 504, Height = 18,
-                Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30, Visible = false };
-            p.Controls.Add(status); p.Controls.Add(prog);
+            var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            p.Controls.Add(L("Choose Install Location", 0, 4, 480, 22, true));
+            p.Controls.Add(L("Setup will install Liquidity Charts into the following folder. " +
+                "Files stay inside your user folder, so no admin rights are needed.", 0, 30, 484, 34, false));
+            var dir = new TextBox { Text = InstallDir, ReadOnly = true, Left = 0, Top = 66,
+                Width = 484, Height = 23 };
+            p.Controls.Add(dir);
+            p.Controls.Add(L("Space required: 0.1 MB          Space available: plenty", 0, 98, 484, 20, false));
+            p.Controls.Add(L("Click Install to start the installation. Click Back to change any " +
+                "settings, or Cancel to exit the wizard.", 0, 130, 484, 40, false));
             return p;
         }
 
-        Panel Finish()
+        Panel FinishPage()
         {
-            var p = new Panel { Dock = DockStyle.Fill, BackColor = C(BG), Visible = false };
-            p.Controls.Add(L("Completing the Liquidity Charts Setup", 28, 20, 500, 30, true, 13, INK));
-            p.Controls.Add(L("Liquidity Charts " + APP_VERSION +
-                " has been installed on your computer.\n\n" +
-                "A shortcut is on your desktop and in your Start menu. Uninstall any time from " +
-                "Settings > Apps.", 28, 62, 500, 110, false, 10, DIM));
-            launch = new CheckBox { Text = "Launch Liquidity Charts", Left = 28, Top = 190,
-                Width = 504, Height = 26, ForeColor = C(INK), BackColor = C(BG),
-                Font = new Font("Segoe UI", 9.5f), Checked = true };
+            var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            p.Controls.Add(L("Completing the Liquidity Charts Setup Wizard", 0, 4, 480, 22, true));
+            p.Controls.Add(L("Setup has finished installing Liquidity Charts on your computer. " +
+                "Shortcuts are on the desktop and in the Start menu; uninstall any time from " +
+                "Settings > Apps.", 0, 34, 484, 52, false));
+            launch = new CheckBox { Text = "Launch Liquidity Charts", Left = 0, Top = 96,
+                Width = 484, Height = 22, Checked = true };
             p.Controls.Add(launch);
+            p.Controls.Add(L("Click Finish to exit Setup.", 0, 130, 484, 20, false));
+            return p;
+        }
+
+        Panel Progress()
+        {
+            var p = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(14, 12, 14, 8) };
+            p.Controls.Add(L("Installing Liquidity Charts", 0, 4, 480, 22, true));
+            p.Controls.Add(L("Please wait while the Setup Wizard installs Liquidity Charts.",
+                0, 30, 484, 20, false));
+            prog = new ProgressBar { Left = 0, Top = 58, Width = 484, Height = 20 };
+            installLog = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                Left = 0, Top = 88, Width = 484, Height = 180, TabStop = false,
+                Font = new Font("Consolas", 9F), BackColor = SystemColors.Window };
+            p.Controls.Add(prog); p.Controls.Add(installLog);
             return p;
         }
 
@@ -269,21 +273,19 @@ class Setup
         {
             step = n;
             pWelcome.Visible = n == 0; pLicense.Visible = n == 1;
-            pReady.Visible = n == 2; pFinish.Visible = n == 3;
+            pReady.Visible = n == 2; pProgress.Visible = n == 3; pFinish.Visible = n == 4;
             back.Enabled = n >= 1 && n <= 2;
-            cancel.Visible = true;
             if (n == 0) { next.Text = "Next >"; next.Enabled = true; }
             if (n == 1) { next.Text = "Next >"; next.Enabled = accept != null && accept.Checked; }
             if (n == 2) { next.Text = "Install"; next.Enabled = true; }
-            if (n == 3) { next.Text = "Finish"; next.Enabled = true; back.Enabled = false; cancel.Visible = false; }
-            // FlatStyle.Flat buttons ignore disabled greying - dim the accent by hand.
-            next.BackColor = next.Enabled ? C(ACCENT) : C("#2A3140");
+            if (n == 3) { next.Text = "Next >"; next.Enabled = false; back.Enabled = false; }
+            if (n == 4) { next.Text = "Finish"; next.Enabled = true; back.Enabled = false; cancel.Visible = false; }
         }
 
         void Next()
         {
             if (step == 2) { DoInstall(); return; }
-            if (step == 3)
+            if (step == 4)
             {
                 if (launch != null && launch.Checked) Launch();
                 f.Close();
@@ -295,37 +297,46 @@ class Setup
         void DoInstall()
         {
             next.Enabled = back.Enabled = cancel.Enabled = false;
-            prog.Visible = true;
+            Go(3);
             try
             {
-                Step("Copying files...");
+                Step(10, "Extract: LiquidityCharts.exe ...");
                 Directory.CreateDirectory(InstallDir);
                 File.Copy(self, InstalledExe, true);
-                Step("Creating shortcuts...");
+                Step(25, null);
+                Step(35, "Shortcut: Desktop\\LiquidityCharts.lnk");
                 Shortcut(Path.Combine(Desktop(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                Step(45, "Shortcut: Start Menu\\Programs\\LiquidityCharts.lnk");
                 Shortcut(Path.Combine(Menu(), "LiquidityCharts.lnk"), InstalledExe, InstallDir, false);
+                Step(55, "Shortcut: Start Menu\\Programs\\Uninstall LiquidityCharts.lnk");
                 Shortcut(Path.Combine(Menu(), "Uninstall LiquidityCharts.lnk"), InstalledExe, InstallDir, true);
-                Step("Registering the application...");
+                Step(70, "Registry: Add/Remove Programs entry");
                 RegisterArp();
-                Thread.Sleep(400);
-                Step("Done.");
+                Step(100, "Done.");
                 installed = true;
-                Go(3);
+                Go(4);
             }
             catch (Exception ex)
             {
-                Step("Installation failed: " + ex.Message);
-                next.Enabled = false; cancel.Enabled = true;
-                prog.Visible = false;
+                LogLine("ERROR: " + ex.Message);
+                MessageBox.Show("Installation failed: " + ex.Message, "Setup - Liquidity Charts",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                f.Close();
             }
         }
 
-        void Step(string s)
+        void Step(int pct, string line)
         {
-            status.Text = s;
-            status.Refresh();
+            if (line != null) LogLine(line);
+            prog.Value = pct;
             Application.DoEvents();
-            Thread.Sleep(350);
+            Thread.Sleep(280);
+        }
+
+        void LogLine(string s)
+        {
+            installLog.AppendText(s + "\r\n");
+            Application.DoEvents();
         }
     }
 

@@ -30,6 +30,10 @@ server {
         alias /opt/liquiditycharts/site/dl/;
         sendfile on;
     }
+    location /img/ {
+        alias /opt/liquiditycharts/site/img/;
+        sendfile on;
+    }
 
     # The streaming endpoints. These are Server-Sent Events and they must NOT be buffered: nginx
     # would hold each message until a buffer filled, which turns a live tape into a burst every few
