@@ -1,4 +1,49 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-18 (21k.3: NATIVE setup wizard + anti-template landing)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.4: live-tape landing + poison-symbol feed fix)
+
+# 21k.4 - "website still kinda ai default... a mix" + the Defender question (4a52386)
+- LANDING "MIX" PASS: kept the clean structure, injected the product's DNA. (1) LIVE TAPE STRIP
+  between hero and screenshot: EventSource to /api/tape?symbol=BTCUSD&venue=bybit (same endpoint
+  the app uses, unbuffered, refcounted upstream) - shows "tape live | BTCUSD Perp <last> Bybit |
+  since you opened this page <X> bought / <Y> sold | N prints" in mono; fails quiet (hides if it
+  errors before the first batch). tools/_soaktick21k.mjs = 12s soak + text assert + shot k13.
+  (2) Accent moved off default-blue to the app's teal #26a69a (primary button = teal with dark
+  text), links follow. (3) mono "01..05" indexes on the h2s, --mono var. index.html only; md5
+  local==VPS after deploy.
+- REAL PRODUCTION BUG FOUND BY THE TICKER (owner's charts were freezing too): the inverse socket's
+  subscription set contained '--help' (an argv flag that leaked into a symbol list sometime in the
+  past; it survives reconnects in sock.symbols). Bybit refuses the WHOLE subscribe op when one
+  topic is unknown -> after every reconnect and every quiet-topic resubscribe that carried the
+  poison, NOTHING subscribed; the per-symbol watchdog then recycled the socket every ~5min and
+  the cycle repeated. Symptom: inverse BTCUSD/ETHUSD journal stopped growing, /api/tape sent no
+  bytes (SSE headers only flush on first write), /api/live only answered from its seed replay.
+  Linear kept flowing, which masked it.
+- FIX (src/live/bybitLive.ts): (1) connect()/seedSymbol() reject any symbol not matching
+  /^[A-Z][A-Z0-9]{1,19}$/ - closes the entry point for good; (2) on a refused subscribe, EVICT the
+  refused topic from entry.symbols and resubscribe the survivors (port of bybitOiLive's cure).
+  CRITICAL REFINEMENT: evict ONLY on 'handler not found' - 'already subscribed' arrives with the
+  same success:false + ret_msg shape (it is Bybit CONFIRMING a duplicate ask), and evicting on it
+  once ate the entire inverse set symbol-by-symbol in production within minutes. Same
+  handler-not-found-only restriction applied to bybitOiLive.ts (latent same flaw), and the
+  malformed-symbol guard added to tapeFeed.ts connect() (dash allowed for Coinbase-style names).
+- DEPLOY: scp bybitLive.ts/tapeFeed.ts/bybitOiLive.ts to /opt/liquiditycharts/src/live/ + systemctl
+  restart liquiditycharts (tsx runs TS directly). tsc --noEmit on the VPS: 0 errors in the three
+  files (repo has pre-existing liqmap/worker + server/index errors - not ours). Verified in prod:
+  on the first boot the eviction fired for real (BTCPERP is ALSO dead on inverse - delisted - and
+  was auto-evicted correctly: 'handler not found' -> evicted -> survivors resubscribed); all four
+  remaining inverse symbols now grow their journals (BTCUSD inverse is just quiet on a Saturday:
+  ~716B/12s is real flow); /api/tape streams; ticker shows live prints; probe 0 page errors.
+- NOTE: tsc is NOT installed on the Windows side (no node_modules locally) - typecheck on the VPS
+  with npx tsc --noEmit. Remote bash scripts written on Windows carry CRLF: strip with
+  [IO.File]::WriteAllText($f, ($raw -replace "`r",'')) before scp, or bash chokes.
+- DEFENDER/SMARTSCREEN (owner asked "way to remove it?"): unsigned exe = SmartScreen
+  'Unknown publisher' + possible Defender heuristics on the download+swap updater pattern. Only
+  real cures: (1) code-signing cert - OV ~$100-250/yr (warning fades as reputation builds) or EV
+  ~$300-500/yr (fastest); since 2023 keys live on a token/cloud (Certum SimplySign, SSL.com
+  eSigner, Sectigo). Once bought: signtool sign /fd SHA256 /tr timestamp into build.cmd, then drop
+  the SmartScreen copy from landing + wizard notes. (2) Submit the exe at
+  microsoft.com/wdsi/filesubmission as a developer to clear Defender detections specifically.
+  (3) Time+download volume alone also burns down SmartScreen reputation. Owner must buy the cert
+  (payment+identity); integration is ~10 min once it exists.
 
 # 21k.3 - "it feels a bit AI and cheap in the setup and the website" -> make it anti-AI / native (0add9b9)
 - WIZARD REBUILT NATIVE (the dark custom wizard was itself the "AI tell"): classic light Windows
