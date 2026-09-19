@@ -1,8 +1,52 @@
-﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.4: live-tape landing + poison-symbol feed fix)
+﻿# liquiditycharts.xyz - where things stand, 2026-09-19 (21k.6: CUSTOM APP FRAME v1.3.0 + CPR/CPL grips always visible)
 
-Owner: automarkers 'still glitched - the label isnt centered and its sticking out the dash
-line, the deextend is not at the right place', and the future scroll 'stops at the last
-candle'. Commit 6d89d40, LIVE (scp x5 md5-verified), pushed.
+Owner: 'remove the white frame... black custom frame, close and minimize icons there, top center
+"liquiditycharts v1.0.0", and if theres an update it will say update > v1.0.1', plus CPR/CPL
+'should be able to stretch and adjust it like the other indicators like cvd'. Commit 55a6756,
+LIVE (web x2 to BOTH roots, landing + dl md5-verified), pushed.
+
+# 21k.6 - the app window is OURS (deploy/win-setup/Setup.cs AppHost) + CPR/CPL grips (55a6756)
+- CUSTOM FRAME: Main now runs `Application.Run(new AppHost(url, runningInstalled, log))`.
+  AppHost = borderless WinForms window (FormBorderStyle.None, BAR_H=38 strip, bg #0d1117):
+  - strip: "liquiditycharts  v" + APP_VERSION centred (Segoe UI Semibold 9.75), custom
+    minimize (line) + close (cross) buttons at BTN_W=44 each, hover fill, close hover red.
+  - DRAG/SNAP: MouseDown on strip (not on buttons) -> ReleaseCapture + WM_NCLBUTTONDOWN
+    HTCAPTION on the form - native drag, Aero snap; double-click toggles maximize.
+  - UPDATE CHIP: background thread SiteVersion() (HttpGet dl/version.txt, 1200ms, Version
+    parse) on Load + every 30min; if remote > APP_VERSION: installed builds run the existing
+    SwapInNewVersion() silently then the chip reads "restart to update"; not-yet-swapped shows
+    "update > v<remote>"; chip click swaps then asks to restart into InstalledExe. Non-installed
+    (dev) click opens DOWNLOAD_URL.
+  - BROWSER EMBED: Edge (else Chrome) launched `--kiosk "<url>" --user-data-dir=<InstallDir or
+    %TEMP%>/browser-profile --no-first-run --no-default-browser-check --edge-kiosk-type=fullscreen
+    --window-size=<work-80> --window-position=-32000,-32000`. KIOSK IS REQUIRED: app mode draws
+    Chromium's caption INSIDE the client - no style strip removes it (first attempt proved it,
+    shot _mrk/r21-host1.png shows the double bar). Dedicated profile so the process WE started
+    owns the window (otherwise a running browser hands off and exits). Poll 10s EnumWindows for
+    class Chrome_WidgetWin_1 of that pid, strip WS_CAPTION|THICKFRAME|SYSMENU|MINMAX|POPUP, add
+    WS_CHILD|WS_VISIBLE, SetParent, SetWindowPos below the strip (re-placed on Resize). Close
+    = taskkill /pid <browser> /T /F. ANY failure -> Fallback(): open URL in default browser,
+    close host.
+  - Wizard Finish "Launch" now Process.Start(InstalledExe). SetProcessDPIAware() before Run.
+  - APP_VERSION/assembly 1.2.0 -> 1.3.0. build.cmd: sha256 8ca28a15a3c990aed1cf70275236c2f37e
+    732af733d90a610615e693c059f318. version.txt on site = 1.3.0.
+  - LIVE TESTED on this box (shots _mrk/r21-host1.png app-mode double-bar WHY, r21-host2.png
+    kiosk single-bar WIN): one black frame, centred version, custom -/x only, page fills it.
+- CPR/CPL STRETCH - THIRD REPORT, AND THE DRAG ALWAYS WORKED: tools/_chkcols21k6.mjs (KEPT)
+  proves edges move on prod (cpr 1464->1514->1354, cpl 90->170). What failed was the FINDING:
+  the seam was invisible until hover. FIX (web/app.js seam block, end of frame): grip pill now
+  ALWAYS drawn on every column edge - rgba(148,163,184,.30) at rest, .95 + hairline when hot
+  (S.colSeamX within COL_SEAM_PX or being carried). Grip shots _mrk/r21-grip-cpl.png (clear)
+  and r21-grip-cpr.png (subtle over the side profile). 0 page errors.
+- STAMPS: app.js?v=20260919a -> 20260919b in chart.html (both web/ and site/ copies).
+- DEPLOY GOTCHA (cost half an hour): chart.html/app.js must go to BOTH
+  /opt/liquiditycharts/web/ (Node service serves /chart.html there - nginx only serves exact
+  /, /manual.html, /dl/, /img/ from site/) AND /opt/liquiditycharts/site/ (plain-domain
+  landing copy); exe + version.txt -> site/dl/. Verify BOTH public hosts serve the new stamp
+  (app. and plain) before trusting an md5 of site/ alone.
+- GATES: verify-viewport/-markers green, _chk20x PASS, verify-levels keeps only its 2
+  documented stale fails. index.html: v1.3.0 + new hash + changelog x2 (custom frame, grips).
+
 
 # 21k.5 - "still glitched" plates + unlimited future scroll (6d89d40)
 - PLATES CENTRED ON THE DASH (web/lib/markers.js labelBox): 21i's PLATE_NUDGE_X = 12 retired.
