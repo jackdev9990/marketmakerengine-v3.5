@@ -160,11 +160,11 @@ function connect(url: string, root: string): void {
       /* The name may carry punctuation: Bybit lists a perpetual literally called --HELP, and a
          topic of tickers.--HELP matched nothing here, so the dead symbol was never evicted and
          the refusal repeated forever. Anything that is not whitespace is a name. */
-        const dead = /topic:tickers\.(\S+)/.exec(String(msg.ret_msg ?? ''));
+        const dead = /handler not found,topic:tickers\.(\S+)/.exec(String(msg.ret_msg ?? ''))?.[1];
       if (dead) {
-        entry.symbols.delete(dead[1]);
-        rooms.delete(dead[1]);
-        console.log(`[oi-live] dropped dead symbol ${dead[1]}, resubscribing ${[...entry.symbols].join(', ')}`);
+        entry.symbols.delete(dead);
+        rooms.delete(dead);
+        console.log(`[oi-live] dropped dead symbol ${dead}, resubscribing ${[...entry.symbols].join(', ')}`);
         try { ws.close(); } catch { /* already gone */ }
       }
       return;

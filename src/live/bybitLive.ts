@@ -87,6 +87,16 @@ function onTrade(t: Trade, execId?: string, already?: Map<string, number>): void
 }
 
 function connect(symbol: string): void {
+  /* A malformed symbol poisons far more than itself: Bybit refuses the WHOLE subscribe op when
+     even one topic is unknown, so every symbol sharing the frame goes unsubscribed with it. An
+     argv flag ('--help') that leaked into a symbol list once rode every reconnect and every
+     quiet-topic resubscribe for hours on exactly this mechanism - the socket flapped, BTCUSD
+     froze, and nothing in the logs said why beyond one repeating refusal line. Nothing that is
+     not a plausible Bybit symbol gets into the subscription set, ever. */
+  if (!/^[A-Z][A-Z0-9]{1,19}$/.test(symbol)) {
+    console.warn(`[live] refusing to subscribe malformed symbol ${JSON.stringify(symbol)}`);
+    return;
+  }
   const url = isLinear(symbol) ? LINEAR_WS_URL : WS_URL;
   let entry = sockets.get(url);
   if (!entry) {
@@ -217,6 +227,28 @@ function connect(symbol: string): void {
       /* A refused subscribe used to vanish into the topic filter below - the socket looked
          healthy, subscribed nothing, and per-symbol quiet was the only tell left. */
       console.log(`[live] ${url} subscribe/event error: ${JSON.stringify(msg).slice(0, 200)}`);
+      /* A REFUSED TOPIC POISONS THE WHOLE SUBSCRIBE. Bybit rejects the op when even one topic is
+         unknown, and every OTHER symbol in the same args array goes unsubscribed with it - which
+         is how the inverse feed went silent for stretches: one dead name in the set refused the
+         op, and BTCUSD quietly never subscribed. Evict the refused name and resubscribe the
+         survivors, the same cure the OI feed shipped for the identical failure.
+         ONLY 'handler not found' evicts. 'already subscribed' arrives with the same
+         success:false shape and names a topic too - it is Bybit confirming the subscription
+         we just double-asked for, and evicting on it once ate the whole inverse set symbol
+         by symbol. The name may carry punctuation, so match loosely. */
+      const dead = /handler not found,topic:publicTrade\.(\S+)/.exec(String(msg.ret_msg ?? ''))?.[1];
+      if (dead && entry!.symbols.has(dead)) {
+        entry!.symbols.delete(dead);
+        lastTradePer.delete(dead);
+        console.log(`[live] ${url} evicted dead symbol ${dead} - resubscribing ${[...entry!.symbols].join(', ')}`);
+        try {
+          if (entry!.symbols.size) {
+            ws.send(JSON.stringify({ op: 'subscribe', args: [...entry!.symbols].map((s) => `publicTrade.${s}`) }));
+          }
+        } catch {
+          /* the reconnect path resubscribes everything */
+        }
+      }
       return;
     }
     if (!msg.topic?.startsWith('publicTrade.') || !Array.isArray(msg.data)) return;
@@ -275,6 +307,12 @@ function connect(symbol: string): void {
  * covers the minutes it was not.
  */
 async function seedSymbol(symbol: string): Promise<void> {
+  /* The same malformed-symbol guard the socket path has: a seed costs a REST round trip and
+     writes nothing, but its log line would sit there implying coverage that does not exist. */
+  if (!/^[A-Z][A-Z0-9]{1,19}$/.test(symbol)) {
+    console.warn(`[live] refusing to seed malformed symbol ${JSON.stringify(symbol)}`);
+    return;
+  }
   const category = isLinear(symbol) ? 'linear' : 'inverse';
   const url =
     `https://api.bybit.com/v5/market/recent-trade?category=${category}` +

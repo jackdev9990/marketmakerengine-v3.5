@@ -181,6 +181,12 @@ export function createTapeFeed(feed: FeedSpec): TapeFeed {
   }
 
   function connect(symbol?: string): void {
+    /* Same poisoned-subscribe guard bybitLive.ts carries: one malformed topic refuses the whole
+       subscribe frame at the venue, taking every healthy symbol on the socket down with it. */
+    if (symbol && !/^[A-Z][A-Z0-9-]{1,19}$/.test(symbol)) {
+      console.warn(`[live] refusing to subscribe malformed symbol ${JSON.stringify(symbol)}`);
+      return;
+    }
     if (symbol) sock.symbols.add(symbol);
 
     if (sock.ws) {

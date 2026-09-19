@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -12,7 +12,8 @@
   :root {
     --bg: #0f1117; --panel: #151823; --ink: #e8eaf0; --dim: #9aa1b0; --faint: #6b7280;
     --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.14);
-    --accent: #2962ff;
+    --accent: #26a69a; --up: #26a69a; --down: #ef5350;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -31,8 +32,8 @@
     background: transparent; color: var(--ink); font-size: 15px; font-weight: 500;
     text-decoration: none; white-space: nowrap; }
   .btn:hover { background: var(--panel); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); }
-  .btn.primary:hover { background: #1e53e5; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #07211d; font-weight: 600; }
+  .btn.primary:hover { background: #2cb9ab; }
   .btn.big { padding: 13px 24px; font-size: 16px; }
   .hero { padding: 64px 0 44px; }
   .hero h1 { font-size: 40px; line-height: 1.1; font-weight: 650; letter-spacing: -.02em; max-width: 720px; }
@@ -43,8 +44,22 @@
   figure.shot img { width: 100%; display: block; border: 1px solid var(--line2); border-radius: 6px; }
   figure.shot figcaption { margin-top: 10px; font-size: 13px; color: var(--faint); }
   h2 { font-size: 22px; font-weight: 650; letter-spacing: -.01em; padding-top: 40px; margin-bottom: 6px; }
+  h2 .idx { font: 500 13px/1 var(--mono); color: var(--faint); margin-right: 10px; vertical-align: 2px; }
+  a { color: var(--accent); }
+  p.sub a { text-decoration: none; }
   p.sub { color: var(--dim); max-width: 640px; margin-bottom: 18px; }
   section { padding-bottom: 34px; }
+
+  /* the live strip: the site's own tape, unbuffered, same endpoint the app uses */
+  .tick { border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+    font: 13px/1 var(--mono); color: var(--dim); padding: 10px 14px; margin: 26px 0 8px;
+    display: flex; gap: 8px 22px; flex-wrap: wrap; align-items: baseline; }
+  .tick b { color: var(--ink); font-weight: 600; }
+  .tick .up { color: var(--up); }
+  .tick .down { color: var(--down); }
+  .tick .live { color: var(--accent); }
+  .tick .live::before { content: ""; display: inline-block; width: 7px; height: 7px;
+    border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
   .specs { border-top: 1px solid var(--line); margin-top: 14px; }
   .specs .row { display: grid; grid-template-columns: 190px 1fr; gap: 18px;
     padding: 13px 0; border-bottom: 1px solid var(--line); }
@@ -65,6 +80,7 @@
     .bar { gap: 6px; }
     .bar a.quiet { display: none; }
     .bar b, .bar a.btn { white-space: nowrap; }
+    .tick { font-size: 12px; gap: 4px 14px; }
   }
 </style>
 </head>
@@ -92,6 +108,13 @@
     <p class="note">Free while in development. No account needed for the web app.</p>
   </header>
 
+  <div class="tick" id="tick" hidden>
+    <span class="live" id="tickState">connecting</span>
+    <span>BTCUSD Perp <b id="tickPx">-</b> Bybit</span>
+    <span>since you opened this page <b class="up" id="tickBuy">-</b> / <b class="down" id="tickSell">-</b></span>
+    <span id="tickN">-</span>
+  </div>
+
   <figure class="shot">
     <img src="img/app.png" alt="Liquidity Charts: BTCUSD perpetual on Bybit, 15m, delta cluster view with dPOC tag and volume profile" width="1600" height="900">
     <figcaption>BTCUSD perpetual, Bybit, 15m, delta cluster view. That is the actual app in a
@@ -99,7 +122,7 @@
   </figure>
 
   <section id="features">
-    <h2>The short version</h2>
+    <h2><span class="idx">01</span>The short version</h2>
     <div class="specs">
       <div class="row"><b>Footprint cells</b><span>Bid &times; ask per price row on every bar, with volume and delta profiles riding the price axis.</span></div>
       <div class="row"><b>Liquidity levels</b><span>Day, week and month opens, CPR, CPL, value areas - drawn for you, redrawn as each period forms.</span></div>
@@ -111,7 +134,7 @@
   </section>
 
   <section id="download">
-    <h2>Download for Windows</h2>
+    <h2><span class="idx">02</span>Download for Windows</h2>
     <p class="sub">One small installer. Run it, accept the terms, click Install. Files go to your
     user folder only - no admin prompt, and it uninstalls cleanly from Settings &rarr; Apps.</p>
     <p><a class="btn primary big" href="dl/LiquidityCharts-Setup.exe">Download LiquidityCharts-Setup.exe</a></p>
@@ -131,7 +154,7 @@
   </section>
 
   <section id="changelog">
-    <h2>What's new</h2>
+    <h2><span class="idx">03</span>What's new</h2>
     <div class="chlog">
       <div class="row"><time>2026-09-18</time><span>Setup wizard rewritten the old-school way: license terms, install log, native Windows controls. The launcher checks for its own updates on every start.</span></div>
       <div class="row"><time>2026-09-18</time><span>Automarker plates now sit along the dash, and peel back smoothly as you scroll into new sessions. The price axis spells out the instrument's decimals.</span></div>
@@ -142,14 +165,14 @@
   </section>
 
   <section id="manual">
-    <h2>Manual</h2>
+    <h2><span class="idx">04</span>Manual</h2>
     <p class="sub">Short and practical: connecting a venue, reading the footprint, the marker
     presets and the trade ticket. About five minutes.</p>
     <a class="btn" href="manual.html">Read the manual</a>
   </section>
 
   <section id="contact">
-    <h2>Contact</h2>
+    <h2><span class="idx">05</span>Contact</h2>
     <p class="sub">Questions, feature ideas, data that looks wrong - it all helps.</p>
     <a class="btn" href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
   </section>
@@ -162,5 +185,42 @@
 
 </div>
 
+<script>
+/* The landing reads the same unbuffered tape endpoint the app does - no widget, no third party.
+   If this strip is moving, the servers behind the chart are healthy. Fails quiet: any error
+   before the first batch just hides the strip. */
+(() => {
+  const el = document.getElementById('tick');
+  if (!el || !window.EventSource) return;
+  el.hidden = false;
+  const $ = (id) => document.getElementById(id);
+  const state = $('tickState'), px = $('tickPx'), buy = $('tickBuy'), sell = $('tickSell'), n = $('tickN');
+  let buys = 0, sells = 0, prints = 0, lastPx = 0, dir = 0, alive = false;
+  const usd = (v) => v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'k' : String(Math.round(v));
+  const es = new EventSource('/api/tape?symbol=BTCUSD&venue=bybit');
+  es.onopen = () => { alive = true; state.textContent = 'tape live'; };
+  es.onerror = () => {
+    if (!alive) { el.hidden = true; es.close(); }
+    else state.textContent = 'reconnecting';
+  };
+  es.onmessage = (ev) => {
+    let batch; try { batch = JSON.parse(ev.data); } catch { return; }
+    if (!Array.isArray(batch)) return;
+    for (const t of batch) {
+      if (typeof t.price !== 'number' || !t.price) continue;
+      if (lastPx && t.price !== lastPx) dir = t.price > lastPx ? 1 : -1;
+      lastPx = t.price;
+      if (t.side === 'buy') buys += t.size; else sells += t.size;
+      prints++;
+    }
+    if (!lastPx) return;
+    px.textContent = lastPx.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    px.style.color = dir > 0 ? 'var(--up)' : dir < 0 ? 'var(--down)' : '';
+    buy.textContent = usd(buys) + ' bought';
+    sell.textContent = usd(sells) + ' sold';
+    n.textContent = prints.toLocaleString('en-US') + ' prints';
+  };
+})();
+</script>
 </body>
 </html>
