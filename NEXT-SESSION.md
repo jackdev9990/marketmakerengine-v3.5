@@ -1,4 +1,51 @@
-# liquiditycharts.xyz - where things stand, 2026-09-20 (21t: P1 CLEAN PASS SHIPPED - scrim, signless deltas, ladder text axis, quieter chrome; P2 awaits blessing)
+# liquiditycharts.xyz - where things stand, 2026-09-20 (21u: THE SOLID PAIR + MICROSCOPE ZOOM + far-view footprint - LIVE, pushed)
+
+Owner after 21t: watermark must say "BTCUSD BYBIT" not just BTCUSD; the greens/reds are "AI default,
+want more solid... clean smooth... same for all green and red on the website like vol indicator -
+change it ALL"; wheel zoom "stretches the chart taller, that's wrong, do same as Exo"; and the
+footprint must be readable FROM DISTANCE like his Exo ("not text but just the bars yk green or red
+and the yellow outline poc on the 15min candles"). All four shipped in 990f97e, deployed (md5 x4),
+prod-probe verified (microscope PASS, 0 errors), shots _mrk/21u/.
+
+# 21u - what changed, where
+- SOLID PAIR: the default green/red was TradingView's teal #26a69a / coral #ef5350. Replaced
+  EVERYWHERE with the pair MEASURED off the owner's own Exo 3.7.0 (the Familiar theme's histogram,
+  appearance.js comments): #22c55e / #ef4444. Four files agree now: draw.js PALETTE (buy/sell,
+  candle, vol, imb, nl/ns, rekt; buyHi #4ade80 / sellHi #f87171 stay the lighter steps because they
+  carry SIGNED TEXT), appearance.js TradingView + TradingView Light tables (Familiar/Win32/Own
+  untouched - alternates with their own identity), settings.js colors defaults (incl. oiDown,
+  btPaneBuy/Sell folding into the one pair), and app.js POC #e3b341 -> #fff978 pocFill ditto
+  (pocHi #e0d652) - "the yellow outline poc" is his name for that line.
+- THE MIGRATION IS LOAD-BEARING: applyAppearance's "untouched" rule compares stored values against
+  other themes' tables AND defaults(); once defaults changed, his stored teal would have counted as
+  hand-picked and SURVIVED. One-shot migration solidPair21u (app.js, right before the boot
+  applyAppearance) rewrites colors.fields still holding ANY old shipped value (#26a69a/#ef5350/
+  #c2382f/#21924f/#35c46f/#e85449/#d8483c/#e3b341), sets orderflow.migrated.solidPair21u, saves
+  only if something moved. Any other value = hand-picked = stays.
+- MICROSCOPE ZOOM: the wheel never touched the price span, yet zooming in made candles TALLER -
+  fitPrice re-fits to the VISIBLE bars every frame, fewer bars -> smaller range -> same candles
+  taller. Fix: after the time zoom, the non-"both axis" wheel path sets S.vp.manualScale = true
+  (zoom() only moves the count; the span is already exactly what it was, so pinning is the whole
+  fix). Auto chip / axis dblclick / axis right-click hand the fit back. Verified with
+  tools/_zoom21u.mjs (KEPT, BASE env, writes _mrk/21u/): bw 373.5 -> 747 after five notches while
+  __clusDiag.cellH stayed 3.328788911611027 to the last digit, and zoom-outs pin too. PASS.
+- FAR-VIEW FOOTPRINT: below NARROW_PX (6px slots) the Delta Cluster case in drawClusters now
+  paints a SOLID bar - green if the level's delta >= 0 else red - instead of the heat ramp, whose
+  pale low end read as grey weather from a distance ("I have to zoom in a lot to start seeing
+  ticks"). Filters still re-colour over it; above 6px the ramp and numbers are untouched.
+  _mrk/21u/03-far.png shows every candle carrying green/red mass + yellow POC outlines at bw ~71.
+- WATERMARK: short form is now `BTCUSD Bybit` (venueLabel(S.venue), already imported at app.js:72);
+  long form leads with the venue too. The #10 comment updated - the venue is back, on the one line.
+- VERIFY: node --check x4 (app/draw/appearance/settings); the LOCAL smoke CANNOT pass chart-ready
+  (A/B proved it: stashed the four edits, identical chart-ready false + five /api/* 404s - the
+  static server has no data API, bars never arrive, bootPainted never fires). _smoke21t now also
+  logs 4xx URLs. Prod is the gate: zoom probe chart-ready + 0 errors over ~40s of driving; shots
+  in .lc-repo/_mrk/21u/ (01 default: solid candles + volume, BTCUSD Bybit watermark; 03 far:
+  distant footprint). NOTE the smoke's fixed 15s wait lost to a cold prod hit once (chart-ready
+  false, 0 errors) while the 45s probe passed - trust the probe, or wait longer.
+- Deployed app.js + lib/{draw,appearance,settings}.js (chart.html still untouched - prod drift
+  stands). md5 x4 match. All on 990f97e with the tools (serve21t/smoke21t/zoom21u now tracked).
+
 
 Owner: "ok go" on POLISH-PUNCHLIST.md P1 (items 1-11), plus "get the details right like exocharts"
 with a screenshot on his Desktop (read it - it set the CL:/TXT: grammar). Shipped as commit fd1866c
