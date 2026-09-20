@@ -1,3 +1,43 @@
+# liquiditycharts.xyz - where things stand, 2026-09-20 (21w: THE LADDER NEVER VANISHES - far-view footprint like the reference - LIVE, pushed 0d8fcf7)
+
+Owner, again on the far view, and this time with the decisive test: side by side with his Exo at
+the SAME zoom, Exo shows the ticks and ours drew plain candles. Two causes, both found and fixed;
+shipped in 0d8fcf7, deployed (app.js + lib/draw.js, md5 match), prod-verified with a NEW probe
+(tools/_far21w.mjs -> _mrk/21w-far2).
+
+# 21w - what changed, where
+- CAUSE 1 (draw.js, drawClusters): the 21u solid-sign far view keyed on bar WIDTH only (w < 6).
+  At wider-but-far zoom the cells still ran the heat ramp, whose quiet end mixes toward the
+  ground - rows 1-3px tall painted essentially nothing. NOW: rows under 4 device pixels paint
+  SOLID sign colour (delta >= 0 green else red), full slot, no gap; rows under ONE device pixel
+  are BUCKETED per device-pixel row (consecutive cells sharing a snapped y), the bucket's SUMMED
+  delta picks the tick's colour, one fillRect per pixel row - the merged look the reference
+  shows. The ramp itself is untouched once rows are tall enough to be cells; filters still
+  re-colour; other cluster modes unchanged.
+- CAUSE 2 - THE REAL KILLER (app.js, showClusters gate): `showClusters` dropped the clusters to
+  plain candles entirely when clusCellH < chart.minClusterPx (default 1.5) or bw < 2 - the chart
+  even PRINTED it: "Clusters hidden - rows are 0.7px, zoom the price axis in". The owner's
+  side-by-side distance is exactly under that floor. Delta Cluster no longer hides: the far view
+  IS the display (the bucketed/solid paint is cheap - one rect per device-pixel row). The other
+  cluster modes keep the old floor; the "clusters hidden" note can now only fire for them.
+- PROBE (tools/_far21w.mjs, KEPT): wheels the PRICE AXIS (not the chart wheel) to shrink the row
+  grid in two stages - short rows (~1.6px) and sub-pixel rows - and scans the plot for green/red
+  tick pixels each stage. Verified on prod AFTER deploy: 1.6px rows -> ~9.2k solid tick pixels in
+  Exo-family greens (#206f54/#279570), every candle wearing its tick stack, no hidden-note; the
+  absurd 0.05px stage still draws the 1-2px strip the geometry allows. Shots _mrk/21w-far2.
+- MICROSCOPE RE-CHECK: one early probe run printed microscope FAIL (cellH moved) - re-ran on the
+  new build: PASS, cellH pinned to the last digit (42.22510448191196) across five notches in and
+  fourteen out. The FAIL was a bar refetch landing mid-probe; the probe is timing-sensitive, run
+  it twice before believing a failure.
+- NOTE for the owner: at far distance the ticks are solid sign bands; the NUMBERS appear when
+  rows reach the text floor - raise Tick or zoom the price axis in for figures, exactly like the
+  reference. His Tick 80 stays his choice; the readable-tick guard still never fights a hand-set
+  tick.
+- Commits: 0d8fcf7 (web/lib/draw.js + web/app.js + tools/_far21w.mjs). deploy md5: draw.js
+  95a5976c7d8cd736227c954b6413c0d9, app.js 42a8fdaa15b5d23fb9a65be39cd4668f. chart.html drift
+  stands, JS-only deploys.
+
+# 21v - the chrome detail sweep + the 21u teal-repaint fix (c4dc5df, live)
 # liquiditycharts.xyz - where things stand, 2026-09-20 (21v: THE CHROME DETAIL SWEEP + 21u teal-repaint FIX - LIVE, pushed c4dc5df)
 
 Owner after 21u: a full pass over "the places where details are important" - menus, the cuts
