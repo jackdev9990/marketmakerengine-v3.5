@@ -4555,8 +4555,16 @@ function draw() {
     : 1;
   const clusTick = tick * mergeK;
   const clusCellH = cellH * mergeK;
+  /* THE FAR VIEW IS THE DISPLAY (21w). This gate used to drop the clusters to plain candles once
+     the drawn row went under minClusterPx - which is exactly the distance the owner runs side by
+     side with the reference, and the reference does not hide: its distant ladder is SOLID sign
+     ticks. Delta Cluster now paints that way at any size - solid sign colour under four device
+     pixels of row, bucketed one tick per device-pixel row below that (drawClusters) - so hiding
+     it for being small stopped being a readability trade and became pure loss. The other cluster
+     modes keep the old floor: their ramp at two-thirds of a pixel is mush, not information. */
   const showClusters = cfg('chart.showMainChart')
-    && clusCellH >= cfg('chart.minClusterPx') && bw >= 2;
+    && (cfg('chart.clusterMode') === 'Delta Cluster'
+      || (clusCellH >= cfg('chart.minClusterPx') && bw >= 2));
   /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
      all, so a probe can state WHY it is not instead of guessing from pixels. */
   window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters, textDrawn: clusterTextDrawn, dense };

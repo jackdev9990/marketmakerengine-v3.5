@@ -1029,6 +1029,54 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
      blend twice along it. */
   ctx.globalAlpha = 1;
 
+  /* THE LADDER NEVER VANISHES (21w). Side by side with the reference at the same zoom, ours drew
+     a plain candle where Exo still showed ticks. Two causes, both about ROW height rather than
+     bar width: the 21u solid-sign far view only fired when the SLOT went under six pixels wide,
+     so at any wider-but-far zoom the cells still ran the heat ramp - whose quiet end mixes toward
+     the ground, i.e. invisible; and once a price row dropped under one device pixel, hundreds of
+     near-ground rows painted over each other into nothing. The reference's distant ladder is
+     SOLID: every traded level is a green/red tick, whatever the zoom. So:
+       - rows under one device pixel are BUCKETED per device-pixel row, the bucket's summed delta
+         picks the tick's colour, and the bucket paints solid across the slot - the merged look
+         the reference shows;
+       - rows under FAR_ROW_PX (four device pixels - too short to grade a ramp across anyway)
+         paint solid sign colour instead of the heat ramp, regardless of bar width;
+       - the ramp itself stays exactly as it is once rows are tall enough to be cells. */
+  const farRow = 4 * px;
+  {
+    const c0 = bar.cells[0];
+    if (c0 && mode === 'Delta Cluster') {
+      const p0 = Math.max(px, snapTo(yOf(c0.price), dpr) - snapTo(yOf(c0.price + tick), dpr));
+      if (p0 < px) {
+        /* One tick per device-pixel row: sum the rows that share it, sign of the sum wins. */
+        let cur = null;
+        const buckets = [];
+        for (let i = 0; i < bar.cells.length; i++) {
+          const c = bar.cells[i];
+          const yTop = snapTo(yOf(c.price + tick), dpr);
+          const yBot = snapTo(yOf(c.price), dpr);
+          if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
+          if (!cur || yBot !== cur.yBot) {
+            cur = { yTop, yBot, delta: 0, bid: 0, ask: 0, price: c.price };
+            buckets.push(cur);
+          }
+          cur.delta += typeof c.delta === 'number' ? c.delta : c.askVol - c.bidVol;
+          cur.bid += c.bidVol;
+          cur.ask += c.askVol;
+        }
+        for (const b of buckets) {
+          if (!(b.bid + b.ask)) continue;
+          const inVa = !cfg.showVa || !geom.va || (b.price <= geom.va.high && b.price >= geom.va.low);
+          const bdim = inVa ? 1 : (cfg.outsideVaOpacity ?? 100) / 100;
+          const proxy = { delta: b.delta, bidVol: b.bid, askVol: b.ask };
+          ctx.fillStyle = dimmed(filtered(proxy, b.delta >= 0 ? PALETTE.buy : PALETTE.sell), bdim);
+          ctx.fillRect(x, b.yTop, w, Math.max(px, b.yBot - b.yTop));
+        }
+        return;
+      }
+    }
+  }
+
   for (let i = 0; i < bar.cells.length; i++) {
     const c = bar.cells[i];
     const yTop = yOf(c.price + tick);
@@ -1125,15 +1173,17 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
        * path survives behind the "Fade to opacity" switch for anyone who prefers tinted shadows. */
       case 'Volume Cluster':
       case 'Delta Cluster': {
-        /* THE FAR VIEW IS SOLID (21u). The heat ramp reads as grey weather from a distance: the
-         * pale low end swallows quiet levels, so the footprint only appears once a bar is wide
-         * enough to read as numbers - which is the "I have to zoom in a lot to start seeing
-         * ticks" report. The reference stays legible from across the room because its distant
-         * footprint is a SOLID bar: green where asks won the level, red where bids did. Below
-         * six pixels a slot cannot carry a ramp or a number anyway, so the ramp steps aside for
-         * the sign. The filters still win (they re-colour, they do not hide), and the wider view
-         * keeps the ramp and its numbers untouched. */
-        if (w < NARROW_PX && mode === 'Delta Cluster') {
+        /* THE FAR VIEW IS SOLID (21u: narrow slots; 21w: short rows). The heat ramp reads as grey
+         * weather from a distance: the pale low end swallows quiet levels, so the footprint only
+         * appears once a bar is wide enough to read as numbers - which is the "I have to zoom in
+         * a lot to start seeing ticks" report. The reference stays legible from across the room
+         * because its distant footprint is a SOLID bar: green where asks won the level, red where
+         * bids did. Below six pixels a slot cannot carry a ramp or a number anyway - and below
+         * four device pixels a ROW cannot carry a ramp either (21w: this is the side-by-side-with-
+         * Exo distance), so the ramp steps aside for the sign on either count. The filters still
+         * win (they re-colour, they do not hide), and the wider, taller view keeps the ramp and
+         * its numbers untouched. */
+        if ((w < NARROW_PX || rowH < farRow) && mode === 'Delta Cluster') {
           const d = typeof c.delta === 'number' ? c.delta : c.askVol - c.bidVol;
           ctx.fillStyle = paint(filtered(c, d >= 0 ? PALETTE.buy : PALETTE.sell), 1);
           ctx.fillRect(x, ry, w, rh);
