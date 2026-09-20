@@ -23,8 +23,12 @@ Notes for any AI agent (or human) picking this project up. Read this first.
 - **Service**: `systemctl status liquiditycharts` (node app on :8081, nginx + Let's Encrypt in front)
 - **GitHub**: `git@github.com:bigwinner01/liquiditycharts.xyz` (branch `main`).
   The VPS authenticates with the repo deploy key at `/root/.ssh/gh_deploy`
-  (ssh config `Host github.com` already points at it). Same key exists on the
-  local PC at `~/.ssh/liquiditycharts_ed25519`.
+  (ssh config `Host github.com` already points at it).
+  **The LOCAL PC CANNOT push to GitHub** (2026-09-20): its `Host github.com`
+  key authenticates as the HyperDiscipline account, not bigwinner01. To push:
+  commit locally, then `git push ssh://liquiditycharts-vps/tmp/lc-repo
+  main:refs/heads/tmpXX`, then on the VPS `cd /tmp/lc-repo &&
+  git merge --ff-only tmpXX && git push origin main && git branch -d tmpXX`.
 
 ## Session protocol
 

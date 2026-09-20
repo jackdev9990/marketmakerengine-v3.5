@@ -9,6 +9,10 @@ toolbar thingy'. Deployed (md5-verified), probed on prod phone + desktop, 0 page
   was committed NOWHERE (VPS /tmp/lc-repo sat at 21h, GitHub had no trace). This commit is that
   work with 21m on top. If files ever look ahead of git again: md5 the deploy dir against BOTH
   trees FIRST (tools/_cmpweb.ps1 pattern), then commit before touching anything.
+  AND local pushes are impossible - the PC's `Host github.com` ssh key authenticates as the
+  HyperDiscipline account, so the push went local -> `git push
+  ssh://liquiditycharts-vps/tmp/lc-repo main:refs/heads/tmp21m` -> ff-merge -> `git push origin
+  main` on the VPS (deploy key). AGENTS.md now spells the recipe out.
 - Phone (<=640px): .tradepanel mounts INSIDE a bottom sheet (.tsheet + .tsheet-back scrim,
   z 62/61) instead of absolute inset:0 over the stage. Grabber drags down to dismiss (>90px
   commits; inline transform cleared on close so the class transition owns the motion). Tabs:
