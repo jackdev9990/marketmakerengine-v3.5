@@ -1011,31 +1011,36 @@ export function defaults() {
       fields: {
         background: color('Chart background', '#131722'),
         grid: color('Grid', '#1e222d'),
-        buy: color('Buy / ask', '#26a69a'),
-        sell: color('Sell / bid', '#ef5350'),
-        candleUp: color('Candle up', '#26a69a'),
-        candleDown: color('Candle down', '#ef5350'),
-        volUp: color('Volume up', '#26a69a'),
-        volDown: color('Volume down', '#ef5350'),
-        poc: color('POC border', '#e3b341'),
-        pocFill: color('POC fill', '#e3b341'),
-        imbBuy: color('Imbalance ask', '#26a69a'),
-        imbSell: color('Imbalance bid', '#ef5350'),
+        /* THE SOLID PAIR (21u): the defaults moved from TradingView's teal/coral to the owner's
+           Exocharts green/red (measured off his 3.7.0). Installs holding the OLD values are
+           migrated once at boot - see the solidPair21u migration in app.js; anything hand-picked
+           stays hand-picked. */
+        buy: color('Buy / ask', '#22c55e'),
+        sell: color('Sell / bid', '#ef4444'),
+        candleUp: color('Candle up', '#22c55e'),
+        candleDown: color('Candle down', '#ef4444'),
+        volUp: color('Volume up', '#22c55e'),
+        volDown: color('Volume down', '#ef4444'),
+        poc: color('POC border', '#fff978'),
+        pocFill: color('POC fill', '#fff978'),
+        imbBuy: color('Imbalance ask', '#22c55e'),
+        imbSell: color('Imbalance bid', '#ef4444'),
         vwap: color('VWAP', '#7f93ad'),
         cvd: color('CVD line', '#c99a3c'),
         oi: color('Open interest', '#5b8299'),
         /* Blue up, red down - the reference's own OI pair, restored at the owner's word after
            one evening as teal/coral: "still do red and blue candles, like Exocharts." OI is not
-           buy-and-sell, and the blue is what says so. */
+           buy-and-sell, and the blue is what says so. The red is now the one red the software
+           owns (#ef4444) instead of a fourth almost-red. */
         /* Sentence case and British, like every other label in this group - "CVD line", "Rekt
            long", "Session marker". These two were Title Case American, which is the reference
            tool's own spelling and belongs in the pages transcribed from it, not in ours. */
         oiUp: color('OI colour up', '#3f7fd4'),
-        oiDown: color('OI colour down', '#d8483c'),
-        rektLong: color('Rekt long', '#c2382f'),
-        rektShort: color('Rekt short', '#21924f'),
-        btPaneBuy: color('Big trades pane, buy', '#35c46f'),
-        btPaneSell: color('Big trades pane, sell', '#e85449'),
+        oiDown: color('OI colour down', '#ef4444'),
+        rektLong: color('Rekt long', '#ef4444'),
+        rektShort: color('Rekt short', '#22c55e'),
+        btPaneBuy: color('Big trades pane, buy', '#22c55e'),
+        btPaneSell: color('Big trades pane, sell', '#ef4444'),
         sessionMarker: color('Session marker', '#5a5a61'),
         dayMarker: color('Day marker', '#7a7a82'),
         csVolume: color('Candle stats volume', '#c9a227'),

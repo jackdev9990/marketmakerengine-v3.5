@@ -50,25 +50,25 @@ const PALETTES = {
   TradingView: {
     background: '#141414',
     grid: '#1e1e1e',
-    /* The teal-green / coral-red pair every chart-literate eye already knows - Material's teal
-       400 and red 400, which is an open palette, not anyone's trade dress. One hue pair on the
-       whole pane: candle, volume, ladder wash and imbalance all agree, which is most of what
-       makes their chart read as calm. */
-    buy: '#26a69a',
-    sell: '#ef5350',
-    candleUp: '#26a69a',
-    candleDown: '#ef5350',
-    volUp: '#26a69a',
-    volDown: '#ef5350',
-    poc: '#e3b341',
-    pocFill: '#e3b341',
-    imbBuy: '#26a69a',
-    imbSell: '#ef5350',
+    /* THE SOLID PAIR (21u) - the owner's Exocharts green and red, measured off his own 3.7.0 and
+       promoted over Material's teal/coral, which read as generic dashboard chrome to him. One hue
+       pair on the whole pane: candle, volume, ladder wash and imbalance all agree, which is most
+       of what makes a chart read as calm. POC is the reference's yellow. */
+    buy: '#22c55e',
+    sell: '#ef4444',
+    candleUp: '#22c55e',
+    candleDown: '#ef4444',
+    volUp: '#22c55e',
+    volDown: '#ef4444',
+    poc: '#fff978',
+    pocFill: '#fff978',
+    imbBuy: '#22c55e',
+    imbSell: '#ef4444',
     vwap: '#7c9cf5',
     cvd: '#e3b341',
     oi: '#5b8ff9',
-    rektLong: '#ef5350',
-    rektShort: '#26a69a',
+    rektLong: '#ef4444',
+    rektShort: '#22c55e',
     sessionMarker: '#242424',
     dayMarker: '#4a4a4a',
   },
@@ -80,21 +80,24 @@ const PALETTES = {
   'TradingView Light': {
     background: '#ffffff',
     grid: '#e6e9ef',
-    buy: '#26a69a',
-    sell: '#ef5350',
-    candleUp: '#26a69a',
-    candleDown: '#ef5350',
-    volUp: '#26a69a',
-    volDown: '#ef5350',
+    /* The candle and imbalance colours do NOT move between the two: a trader's eye is trained on
+       those, and having the light switch change what buy looks like is the one thing a theme must
+       never do. The pair itself is the 21u solid green/red, the same one the dark theme wears. */
+    buy: '#22c55e',
+    sell: '#ef4444',
+    candleUp: '#22c55e',
+    candleDown: '#ef4444',
+    volUp: '#22c55e',
+    volDown: '#ef4444',
     poc: '#a17b12',
     pocFill: '#ffe9a8',
-    imbBuy: '#26a69a',
-    imbSell: '#ef5350',
+    imbBuy: '#22c55e',
+    imbSell: '#ef4444',
     vwap: '#2962ff',
     cvd: '#a17b12',
     oi: '#2962ff',
-    rektLong: '#e2453c',
-    rektShort: '#0f9d76',
+    rektLong: '#ef4444',
+    rektShort: '#22c55e',
     sessionMarker: '#e6e9ef',
     dayMarker: '#a3a9b8',
   },

@@ -2089,6 +2089,49 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: THE SOLID PAIR. The shipped green/red was TradingView's teal #26a69a and
+ * coral #ef5350, which the owner now reads as generic dashboard chrome - his words were "more
+ * solid, not AI default, like my Exocharts". The pair his Exo wears was measured off his own
+ * running 3.7.0 (the Familiar theme's histogram) and is what the defaults ship now. Every install
+ * still holding an OLD shipped value moves in one step; any colour actually hand-picked - any
+ * other value - stays exactly as it was left. POC rides along amber -> the reference's yellow
+ * #fff978, because "the yellow outline POC" is how he names that line. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.solidPair21u')) {
+    const MOVE = {
+      buy: [['#26a69a', '#22c55e']],
+      sell: [['#ef5350', '#ef4444']],
+      candleUp: [['#26a69a', '#22c55e']],
+      candleDown: [['#ef5350', '#ef4444']],
+      volUp: [['#26a69a', '#22c55e']],
+      volDown: [['#ef5350', '#ef4444']],
+      imbBuy: [['#26a69a', '#22c55e']],
+      imbSell: [['#ef5350', '#ef4444']],
+      poc: [['#e3b341', '#fff978']],
+      pocFill: [['#e3b341', '#fff978']],
+      oiDown: [['#d8483c', '#ef4444']],
+      /* The liquidation and big-trades pairs shipped under three different almost-reds and
+         almost-greens; all of them fold into the one pair. */
+      rektLong: [['#ef5350', '#ef4444'], ['#c2382f', '#ef4444']],
+      rektShort: [['#26a69a', '#22c55e'], ['#21924f', '#22c55e']],
+      btPaneBuy: [['#35c46f', '#22c55e']],
+      btPaneSell: [['#e85449', '#ef4444']],
+    };
+    const fields = S.settings?.colors?.fields;
+    if (fields) {
+      let touched = false;
+      for (const [key, pairs] of Object.entries(MOVE)) {
+        const f = fields[key];
+        if (!f) continue;
+        const hit = pairs.find(([old]) => f.value === old);
+        if (hit) { f.value = hit[1]; touched = true; }
+      }
+      localStorage.setItem('orderflow.migrated.solidPair21u', '1');
+      if (touched) saveSettings(S.settings);
+    }
+  }
+} catch { /* private mode: the default simply stays */ }
+
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
     applyUiType(v(S.settings, 'appearance.uiScale'), v(S.settings, 'appearance.uiFont'));
@@ -4825,8 +4868,10 @@ function draw() {
    * share of the pane rather than in points, so it stays proportionate in a small panel. */
   function drawWatermark() {
     if (!cfg('chart.showWatermark')) return;
-    /* One line now (P1#10): the symbol - the long form keeps period and tick for screenshots
-       that need to say exactly which chart this was; the venue left with the second line.
+    /* One line (P1#10), and since 21u it carries the VENUE again on that line - "watermark
+       should say BTCUSD BYBIT, it's just BTCUSD". The short form is the reference's exact mark:
+       `BTCUSD Bybit`. The long form keeps period and tick for screenshots that need to say
+       exactly which chart this was, and now leads with the venue too.
        Centred over the BARS, not the plot - the CPL gutter would otherwise pull it off-centre
        whenever the composite is showing. */
 
@@ -4853,9 +4898,10 @@ function draw() {
     const dpr = Math.min(2, devicePixelRatio || 1);
     const snap = (v) => Math.round(v * dpr) / dpr;
 
+    const venue = venueLabel(S.venue);
     const line1 = cfg('chart.watermarkShort')
-      ? S.symbol
-      : `${S.symbol} ${periodLabel()} tick x${tickMult()}`;
+      ? (venue ? `${S.symbol} ${venue}` : S.symbol)
+      : `${S.symbol}${venue ? ` ${venue}` : ''} ${periodLabel()} tick x${tickMult()}`;
     const size = snap(Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4)));
     /* P1#10: half the alpha it asked for - a watermark is texture, not a label. */
     const ink = withAlpha(PALETTE.ink, ((cfg('chart.watermarkOpacity') || 7) / 100) * 0.5);
@@ -9380,6 +9426,18 @@ cv.addEventListener('wheel', (e) => {
       S.vp.priceHi = anchorPrice + (S.vp.priceHi - anchorPrice) * f;
       S.vp.manualScale = true;
     }
+  } else {
+    /* THE MICROSCOPE RULE (21u): the wheel's zoom is HORIZONTAL ONLY, the way the reference's
+     * is. Nothing here ever touched the price span, yet zooming in still made the candles
+     * TALLER - because the auto-fit re-fits the axis to whichever bars are visible on every
+     * frame, and zooming in means fewer bars, which means a smaller range, which means the same
+     * candles drawn taller. That vertical stretch is the whole "zoom stretches the chart" report.
+     * The reference behaves like a microscope instead: bars widen, the price scale stays where
+     * it is, a candle is the same height before and after. The span after zoom() is EXACTLY what
+     * it was before - zoom() only moves the bar count - so taking the axis off auto-fit here is
+     * the whole fix: the next frame no longer re-stretches it. The Auto chip unlatches, and a
+     * double-click on the price axis or the axis right-click hands the fit back. */
+    S.vp.manualScale = true;
   }
   schedule();
 }, { passive: false });

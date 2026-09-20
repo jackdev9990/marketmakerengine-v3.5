@@ -19,31 +19,39 @@ export const PALETTE = {
   ink: '#d4d4d4',
   inkDim: '#989898',
   inkFaint: '#6d6d6d',
-  buy: '#26a69a',
-  buyHi: '#3bc9bc',
-  sell: '#ef5350',
-  sellHi: '#ff7573',
-  poc: '#e3b341',
-  pocHi: '#c99a3c',
+  /* THE SOLID PAIR (21u). The teal/coral this shipped read as generic dashboard chrome to the one
+     eye that matters - "more solid, not AI default, like my Exocharts" - and the pair his Exo
+     wears was MEASURED off his running 3.7.0 (the Familiar theme's histogram): #22c55e / #ef4444.
+     That measurement is promoted to the default here, one pair everywhere: candles, volume,
+     ladder heat, imbalance, liquidations. buyHi/sellHi stay the lighter steps of the same hues -
+     they carry SIGNED TEXT, so contrast against the ground is their job. POC moves to the
+     reference's yellow #fff978, because "the yellow outline POC" is how the owner names it. */
+  buy: '#22c55e',
+  buyHi: '#4ade80',
+  sell: '#ef4444',
+  sellHi: '#f87171',
+  poc: '#fff978',
+  pocHi: '#e0d652',
   vwap: '#7c9cf5',
   va: '#232323',
   cvd: '#e3b341',
   oi: '#5b8ff9',
   /* Open interest gets its own pair. Rising OI is positions being OPENED and falling OI is
-     positions being CLOSED - on either side - so it must not borrow the bid-ask colours. */
+     positions being CLOSED - on either side - so it must not borrow the bid-ask colours. The
+     blue stays blue; the red joins the one red the software owns. */
   oiUp: '#3f7fd4',
-  oiDown: '#d8483c',
-  nl: '#26a69a',
-  ns: '#ef5350',
-  candleUp: '#26a69a',
-  candleDown: '#ef5350',
-  volUp: '#26a69a',
-  volDown: '#ef5350',
-  pocFill: '#e3b341',
-  imbBuy: '#26a69a',
-  imbSell: '#ef5350',
-  rektLong: '#ef5350',
-  rektShort: '#26a69a',
+  oiDown: '#ef4444',
+  nl: '#22c55e',
+  ns: '#ef4444',
+  candleUp: '#22c55e',
+  candleDown: '#ef4444',
+  volUp: '#22c55e',
+  volDown: '#ef4444',
+  pocFill: '#fff978',
+  imbBuy: '#22c55e',
+  imbSell: '#ef4444',
+  rektLong: '#ef4444',
+  rektShort: '#22c55e',
   sessionMarker: '#5a5a61',
   dayMarker: '#7a7a82',
   mono: '"Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
@@ -1117,6 +1125,20 @@ export function drawClusters(ctx, bar, geom, cfg, basisFor) {
        * path survives behind the "Fade to opacity" switch for anyone who prefers tinted shadows. */
       case 'Volume Cluster':
       case 'Delta Cluster': {
+        /* THE FAR VIEW IS SOLID (21u). The heat ramp reads as grey weather from a distance: the
+         * pale low end swallows quiet levels, so the footprint only appears once a bar is wide
+         * enough to read as numbers - which is the "I have to zoom in a lot to start seeing
+         * ticks" report. The reference stays legible from across the room because its distant
+         * footprint is a SOLID bar: green where asks won the level, red where bids did. Below
+         * six pixels a slot cannot carry a ramp or a number anyway, so the ramp steps aside for
+         * the sign. The filters still win (they re-colour, they do not hide), and the wider view
+         * keeps the ramp and its numbers untouched. */
+        if (w < NARROW_PX && mode === 'Delta Cluster') {
+          const d = typeof c.delta === 'number' ? c.delta : c.askVol - c.bidVol;
+          ctx.fillStyle = paint(filtered(c, d >= 0 ? PALETTE.buy : PALETTE.sell), 1);
+          ctx.fillRect(x, ry, w, rh);
+          break;
+        }
         const gnd = cellGround(mode, c, vol, basis, cfg, null);
         ctx.fillStyle = paint(filtered(c, gnd.color), gnd.alpha);
         ctx.fillRect(x, ry, w, rh);
