@@ -1,4 +1,66 @@
-# liquiditycharts.xyz - where things stand, 2026-09-20 (21l+21m: PHONE TRADE = TV-STYLE SHEET + SELL/BUY TOOLBAR - the full-screen panel is gone)
+# liquiditycharts.xyz - where things stand, 2026-09-20 (21t: P1 CLEAN PASS SHIPPED - scrim, signless deltas, ladder text axis, quieter chrome; P2 awaits blessing)
+
+Owner: "ok go" on POLISH-PUNCHLIST.md P1 (items 1-11), plus "get the details right like exocharts"
+with a screenshot on his Desktop (read it - it set the CL:/TXT: grammar). Shipped as commit fd1866c
+(web/app.js + web/lib/draw.js + web/lib/dom-ladder.js ONLY), md5 x3 local==VPS, prod re-shoot
+tools/_polish21m.mjs -> _mrk/polish-after/*.png, 0 errors, every visible item confirmed on the after
+shots. Docs pushed with it right after.
+
+# 21t - the P1 pass, item by item
+- #1 SCRIM: drawLegend(ctx, originX, plotW, plotH) gained plotH (call site passes L.price.h) and
+  paints a 96px chart-bg gradient 78%->0 across the bars area first - the first ladder row no
+  longer prints through the stat line.
+- #2 STAT ROW: ends at POC. Dropped: the 'T 319' pair (status bar sbTrades already spells Trades),
+  the bar timestamp (crosshair + status bar own time), and the bare `Delta Cluster / Delta` text,
+  which came back as LABELLED config at row end: `CL: <mode>` + `TXT: <text>` in inkFaint. The
+  punch list said "move next to the Tick control", but the toolbar comment (app.js ~7744) already
+  recorded "the info row states it in the legend, which is where the reference prints it
+  (CL: / TXT:)" - and the owner's Exo screenshot prints exactly that. Went Exo. OHLC change, D and
+  CVD lost their leading '+' (colour carries direction, minus keeps its sign).
+- #3 LADDER TEXT AXIS (draw.js drawClusterText): in ladder/profile cluster modes the delta figure
+  seats at the BAR'S BASE with a fixed 8px inset - split +/-8 for Delta-Ladder*/Bid-Ask Profile
+  (left-aligned on ask bars, right-aligned on bid bars), slot left edge +8 for Volume/Delta
+  Profile - one constant vertical axis per column; magnitude scans down it. Full-width cluster
+  cells keep centred digits. Gates `ladderBase`/`profileBase` sit next to `twoSided` (~line 1290).
+- #4 SIGNS: '+' deleted everywhere. Delta case: sign = delta<0?'-':''; the dropSign narrow-retry
+  block is gone and the font budget measures widestOf(false); legend D/change/CVD ditto. GOTCHA
+  for the next editor: `gutterEst` is used by widthBudget (~1395), not only by the deleted retry -
+  the first pass deleted its const and only a grep caught it (node --check cannot).
+- #5 NEUTRAL BARE INK: ladder/profile modes print bare-cell delta digits in PALETTE.ink - colour
+  belongs to the BAR. HONEST NOTE: the punch list's `2,556,836` raw sighting never reproduced at
+  probe zooms - dom-ladder sizes already abbreviate by default (domWin.shortNumbers !== false) and
+  side-profile values were already 9px inkFaint short(). If the owner still sees raw groups, his
+  machine has domWin.shortNumbers=false stored - ask first, don't re-edit.
+- #6 SPREAD ORPHAN: dom-ladder header's bare `spread 6.14` text now wears its own hairline pill
+  (6% ink ground, r8, dim 10px text) left of the reach pill; the 'venues cross' branch unchanged.
+- #7 HINT NOTE: chart notes moved to the BOTTOM-CENTRE of the plot (bg knockout chip, inkFaint)
+  keeping the existing 6s-per-text-change clock; copies sentence-cased with en dashes, and the
+  fit-trim split is ' — ' now. Clusters-hidden copy ditto. `plotH>0` guards the draw.
+- #8 LEGEND ROWS: 17->18px (row loop y+=18, legendH *18). The gear STAYS always visible - the
+  owner's recorded "GEAR FIRST, ALWAYS" beats the punch list's hover-only gear; what is new on
+  hover is an EYE (drawLucide 'eye') that hides the overlay in one click: legendItems items carry
+  `flag` now; hits gained part:'eye' (stores flag) and a full-row part:'hover' pushed LAST so
+  gear/label/eye match first - 'hover' only keeps S.legendHover warm, and pointerdown skips
+  part==='hover' so the press falls through to the chart.
+- #9 AXIS INK: price-axis tick labels inkFaint -> inkDim (the niceTicks label loop).
+- #10 WATERMARK: single line - venue line deleted, block re-centred on cap height - and alpha
+  halved (watermarkOpacity*0.5). GOTCHA: the first edit accidentally deleted `const line1` with
+  the venue block; re-added in the follow-up edit. Read your diffs.
+- #11 PANE HEADERS: the chip drops its word on every pane whose painter calls paneFrame (paneFrame
+  already prints `Volume  175k` - dim name, bright value); FPBS keeps the chip word (its painter
+  never calls paneFrame). Phone and desktop now share one rule.
+- VERIFY: node --check x3; NEW local boot smoke tools/_smoke21t.mjs (+ tools/_serve21t.mjs static
+  server on :8123): chart-ready true, 0 errors. Prod re-shoot 6 states, 0 errors.
+- DEPLOY QUIRK: prod chart.html has DIVERGED from both local trees (mobile-boot.js + theme-boot.js
+  script tags exist only on the VPS copy). Deployed the three js files ONLY, never chart.html -
+  safe because nginx serves js no-cache (header verified), so the unchanged app.js?v=20260919h
+  stamp does not pin bytes. Whoever edits chart.html next must reconcile the boot scripts first.
+- LOCAL-PROBE GOTCHA: _polish21m against 127.0.0.1 boot-times out on SEEDED tabs (klines fetch
+  fails from localhost CORS); the unseeded smoke boots fine. Photo shoots go to prod.
+
+P2 (12-17) still awaits the owner's blessing; P3 (18-20) last. The deviations above are the record
+of where 21t chose the Exo-screenshot/recorded-decision over the punch list wording.
+
 
 Owner: 'fix the mobile trading panel ... rn we have an actual half screen panel below the chart
 its kinda weird so pls make it like tradingview instead ... all on the chart like a pop up
