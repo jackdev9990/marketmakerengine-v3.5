@@ -1,5 +1,46 @@
-# liquiditycharts.xyz - where things stand, 2026-09-20 (21u: THE SOLID PAIR + MICROSCOPE ZOOM + far-view footprint - LIVE, pushed)
+# liquiditycharts.xyz - where things stand, 2026-09-20 (21v: THE CHROME DETAIL SWEEP + 21u teal-repaint FIX - LIVE, pushed c4dc5df)
 
+Owner after 21u: a full pass over "the places where details are important" - menus, the cuts
+between things, smooth/clean effects everywhere, "simplified TradingView / Apple". Shipped as one
+chrome sweep + one real bug the sweep's screenshots exposed. All LIVE, md5-verified, probe-shots
+_mrk/21v (before) and _mrk/21v-after (after).
+
+# 21v - what changed, where
+- CONTEXT MENU CUTS: stacked lists used to stack their separators - the tall dead gap before
+  "Object tree" in the chart menu. New rules in style.css (after the .ctx-sep block):
+  `.ctx-sep + .ctx-sep` and first/last-child seps display:none; rhythm evened to 4/4.
+- SETTINGS HIERARCHY: .set-head (windows.css) was t-sm dim under t-lg/t-md labels - INVERTED
+  hierarchy, every page read as one undivided column. Now the app's small-caps head grammar:
+  t-xs, ink-faint, semi, tracked uppercase. "WHAT A CELL SHOWS" reads as a group label now.
+- NAV GROUPS (punch #15): renderNavStrip inserts .nav-div hairlines before zoomOut and auto -
+  pan | zoom | latches. CSS in style.css beside .tabstrip-nav.
+- TICK STEPPER ENDS (punch #14): chrome() disables tickDown/tickUp at the tickMults() ladder
+  ends; shared :disabled grammar says it.
+- NOW AUTO-HIDE (punch #13): chrome() toggles #nowBtn.gone when S.followNow && date===today -
+  faded via opacity (polish.css owns the transition), pointer-events:none. Gone at boot, back
+  when a past date/replay is on screen.
+- PROBE: tools/_chrome21v.mjs - shoots the standing chrome, context menu, axis menu, settings,
+  period/indicators/symbols windows in one run (OUT env names the dir). .statusbar does not
+  exist on the chart page (it is shell-only) and the settings nav has no "Colours" item - the
+  two logged -- steps are known, harmless.
+- THE BUG THE SHOTS EXPOSED (21u follow-up): the footprint's positive cells still rendered TEAL.
+  Canvas pixel sample on a default load: #2a9f93 = the old TV teal at full saturation. Root
+  cause: 21u regraded PALETTES in appearance.js but NOT the CHART_SETTINGS tables in the same
+  file - `'cluster.colorHighPos': '#26a69a' / '#ef5350'` in BOTH TradingView and TradingView
+  Light - and applyAppearance writes CHART_SETTINGS over the settings tree AT EVERY BOOT, so it
+  repainted the solid pair back to teal/coral on every load, default installs included. Fixed:
+  both tables now carry #22c55e/#ef4444 (Familiar was already right; Win32 amber is identity).
+  Stored installs heal WITHOUT a migration: the untouched-rule replaces a stored value only when
+  another table states it - no table states the teal any more, so his stored #26a69a takes the
+  new pair. Pixel-verified post-deploy: cells sample green-family (#3e5943 at that row's
+  magnitude), teal signature gone.
+- GOTCHA worth keeping: the repo search surface indexes a STALE non-repo copy under
+  liquiditycharts.xyz/web/ (no .lc-repo) - it still shows teal draw.js/appearance.js and will
+  keep lying. Only .lc-repo/web is truth.
+- Commit c4dc5df (4 product files + tools/_chrome21v.mjs), deployed app.js/style.css/windows.css/
+  lib/appearance.js, md5 x4 match. chart.html untouched (drift stands). docs commit follows.
+
+# 21u - what changed, where (previous session, kept for the migration note)
 Owner after 21t: watermark must say "BTCUSD BYBIT" not just BTCUSD; the greens/reds are "AI default,
 want more solid... clean smooth... same for all green and red on the website like vol indicator -
 change it ALL"; wheel zoom "stretches the chart taller, that's wrong, do same as Exo"; and the
