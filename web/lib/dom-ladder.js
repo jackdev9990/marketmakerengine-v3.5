@@ -1173,7 +1173,24 @@ export function createLadder(host, api) {
         ctx.fillText(`venues cross ${full(-gap, tickDp)}`, snap(ladderW - 8 - 84), snap(HEAD_H / 2));
         ctx.fillStyle = PALETTE.inkDim;
       } else {
-        ctx.fillText(`${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`, snap(ladderW - 8 - 84), snap(HEAD_H / 2));
+        /* P1#6: the spread was bare 10px text jammed against the reach pill - a number floating
+           between two containers reads as a rendering accident. Same grammar as the reach pill
+           beside it: quiet ground, dim text, rounded, one clear object. */
+        const label = `${st.agg ? 'inside' : 'spread'} ${full(gap, tickDp)}`;
+        const tw = ctx.measureText(label).width;
+        const pw2 = Math.ceil(tw) + 14;
+        const ph2 = 16;
+        const px2 = ladderW - 8 - 76 - 8 - pw2;
+        const py2 = (HEAD_H - ph2) / 2;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(px2, py2, pw2, ph2, 8);
+        else ctx.rect(px2, py2, pw2, ph2);
+        ctx.fillStyle = withAlpha(PALETTE.ink, 0.06);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.inkDim;
+        ctx.textAlign = 'left';
+        ctx.fillText(label, snap(px2 + 7), snap(HEAD_H / 2));
+        ctx.textAlign = 'right';
       }
     }
     /* -------- THE REACH PILL (20r): how far the ladder sees, as a button --------

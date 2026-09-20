@@ -3420,7 +3420,12 @@ function drawPaneChrome(list, plotW) {
        ...EXCEPT FPBS, whose painter never calls paneFrame - it has no second label anywhere, so
        blanking its chip left a gear beside an empty black knockout (his report: "it's a black
        box next to the gear wheel"). Its chip keeps the name; it is the only name it has. */
-    const chipLabel = PHONE ? (pane.id === 'fpbs' ? paneChipLabel(pane.id) : '') : paneChipLabel(pane.id);
+    const chipLabel = pane.id === 'fpbs' ? paneChipLabel(pane.id) : '';
+    /* P1#11: the name is printed ONCE on a pane's header. paneFrame already renders it - dim
+       name, bright value, right of the chip - and the chip repeated the word in front of it
+       ("Volume  Volume 1.09M"). The chip keeps its gear (that is the always-visible affordance)
+       and drops the word, EXCEPT FPBS, whose painter never calls paneFrame: there the chip's
+       word is the only one, on every screen. */
     ctx.font = `600 ${cfg('chart.indicatorLabelFontSize') || 11}px ${PALETTE.uiNum || PALETTE.ui}`;
     const chipW = 22 + ctx.measureText(chipLabel).width + 8;
     paneHits.push({ type: 'settings', id: pane.id, x: 0, y: pane.y, w: Math.max(chipW, COARSE ? 26 : 19), h: COARSE ? 22 : 16 });
@@ -3578,7 +3583,8 @@ function legendHeadLines() {
     /* The change, which the band never showed. It is the one figure that needs no label and the
        first thing anyone reads off a legend. */
     if (b.open) {
-      ohlc.push({ s: `${chg >= 0 ? '+' : ''}${full(chg, 1)} (${chg >= 0 ? '+' : ''}${(chg / b.open * 100).toFixed(2)}%)`, c: dir, pri: 1 });
+      /* P1#4: no leading '+' - the colour carries the direction, the minus keeps its sign. */
+      ohlc.push({ s: `${full(chg, 1)} (${(chg / b.open * 100).toFixed(2)}%)`, c: dir, pri: 1 });
     }
   }
 
@@ -3586,7 +3592,7 @@ function legendHeadLines() {
   if (cfg('chart.showTopInfoVolDelta')) {
     flow.push(
       { s: 'Vol', c: F, pri: 1 }, { s: n(b.volume), c: I, pri: 1 },
-      { s: 'D', c: F, pri: 1 }, { s: `${b.delta >= 0 ? '+' : ''}${n(b.delta)}`, c: sgn(b.delta), pri: 1 },
+      { s: 'D', c: F, pri: 1 }, { s: n(b.delta), c: sgn(b.delta), pri: 1 },
       { s: 'Buys', c: F, pri: 3 }, { s: n(b.totalAsk), c: PALETTE.buyHi, pri: 3 },
       { s: 'Sells', c: F, pri: 3 }, { s: n(b.totalBid), c: PALETTE.sellHi, pri: 3 },
     );
@@ -3594,18 +3600,32 @@ function legendHeadLines() {
   flow.push(
     { s: 'CVD', c: F, pri: 1 }, { s: n(cvd), c: sgn(cvd), pri: 1 },
     { s: 'POC', c: F, pri: 3 }, { s: full(b.poc, 1), c: I, pri: 3 },
-    { s: 'T', c: F, pri: 3 }, { s: full(b.trades), c: I, pri: 3 },
-    { s: `${TF.full(tz(), b.timeStart)} ${tzLabel()}`, c: F, pri: 3 },
   );
   if (cfg('chart.showTopInfoClusterType')) {
-    flow.push({ s: `${cfg('chart.clusterMode')} / ${cfg('chart.textMode')}`, c: F, pri: 3 });
+    /* P1#2: the aggregation pair is CONFIG, not a statistic - labelled the way the reference
+       prints it (CL: / TXT:), in the faintest ink, at the END of the row where config belongs.
+       The bar timestamp went with it: a time is read off the crosshair readout and the status
+       bar, not off a legend. 'T 319' went to the status bar's own Trades figure, spelled out. */
+    flow.push(
+      { s: `CL: ${cfg('chart.clusterMode')}`, c: F, pri: 3 },
+      { s: `TXT: ${cfg('chart.textMode')}`, c: F, pri: 3 },
+    );
   }
 
   return [title, ohlc, flow].filter((line) => line.length);
 }
 
-function drawLegend(ctx, originX, plotW) {
+function drawLegend(ctx, originX, plotW, plotH) {
   legendHits = [];
+  /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
+     text at readable zoom. A gradient of the chart's own ground under the top of the plot
+     gives the legend its air without a box: zero chrome, no border, and the candles keep
+     their shapes beneath it. */
+  const scrim = ctx.createLinearGradient(0, 0, 0, 96);
+  scrim.addColorStop(0, withAlpha(PALETTE.bg, 0.78));
+  scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
+  ctx.fillStyle = scrim;
+  ctx.fillRect(originX, 0, plotW, 96);
   let y = 26;
   const maxW = Math.max(120, plotW - originX - 16);
 
@@ -3697,10 +3717,15 @@ function drawLegend(ctx, originX, plotW) {
        against what it is called. Only the auto-markers carry one - "today is 46% recorded,
        profile withheld" - and it is not part of the row s name, so it does not follow the name
        into the quick menu s title. */
+    /* P1#8: what DID move under the pointer is the second control - the EYE, a direct
+       show/hide that used to live only inside the quick menu. The row keeps its permanent gear
+       and its dim name; the eye appears beside the note on hover, and a full-row hit region
+       keeps the row hot while the pointer travels to it. Rows are 18px now. */
     const noteW = item.note ? ctx.measureText(item.note).width : 0;
-    const w = 6 + 14 + labelW + noteW + 8;
+    const eyeW = hot && item.flag ? 16 : 0;
+    const w = 6 + 14 + labelW + noteW + eyeW + 8;
     ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(originX + 2, y - 8, w, 16);
+    ctx.fillRect(originX + 2, y - 8, w, 18);
     drawGear(originX + 12, y, 5, hot ? PALETTE.ink : PALETTE.inkDim);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
     ctx.fillText(item.label, originX + 20, y + 4);
@@ -3708,11 +3733,20 @@ function drawLegend(ctx, originX, plotW) {
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.fillText(item.note, originX + 20 + labelW, y + 4);
     }
+    if (hot && item.flag) {
+      drawLucide(ctx, 'eye', originX + 20 + labelW + noteW + 8, y, 12, PALETTE.inkDim);
+      legendHits.push({ x: originX + 20 + labelW + noteW, y: y - 9, w: 18, h: 18, part: 'eye',
+        flag: item.flag, key: item.dialog + item.label });
+    }
     legendHits.push({ x: originX + 2, y: y - 8, w: 26, h: 20, part: 'gear',
       dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
     legendHits.push({ x: originX + 20, y: y - 8, w: labelW + 10, h: 20, part: 'label',
       dialog: item.dialog, menu: item.menu, label: item.label, key: item.dialog + item.label });
-    y += 17;
+    /* The row itself is the hover region, pushed LAST so the gear/label/eye above are found
+       first - this one only keeps the row warm while the pointer crosses its dead space. */
+    legendHits.push({ x: originX + 2, y: y - 8, w: w + 4, h: 18, part: 'hover',
+      key: item.dialog + item.label });
+    y += 18;
   }
 
   /* Why the cell numbers are not there, said ON the chart.
@@ -3723,32 +3757,34 @@ function drawLegend(ctx, originX, plotW) {
    * result was a footprint mode that renders coloured cells and no digits with no stated reason,
    * which reads as broken rather than as too-short rows.
    *
-   * It goes next to the thing it is about. Amber rather than red: the chart is doing what was
-   * asked, the rows are simply too short to print into, and that is one scroll away from fixed. */
-  /* ...and then the owner met it as a permanent amber nag ("why does it say that? remove
-     this") - so it says its piece ONCE: six seconds in quiet ink each time the reason changes,
-     then silence. The honesty stays at the moment it matters; the banner stops living there. */
-  if (chartNote && Date.now() - chartNoteAt < 6000) {
+   * ...and then the owner met it as a permanent amber nag ("why does it say that? remove
+   * this") - so it says its piece ONCE: six seconds in quiet ink each time the reason changes,
+   * then silence. P1#7 moved WHERE it lives: the bottom CENTRE of the plot, a ghost chip in the
+   * corner the eye is not reading, instead of a fourth row in the legend column. Sentence case,
+   * en dash. */
+  if (chartNote && plotH > 0 && Date.now() - chartNoteAt < 6000) {
     ctx.font = `${size}px ${PALETTE.ui}`;
     /* IT HAS TO FIT THE CANVAS IT IS DRAWN ON. A sentence measured for a desktop plot ran off the
        right edge of a phone mid-word, which is the exact texture people call generated: text that
        stops in the middle of a thought. Where the whole sentence does not fit, the clause before
        the dash - the actionable half - is drawn instead, and if even that does not fit, nothing
        is drawn: a truncated warning is worse than no warning.
-       
+
        Into a LOCAL, never back into `chartNote`: that is module state read on the next frame
        too, so trimming it in place shortened the same message by four more characters every
        animation frame until it vanished a letter at a time. */
     const room = Math.max(40, (plotW || innerWidth) - 16);
     let note = chartNote;
-    if (ctx.measureText(note).width > room) note = note.split(' - ')[0] || note;
+    if (ctx.measureText(note).width > room) note = note.split(' — ')[0] || note;
     if (ctx.measureText(note).width > room) note = '';
     if (note) {
       const w = ctx.measureText(note).width;
+      const nx = originX + plotW / 2;
       ctx.fillStyle = PALETTE.bg;
-      ctx.fillRect(originX + 2, y - 9, w + 10, 17);
+      ctx.fillRect(nx - w / 2 - 8, plotH - 30, w + 16, 19);
       ctx.fillStyle = PALETTE.inkFaint;
-      ctx.fillText(note, originX + 6, y + 3);
+      ctx.textAlign = 'left';
+      ctx.fillText(note, nx - w / 2, plotH - 17);
     }
   }
 }
@@ -4548,14 +4584,14 @@ function draw() {
        label for one commit, and the label is also what titles the row s quick menu - so the
        menu s foot read "Auto Markers - today is 81% recorded, profile withheld settings...".
        A row s name is what it is called; a note is what happens to be true this minute. */
-    if (cfg(flag)) legendItems.push({ label, dialog, menu, note });
+    if (cfg(flag)) legendItems.push({ label, dialog, menu, note, flag });
   }
   /* The legend owns the top-left column, so anything else that labels there starts below it -
      otherwise the TPO badge line and the first legend row print on top of each other. */
   /* Clearance for anything else that labels the top-left column. It has to cover the head rows
      as well as the overlay rows now, or the TPO badge line prints straight through the OHLC. */
   const headH = cfg('chart.showBottomInfo') ? 3 * ((cfg('chart.topInfoFontSize') || 11) + 5) + 4 : 0;
-  const legendH = legendItems.length || headH ? legendItems.length * 17 + headH + 12 : 0;
+  const legendH = legendItems.length || headH ? legendItems.length * 18 + headH + 12 : 0;
   /* How far the top-left block reaches ACROSS, so anything drawn at the left edge can step past
      it. Measured from the longest row rather than assumed, because the rows are instrument names
      and indicator labels and their width is not a constant. */
@@ -4747,7 +4783,7 @@ function draw() {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    ctx.fillStyle = PALETTE.inkFaint;
+    ctx.fillStyle = PALETTE.inkDim; // P1#9: the axis is the primary reading - one step up the ink ramp, still under the values
     ctx.textAlign = 'left';
     ctx.fillText(full(p, priceDp), axisGrid.snap(plotW + 7), axisGrid.snap(y + 3));
   }
@@ -4789,16 +4825,10 @@ function draw() {
    * share of the pane rather than in points, so it stays proportionate in a small panel. */
   function drawWatermark() {
     if (!cfg('chart.showWatermark')) return;
-    /* Two lines, the reference's own layout: the symbol large with the venue small beneath it.
-       The long form keeps period and tick on the first line for screenshots that need to say
-       exactly which chart this was. Centred over the BARS, not the plot - the CPL gutter would
-       otherwise pull it off-centre whenever the composite is showing. */
-    const line1 = cfg('chart.watermarkShort')
-      ? S.symbol
-      : `${S.symbol} ${periodLabel()} tick x${tickMult()}`;
-    const venue = String(S.venue || '')
-      .replace(/(^|[\s-])(\w)/g, (m, a, c) => a + c.toUpperCase())
-      .replace(/-/g, ' ');
+    /* One line now (P1#10): the symbol - the long form keeps period and tick for screenshots
+       that need to say exactly which chart this was; the venue left with the second line.
+       Centred over the BARS, not the plot - the CPL gutter would otherwise pull it off-centre
+       whenever the composite is showing. */
 
     /* THE REFERENCE'S WATERMARK, PORTED - layout first, then the face.
      *
@@ -4823,9 +4853,12 @@ function draw() {
     const dpr = Math.min(2, devicePixelRatio || 1);
     const snap = (v) => Math.round(v * dpr) / dpr;
 
+    const line1 = cfg('chart.watermarkShort')
+      ? S.symbol
+      : `${S.symbol} ${periodLabel()} tick x${tickMult()}`;
     const size = snap(Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4)));
-    const sub = snap(Math.max(11, size * 0.4));
-    const ink = withAlpha(PALETTE.ink, (cfg('chart.watermarkOpacity') || 7) / 100);
+    /* P1#10: half the alpha it asked for - a watermark is texture, not a label. */
+    const ink = withAlpha(PALETTE.ink, ((cfg('chart.watermarkOpacity') || 7) / 100) * 0.5);
 
     ctx.save();
     ctx.textBaseline = 'alphabetic';
@@ -4834,17 +4867,10 @@ function draw() {
     ctx.font = `400 ${size}px ${WM_FONT}`;
     const m1 = ctx.measureText(line1);
     const cap = m1.actualBoundingBoxAscent || size * 0.72;
-    const gap = snap(size * 0.1);
-    /* The BLOCK is centred, not the first line: with the venue underneath, centring line one
-       leaves the pair sitting low. */
-    const top = L.price.h / 2 - (cap + gap + sub) / 2;
+    const top = L.price.h / 2 - cap / 2;
     const cx = snap(barsW / 2);
     ctx.textAlign = 'center';
     ctx.fillText(line1, cx, snap(top + cap));
-    /* Right edge of the symbol, which is where the reference hangs the venue. */
-    ctx.font = `400 ${sub}px ${WM_FONT}`;
-    ctx.textAlign = 'right';
-    ctx.fillText(venue, snap(cx + m1.width / 2), snap(top + cap + gap + sub));
     ctx.restore();
   }
 
@@ -5139,10 +5165,10 @@ function draw() {
     const mode = cfg('chart.textMode');
     const twoSided = mode === 'Bid-Ask' || mode === 'Imbalance';
     chartNote = cellH < Math.max(cfg('chart.minClusterHeightForText'), 7)
-      ? `cell numbers need taller rows - ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`
+      ? `Cell numbers need taller rows — ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`
       : twoSided
-        ? `${mode} needs wider bars than these ${bw.toFixed(0)}px - Volume or Delta fit here`
-        : `cell numbers need wider bars than these ${bw.toFixed(0)}px - zoom in`;
+        ? `${mode} needs wider bars than these ${bw.toFixed(0)}px — Volume or Delta fit here`
+        : `Cell numbers need wider bars than these ${bw.toFixed(0)}px — zoom in`;
   }
   /* THE LADDER OUTRANKS THE DIGITS. A chart with no cells at all, or one drawing four ticks to
      the row, has changed what it is showing - and saying "the numbers need taller rows" while
@@ -5151,8 +5177,8 @@ function draw() {
      "clusters hidden" line this replaces was never seen by anyone. */
   if (clusterOn && cfg('chart.showMainChart') && !showClusters) {
     chartNote = bw < 2
-      ? `clusters hidden - bars are ${bw.toFixed(1)}px wide, zoom in`
-      : `clusters hidden - rows are ${clusCellH.toFixed(1)}px, zoom the price axis in`;
+      ? `Clusters hidden — bars are ${bw.toFixed(1)}px wide, zoom in`
+      : `Clusters hidden — rows are ${clusCellH.toFixed(1)}px, zoom the price axis in`;
   } else if (clusterMerged > 1) {
     chartNote = `${clusterMerged} ticks per cluster row at this zoom`;
   }
@@ -6818,7 +6844,7 @@ function draw() {
     }
   }
 
-  drawLegend(ctx, cplW, barsW);
+  drawLegend(ctx, cplW, barsW, L.price.h);
 
   /* The account's own levels: the entry, the liquidation price and every resting order, on the
      chart they were taken on. Under the alerts, because an alert is something you are still
@@ -8637,7 +8663,7 @@ cv.addEventListener('pointerdown', (e) => {
       && e.clientY - r0.top <= S.toolGeom.priceH
       && (Tools.active() !== 'cursor'
         || !!Tools.hitTest(e.clientX - r0.left, liftY(e.clientY - r0.top, e), S.toolGeom));
-    if (leg && !legShaded) {
+    if (leg && leg.part !== 'hover' && !legShaded) {
       /* The rail's per-item menu, rehomed. Right-click used to open the full settings window,
          which is exactly what the gear on the same row already does - two clicks for one door.
          It now offers the two or three flips anyone actually reaches for, with the settings
@@ -8652,6 +8678,14 @@ cv.addEventListener('pointerdown', (e) => {
          menu, with settings at its foot for rows that have one. */
       if (leg.part === 'expand') { legendOpen = !legendOpen; schedule(); return; }
       if (leg.part === 'gear') { openAnySettings(leg.dialog); return; }
+      if (leg.part === 'eye') {
+        /* P1#8: the eye is the quick menu's show/hide, one click closer. Rows only exist when
+           their flag is on, so this is always a hide. */
+        setV(S.settings, leg.flag, false);
+        saveSettings(S.settings);
+        schedule();
+        return;
+      }
       const quick = leg.menu && RAIL_MENUS[leg.menu];
       if (quick) chromeApi.railMenu({ getBoundingClientRect: () => ({ right: e.clientX, top: e.clientY }) },
         { title: leg.label }, quick);

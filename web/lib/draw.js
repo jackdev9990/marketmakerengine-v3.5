@@ -1288,6 +1288,14 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
   const dpr = dprT;
   const px = 1 / dpr;
   const twoSided = cfg.textMode === 'Bid-Ask' || cfg.textMode === 'Imbalance';
+  /* P1#3, THE TEXT AXIS IS THE BAR'S BASE. The ladder and profile modes grow every bar from a
+     shared edge - the centre split for the two-sided ladders, the slot's left edge for the
+     one-sided profiles - so that edge, not the middle of the slot, is the only constant vertical
+     axis the column has. Their delta figures seat THERE with a fixed 8px inset; the full-width
+     cluster cells keep their centred digits. */
+  const ladderBase = M === 'Delta Ladder Profile' || M === 'Delta-Ladder Profile'
+    || M === 'Delta Ladder' || M === 'Delta-Ladder Cluster' || M === 'Bid-Ask Profile';
+  const profileBase = M === 'Volume Profile' || M === 'Delta Profile';
 
   /* Tighter formatter for narrow cells: 1.07M -> 1.1M, 35.4k -> 35k. Blank cells lose the
    * footprint entirely, so compact first and skip only as a last resort.
@@ -1320,7 +1328,6 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
    * the bars narrow, the digits shrink to fit, down to a floor, and only BELOW the floor do they
    * hide. Height cap: rows must hold their glyphs. Width cap: a half-column carries about four
    * and a half glyphs ('888k'), a full cell about five and a half. */
-  const gutterEst = cfg.noCenterGutter ? 3 : slimBodyW(w, cfg.directionCandleWidth) / 2 + 3;
   /* BUDGET FOR THE STRING THIS BAR WILL ACTUALLY PRINT, not for the longest one it could.
    *
    * "four and a half glyphs, five and a half" is the worst case - '1.07M' - and it was charged to
@@ -1335,18 +1342,10 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
    * when it fits and its compact one when it does not - and a bar of small numbers now keeps its
    * digits several zoom steps further out than a bar of large ones, which is correct: it has less
    * to say and needs less room to say it. */
-  /* THE SIGN IS A GLYPH, and on a cell that is already red or green it is a glyph spent saying
-   * what the cell has just said. Delta on a filled cluster is the one place in this renderer
-   * where the fill IS the sign - the ramp is signed, at full opacity - so on the bars too narrow
-   * to carry '+' as well as the figure, the '+' is what goes. A quarter of the column back, which
-   * at these widths is the difference between a number and no number.
-   *
-   * Only where the cell is genuinely painted by delta, and only when the sign would cost the
-   * whole reading. On the profiles and ladders the cell is bare and the sign stays, because there
-   * nothing else carries it. */
-  const signedFill = cfg.textMode === 'Delta' && (cfg.clusterMode === 'Delta Cluster'
-    || cfg.clusterMode === 'Boxed Cluster'
-    || cfg.clusterMode === 'Delta Ladder' || cfg.clusterMode === 'Delta-Ladder Cluster');
+  /* THE SIGN IS GONE, not squeezed: delta dropped its '+' everywhere (P1#4) - colour carries the
+   * side on every mode this renderer paints, and the minus keeps its sign - so the font budget
+   * below is measured on the figure alone and the old drop-the-sign retry has nothing left to
+   * trade. */
   /* BUDGETED FOR THE HONEST STRING, not the abbreviated one.
    *
    * short() is the figure this chart means to print - "5.3k". compact() is the last resort for a
@@ -1373,7 +1372,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     }
     return n;
   };
-  let widest = widestOf(true);
+  let widest = widestOf(false);
   /* 20c, PHONE: budget from the COMPACT form. The rule above - "the font is chosen so the honest
      string fits" - is the desktop rule; on a phone it priced the numbers out of every bar under
      ~thirty pixels, which is the whole zoom range he actually reads at ("I keep zooming in but
@@ -1393,6 +1392,7 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
    * keeps the generous margin on the wide bars where there is room to be generous. */
   const padFull = Math.min(6, Math.max(2, w * 0.14));
   const padHalf = Math.min(3, Math.max(1, w * 0.07));
+  const gutterEst = cfg.noCenterGutter ? 3 : slimBodyW(w, cfg.directionCandleWidth) / 2 + 3;
   const widthBudget = twoSided
     ? (w / 2 - gutterEst - padHalf) / (widest * 0.62)
     : (w - padFull) / (widest * 0.62);
@@ -1411,15 +1411,8 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
     budget,
   ));
   let size = sizeFor(widthBudget);
-  /* One retry, and only when the sign is the thing standing between a figure and nothing. */
-  let dropSign = false;
-  if (size < floor && signedFill) {
-    widest = widestOf(false);
-    const retry = twoSided
-      ? (w / 2 - gutterEst - padHalf) / (widest * 0.62)
-      : (w - padFull) / (widest * 0.62);
-    if (sizeFor(retry) >= floor) { size = sizeFor(retry); dropSign = true; }
-  }
+  /* The old sign-retry is gone with the '+' itself (P1#4): the budget above is measured on the
+     bare figure, which is now the only string a delta cell can print. */
   if (size < floor) return 0; // below the floor a digit is a smudge, not a number
   ctx.font = `${size}px ${fontStack(cfg.font)}`;
   ctx.textBaseline = 'middle';
@@ -1536,10 +1529,35 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
           || cfg.clusterMode === 'Volume Cluster'
           || cfg.clusterMode === 'Boxed Cluster';
         const total = c.bidVol + c.askVol;
+        /* P1#4: no more '+' - colour already carries the side, the minus keeps its sign, and a
+           quarter of the column of ink goes back to the figure. */
+        const sign = c.delta < 0 ? '-' : '';
         ctx.fillStyle = inkAt(c, total, null, dim,
           filledCell ? PALETTE.ink : c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
+        /* P1#3: seat the figure at the bar's base - split +/- 8px on the ladders, left edge + 8px
+           on the profiles - so the eye gets one constant vertical axis and magnitude scans down
+           the column. A cell's bar covers its own base whenever it drew at all (the profiles do
+           not paint below their reach floor), so the ink choice above already matches the ground
+           under the digits in both states. */
+        if (ladderBase) {
+          const halfX = geom.crisp === false ? w / 2 : snapTo(w / 2, dpr);
+          if (c.delta >= 0) {
+            ctx.textAlign = 'left';
+            ctx.fillText(sign + raw, atX(x + halfX + 8), baseline);
+          } else {
+            ctx.textAlign = 'right';
+            ctx.fillText(sign + raw, atX(x + halfX - 8), baseline);
+          }
+          drawn++;
+          break;
+        }
+        if (profileBase) {
+          ctx.textAlign = 'left';
+          ctx.fillText(sign + raw, atX(x + 8), baseline);
+          drawn++;
+          break;
+        }
         ctx.textAlign = 'center';
-        const sign = dropSign ? '' : (c.delta > 0 ? '+' : c.delta < 0 ? '-' : '');
         ctx.fillText(sign + raw, atX(x + w / 2), baseline);
         drawn++;
         break;
