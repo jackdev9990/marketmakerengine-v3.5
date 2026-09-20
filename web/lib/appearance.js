@@ -224,8 +224,14 @@ const CHART_SETTINGS = {
      * value below is what a user gets back by turning the switch off. */
     'cluster.autoLowColor': true,
     'cluster.colorLow': '#eef0f4',
-    'cluster.colorHighPos': '#26a69a',
-    'cluster.colorHighNeg': '#ef5350',
+    /* THE 21u PAIR, SECOND TABLE. The palette pass regraded PALETTES but missed the CHART_SETTINGS
+       ramp, and applyAppearance writes THIS table over the settings tree at every boot - so the
+       solid green/red shipped in 21u was silently repainted back to TV teal/coral (#26a69a sampled
+       at #2a9f93 on a default load, session 21v). Stored installs heal through the untouched-rule:
+       no table states the teal any more, so a stored #26a69a is no longer "another theme's value"
+       and takes the new one. */
+    'cluster.colorHighPos': '#22c55e',
+    'cluster.colorHighNeg': '#ef4444',
     /* A VISIBLE rim, not the background.
        Boxed Cluster is a cell with an outline - that outline is the whole mode, it is what makes
        a column of levels read as a ladder you can count. Set to the chart colour it drew nothing
@@ -248,8 +254,9 @@ const CHART_SETTINGS = {
        theme has a chosen tint. */
     'cluster.autoLowColor': false,
     'cluster.colorLow': '#e6eaf1',
-    'cluster.colorHighPos': '#26a69a',
-    'cluster.colorHighNeg': '#ef5350',
+    /* The 21u pair, second table - see the dark theme's note above. */
+    'cluster.colorHighPos': '#22c55e',
+    'cluster.colorHighNeg': '#ef4444',
     'cluster.boxBorderColor': '#c3c9d6',
     'cluster.boxBorderOpacity': 70,
     'cluster.fadeToOpacity': false,

@@ -7561,7 +7561,18 @@ function renderNavStrip() {
      glyphs this copy gave them. Exactly the failure the duplicate-key check exists to catch,
      committed in a place it could not see. The replay glyphs join the same table. */
   host.innerHTML = '';
+  let drew = false;
   for (const n of navItems()) {
+    /* PUNCH #15: THE CUTS MAKE THE GROUPS. Equal-weight icons in one undivided row was the noise
+       - pan, zoom and the latches are three different verbs and the hairline says so without
+       promoting any icon to a box. Anchor on the first id of each later group, so the touch
+       filter (which drops buttons, never reorders them) still gets its cuts in the right place. */
+    if (drew && (n.id === 'zoomOut' || n.id === 'auto')) {
+      const d = document.createElement('span');
+      d.className = 'nav-div';
+      host.appendChild(d);
+    }
+    drew = true;
     const b = document.createElement('button');
     b.className = 'navbtn' + (navActive(n.id) ? ' on' : '');
     b.type = 'button';
@@ -7809,6 +7820,15 @@ function chrome() {
     `1 row = ${mult} x ${exchangeTick()} = ${rowUsd} ${quoteUnit()}` +
     (clamped ? `\nclamped: the finest grid stored for this symbol is ${finest}` : '');
   $('tickVal').classList.toggle('clamped', clamped);
+  /* PUNCH #14: THE STEPPER SAYS ITS ENDS. The rungs are a finite ladder (tickMults), so a minus
+     at the bottom rung was a dead click wearing a live face. Disable at the ends and the shared
+     :disabled grammar does the saying - 35% ink, no pointer - and the ends read as bounds of the
+     control rather than as buttons that happen to do nothing today. */
+  {
+    const rungs = tickMults();
+    $('tickDown').disabled = mult <= rungs[0];
+    $('tickUp').disabled = mult >= rungs[rungs.length - 1];
+  }
   /* And SAY what a row is, in the toolbar rather than only on a tooltip and in the status bar.
      A multiplier is not portable between tools - ours counts exchange ticks, the reference's own
      control is a price step - so two charts both reading "1" can be aggregating over bands ten
@@ -7831,7 +7851,13 @@ function chrome() {
   restDrumsSync();
   paintChrome();
   const now = $('nowBtn');
-  if (now) now.classList.toggle('dim', S.date === todayUtc());
+  if (now) {
+    now.classList.toggle('dim', S.date === todayUtc());
+    /* PUNCH #13: gone when the view already sits at the live edge - the verb has nowhere to
+       take anything. followNow is the app's own name for that state; every door that leaves it
+       (date pick, tab load, pan commit) passes through here, so one toggle tracks them all. */
+    now.classList.toggle('gone', S.followNow && S.date === todayUtc());
+  }
 }
 
 /* The cursor readout is drawn by the legend now, from S.hover, on every frame.

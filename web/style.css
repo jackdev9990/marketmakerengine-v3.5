@@ -816,6 +816,12 @@ input[type="number"] {
 
 .bar.fit-2 #frvpBtn,
 .bar.fit-2 #nowBtn { display: none; }
+/* PUNCH #13: NOW EXISTS ONLY WHEN THERE IS SOMEWHERE TO GO. At the live edge the view is already
+   there, and a permanent verb that answers nothing is noise the toolbar pays for every hour.
+   Faded rather than display:none, so arriving back at the edge is a fade the eye can follow
+   (polish.css owns the button transition), and pointer-events keeps a mis-timed click on a
+   vanished verb from landing on a ghost. */
+#nowBtn.gone { opacity: 0; pointer-events: none; }
 /* The venue's market type folds into the button's tooltip here - see the note in app.js. It is
    the widest droppable string in the row and the reason the toolbar still scrolled at 900px with
    every other step already spent. */
@@ -1727,6 +1733,18 @@ canvas { display: block; height: 100%; touch-action: none; cursor: crosshair; }
   font-size: var(--t-xs);
 }
 .ctx-sep:empty { padding-top: 0; margin-bottom: 3px; }
+/* TWO CUTS IN A ROW IS NO CUT - it is a hole. Menus are composed from lists that each end with a
+   separator, and stacked lists used to stack their separators: the eye read a double gap as a row
+   that failed to render (the tall dead gap before "Object tree" in the chart menu). A cut first
+   or last in the sheet frames nothing and reads as padding drift. One rule each, so the sheet
+   stays honest no matter how its callers compose it - the "cuts in between things" pass applied
+   at the source instead of audited menu by menu. The margins restate the block above at an even
+   rhythm: the old 5/3 sat the hairline closer to the group BELOW it than the one above. */
+.ctx-sep { margin: 4px 8px 4px; padding-top: 4px; }
+.ctx-sep:empty { margin-bottom: 4px; }
+.ctx-sep + .ctx-sep { display: none; }
+.ctxmenu > .ctx-sep:first-child,
+.ctxmenu > .ctx-sep:last-child { display: none; }
 
 /* ---------------------------------------------------------------- fields */
 
@@ -2315,6 +2333,17 @@ body.bare-chart .panel-head { padding-right: 34px; }
 /* The corner cluster stands on a ground the same grey as the strip it sits in, so the last
    time label never prints through its glyphs. Invisible by design - it is not a plate. */
 .tabstrip-nav { background: var(--panel); padding-left: 6px; }
+/* The cut between the strip's groups - pan, zoom, then the latches. One hairline, centred, not a
+   box: equal-weight icons in one undivided row was the noise, and a divider is the whole fix.
+   Placed by renderNavStrip, so it survives the touch filter dropping buttons. */
+.nav-div {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  align-self: center;
+  background: var(--line);
+}
 /* The strip is emptied outright when the tools toolbar is off - see renderNavStrip - and an empty
    inline-flex with a ground and a padding is a box that paints a colour and no pixels. Nothing
    shows it, which is the whole reason the layout audit looks for it. */

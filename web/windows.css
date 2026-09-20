@@ -266,14 +266,19 @@
 
 /* A section heading, not an error. Red at the top of a settings page reads as something being
    wrong; these lines are context. */
-/* The space ABOVE a heading is what does the work: four pixels off the row before it makes a
-   line of bold text, not a division. The weight was also declared twice, which is the sort of
-   thing that accumulates in a sheet nobody reads back. */
+/* THE SPACE ABOVE A HEADING DOES THE GROUPING; the type does the hierarchy. The heading used to
+   run one step SMALLER than the row labels under it (t-sm under t-lg/t-md) and semi-bold dim -
+   a weak line of body text floating between groups, which is why every page read as one
+   undivided column. It wears the app's small-caps head grammar instead - the one .ctx-head and
+   twenty-four other captions share: smallest step, faint ink, tracked caps. Group name as a
+   label over its rows, never a failed sub-heading. */
 .set-head {
   padding: 20px 0 6px;
-  color: var(--ink-dim);
+  color: var(--ink-faint);
   font-weight: var(--w-semi);
-  font-size: var(--t-sm);
+  font-size: var(--t-xs);
+  letter-spacing: var(--tr-ticker);
+  text-transform: uppercase;
 }
 .set-page > .set-head:first-child { padding-top: 10px; }
 
