@@ -92,12 +92,68 @@ export function openTradePanel(api) {
   handle.title = 'Drag to resize the trade column';
   const body = el('div', 'tradepanel-body');
   root.append(handle, body);
-  /* Outermost on the right, past the book and the tape, so the three right-hand columns keep one
-     order however they are switched on. */
-  stage.appendChild(root);
+
+  /* ON A PHONE THE COLUMN IS A SHEET OVER THE CHART (21l, the trade door reading like TradingView's
+   * own app). A docked column that REPLACES the tape is the one thing a phone must not do - the
+   * chart is the surface you are trading OFF, and the ticket is a tool over it. So the phone gets
+   * the reference's grammar: a floating pill at the thumb (visible whenever trading is on and the
+   * sheet is away), and the ticket in a bottom sheet that slides over the dimmed chart, drags
+   * down to dismiss, and carries the accounts tables as its second tab. Desktop keeps the docked
+   * column: there it stands beside the chart and covers nothing. */
+  let sheet = null;
+  let pill = null;
+  if (PHONE) {
+    root.classList.add('in-sheet');
+    const back = el('div', 'tsheet-back');
+    const wrap = el('div', 'tsheet');
+    const grab = el('div', 'tsheet-grab');
+    grab.title = 'Drag down to close';
+    const tabs = el('div', 'tsheet-tabs');
+    const tabTrade = el('button', 'tsheet-tab on', 'Trade');
+    const tabBook = el('button', 'tsheet-tab', 'Positions');
+    tabTrade.type = 'button';
+    tabBook.type = 'button';
+    const paneTrade = el('div', 'tsheet-pane on');
+    const paneBook = el('div', 'tsheet-pane tsheet-book');
+    tabs.append(tabTrade, tabBook);
+    wrap.append(grab, tabs, paneTrade, paneBook);
+    paneTrade.appendChild(root);
+    document.body.append(back, wrap);
+
+    /* THE TOOLBAR at the thumb is the reference's Sell/Buy bar: two side doors with the market
+     * between them. The doors PRESELECT the ticket's side on the way up - the sheet that slides
+     * in is already the order they meant; the middle chip opens the sheet without touching the
+     * side. It hides while the sheet is open - one trade door at a time, never two. */
+    pill = el('div', 'tpill');
+    pill.hidden = true;
+    pill.setAttribute('role', 'toolbar');
+    pill.setAttribute('aria-label', 'Trading');
+    const pillSell = el('button', 'tpill-side sell', 'Sell');
+    const pillBuy = el('button', 'tpill-side buy', 'Buy');
+    pillSell.type = 'button';
+    pillBuy.type = 'button';
+    pillSell.addEventListener('click', () => openTradeSheet({ side: 'sell' }));
+    pillBuy.addEventListener('click', () => openTradeSheet({ side: 'buy' }));
+    const pillMid = el('span', 'tpill-mid');
+    pillMid.title = 'Open the trading ticket';
+    pillMid.addEventListener('click', () => openTradeSheet());
+    pill.append(pillSell, pillMid, pillBuy);
+    document.body.appendChild(pill);
+
+    sheet = { wrap, back, grab, tabTrade, tabBook, paneTrade, paneBook, open: false, tab: 'trade' };
+    tabTrade.addEventListener('click', () => showSheetTab('trade'));
+    tabBook.addEventListener('click', () => showSheetTab('book'));
+    back.addEventListener('click', () => closeTradeSheet());
+    sheetDrag(grab, wrap);
+  } else {
+    /* Outermost on the right, past the book and the tape, so the three right-hand columns keep one
+       order however they are switched on. */
+    stage.appendChild(root);
+  }
 
   panel = {
     el: root, handle, body, api,
+    sheet, pill,
     mode: getMode(),
     broker: null,
     coin: null,
@@ -105,7 +161,9 @@ export function openTradePanel(api) {
     agent: null,
     agentAddress: null,
     verdict: null,
-    state: 'connect',
+    /* Paper is playable the instant the panel exists - boot() only confirms it. Starting at
+       'connect' made the first paint flash the wallet pitch under a PAPER badge. */
+    state: isPaper() ? 'ready' : 'connect',
     ticket: null,
     ledger: null,
     unsubs: [],
@@ -114,32 +172,41 @@ export function openTradePanel(api) {
   };
   mountBroker();
 
-  let stored = NaN;
-  try { stored = Number(localStorage.getItem(KEY_W)); } catch { /* private mode: the default */ }
-  panel.width = applyWidth(Number.isFinite(stored) && stored > 0 ? stored : 320);
+  /* The desktop column's width is a workspace decision - stored, dragged, restored. The sheet has
+     no width to store: it is the screen's own width, and the grip is hidden. */
+  if (!PHONE) {
+    let stored = NaN;
+    try { stored = Number(localStorage.getItem(KEY_W)); } catch { /* private mode: the default */ }
+    panel.width = applyWidth(Number.isFinite(stored) && stored > 0 ? stored : 320);
 
-  handle.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    handle.setPointerCapture(e.pointerId);
-    const startX = e.clientX;
-    const startW = panel.el.getBoundingClientRect().width;
-    document.body.classList.add('resizing-col');
-    const move = (ev) => { panel.width = applyWidth(startW + (startX - ev.clientX)); };
-    const up = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', up);
-      handle.removeEventListener('pointercancel', up);
-      document.body.classList.remove('resizing-col');
-      try { localStorage.setItem(KEY_W, String(panel.width)); } catch { /* session only */ }
-      panel.api.resized?.();
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
-    handle.addEventListener('pointercancel', up);
-  });
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      const startX = e.clientX;
+      const startW = panel.el.getBoundingClientRect().width;
+      document.body.classList.add('resizing-col');
+      const move = (ev) => { panel.width = applyWidth(startW + (startX - ev.clientX)); };
+      const up = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+        handle.removeEventListener('pointercancel', up);
+        document.body.classList.remove('resizing-col');
+        try { localStorage.setItem(KEY_W, String(panel.width)); } catch { /* session only */ }
+        panel.api.resized?.();
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+    });
 
-  onViewportResize = () => { if (panel) applyWidth(panel.el.getBoundingClientRect().width); };
-  addEventListener('resize', onViewportResize);
+    onViewportResize = () => { if (panel) applyWidth(panel.el.getBoundingClientRect().width); };
+    addEventListener('resize', onViewportResize);
+  } else {
+    /* Escape puts the sheet away no matter what has focus inside it - the same grammar every
+       other sheet on the phone answers to. */
+    panel.onSheetKey = (e) => { if (e.key === 'Escape') closeTradeSheet(); };
+    addEventListener('keydown', panel.onSheetKey);
+  }
 
   /* Ask the browser's wallets to announce themselves NOW, so the connect list is populated by the
      time the panel has finished painting rather than a frame after the first click. Skipped in
@@ -151,6 +218,9 @@ export function openTradePanel(api) {
   paint();
   boot();
   mountAccounts();
+  /* The first Trade press SHOWS the sheet - a door that opens onto nothing reads as broken. After
+     this first look the pill at the thumb carries the reopen, exactly like the reference. */
+  if (PHONE) openTradeSheet();
 }
 
 /* THE ACCOUNTS PANEL ALONG THE BOTTOM - the reference's own home for the tables. It opens with
@@ -336,12 +406,112 @@ export function closeTradePanel() {
   panel.ledger?.destroy();
   closeAccounts();
   panel.broker?.destroy?.();
+  panel.sheet?.wrap?.remove();
+  panel.sheet?.back?.remove();
+  panel.pill?.remove();
+  if (panel.onSheetKey) removeEventListener('keydown', panel.onSheetKey);
   panel.el.remove();
   if (onViewportResize) { removeEventListener('resize', onViewportResize); onViewportResize = null; }
   panel = null;
 }
 
 export const tradePanelOpen = () => !!panel;
+
+/* ------------------------------------------------------- the phone sheet + pill
+ *
+ * The sheet is the phone's whole trade surface and the pill is its handle. OPEN is a class pair
+ * (sheet + backdrop) rather than display toggles, so the slide-up is the element's own transition
+ * and a drag-down can hand the same transform its starting point. The pill hides while the sheet
+ * is open - one trade door at a time, never two. */
+
+export const tradeSheetOpen = () => !!panel?.sheet?.open;
+
+export function openTradeSheet(opts) {
+  const s = panel?.sheet;
+  if (!s) return;
+  /* A SIDE ARRIVING WITH THE OPEN is an instruction: the toolbar's Sell/Buy preselect the
+     ticket's direction, so the sheet that slides up is already the order they meant. */
+  if (opts?.side) panel.ticket?.setSide?.(opts.side === 'sell' ? 'sell' : 'buy');
+  if (s.open) return;
+  s.open = true;
+  sheetPaint();
+}
+
+export function closeTradeSheet() {
+  const s = panel?.sheet;
+  if (!s || !s.open) return;
+  s.open = false;
+  /* A drag that half-moved the sheet leaves its inline transform behind; clear it so the class
+     transition is the only motion the close performs. */
+  s.wrap.style.transform = '';
+  sheetPaint();
+}
+
+function showSheetTab(tab) {
+  const s = panel?.sheet;
+  if (!s) return;
+  s.tab = tab;
+  s.tabTrade.classList.toggle('on', tab === 'trade');
+  s.tabBook.classList.toggle('on', tab === 'book');
+  s.paneTrade.classList.toggle('on', tab === 'trade');
+  s.paneBook.classList.toggle('on', tab === 'book');
+}
+
+function sheetPaint() {
+  const s = panel?.sheet;
+  if (!s) return;
+  s.wrap.classList.toggle('open', s.open);
+  s.back.classList.toggle('open', s.open);
+  /* The pill lives on the panel, not on the sheet record - the sheet is built before panel is
+     assigned, and the pill's lifetime is the panel's. */
+  if (panel?.pill) panel.pill.hidden = s.open;
+  paintPill();
+}
+
+/* DRAG DOWN TO DISMISS. The grabber tracks the hand 1:1; past 90px of travel the sheet finishes
+   the close on its own, short of that it springs back. The backdrop stays until the class says
+   otherwise, so a flick never flashes an undimmed frame. */
+function sheetDrag(grab, wrap) {
+  grab.addEventListener('pointerdown', (e) => {
+    if (!panel?.sheet?.open) return;
+    e.preventDefault();
+    grab.setPointerCapture(e.pointerId);
+    const y0 = e.clientY;
+    let dy = 0;
+    const move = (ev) => {
+      dy = Math.max(0, ev.clientY - y0);
+      wrap.style.transition = 'none';
+      wrap.style.transform = `translateY(${dy}px)`;
+    };
+    const up = () => {
+      grab.removeEventListener('pointermove', move);
+      grab.removeEventListener('pointerup', up);
+      grab.removeEventListener('pointercancel', up);
+      wrap.style.transition = '';
+      if (dy > 90) closeTradeSheet();
+      else wrap.style.transform = '';
+    };
+    grab.addEventListener('pointermove', move);
+    grab.addEventListener('pointerup', up);
+    grab.addEventListener('pointercancel', up);
+  });
+}
+
+/* THE TOOLBAR'S MIDDLE reads like the reference's trading chip: the market, and - the moment
+ * there is a position - its live PnL in the market's own colours. Rebuilt with the account
+ * feed, so the number moves with the tape without its own timer. The Sell/Buy flanks are
+ * built once at mount; only the middle is repainted. */
+function paintPill() {
+  const mid = panel?.pill?.querySelector?.('.tpill-mid');
+  if (!mid) return;
+  const coin = panel.coin || panel.api?.symbol?.() || 'Trade';
+  const a = panel.broker?.state;
+  const pos = (a?.positions || []).find((x) => x.coin === panel.coin && Number(x.szi) !== 0);
+  const pnl = pos ? Number(pos.unrealizedPnl) || 0 : 0;
+  mid.textContent = '';
+  mid.append(el('span', 'tpill-coin', coin));
+  if (pos) mid.append(el('span', `tpill-pnl ${pnl >= 0 ? 'up' : 'down'}`, fmtUsd(pnl, { sign: true })));
+}
 
 /** The chart changed instrument. Re-resolve the coin and tell the ticket. */
 export function syncTradePanel() { if (panel) repoint(); }
@@ -350,7 +520,12 @@ export function syncTradePanel() { if (panel) repoint(); }
  * Put a price into the ticket. The chart's draggable levels land here, which is what makes the
  * chart and the form one surface: `kind` is 'limit', 'tp' or 'sl'.
  */
-export function tradePanelSetPrice(px, kind = 'limit') { panel?.ticket?.setPrice(px, kind); }
+export function tradePanelSetPrice(px, kind = 'limit') {
+  /* A level dragged ON THE CHART is an instruction aimed at the ticket: on a phone the sheet comes
+     with it, so the field the hand is filling is never hidden behind a closed sheet. */
+  if (PHONE && panel?.sheet && !panel.sheet.open) { showSheetTab('trade'); openTradeSheet(); }
+  panel?.ticket?.setPrice(px, kind);
+}
 
 /** Cancel a resting order from its line's own x on the chart. */
 export async function tradePanelCancelOrder(oid) {
@@ -546,6 +721,7 @@ function paintHeader() {
     walletEl.title = 'Wallet and agent';
     walletEl.hidden = !session;
   }
+  paintPill();
 }
 
 function paintAccountBar() {
@@ -566,6 +742,7 @@ function paintAccountBar() {
     stat('Available', a.ready ? fmtUsd(a.withdrawable) : '-'),
     stat('Unrealised', a.ready ? fmtUsd(pnl, { sign: true }) : '-', pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''),
   );
+  paintPill();
 }
 
 /* ----------------------------------------------------------------- painting */
@@ -590,8 +767,11 @@ function paint() {
   walletEl.title = 'Wallet and agent';
   walletEl.addEventListener('click', () => (isPaper() ? resetPaper() : openWalletMenu()));
   const close = el('button', 'ctl icon tp-x', '×');
-  close.title = 'Close the trade column';
-  close.addEventListener('click', () => panel.api.closed?.());
+  /* On the phone the X puts the SHEET away - trading itself stays on, and the pill at the thumb
+     carries the reopen. Turning trading OFF is the hub's Trade switch, which is how the reference
+     splits it too. */
+  close.title = PHONE ? 'Close the trade sheet' : 'Close the trade column';
+  close.addEventListener('click', () => { if (PHONE) closeTradeSheet(); else panel.api.closed?.(); });
   head.append(coinEl, netEl, el('span', 'spacer'), walletEl, close);
   body.appendChild(head);
   panel.head = { coinEl, netEl, walletEl };
@@ -617,6 +797,7 @@ function paint() {
 
   paintHeader();
   paintAccountBar();
+  paintPill();
 }
 
 function paintBlocked(host) {
@@ -708,6 +889,10 @@ function paintEnable(host) {
 
 function paintReady(host) {
   if (!panel.coin) {
+    /* PAPER RESOLVES ITS COIN ONE FETCH LATER (boot repoints and repaints), so the first paint
+       can land here before the answer arrives. A quiet loading line holds the sheet - the
+       live-mode pitch below would be a lie in a mode that trades whatever is on screen. */
+    if (isPaper()) { host.appendChild(el('div', 'tp-empty', 'Loading the market...')); return; }
     const box = el('div', 'tp-note');
     box.append(
       el('h3', null, 'Not on Hyperliquid'),

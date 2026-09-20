@@ -85,7 +85,8 @@ button:not(:disabled):active,
 .ps-tf,
 .pp-item,
 .wp-item,
-.tp-pospnl {
+.tp-pospnl,
+.tpill-pnl {
   font-variant-numeric: tabular-nums;
 }
 

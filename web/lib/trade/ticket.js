@@ -863,6 +863,7 @@ export function createTicket(host, ctx) {
     sync,
     render,
     setPrice,
+    setSide,
     /** What the chart should be drawing for the order being typed. */
     draft: () => ({
       side,

@@ -43,6 +43,7 @@
 import { fmtUsd, fmtSize, fmtPx } from './format.js';
 import { lucide } from '../icons.js';
 import { pulse } from '../haptics.js';
+import { PHONE } from '../device.js';
 
 const KEY_H = 'orderflow.trade.accountsHeight.v1';
 const KEY_C = 'orderflow.trade.accountsCollapsed.v1';
@@ -174,7 +175,10 @@ export function openAccounts(ctx) {
   for (const [key, label] of [['positions', 'Positions'], ['orders', 'Orders']]) {
     const b = el('button', 'exacc-tab', label);
     b.addEventListener('click', () => {
-      if (dock.collapsed) { dock.collapsed = false; dock.tab = key; }
+      /* A sheet section has nothing to collapse into: on the phone the foot tabs are pure
+         switches, and pressing the one you are on keeps it open. */
+      if (PHONE) dock.tab = key;
+      else if (dock.collapsed) { dock.collapsed = false; dock.tab = key; }
       else if (dock.tab === key) dock.collapsed = true;
       else dock.tab = key;
       applyCollapsed();
@@ -186,7 +190,12 @@ export function openAccounts(ctx) {
   }
 
   root.append(grip, groups, main, tabs);
-  stage.parentElement.insertBefore(root, stage.nextSibling);
+  /* ON THE PHONE the tables live INSIDE the trade sheet's Positions tab (see panel.js) - a docked
+     strip below the chart is exactly the half-screen slab the sheet exists to remove. The host
+     lookup runs here, at mount, which is after the sheet exists. */
+  const sheetBook = document.querySelector('.tsheet-book');
+  if (sheetBook) sheetBook.appendChild(root);
+  else stage.parentElement.insertBefore(root, stage.nextSibling);
 
   dock = {
     root, ctx, main, head, rows, sideList, tabs, tabBtns,
@@ -238,6 +247,8 @@ export const accountsOpen = () => !!dock;
 export function syncAccounts() { if (dock) render(); }
 
 function applyHeight(h) {
+  /* The sheet section's height is its content's; no stored dock height applies on a phone. */
+  if (PHONE) return 0;
   const max = Math.max(MIN_H, Math.round(innerHeight * 0.6));
   const height = Math.min(max, Math.max(MIN_H, Math.round(h)));
   dock.root.style.height = `${height}px`;
@@ -250,6 +261,15 @@ function applyHeight(h) {
    them. It keeps the height it had, so re-opening puts it back where it was rather than at a
    default somebody has to drag out again. */
 function applyCollapsed() {
+  /* On the phone there is no collapsed state at all: the tables are a sheet tab's content, always
+     open, and no desktop collapse decision follows the user into the sheet. */
+  if (PHONE) {
+    dock.collapsed = false;
+    dock.main.hidden = false;
+    dock.root.classList.remove('is-collapsed');
+    dock.root.style.height = '';
+    return;
+  }
   dock.main.hidden = dock.collapsed;
   dock.root.classList.toggle('is-collapsed', dock.collapsed);
   if (dock.collapsed) {

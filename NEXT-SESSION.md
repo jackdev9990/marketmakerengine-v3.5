@@ -1,3 +1,46 @@
+# liquiditycharts.xyz - where things stand, 2026-09-20 (21l+21m: PHONE TRADE = TV-STYLE SHEET + SELL/BUY TOOLBAR - the full-screen panel is gone)
+
+Owner: 'fix the mobile trading panel ... rn we have an actual half screen panel below the chart
+its kinda weird so pls make it like tradingview instead ... all on the chart like a pop up
+toolbar thingy'. Deployed (md5-verified), probed on prod phone + desktop, 0 page errors.
+
+# 21l - the trade sheet (had shipped to the VPS only; committed here for the first time)
+- PROCESS WOUND: 21l went live on prod Sep 20 ~14:22 UTC straight from the workspace tree but
+  was committed NOWHERE (VPS /tmp/lc-repo sat at 21h, GitHub had no trace). This commit is that
+  work with 21m on top. If files ever look ahead of git again: md5 the deploy dir against BOTH
+  trees FIRST (tools/_cmpweb.ps1 pattern), then commit before touching anything.
+- Phone (<=640px): .tradepanel mounts INSIDE a bottom sheet (.tsheet + .tsheet-back scrim,
+  z 62/61) instead of absolute inset:0 over the stage. Grabber drags down to dismiss (>90px
+  commits; inline transform cleared on close so the class transition owns the motion). Tabs:
+  Trade (the ticket) / Positions (the exacc tables live INSIDE the sheet - accounts.js targets
+  the .tsheet-book pane; the desktop bottom dock is untouched). First Trade press opens the
+  sheet by itself; afterwards the floating toolbar carries the reopen; the hub Trade CTA still
+  toggles trade.show exactly like the desktop button.
+
+# 21m - the toolbar + the fixes the probe exposed
+- THE TOOLBAR (the reference's Sell/Buy bar): .tpill is a centered floating toolbar ON the
+  chart - [Sell] [coin +PnL] [Buy] - fixed, left:50%, bottom calc(122px + safe-area), 44px tall;
+  it clears the 57px wheel-chip bar AND the 56px dock (probe: y 498..542 vs bar at 551 on
+  390x664). The Sell/Buy DOORS call openTradeSheet({side}), which preselects the ticket's side -
+  ticket.js now exports setSide (bracket fields cleared by it as before). The middle chip opens
+  the sheet without touching the side. Toolbar hides while the sheet is open. lucide import
+  dropped from panel.js (the zap chip was its only use).
+- SHEET HEIGHT IS DEFINITE: height min(64vh,520px) + a dvh override (was max 560 / min 300,
+  content-hugging - first open measured 300px, pill reopen 491px; now 425px every time).
+- PAPER FIRST-OPEN RACE: paintReady with the coin still null rendered the live-mode 'Not on
+  Hyperliquid' pitch IN PAPER (repoint resolves a fetch later, boot repaints after it). Paper
+  now shows a quiet 'Loading the market...' line until the real paint.
+- VERIFY (all on prod): tools/_mtrade21.mjs (iPhone 13): open/Positions/close/reopen/
+  drag-dismiss, SELL-SIDE {sheetOpen:true,shortOn:true,longOn:false}, BUY-SIDE
+  {sheetOpen:true,longOn:true}, sheet 425px stable, toolbar 165x44@112 centered, 0 page errors.
+  tools/_mtap21.mjs: bar taps identical with/without the trade overlays. tools/_mdesk21.mjs
+  (NEW, KEPT): desktop column docked in .stage, ticket renders, NO sheet/pill on desktop,
+  0 errors. Prod md5 x3 local==VPS (panel.js, ticket.js, trade.css). No stamps needed - nginx
+  serves no-cache, etag revalidation picks the files up.
+- NEXT: owner's real-device pass; then the deeper TV-iOS pass he keeps asking for (haptics,
+  spring on the sheet, maybe a positions chip on the toolbar).
+
+
 ﻿# liquiditycharts.xyz - where things stand, 2026-09-20 (21k.22: CPR/CPL ARE TRUE OVERLAYS - resizing never moves the chart)
 
 Owner: 'when i adjust cpr or cpl it should move the chart only like a overlay so dont make it
