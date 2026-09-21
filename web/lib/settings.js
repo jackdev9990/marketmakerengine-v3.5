@@ -586,7 +586,7 @@ export function defaults() {
           + 'different object from one price has been sawing at. Session reads the day from the '
           + 'archive; the short spans are summed from the live tape, so they only reach back as '
           + 'far as this panel has been open. Bybit only: Hyperliquid publishes no side split.'),
-        levels: bool('Session levels', false,
+        levels: bool('Session levels', true,
           "The day's high, low, point of control and VWAP, drawn across the ladder. Four prices a "
           + 'book cannot tell you and that change what every level on it means.'),
         hideBelow: num('Hide levels below (% of biggest)', 0, 0, 50, 1,
@@ -895,7 +895,7 @@ export function defaults() {
         width: num('Max bar width (px)', 190, 40, 600, 10),
         fitAxis: bool('Fit the price axis to the levels', true,
           'The chart pins its axis to the candles - a couple of per cent of price - and a liquidation ladder runs tens of per cent either way, so with this off nearly every level is outside the range and only the two off-screen totals show. On, the axis opens out to the ladder: the candles shrink and the whole map is there at once. Dragging the axis yourself takes it back, as it does for any auto scale.'),
-        reachPct: num('Reach from price (%)', 12, 2, 60, 1,
+        reachPct: num('Reach from price (%)', 25, 2, 60, 1,
           'How far above and below the mark the fitted axis opens out. The ladder really does run to minus sixty and plus eighty per cent, and showing all of it turns the candles into a line - so this is the trade between how much of the ladder you see and how much price action you can still read it against.'),
         /* A SKELETON, not a wall. These levels are context for where price might go, drawn
            behind everything that already happened, and at full strength they compete with the
@@ -1458,6 +1458,13 @@ const PATCHES = [
       btLive: ['autoScale', 'filterBelow'],
     },
   },
+  /* THE MAP'S WINDOW OPENED. reachPct 12 answered a map fed by every account, where the nearest
+     liquidations sit a few per cent from price; the sweep universe it actually has puts the
+     nearest BTC marks twenty-two per cent out, so the fitted axis opened onto nothing and the
+     legend said "none in view" of a map that had data. 25 is the new default, and the stored 12
+     is dropped so it reaches the browsers that already saved a workspace. A hand-set value is
+     the cost - the field is one drag in the map's own settings. */
+  { id: 'liqmap-reach-25-2026-09-21', drop: { liqmap: ['reachPct'] } },
 ];
 
 function applyPatches(saved) {

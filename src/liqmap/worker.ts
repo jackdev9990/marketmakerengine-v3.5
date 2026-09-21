@@ -386,7 +386,14 @@ async function tick(): Promise<void> {
     cursor++;
   }
 
-  const [marks] = await Promise.all([
+  /* THE MARKS THE LAST GOOD TICK READ. fetchMarks is wrapped in a catch that answers an EMPTY
+     map, and one refused read (rate limit, timeout) used to flow through the whole tick as
+     mark:null for every coin - which not only mis-measured every distance, it switched the
+     aggregate's own sanity filter OFF (a px is only checked against a mark that exists), so
+     garbage liquidation prices - 0, $55 billion - rode straight into the buckets. A tick whose
+     mark read came back empty therefore borrows the last good marks instead, and lastMarks is
+     only replaced by a read that actually saw something. */
+  const [marksRead] = await Promise.all([
     fetchMarks(CFG.dexes, true).catch(() => new Map<string, number>()),
     pool(chunk, CFG.concurrency, async (addr) => {
       const raw = await fetchPositions(addr, CFG.dexes, true);
@@ -416,6 +423,10 @@ async function tick(): Promise<void> {
       });
     }),
   ]);
+  /* A mark read that saw nothing is not a market with no marks - it is a read that failed. The
+     last good read answers for this tick (see the note above); `marks` stays the name every
+     consumer below already reads. */
+  const marks = marksRead.size ? marksRead : lastMarks;
 
   // Evict what has gone stale or dropped off the board, or a closed position is drawn for ever.
   const live = new Set(addresses);
@@ -507,7 +518,9 @@ async function tick(): Promise<void> {
     }
   }
   atRisk = near;
-  lastMarks = marks;
+  /* Only a read that actually saw something replaces the fallback - an empty answer must not
+     wipe the marks the next failed tick will need. */
+  if (marksRead.size) lastMarks = marksRead;
 
   lastArchived = archived;
   lastTickAt = now;

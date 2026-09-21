@@ -1121,42 +1121,14 @@ export function createLadder(host, api) {
     const stale = staleFor > STALE_MS;
     if (stale) ctx.globalAlpha = 0.4;
 
-    /* -------- header: the price, and the spread it is trading inside --------
+    /* -------- header: the spread, and how far the book reaches --------
      *
-     * One line. Everything else that used to be up here either belongs in the ladder (the last
-     * price, which is a ROW - see the band below) or at the foot (the imbalance strip), and the
-     * two lines that survived neither test - where the venue's book ends, and that distance in
-     * per cent - were answering a question the panel no longer asks: the reach was a control
-     * then, and it is a consequence now. The shadowed rows past the last published level still
-     * say where the book stops, in the place where it matters. */
-    ctx.font = `600 14px ${PALETTE.uiNum}`;
-    ctx.textAlign = 'left';
-    const up = st.prevPrice == null || st.lastPrice == null || st.lastPrice >= st.prevPrice;
-    const shown = st.lastPrice ?? mid;
-    const dirCol = st.lastPrice != null ? (up ? PALETTE.buy : PALETTE.sell) : PALETTE.ink;
-    ctx.fillStyle = dirCol;
-    /* THE ARROW IS DRAWN, not typed. Every reference book puts a direction mark against the last
-       price, and every one of them is a solid triangle - a glyph would be at the mercy of whatever
-       the number face happens to carry, and the arrows in most of them are a different weight to
-       the digits beside them. Six pixels of path costs nothing and lands on the pixel grid. */
-    let px0 = 8;
-    if (st.lastPrice != null) {
-      const cy = HEAD_H / 2;
-      ctx.beginPath();
-      if (up) {
-        ctx.moveTo(snap(px0 + 3), snap(cy - 4));
-        ctx.lineTo(snap(px0 + 7), snap(cy + 2));
-        ctx.lineTo(snap(px0 - 1), snap(cy + 2));
-      } else {
-        ctx.moveTo(snap(px0 + 3), snap(cy + 4));
-        ctx.lineTo(snap(px0 + 7), snap(cy - 2));
-        ctx.lineTo(snap(px0 - 1), snap(cy - 2));
-      }
-      ctx.closePath();
-      ctx.fill();
-      px0 += 11;
-    }
-    ctx.fillText(full(shown, tickDp), snap(px0), snap(HEAD_H / 2));
+     * The big last price lived here once - arrow, fourteen-pixel digits, top left. It is gone:
+     * a price block bolted over the ladder's corner is exactly the chrome the owner asked to
+     * lose, and the price already lives where it means something - as the highlighted ROW at
+     * the touch, and again in the tape beside it. What stays is what has no other home: the
+     * spread the two touches are trading inside, and the reach pill that swaps this book for
+     * the combined one. */
     ctx.font = `10px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'right';
@@ -1329,6 +1301,9 @@ export function createLadder(host, api) {
          rule top and bottom so it reads as one object rather than as a row that happens to be
          brighter. */
       if (r.i === lastRowIdx) {
+        /* Direction of the last print colours the band; tick vs prev tick, not the removed
+           header's own copy of it. */
+        const up = st.prevPrice == null || st.lastPrice == null || st.lastPrice >= st.prevPrice;
         const col = up ? PALETTE.buy : PALETTE.sell;
         ctx.fillStyle = withAlpha(col, 0.16);
         ctx.fillRect(0, ys, ladderW, yh);

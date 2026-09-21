@@ -137,8 +137,14 @@
   touch-action: pan-y;
 }
 /* The row's contents ride one inner box so they can SLIDE over the delete plate that waits
-   underneath - the plate is a child of the row, the slide is a transform on the box above it. */
+   underneath - the plate is a child of the row, the slide is a transform on the box above it.
+   RELATIVE, not static, and the reason is paint order: the plate is absolutely positioned, and a
+   positioned element paints above in-flow content no matter which comes first in the tree - so a
+   static inner let the red plate sit ON TOP of every row's right edge, permanently. Making the
+   inner positioned puts it back above the plate (same phase, later in the tree), and the slide
+   still uncovers the plate because it is a transform, not a z change. */
 .wl-in {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -178,6 +184,13 @@
 .wl-dragging .wl-row { cursor: grabbing; }
 
 .wl-colhead {
+  /* FLEX, and the same box as .wl-in above: the head is built from the same column classes, but
+     as a block its spans stacked full-width - a heading over nothing, LAST clipped at the edge.
+     One flex row with the inner's exact gap and padding cannot drift from the cells under it. */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 8px;
   height: 24px;
   cursor: default;
   background: var(--panel);

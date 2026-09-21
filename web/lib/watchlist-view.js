@@ -175,10 +175,11 @@ function loadPrefs() {
   const base = {
     sort: null,
     dir: 1,
-    /* The default is the shape of the thing this is modelled on: name, price, move, move percent.
-       The line and turnover are real columns and stay in the menu - they are simply not what the
-       first glance is for, and four columns is what fits in a corner cell without folding. */
-    cols: { chg: true, pct: true, spark: false, turnover: false },
+    /* The default is the shape of the thing this is modelled on: name, price, move, move percent -
+       and the two columns that make a wide panel a desk instead of a price list: the day's line
+       and its turnover. In a corner cell they are the first folded (the narrow rules in the
+       sheet), which is the arrangement the old default was protecting. */
+    cols: { chg: true, pct: true, spark: true, turnover: true },
     folded: [],
   };
   try {
