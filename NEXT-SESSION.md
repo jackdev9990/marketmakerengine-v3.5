@@ -1,4 +1,56 @@
+# liquiditycharts.xyz - where things stand, 2026-09-21 (21z: TEXT RUN crisp+bold + icon set Regular + Bing killed for good - v1.4.5, LIVE, pushed d0a1a07)
+
+Owner: "bing opens when i open the app" + "texts inconsistent, blurry, too thin - use bold on some
+texts and icons, clean crisp native style, same for cpr and all texts, make them fit the icons".
+Both shipped, deployed, verified.
+
+# 21z - what changed, where
+- BING ROOT CAUSE (the last one): v1.4.0 killed the Fallback that Process.Start'ed the default
+  browser, but the embed wait still "adopted whatever window existed" when its 20s title wait ran
+  out. A Chromium handoff that loses the --kiosk URL opens the browser's OWN start page (Bing feed)
+  inside OUR profile's window; the host then embedded that stranger. FIX in Setup.cs BeginLaunch:
+  the window must say "liquidity" before adoption - else kill it, let the sweep clear the profile,
+  retry; after 3 tries NoBrowser (native message), never a stranger. KillStaleProfileBrowser now
+  WAITS until no process carries the profile (poll, was fixed 1.2s - a launch arriving while the
+  killed browser still owned the profile is the handoff that loses the URL); launch adds
+  --hide-crash-restore-bubble --disable-session-crashed-bubble --noerrdialogs.
+- v1.4.5 BUILT (build.cmd) + DEPLOYED: sha256 47c8e4073b5c85d52d68e60e18371bc57a3e56f3bbb189ff1715161c71631a14,
+  size 757760. Uploaded Setup.exe + Setup-1.4.5.exe + version.txt to site/dl/; landing links 1.4.4->1.4.5.
+  His installed exe is 1.4.4.0 (ARP string stale at 1.4.1 - FileVersionInfo is the truth); the
+  auto-update picks 1.4.5 up on his next restart. dl/version.txt on the site is HEALTHY (my first
+  probe hit the WRONG url - app./version.txt without /dl/ - and the SPA fallback returned app.js,
+  which looked like a missing file; it is not).
+- TEXT RUN (the pass, web, live): new crispFont(px, dpr) in draw.js - rounds a canvas font size onto
+  the DEVICE grid (10 CSS px at 1.25 = 12.5 device px = glyphs across the half-pixel = the blur he
+  saw; 10.4 = 13 device px is sharp; identity at 1x). Applied at every high-traffic site: pane
+  headers + values, CVD/OI gutter numerals, both axes, top info, chart note, legend, CPR numbers +
+  scale labels, the whole DOM ladder (rows, heads, footer, tape, pills), footprint level tags, TPO
+  letters/IB, markers plates + last-price tags, profile value rows.
+- WEIGHTS: pane NAME 600 (now matches its value), no-OI/no-data pane notes 500, legend + info line
+  default weight 400->500, CPR numbers 500 under the same mono, DOM ladder data rows/pills/footer
+  500 with the 600 heads kept, footprint level tags + TPO + IB 500. Footprint CELL text stays 400 on
+  purpose - he set that himself in 21k ("a bit too bold"); do not "fix" it back.
+- ICONS: Phosphor Light -> REGULAR (tools/gen-icons.mjs DIR/FILE + INSTRUMENT_STROKE 1.125->1.5 =
+  Regular's measured 16/256 bar; authored instruments follow at render). icons.js header prose
+  updated by hand (the generator only rewrites the blocks). verify-icons.mjs seam assert 1.125->1.5,
+  package assert light->regular. TWO DANGLING NAMES found by the gate and fixed properly:
+  alarmClock (watchlist badge, was cursor-fallback) -> Phosphor 'alarm'; linreg (tools.js E-key
+  Linear regression tool, dangling since the regTrend dedupe) -> authored fit + channel rails.
+  Regen: 113 names, all on contract, verify-icons PASS.
+- Gates: node --check x8; icons/markers/mrktags/textgrid/clusters/fpbsgrid/legend all green;
+  verify-levels = the same 3 documented stale fails as HEAD (no regression).
+- LIVE VERIFY: tools/_type21z.mjs (kept) loads prod at deviceScaleFactor 1.25 (his scaling, the
+  fractional-pixel case), shots full chart/toolbar/legend+axis to _mrk/21z-probe/, audits computed
+  chrome fonts (all Plex, integer px, 400/500/600 - no synth), 0 page errors. md5 x10 local=VPS
+  (web/app.js + 6 lib files + site/index.html + dl exe + version.txt).
+- Commit d0a1a07 pushed (Setup.exe + version.txt are TRACKED in git; LiquidityCharts-Setup-1.4.3.exe
+  stays untracked; aggBook.ts BAND + panel.css\r deletions remain deliberately uncommitted).
+
+NEXT: owner restarts the app once (auto-update to 1.4.5) and confirms Bing is gone + the type reads
+right to him. Weights are one-line constants if any surface now reads heavy to him.
+
 # liquiditycharts.xyz - where things stand, 2026-09-21 (21x: WATCHLIST DESKTOP FIXED + DOM head price gone + session levels on + liq map marks/universe - LIVE, pushed 1363951)
+
 
 Owner's three accused surfaces. All three root-caused, fixed, deployed (5 files scp'd, tsc clean on
 VPS, md5 x5 match, service active), prod-verified with probes (tools/_wldiag21x.mjs + tools/_views21x.mjs
