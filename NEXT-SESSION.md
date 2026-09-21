@@ -3644,3 +3644,83 @@ dismiss. NEW tools/_tickwheel.mjs: opens centred x80 (truth), flick -> x200,
 chip follows. deskshot clean. 0 page errors everywhere. NOTE probe centre()
 now prints decorated text ("BBTCUSD" = coin letter + symbol) - cosmetic.
 
+# 21y - ladder-private colours + automarker plates glued to the last candle
+(383fbaa + 7a74ede, LIVE, prod-verified)
+
+Owner: "when i change colors in dom to teal black it changes on the vol
+indicator as well?" + "the labels like dpoc arent staying when i scroll left
+to right they should stay glued to the last candel positions so they dont
+move with me".
+
+## Ladder colours are ladder-private now (dom-ladder.js)
+- CAUSE: the ladder right-click menu's colour presets called
+  api.setColors -> setMarketColors (app.js) -> colors.buy/sell +
+  applyPalette -> PALETTE.buy/sell - the SHARED market colours the volume
+  pane (panes.js histPane), delta pane and everything else read. The old
+  comment said "Nothing here is ladder-private" - it was deliberate; the
+  owner has now overruled it.
+- FIX: presets write domWin.bidColor/askColor (new settings.js fields,
+  defaults #22c55e/#ef4444 = the chart's pair; wells added to the DOM &
+  Tape dialog). dom-ladder paints SIDE-coloured surfaces from
+  ladderColors(): row bars, held hairlines, traded columns + split bar,
+  footer imbalance %, tape prints. Custom hi-steps = lift() toward white;
+  unset pair falls back to PALETTE exactly (fresh installs pixel-identical).
+  Direction/status accents stay palette: last-price band, combined pill,
+  stale + venues-cross warnings.
+- app.js one-shot ladderColors21y copies the CURRENT chart pair into the
+  two new fields, so an upgrade moves nothing on screen (his teal ladder
+  stays teal; the chart keeps whatever it has). setMarketColors kept for
+  the api surface, comment updated (nothing calls it now).
+
+## Automarker plates glue to the LAST CANDLE (markers.js)
+- CAUSE: 'Left end' plates anchored to the dash's left tip x0 - the COLUMN
+  (COLUMN_AT 0.55 of the plot), "a place on the SCREEN", which rides the
+  tip on future-pan and peels on history-pan, so plates slid along the
+  chart relative to the newest bar.
+- FIX: new mrk.labelSide answer 'Last candle' (first option, ships as the
+  default). resolvePos maps it to a new side 'tip'; drawMarkers hoists the
+  loop-invariant frameX and computes tipX = min(geom.lastX, frameX); the
+  plate's RIGHT edge glues to tipX - it pans WITH the newest bar and docks
+  at the frame when the candle sinks under the axis (history). claimed()
+  anchors the tip plate's reserved strip there too. Lines still span
+  column -> axis; per-level 'Left above'/'Right on' overrides unchanged;
+  priceSide pick gains the option too (works - same tip plumbing).
+- app.js one-shot mrkLabelTip21y: stored 'Left end' (the old shipped
+  default) -> 'Last candle'; deliberate Left/Right picks keep their value.
+- **21y.1 FIX (7a74ede): the old mrkTagsReset migration (line ~1853)
+  unconditionally wrote 'Left end' and runs AFTER the 21y migration on any
+  install whose mrkTagsReset flag was absent - fresh installs could never
+  boot into the new default (found by the prod probe's store dumps + the
+  [SET] localStorage spy). Reset target now = the shipped answer. The
+  owner's install was never hit (his flag was planted weeks ago).**
+  LESSON: a new "migrate the old default" one-shot must be ordered AFTER
+  every older migration that writes the same key - or better, make older
+  resets target "the shipped answer" symbolically.
+
+## Gates + prod verification
+- node --check x7; verify-markers, verify-mrktags, verify-exo-parity green;
+  verify-levels = 3 fails, byte-identical to the HEAD baseline (documented
+  stale set: 'a left-hand tag is centred on its dash' asserts the reverted
+  21k.5 centring; 'believed rather than doubted'; 'nine levels'). The two
+  left-end default assertions were moved to the new shipped answer + two
+  new 'Last candle' checks added (glue + past-frame dock).
+- tools/_mark21y.mjs (KEPT) drives prod: chart page + book page in ONE
+  browser context; right-clicks the ladder, picks 'Teal / red'; pixel-scans
+  both. Result: stored domWin.bidColor=#26a69a, ladder canvas 671 teal
+  samples, chart canvas 3 noise samples (screenshot: zero teal, vol pane
+  still green/red), plates shot AT the last candle. 0 page errors.
+- GOTCHA (cost an hour): writing orderflow.settings.v7 behind the app's
+  back LOSES - the tab dress (commitView <- tabToState) re-applies the
+  tab's snapshot over the tree at boot and the shell's applyPatches can
+  re-save stale trees. Probes must change settings through the UI or
+  api.set, not localStorage. Second gotcha: the localStorage [SET] stack
+  spy (addInitScript wrapping Storage.prototype.setItem) is the fastest
+  way to find who writes a store.
+- Deployed: app.js ebdd9856 (7a74ede), lib x5 from 383fbaa; md5 local=VPS
+  x6; served bytes curl-verified (Cache-Control: no-cache, so no stamps
+  needed). Whale sweep re-check (21x's open item): /api/liqmap/coins = 43
+  coins, BTC total $2.19M; /api/liqmap?coin=BTC mark 84953, whaleCount 3,
+  sane far buckets, updatedAt fresh. Sweep healthy.
+- Deliberately NOT committed (still): aggBook.ts BAND 0.03 (21k.14),
+  web/panel.css<CR> deletion, untracked tools/_shot*/deploy exes.
+
