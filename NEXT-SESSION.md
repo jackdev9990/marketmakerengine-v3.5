@@ -1,3 +1,65 @@
+# liquiditycharts.xyz - where things stand, 2026-09-21 (21x: WATCHLIST DESKTOP FIXED + DOM head price gone + session levels on + liq map marks/universe - LIVE, pushed 1363951)
+
+Owner's three accused surfaces. All three root-caused, fixed, deployed (5 files scp'd, tsc clean on
+VPS, md5 x5 match, service active), prod-verified with probes (tools/_wldiag21x.mjs + tools/_views21x.mjs
+-> _mrk/21x-prod-*, 0 page errors). verify:watchlist ALL GREEN incl. the alignment gate.
+
+# 21x - what changed, where
+- WATCHLIST DESKTOP (his "full of bugs"): TWO regressions, both born in 19g's swipe rewrite and both
+  fixed on the PHONE only back then ("desktop renderer untouched").
+  1. THE RED PLATES ON EVERY ROW = PAINT ORDER, not transforms. .wl-del is position:absolute (in the
+     plate grammar); .wl-in was static; a positioned element paints ABOVE in-flow content regardless
+     of DOM order - so the plate sat on top of every row's right edge at rest, permanently.
+     FIX: .wl-in { position: relative } in web/watchlist.css (the slide still uncovers the plate -
+     it is a transform, not a z change). 19g's phone sheet already had this; the desktop sheet never did.
+  2. THE COLLAPSED HEADER: the colhead is el('div','wl-row wl-colhead') but nothing ever gave the
+     colhead display:flex, so its column spans stacked as full-width blocks - "LAST" clipped at the
+     edge, headings over nothing, right edges all at panel width (measured: headRight=1680 for every
+     column). FIX: .wl-colhead is now a flex row with .wl-in's exact gap 8 / padding 0 10 0 8 - one
+     box, so it cannot drift from the cells under it. verify gate: wl-last/chg/pct/vol sit under
+     their headings at delta 0px.
+  3. PREFS DEFAULTS: spark + turnover now ON by default (watchlist-view.js loadPrefs) - a full-width
+     view reads as a desk instead of a price list; the .narrow/.tiny fold rules keep the corner cell
+     clean (that was the old default's whole job). verify:watchlist re-run ALL GREEN.
+  NOTE: desktop delete stays context-menu + keyboard by design; the swipe plate is touch's grammar.
+- DOM VIEW: the top-left price block (arrow + 14px last price) is GONE from the ladder head
+  (dom-ladder.js) - the price already lives at the touch ROW and in the tape. The head keeps only the
+  spread/inside pill and the reach pill. KNOWN-FALSE ALARM from recon: the DOM view's tape was never
+  dead - the canvas tape column streams (verified in shots); the recon had measured the chart view's
+  hidden .tape aside instead.
+- DOM AUTO-MARKERS: session levels (HIGH/LOW/POC/VWAP hairlines + left tags, data from the day bars
+  via loadVap) SHIPPED OFF in settings.js; an owner who never opened the ladder menu read that as "no
+  markers". Now default ON (levels: bool('Session levels', true)). Anyone who explicitly unticked
+  keeps their false (stored values win over defaults). Verified live on prod: /api/bars tf=1440 200 +
+  hairline tags drawn.
+- LIQ MAP - SERVER (the real starvation): src/liqmap/worker.ts read marks with
+  fetchMarks().catch(() => new Map()) - ONE refused marks read flowed mark:null into EVERY coin for
+  the tick, which (a) broke every distance and (b) silently DISABLED aggregateCoin's sane() filter
+  (it only bounds px against a mark that exists) - so garbage liqPx (0, $55.6B) rode into the
+  buckets. Worse: lastMarks = marks wiped the fallback with the empty map. NOW: an empty marks read
+  borrows lastMarks (const marks = marksRead.size ? marksRead : lastMarks) and lastMarks only
+  replaces on a read that saw something.
+- LIQ MAP - UNIVERSE: LIQMAP_WHALES=12000 set in
+  /etc/systemd/system/liquiditycharts.service.d/runtime.conf (was default 6000), daemon-reload +
+  restart. Same tick rate (chunk 16/2s), full sweep now ~25 min. Re-check /api/liqmap/coins totals
+  once a sweep completes.
+- LIQ MAP - CLIENT: reachPct default 12 -> 25 in settings.js PLUS a settings patch
+  ({ id: 'liqmap-reach-25-2026-09-21', drop: { liqmap: ['reachPct'] } }) so saved workspaces re-default
+  (the owner's stored 12 would otherwise pin the old empty window; 12 answered a full-universe map).
+- LIQ HEAT ON CHARTS: NOT BROKEN - the recon had seeded a NONEXISTENT key ('liqlv.show' - no such
+  path anywhere) and used fresh:true on a chart tab (which opens the new-tab PICKER, not a chart).
+  With 'liq.show' in the tab's shown dress the heat draws fine - prod shot shows the depth columns +
+  "755 snapshots" readout. No app change needed; the 19g/20j dress mechanics hold.
+- DEPLOY NOTES: prod chart.html is drifted AHEAD of local (style 20260919q, trade 20260920a) - never
+  scp chart.html over prod; sed the single stamp line instead (watchlist.css aa -> 20260921a done).
+  lib/*.js are served no-cache (no stamps). Git: local main was BEHIND (21v/21w were committed via the
+  VPS /tmp/lc-repo flow); local dirty copies of app/draw/style/windows/appearance matched origin byte
+  for byte and were discarded before a --ff-only pull; aggBook.ts BAND 0.03 (21k.14) and the deleted
+  "web/panel.css\r" remain deliberately uncommitted. Commit 1363951 pushed with
+  GIT_SSH_COMMAND='ssh -i C:/Users/elias/.ssh/liquiditycharts_ed25519 -o IdentitiesOnly=yes'
+  (forward slashes - PowerShell eats backslashes in -i and the fetch dies with "Repository not found").
+
+
 # liquiditycharts.xyz - where things stand, 2026-09-20 (21w: THE LADDER NEVER VANISHES - far-view footprint like the reference - LIVE, pushed 0d8fcf7)
 
 Owner, again on the far view, and this time with the decisive test: side by side with his Exo at
