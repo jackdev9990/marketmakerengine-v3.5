@@ -297,6 +297,15 @@ check('while the periods that are whole are not flagged',
     short.bx === 450, `bx ${short.bx} on a dash that clamps to 450..500`);
   check('the two are the same size', left.bw === right.bw && left.bh === right.bh);
 
+  /* LAST CANDLE (21y): the plate's RIGHT edge glues to the candle's x, and past the frame it
+     docks there - x1 is still the plot's right edge, so the clamp holds. */
+  const tip = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Last candle', tipX: 470, labelAlign: 'Above the line' });
+  check('a last-candle plate glues its right edge to the candle',
+    tip.bx + tip.bw === 470, `bx ${tip.bx}..${tip.bx + tip.bw}, candle at 470`);
+  const tipDocked = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Last candle', tipX: 900, labelAlign: 'Above the line' });
+  check('a last-candle plate past the frame docks at it',
+    tipDocked.bx + tipDocked.bw === 500, `bx ${tipDocked.bx}..${tipDocked.bx + tipDocked.bw} on x1 500`);
+
   const above = labelBox(0, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'Above the line' });
   const on = labelBox(0, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'On the line' });
   const below = labelBox(0, 500, 200, 40, { ...F, labelSide: 'Right end', labelAlign: 'Below the line' });
@@ -315,11 +324,12 @@ check('while the periods that are whole are not flagged',
     `${posFields.length} position fields on mrkDay`);
   check('they ship following the chart-wide default',
     posFields.every((k) => t.mrkDay.fields[k].value === 'Default'));
-  /* THE LEFT END, astride the line, rounded, 13px. Tried at the right, against the scale, and
-     rejected on sight: the axis and its tags are already there, and the left end of a level line
-     is empty on every chart. */
-  check('name tags ship at the left end, astride the line',
-    t.mrk.fields.labelSide.value === 'Left end' && t.mrk.fields.labelAlign.value === 'On the line',
+  /* THE LAST CANDLE (21y), astride the line, rounded, 13px. Tried at the right, against the
+     scale, and rejected on sight; the dash's left end carried it for a while - until panning
+     showed the tip is a place on the SCREEN, not on the bars, and the owner asked for the plates
+     glued to the last candle. */
+  check('name tags ship at the last candle, astride the line',
+    t.mrk.fields.labelSide.value === 'Last candle' && t.mrk.fields.labelAlign.value === 'On the line',
     `${t.mrk.fields.labelSide.value} / ${t.mrk.fields.labelAlign.value}`);
   check('and a price tag, when shown, does not land on top of the name',
     t.mrk.fields.priceSide.value !== t.mrk.fields.labelSide.value
@@ -479,8 +489,10 @@ check('while the periods that are whole are not flagged',
  *
  *   ON, and nine lines - "not every single one at the same time, but just the dailys and maybe
  *   some previous days". Today and yesterday; the week and the month ship off.
- *   LEFT end, astride the line - the right end was tried, against the scale, and rejected on
- *   sight: "it is not like it was before when it was correct".
+ *   LAST candle (21y), astride the line - the right end was tried, against the scale, and
+ *   rejected on sight ("it is not like it was before when it was correct"); the dash's left end
+ *   carried it until panning slid the tags along the screen, and the plates glue to the newest
+ *   bar now.
  *   ONE COLUMN part way across - the staircase was wrong ("they should all be on the same
  *   vertical") and so was edge to edge ("a dash is a horizontal ray through my whole left side").
  *   DOTTED, because a dash reads as a drawn object and a level is a rule. */
@@ -494,8 +506,8 @@ check('while the periods that are whole are not flagged',
       .reduce((n, g) => n + LV.filter((k) => t[g].fields[k].value).length, 0);
     return on === 9;
   })(), 'the shipped set is day open/high/low/poc/vah/val plus pd open/vah/val');
-  check('the tags sit at the left end, astride the line',
-    t.mrk.fields.labelSide.value === 'Left end' && t.mrk.fields.labelAlign.value === 'On the line');
+  check('the tags sit at the last candle, astride the line',
+    t.mrk.fields.labelSide.value === 'Last candle' && t.mrk.fields.labelAlign.value === 'On the line');
   check('every line starts at the same point, part way across',
     t.mrk.fields.lineStart.value === 'The same point on every line'
       && ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']

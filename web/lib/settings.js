@@ -624,6 +624,13 @@ export function defaults() {
           'A level brightens when size is added and washes out when size is pulled. On a book '
           + 'the change is the signal; the standing number is only where it got to.'),
         shortNumbers: bool('Short numbers', true),
+        /* THE LADDER'S OWN PAIR (21y). The colour presets in the ladder's right-click menu used to
+           write the SHARED market colours - so picking "Teal / red" for the book repainted the
+           volume pane and every other reader of the chart palette with it. The pair lives here
+           now, and only the ladder and its tape read it. Defaults are the chart's own pair, so a
+           fresh install looks exactly as before. */
+        bidColor: color('Bid colour', '#22c55e'),
+        askColor: color('Ask colour', '#ef4444'),
         width: num('Panel width', 400, 200, 900, 10,
           'Docked panel only, and the drag handle on its left edge writes the same value.'),
       },

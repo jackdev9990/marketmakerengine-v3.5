@@ -258,7 +258,14 @@ export function labelBox(x0, x1, y, w, cfg) {
      the dash's left edge, whatever that edge is (wall, column, riding tip), clamped so it can
      never run past the frame. */
   const PLATE_NUDGE_X = 0;
+  /* LAST CANDLE (21y, owner: the labels "should stay glued to the last candle positions so they
+     don't move with me"). The plate's RIGHT edge sits on the candle - cfg.tipX, the newest bar's
+     x clamped to the frame - so panning carries it with that bar instead of sliding it along the
+     dash. No candle coordinate (a geom without lastX) falls back to the line's own end. */
+  const tip = cfg.labelSide === 'Last candle';
+  const anchor = tip && Number.isFinite(cfg.tipX) ? Math.min(cfg.tipX, x1) : x1;
   const bx = left ? Math.min(x1 - bw, Math.max(0, Math.min(x0, x1 - bw)) + PLATE_NUDGE_X)
+    : tip ? Math.min(x1 - bw, Math.max(0, anchor - bw))
     : x1 - bw;
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
      rather than floating near it. Astride is centred on it. */
@@ -302,14 +309,14 @@ export function capBaseline(box, cap, fontSize, grid) {
  * one thing. A level that has been given its own answer keeps it.
  *
  * @param {string} value  the level's stored position
- * @param {string} side   'Left end' | 'Right end' - the chart-wide fallback
+ * @param {string} side   'Left end' | 'Last candle' | 'Right end' - the chart-wide fallback
  * @param {string} align  'Above the line' | 'On the line' | 'Below the line'
  */
 export function resolvePos(value, side, align) {
   const m = /^(Left|Right) (above|on|below)$/.exec(String(value ?? ''));
   if (m) return { side: m[1].toLowerCase(), align: m[2] };
   return {
-    side: side === 'Left end' ? 'left' : 'right',
+    side: side === 'Left end' ? 'left' : side === 'Last candle' ? 'tip' : 'right',
     align: align === 'On the line' ? 'on' : align === 'Below the line' ? 'below' : 'above',
   };
 }
@@ -335,6 +342,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
    * furniture rather than as six rules drawn across the window. A share of the plot rather than a
    * pixel count, so the look holds on a phone and on a wide monitor. */
   const columnX = grid.snap((geom.plotW || geom.barsW) * COLUMN_AT);
+  /* THE LAST CANDLE'S X, clamped to the frame (21y). lastX is the newest candle's canvas x and
+     frameX is where the bars stop - the fold's own reference, loop-invariant, hoisted here. The
+     'Last candle' plate glues its right edge to min(lastX, frameX): it pans WITH the newest bar,
+     and when the candle sinks under the axis (deep history) it docks at the frame. */
+  const frameX = (Number.isFinite(geom.left) ? geom.left : 0) + geom.barsW;
+  const tipX = Number.isFinite(geom.lastX) ? Math.min(geom.lastX, frameX) : NaN;
   /* One lane of taken heights per END of the line: see the collision note below. */
   const taken = { left: [], right: [] };
 
@@ -446,8 +459,8 @@ export function drawMarkers(ctx, levels, geom, cfg) {
          lastX is the newest candle's canvas x (gutter included, 21m), and the frame it can pass
          or fall short of is gutter + barsW. Keying on plotW instead made every reading short by
          exactly the width of the columns that happen to be switched on: the peel began a gutter
-         late in history, and a live chart sat permanently inside the future branch. */
-      const frameX = (Number.isFinite(geom.left) ? geom.left : 0) + geom.barsW;
+         late in history, and a live chart sat permanently inside the future branch. frameX is
+         loop-invariant, so it is computed once above (with the tip plate's anchor). */
       const overshoot = geom.lastX - frameX;
       if (overshoot < 0) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
@@ -568,8 +581,10 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       if (!geom.reserved || !geom.reserved.length) return false;
       const top = yy - step / 2;
       const bottom = yy + step / 2;
-      const bx1 = g.side === 'left' ? x0In + w + 12 : x1In;
-      const bx0 = g.side === 'left' ? x0In : x1In - w - 12;
+      /* A tip plate sits at the candle, not at the line's end - its claimed strip anchors there. */
+      const rightRef = g.side === 'tip' && Number.isFinite(tipX) ? Math.min(x1In, tipX) : x1In;
+      const bx1 = g.side === 'left' ? x0In + w + 12 : rightRef;
+      const bx0 = g.side === 'left' ? x0In : rightRef - w - 12;
       return geom.reserved.some((b) => !(bx0 > b.x1 || bx1 < b.x0 || top > b.y1 || bottom < b.y0));
     };
     const lane = placed.get(`${g.side}|${g.align}`) || [];
@@ -597,7 +612,8 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     const box = labelBox(x0, x1In, y, w, {
       grid,
       fontSize: cfg.fontSize,
-      labelSide: g.side === 'left' ? 'Left end' : 'Right end',
+      labelSide: g.side === 'left' ? 'Left end' : g.side === 'tip' ? 'Last candle' : 'Right end',
+      tipX,
       labelAlign: g.align === 'on' ? 'On the line'
         : g.align === 'below' ? 'Below the line' : 'Above the line',
     });

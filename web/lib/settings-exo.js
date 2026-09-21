@@ -123,7 +123,7 @@ export const MARKER_SESSIONS = ['All sessions', 'Session 1', 'Session 2', 'Sessi
  * answers and was not a choice anybody had made - it was where the first version happened to put
  * it. The right edge is where the price axis is, so it is where a label collides with the axis
  * tags; the left end is empty on most charts. */
-export const MARKER_LABEL_SIDES = ['Right end', 'Left end'];
+export const MARKER_LABEL_SIDES = ['Last candle', 'Right end', 'Left end'];
 export const MARKER_LABEL_ALIGNS = ['Above the line', 'On the line', 'Below the line'];
 
 /* ====================================================================== TPO */
@@ -682,12 +682,17 @@ function markerGroups() {
            scale, on the strength of the pairing it makes with the price tag - and seen on a real
            chart it was wrong: "the label daily POC is on the right side now, it is not like it was
            before when it was correct". The price axis and its tags are already there; the left end
-           of a level line is empty on every chart, which is why it is where the tag goes. */
-        labelSide: pick('Name tags sit at the', 'Left end', MARKER_LABEL_SIDES,
-          'Where on the level line the tag is attached to. The line stops where its tag '
-          + 'starts either way, so the two never overprint. Left end centres the tag on the '
-          + 'line itself, so it reads as ON the dash and rides it when the line retracts; '
-          + 'right end docks it against the price axis.'),
+           of a level line is empty on every chart, which is why it is where the tag goes.
+           THEN THE COLUMN (21i..21m: the tag rode the dash's left tip, which stands at a fixed
+           share of the plot) - and panning slid the tags along the chart, because the tip is a
+           place on the SCREEN, not on the bars. Which is the one thing the owner never asked it
+           to be: "they should stay glued to the last candle positions so they don't move with
+           me". Last candle anchors the plate to the newest bar and ships. */
+        labelSide: pick('Name tags sit at the', 'Last candle', MARKER_LABEL_SIDES,
+          'Where on the chart the tag is attached to. The line stops where its tag starts either '
+          + 'way, so the two never overprint. Last candle glues the tag to the newest bar - it '
+          + 'pans with it and docks at the frame when the candle sinks under the axis. Left end '
+          + 'centres the tag on the line\'s start cap; right end docks it against the price axis.'),
         labelAlign: pick('Name tags sit', 'On the line', MARKER_LABEL_ALIGNS,
           'Above and below clear the line so it runs unbroken past the text; on the line puts the '
           + 'tag astride it, which is tighter and reads better when levels are far apart.'),

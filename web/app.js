@@ -1134,6 +1134,28 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* 21y, TWO ONE-SHOTS, each moving only the value it shipped with. (1) The ladder's colour
+   presets stopped writing the SHARED market colours - picking one repainted the volume pane and
+   the rest of the chart with the book - so the pair the screen currently shows is copied into the
+   two ladder-private fields; nothing moves, and the next ladder pick stays in the ladder. (2) The
+   marker name tags' placement moves from the dash's left tip to the last candle - the owner: the
+   labels "should stay glued to the last candle positions so they don't move with me". */
+try {
+  if (!localStorage.getItem('orderflow.migrated.ladderColors21y')) {
+    setV(S.settings, 'domWin.bidColor', v(S.settings, 'colors.buy'));
+    setV(S.settings, 'domWin.askColor', v(S.settings, 'colors.sell'));
+    localStorage.setItem('orderflow.migrated.ladderColors21y', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the ladder falls back to the chart colours */ }
+try {
+  if (!localStorage.getItem('orderflow.migrated.mrkLabelTip21y')) {
+    if (v(S.settings, 'mrk.labelSide') === 'Left end') setV(S.settings, 'mrk.labelSide', 'Last candle');
+    localStorage.setItem('orderflow.migrated.mrkLabelTip21y', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the old placement simply stays */ }
+
 /* The TPO overlay's furniture, aligned with the reference install now that a whole tab opens on
    it: the POC is marked on its own profile rather than rayed across the chart (POC Ray is off
    there), and poor highs are something you go looking for rather than a dotted cap on every
@@ -11353,11 +11375,12 @@ const quoteUnit = () => (S.symbol && /USDT$/.test(S.symbol) ? 'USDT' : 'USD');
 
 /* ONE MEANING OF "BUY" ACROSS THE WHOLE WORKSPACE.
  *
- * A colour preset picked from the book writes the SHARED market colours, not a private pair for
- * the ladder - because a chart whose clusters are teal beside a book whose bids are green is two
- * meanings of the same word on one screen, and a trained eye reads colour before it reads
- * anything else. It is the same reason the appearance packs deliberately leave buy and sell
- * alone: a theme may repaint the room, never the instruments.
+ * The book no longer calls this (21y): its colour presets wrote these SHARED market colours - and
+ * repainted the volume pane and every other reader of the chart palette with the ladder. The
+ * presets write two ladder-private settings now (domWin.bidColor / domWin.askColor). Kept for any
+ * caller that really does mean "one meaning of the word everywhere"; it is the same reason the
+ * appearance packs deliberately leave buy and sell alone: a theme may repaint the room, never the
+ * instruments.
  *
  * Written into the settings tree rather than into the palette, so the colour fields in Settings
  * agree with what is on screen - the alternative is a picker that shows one colour while the

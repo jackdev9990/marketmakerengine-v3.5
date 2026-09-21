@@ -360,6 +360,35 @@ export function createLadder(host, api) {
     { name: 'Light / dark', buy: '#e6e9ef', sell: '#8d93a1' },
   ];
 
+  /* THE LADDER'S OWN COLOURS (21y), not the chart's. The presets below used to call
+     setMarketColors - the SHARED market colours - and the volume pane, the delta pane and every
+     other reader of the chart palette repainted with the book. They write two ladder-private
+     settings now (domWin.bidColor / domWin.askColor); an unset pair falls back to the chart's own
+     colours, so a fresh install is pixel-identical to before. The "hi" steps - the held hairlines
+     and the small figures - lift a custom colour toward white the way the palette's own lighter
+     steps lift green and red. */
+  const hexToRgb = (h) => {
+    const n = parseInt(String(h).replace('#', ''), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const lift = (hex) => {
+    const mix = (c) => Math.round(c + (255 - c) * 0.35);
+    return `#${hexToRgb(hex).map((c) => mix(c).toString(16).padStart(2, '0')).join('')}`;
+  };
+  const ladderColors = () => {
+    const bid = api.get('domWin.bidColor');
+    const ask = api.get('domWin.askColor');
+    if (!bid && !ask) {
+      return { buy: PALETTE.buy, sell: PALETTE.sell, buyHi: PALETTE.buyHi, sellHi: PALETTE.sellHi };
+    }
+    return {
+      buy: bid || PALETTE.buy,
+      sell: ask || PALETTE.sell,
+      buyHi: bid ? lift(bid) : PALETTE.buyHi,
+      sellHi: ask ? lift(ask) : PALETTE.sellHi,
+    };
+  };
+
   const TRADED = ['Off', 'Session', '5m', '1m'];
   const FILTERS = [0, 2, 5, 10];
   const UNITS = ['Venue', 'Coin', 'USD'];
@@ -419,12 +448,14 @@ export function createLadder(host, api) {
       })),
       { sep: true },
       { head: 'Colours' },
-      ...(api.colors ? COLOR_SETS.map((c) => ({
-        label: c.name === 'Blue / orange' ? `${c.name} · colour-blind safe` : c.name,
-        action: 'colors:' + c.name,
-        checked: (api.colors().buy || '').toLowerCase() === c.buy
-          && (api.colors().sell || '').toLowerCase() === c.sell,
-      })) : []),
+      ...COLOR_SETS.map((c) => {
+        const lc = ladderColors();
+        return {
+          label: c.name === 'Blue / orange' ? `${c.name} · colour-blind safe` : c.name,
+          action: 'colors:' + c.name,
+          checked: lc.buy.toLowerCase() === c.buy && lc.sell.toLowerCase() === c.sell,
+        };
+      }),
       { sep: true },
       { label: 'Settings…', action: 'settings', tone: 'act' },
     ];
@@ -453,9 +484,15 @@ export function createLadder(host, api) {
       }
       else if (k === 'colors') {
         const set = COLOR_SETS.find((c) => c.name === v);
-        /* These are the SHARED market colours, so the chart repaints with the book - see the note
-           on setMarketColors. Nothing here is ladder-private. */
-        if (set && api.setColors) api.setColors(set.buy, set.sell);
+        /* THE LADDER'S OWN PAIR (21y). This used to be setMarketColors - the SHARED market
+           colours, so picking a preset for the book repainted the volume pane and every other
+           reader of the chart palette with it. The presets are book-scoped now: they write two
+           ladder-private settings that only this panel's paint reads, and the chart keeps its
+           own colours (the Colours settings page). */
+        if (set) {
+          api.set('domWin.bidColor', set.buy);
+          api.set('domWin.askColor', set.sell);
+        }
         return;
       } else if (k === 'settings' && api.openSettings) { api.openSettings('domWin'); return; }
       sync();
@@ -1325,7 +1362,8 @@ export function createLadder(host, api) {
        * the offer being lifted. Each side keeps its own column, so they cannot collide. */
       const drawSide = (sz, isBid, heldSz) => {
         if (!(sz > 0)) return;
-        const col = isBid ? PALETTE.buy : PALETTE.sell;
+        const lc = ladderColors();
+        const col = isBid ? lc.buy : lc.sell;
         const key = isBid ? r.key : `a${r.key}`;
         /* The DATA's width is the target; what is drawn is the eased value on its way there.
            Snapped after easing, so the travelling bar is still built of whole device pixels. */
@@ -1372,7 +1410,7 @@ export function createLadder(host, api) {
           const hw = Math.max(0, Math.min(w, Math.round((heldSz / ref) * (sideW - 6))));
           if (w - hw < 3) return;   // a gap too small to see is a mark with nothing to say
           const hx = isBid ? bidR - hw : askL + hw;
-          ctx.fillStyle = withAlpha(isBid ? PALETTE.buyHi : PALETTE.sellHi, 0.95);
+          ctx.fillStyle = withAlpha(isBid ? lc.buyHi : lc.sellHi, 0.95);
           ctx.fillRect(snap(hx) - (isBid ? g : 0), by, g, bh);
         }
         if (rowH >= 12) {
@@ -1387,6 +1425,7 @@ export function createLadder(host, api) {
       if (traded && tradedRef > 0) {
         const t = traded.at(r.p);
         if (t && t.buy + t.sell > 0) {
+          const lc = ladderColors();
           if (atW) {
             /* A COLUMN EACH, with the number in it. Sells sit against the bid side and buys
                against the ask side, so the row reads outward from the price: what was resting,
@@ -1395,7 +1434,7 @@ export function createLadder(host, api) {
                findable without reading a single number. */
             const draw = (v, x0c, alignRight) => {
               if (!(v > 0)) return;
-              const col = alignRight ? PALETTE.sell : PALETTE.buy;
+              const col = alignRight ? lc.sell : lc.buy;
               const bw = snap(smooth('T' + (alignRight ? 's' : 'b') + r.key,
                 Math.max(1, Math.round((v / tradedRef) * (atW - 2)))));
               ctx.fillStyle = withAlpha(col, 0.26);
@@ -1416,9 +1455,9 @@ export function createLadder(host, api) {
             /* Buys from the left, sells from the right, meeting where the split is - so a row
                that traded mostly into offers leans one way and the eye reads the balance without
                a number. Kept faint: this is ground for the price, never a competitor to it. */
-            ctx.fillStyle = withAlpha(PALETTE.buy, 0.3);
+            ctx.fillStyle = withAlpha(lc.buy, 0.3);
             ctx.fillRect(px + g, ys + g, buyW, yh - 2 * g);
-            ctx.fillStyle = withAlpha(PALETTE.sell, 0.3);
+            ctx.fillStyle = withAlpha(lc.sell, 0.3);
             ctx.fillRect(px + g + buyW, ys + g, snap(w) - buyW, yh - 2 * g);
           }
         }
@@ -1602,16 +1641,17 @@ export function createLadder(host, api) {
       for (const v of bidMap.values()) sumB += v;
       for (const v of askMap.values()) sumA += v;
       const tot = sumB + sumA || 1;
+      const lc = ladderColors();
       const pb = Math.round((sumB / tot) * 100);
       ctx.font = `600 9px ${PALETTE.uiNum}`;
       const lab = `${pb}%`;
       const rab = `${100 - pb}%`;
       const lw = Math.round(ctx.measureText(lab).width);
       const rw = Math.round(ctx.measureText(rab).width);
-      ctx.fillStyle = withAlpha(PALETTE.buy, 0.9);
+      ctx.fillStyle = withAlpha(lc.buy, 0.9);
       ctx.textAlign = 'left';
       ctx.fillText(lab, snap(8), snap(H - FOOT_H / 2));
-      ctx.fillStyle = withAlpha(PALETTE.sell, 0.9);
+      ctx.fillStyle = withAlpha(lc.sell, 0.9);
       ctx.textAlign = 'right';
       ctx.fillText(rab, snap(ladderW - 8), snap(H - FOOT_H / 2));
       const barX = 8 + lw + 6;
@@ -1623,9 +1663,9 @@ export function createLadder(host, api) {
            Eased like the bars above it - a strip that snaps between frames is the jumpiest thing
            on the panel, because it is the widest. */
         const splitW = snap(smooth('IMB', barW * (sumB / tot)));
-        ctx.fillStyle = withAlpha(PALETTE.buy, 0.5);
+        ctx.fillStyle = withAlpha(lc.buy, 0.5);
         ctx.fillRect(barX, by, splitW, 4);
-        ctx.fillStyle = withAlpha(PALETTE.sell, 0.5);
+        ctx.fillStyle = withAlpha(lc.sell, 0.5);
         ctx.fillRect(barX + splitW, by, barW - splitW, 4);
       }
     }
@@ -1727,6 +1767,7 @@ export function createLadder(host, api) {
     const recent = st.tape.slice(-Math.max(n, 40)).map((t) => conv(t.size, t.price)).sort((a, b) => a - b);
     const ref = recent.length ? recent[Math.floor(recent.length * 0.9)] || 1 : 1;
     const fmtSz = sizeFormatter();
+    const lc = ladderColors();
     ctx.font = `10px ${PALETTE.uiNum}`;
     for (let i = 0; i < n && i < st.tape.length; i++) {
       const t = st.tape[st.tape.length - 1 - i];
@@ -1734,7 +1775,7 @@ export function createLadder(host, api) {
          one-CSS-pixel gaps at 125% scaling is a strip of smeared seams. */
       const y = snap(top + i * TAPE_ROW_H);
       const rh = snap(top + (i + 1) * TAPE_ROW_H) - y;
-      const col = t.side === 'buy' ? PALETTE.buy : PALETTE.sell;
+      const col = t.side === 'buy' ? lc.buy : lc.sell;
       /* THE BAR GROWS FROM THE NUMBER IT MEASURES. It used to start at the strip's left edge,
          which is where the CLOCK is - so a big print lit up its own timestamp and the size it was
          actually about sat past the end of the bar. Anchored to the right instead, under the size

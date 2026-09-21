@@ -254,6 +254,7 @@ export const INDICATORS = {
         'domWin.combine',
         'domWin.sizeUnit',
         'domWin.shortNumbers',
+        { row: ['domWin.bidColor', 'domWin.askColor'], label: 'Ladder colours, bid, ask' },
       ] },
     ],
   },
