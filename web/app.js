@@ -1838,19 +1838,20 @@ try {
  * for good. Six periods times nine levels is a hundred and eight of those grids, and nothing
  * anywhere said which of them had been touched.
  *
- * So this is a reset, not a nudge: the chart-wide answer goes back to the left end astride the
+ * So this is a reset, not a nudge: the chart-wide answer goes back to the shipped one astride the
  * line, every line starts at the one column part way across rather than crossing the whole
  * window, and every per-level override goes back to Default - which means "follow the chart".
  * Nothing is lost that cannot be set again in one place.
  *
  * The migration it replaces put the tags at the scale. That was tried, seen on a real chart and
  * rejected in the same breath as the ray across the window; its key is planted so it can never
- * run on an install that has not seen it. */
+ * run on an install that has not seen it. The reset target is the SHIPPED answer, which moved to
+ * the last candle in 21y - an install that has already run this keeps what it landed on. */
 try {
   if (!localStorage.getItem('orderflow.migrated.mrkTagsReset')) {
     const GROUPS = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth'];
     const LEVELS = ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val'];
-    setV(S.settings, 'mrk.labelSide', 'Left end');
+    setV(S.settings, 'mrk.labelSide', 'Last candle');
     setV(S.settings, 'mrk.labelAlign', 'On the line');
     setV(S.settings, 'mrk.lineStart', 'The same point on every line');
     for (const g of GROUPS) {
