@@ -125,11 +125,11 @@ for (const name of Object.keys(FRAME)) {
 }
 
 /* ------------------------------------------------------------- 2c. WEIGHT
- * The seam between the two grids. Phosphor Light's outline is 12/256 = 1.125 on a 24 grid; if our
+ * The seam between the two grids. Phosphor Regular's outline is 16/256 = 1.5 on a 24 grid; if our
  * instruments drift off that number they become the heaviest thing in the menu, which is exactly
  * how the last set announced itself. */
-if (Math.abs(INSTRUMENT_STROKE - 12 / 256 * 24) > 0.01) {
-  bad(`INSTRUMENT_STROKE is ${INSTRUMENT_STROKE}; Phosphor Light's own outline measures ${(12 / 256 * 24).toFixed(3)}`);
+if (Math.abs(INSTRUMENT_STROKE - 16 / 256 * 24) > 0.01) {
+  bad(`INSTRUMENT_STROKE is ${INSTRUMENT_STROKE}; Phosphor Regular's own outline measures ${(16 / 256 * 24).toFixed(3)}`);
 }
 
 /* ----------------------------------------------------------- 3. ANCHOR MARKS
@@ -155,7 +155,7 @@ const gen = readFileSync('tools/gen-icons.mjs', 'utf8');
 for (const pkg of ['@tabler', 'tabler/icons', 'lucide-static', 'node_modules/lucide', 'iconoir', 'heroicons', '@material-symbols', '@carbon', 'remixicon', '@iconify']) {
   if (gen.includes(`node_modules/${pkg}`)) bad(`gen-icons.mjs still reads from ${pkg} - the set is Phosphor Light, and only that`);
 }
-if (!gen.includes('node_modules/@phosphor-icons/core/assets/light')) bad('gen-icons.mjs no longer reads Phosphor Light');
+if (!gen.includes('node_modules/@phosphor-icons/core/assets/regular')) bad('gen-icons.mjs no longer reads Phosphor Regular');
 
 /* ------------------------------------------------------- 5. EVERY NAME EXISTS
  * lucide() falls back to the cursor glyph when a name is missing, so a typo ships as a wrong icon

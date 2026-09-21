@@ -12,7 +12,7 @@
  * periods it genuinely has.
  */
 
-import { PALETTE, short, full, dimmed, deviceRatio, snapTo, crispStroke } from './draw.js';
+import { PALETTE, short, full, dimmed, deviceRatio, snapTo, crispStroke, crispFont } from './draw.js';
 import { maxOf, minOf } from './extent.js';
 import { PHONE } from './device.js';
 import { volumeProfile, sessionKeyOf } from './profile.js';
@@ -94,7 +94,7 @@ export function drawCpr(ctx, profile, geom, cfg) {
   const textPx = Math.max(7, Math.min(PHONE ? 12 : 10, Math.floor(rowSpan) - 2));
   let labelW = 0;
   if (textOn) {
-    ctx.font = `${textPx}px ${font}`;
+    ctx.font = `500 ${crispFont(textPx)}px ${font}`;
     for (const r of profile.rows) {
       if (threshold && valueOf(r) < threshold) continue;
       const y = yOf(r.price + rowTick);
@@ -172,7 +172,7 @@ export function drawCpr(ctx, profile, geom, cfg) {
     ctx.globalAlpha = 1;
 
     if (textOn) {
-      ctx.font = `${textPx}px ${font}`;
+      ctx.font = `500 ${crispFont(textPx)}px ${font}`;
       ctx.fillStyle = !cfg.filterTextColor ? PALETTE.inkDim
         : cfg.textType === 'Text Split'
           ? (r.delta >= 0 ? cfg.textColorDeltaPos : cfg.textColorDeltaNeg)
@@ -562,7 +562,7 @@ export function drawDom(ctx, book, geom, cfg) {
     ctx.fillRect(Math.round(x), rowTopPx, w, rowH);
 
     if (cfg.textType !== 'None' && h >= 8) {
-      ctx.font = `${Math.max(7, Math.min(PHONE ? 12 : 10, h - 2))}px ${font}`;
+      ctx.font = `500 ${crispFont(Math.max(7, Math.min(PHONE ? 12 : 10, h - 2)))}px ${font}`;
       ctx.fillStyle = cfg.overrideTextColor ? cfg.textColorVolume
         : isBid ? cfg.textColorDeltaPos : cfg.textColorDeltaNeg;
       /* BIDS READ FROM THE LEFT EDGE, ASKS FROM THE RIGHT.
@@ -585,7 +585,7 @@ export function drawDom(ctx, book, geom, cfg) {
   /* The column is no longer on the chart's price axis, so it prints the range it IS on. A scale
      that differs from the axis beside it and does not say so is a trap. */
   if (scaleSpan) {
-    ctx.font = `9px ${font}`;
+    ctx.font = `${crispFont(9)}px ${font}`;
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.textAlign = 'left';
     ctx.fillText(full(scaleSpan.hi, 0), gutterX + 3, geom.clipTop + 10);

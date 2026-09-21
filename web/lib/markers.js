@@ -16,7 +16,7 @@
  *    busy chart and a marker drawn behind them disappears on a quiet one.
  */
 
-import { PALETTE, full, DASH_PATTERNS } from './draw.js';
+import { PALETTE, full, DASH_PATTERNS, crispFont } from './draw.js';
 import { maxOf, minOf } from './extent.js';
 import { withAlpha } from './tpo-render.js';
 
@@ -376,7 +376,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
    * independently, which is the whole point of having a position for each. `dVAH` above the line
    * and 76,609.3 below it is legible; `dVAH 76,609.3` crammed against the price axis is not.
    */
-  ctx.font = `${cfg.fontSize}px ${font}`;
+  ctx.font = `600 ${crispFont(cfg.fontSize, geom.dpr)}px ${font}`;
   ctx.textAlign = 'left';
   /* Alphabetic, and the baseline is computed per run - see capBaseline. 'middle' is the reason a
      row of digits sat low in its own box. */
@@ -797,7 +797,7 @@ export function drawLastPrice(ctx, price, geom, cfg) {
 
   if (cfg.lastPriceChartLabel) {
     const label = priceText(price, cfg.priceDp);
-    ctx.font = `${cfg.fontSize}px ${cfg.font || PALETTE.mono}`;
+    ctx.font = `600 ${crispFont(cfg.fontSize, geom.dpr)}px ${cfg.font || PALETTE.mono}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     /* The same box every other tag uses, rather than a fourth set of hand-tuned offsets - this

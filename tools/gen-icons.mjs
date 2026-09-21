@@ -2,7 +2,7 @@
  *
  * ONE SET. That is the whole point of this file.
  *
- * SOURCE: Phosphor Icons, LIGHT weight (MIT). 1,512 icons per weight, and the map below misses
+ * SOURCE: Phosphor Icons, REGULAR weight (MIT). 1,512 icons per weight, and the map below misses
  * nothing: every generic slot in this app is filled by a real member of the set rather than by
  * something approximated.
  *
@@ -19,7 +19,9 @@
  *              Google's, which is a house style, in a window that is meant to read as an
  *              instrument.
  *
- * Phosphor Light is a hairline set: its own bar measures 12/256, which is 1.125 on a 24 grid.
+ * Phosphor Light was the set's first weight here - a hairline, bar 12/256 - and it read too thin
+ * on the owner's screen at 125% scaling: "icons too thin, make them bold". REGULAR is the next
+ * weight up: bar 16/256, 1.5 on a 24 grid, still an outline rather than a solid at 13-16px.
  * That is the weight the reference charting terminals draw their chrome at, and - the reason it
  * matters here more than taste does - it is the weight our OWN instruments are stroked at. For
  * four sets the two halves of this file have weighed different amounts. They no longer do.
@@ -34,16 +36,17 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-const DIR = 'node_modules/@phosphor-icons/core/assets/light';
-/* Phosphor files carry their weight in the name: `bell-light.svg`. */
-const FILE = (name) => `${name}-light.svg`;
+const DIR = 'node_modules/@phosphor-icons/core/assets/regular';
+/* Phosphor files carry their weight in the name: `bell-light.svg`. The REGULAR directory drops
+ * the suffix: `bell.svg`. */
+const FILE = (name) => `${name}.svg`;
 
 /* ------------------------------------------------------------------ CONTRACT
  * Measured off Phosphor's own files, not invented:
  *
  *   grid        viewBox "0 0 256 256". Nothing in this project may assume a 24 box; see FRAME.
  *   drawing     FILLED outlines, not strokes. There is no stroke-width to match.
- *   weight      the bar of `minus` runs 122..134 of 256 = 12 units = 1.125 on a 24 grid. That
+ *   weight      the bar of `minus` runs 120..136 of 256 = 16 units = 1.5 on a 24 grid. That
  *               number is what INSTRUMENT_STROKE has to equal: our own glyphs are stroked, and a
  *               stroke that does not match the set's outline is the thing the eye picks out of a
  *               menu before it reads a single glyph.
@@ -54,7 +57,7 @@ const FILE = (name) => `${name}-light.svg`;
  *   SILHOUETTE  two tools in the same menu must differ in OUTLINE, not in detail.
  *   MINIATURE   a drawing tool's icon is a small picture of what the tool draws.
  */
-const INSTRUMENT_STROKE = 1.125;
+const INSTRUMENT_STROKE = 1.5;
 
 /* ------------------------------------------------------------------- CHROME
  * ours: 'their-file-name'. Every generic slot in the app. */
@@ -69,6 +72,9 @@ const CHROME = {
   settings: 'gear-six', pencil: 'pencil-simple', trash: 'trash-simple', copy: 'copy',
   search: 'magnifying-glass', star: 'star', bell: 'bell', calendar: 'calendar-blank',
   clock: 'clock', send: 'paper-plane-tilt',
+  /* The watchlist's per-row alarm badge at 9px: the set's alarm clock, not the plain bell the
+     toolbar already wears - the two mean different things an inch apart. */
+  alarmClock: 'alarm',
   /* The status bar's Send feedback button, which was the ONE hand-written icon left in this
      product: a Feather-family speech bubble drawn inline in index.html at a 2px stroke, sitting
      in a row of hairline outlines. `chat-centered-text` because the button asks for words. */
@@ -142,7 +148,7 @@ const CHROME = {
 
 /* ------------------------------------------------------------------- FILLED
  * The SAME set's fill weight, for the few glyphs that carry a chosen state. A favourite star
- * that is ON is solid - and painting `fill: currentColor` onto the light weight never made it
+ * that is ON is solid - and painting `fill: currentColor` onto an outline weight never made it
  * solid, because Phosphor's outline weights ARE filled paths: the path traces the outline, so
  * refilling it repaints the outline. The solid star is the set's own, not our re-drawing. */
 const FILL_DIR = 'node_modules/@phosphor-icons/core/assets/fill';
@@ -184,6 +190,10 @@ const AUTHORED = {
   /* -- single lines ------------------------------------------------------ */
   /* Two points, both handles shown: the two-click grammar every tool below inherits. */
   trend: ['"M6.2 17.8L17.8 6.2"', D(5, 19), D(19, 5)],
+  /* LINEAR REGRESSION: the fit and its channel rails. No anchor dots - the dots are how trend
+     says "grab my ends", and a fit is not grabbed, it is recalculated. The two short rails above
+     and below the fit are what make it read as a regression channel rather than one more line. */
+  linreg: ['"M5 8.5l8.5-2.5"', '"M4 18L20 6"', '"M10.5 18.5L19 16"'],
   /* A ray leaves one anchor and never comes back, so it wears an arrow head. */
   rayIcon: [RING(4.5, 19.5), '"M6.9 17.1L19 5"', '"M13.5 5H19V10.5"'],
   /* Extended both ways - two heads, and no anchor to see. */

@@ -21,7 +21,7 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
-  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke,
+  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907z';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
@@ -3712,7 +3712,7 @@ function drawLegend(ctx, originX, plotW, plotH) {
       if (!keep.length) continue;
       let w = 0;
       for (const seg of keep) {
-        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.uiNum}`;
+        ctx.font = `${seg.w || 500} ${crispFont(size)}px ${PALETTE.uiNum}`;
         w += ctx.measureText(seg.s).width + 5;
       }
       if (w <= maxW || cut === 2) return { segs: keep, w };
@@ -3744,7 +3744,7 @@ function drawLegend(ctx, originX, plotW, plotH) {
       ctx.fillRect(originX + 2, y - size - 2, laid.w + 8, size + 8);
       let x = originX + 6;
       for (const seg of laid.segs) {
-        ctx.font = `${seg.w || 400} ${size}px ${PALETTE.uiNum}`;
+        ctx.font = `${seg.w || 500} ${crispFont(size)}px ${PALETTE.uiNum}`;
         ctx.fillStyle = seg.c;
         ctx.fillText(seg.s, x, y);
         x += ctx.measureText(seg.s).width + 5;
@@ -3757,7 +3757,7 @@ function drawLegend(ctx, originX, plotW, plotH) {
   /* The same size the head lines use. These two were frozen at 11px inside a function whose
      other rows already honour chart.topInfoFontSize, so raising it moved two thirds of the block
      and left the rest behind. */
-  ctx.font = `${size}px ${PALETTE.ui}`;
+  ctx.font = `500 ${crispFont(size)}px ${PALETTE.ui}`;
   /* One summary row stands in for the overlay rows on a phone. A tap on it is the expand
      toggle - the rows, gears and quick menus are all still there, one tap away, and the chart
      gets its corner back. */
@@ -3829,7 +3829,7 @@ function drawLegend(ctx, originX, plotW, plotH) {
    * corner the eye is not reading, instead of a fourth row in the legend column. Sentence case,
    * en dash. */
   if (chartNote && plotH > 0 && Date.now() - chartNoteAt < 6000) {
-    ctx.font = `${size}px ${PALETTE.ui}`;
+    ctx.font = `500 ${crispFont(size)}px ${PALETTE.ui}`;
     /* IT HAS TO FIT THE CANVAS IT IS DRAWN ON. A sentence measured for a desktop plot ran off the
        right edge of a phone mid-word, which is the exact texture people call generated: text that
        stops in the middle of a thought. Where the whole sentence does not fit, the clause before
@@ -4672,7 +4672,7 @@ function draw() {
   const legendWidth = (() => {
     if (!legendItems.length && !headH) return 0;
     ctx.save();
-    ctx.font = `${cfg('chart.topInfoFontSize') || 11}px ${fontStack(cfg('chart.font'))}`;
+    ctx.font = `${crispFont(cfg('chart.topInfoFontSize') || 11)}px ${fontStack(cfg('chart.font'))}`;
     let w = 0;
     /* The NOTE counts too. It is drawn after the name on the same row, so a level tag that
        stepped past the name alone landed on top of "today is 46% recorded".
@@ -4787,7 +4787,7 @@ function draw() {
      hairline go over it. */
   ctx.fillStyle = PALETTE.panel || PALETTE.panel2;
   ctx.fillRect(plotW, 0, W - plotW, L.timeY + 1);
-  ctx.font = `${cfg('grid.priceAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
+  ctx.font = `${crispFont(cfg('grid.priceAxisFontSize'))}px ${fontStack(cfg('chart.font'))}`;
   const ticks = niceTicks(S.vp.priceLo, S.vp.priceHi, Math.max(4, Math.round(L.price.h / 56)));
 
   /* ONE decimal count for the whole price column, taken from the axis STEP.
@@ -6588,7 +6588,7 @@ function draw() {
   }
 
   ctx.fillStyle = PALETTE.inkFaint;
-  ctx.font = `${cfg('grid.timeAxisFontSize')}px ${fontStack(cfg('chart.font'))}`;
+  ctx.font = `${crispFont(cfg('grid.timeAxisFontSize'))}px ${fontStack(cfg('chart.font'))}`;
   ctx.textAlign = 'center';
   /* AND NO TWO OF THEM ARE PRINTED ON TOP OF EACH OTHER.
    *

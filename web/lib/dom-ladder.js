@@ -33,7 +33,7 @@
  * levels inside a hundred dollars. The header prints the range it actually has, so the column can
  * never imply depth it was not given.
  */
-import { PALETTE, short, full, snapTextOn } from './draw.js';
+import { PALETTE, short, full, snapTextOn, crispFont } from './draw.js';
 import { acquireStream } from './live-streams.js';
 import { withAlpha } from './tpo-render.js';
 import { showMenuAt } from './menu.js';
@@ -975,7 +975,7 @@ export function createLadder(host, api) {
   }
 
   function empty(w, H, msg) {
-    ctx.font = `11px ${PALETTE.ui}`;
+    ctx.font = `500 ${crispFont(11)}px ${PALETTE.ui}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'center';
     ctx.fillText(msg, snap(w / 2), snap(H / 2));
@@ -1166,7 +1166,7 @@ export function createLadder(host, api) {
      * the touch, and again in the tape beside it. What stays is what has no other home: the
      * spread the two touches are trading inside, and the reach pill that swaps this book for
      * the combined one. */
-    ctx.font = `10px ${PALETTE.uiNum}`;
+    ctx.font = `500 ${crispFont(10)}px ${PALETTE.uiNum}`;
     ctx.fillStyle = PALETTE.inkDim;
     ctx.textAlign = 'right';
     /* A COMBINED BOOK HAS NO SPREAD, and printing one produced "spread -60.0".
@@ -1227,7 +1227,7 @@ export function createLadder(host, api) {
       ctx.strokeStyle = combined ? withAlpha(PALETTE.buy, 0.55) : PALETTE.line;
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.font = `600 9px ${PALETTE.uiNum}`;
+      ctx.font = `600 ${crispFont(9)}px ${PALETTE.uiNum}`;
       ctx.fillStyle = combined ? PALETTE.buy : PALETTE.inkDim;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1244,7 +1244,7 @@ export function createLadder(host, api) {
     /* -------- column heads -------- */
     ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
     ctx.fillRect(0, HEAD_H, ladderW, COLHEAD_H);
-    ctx.font = `600 9px ${PALETTE.ui}`;
+    ctx.font = `600 ${crispFont(9)}px ${PALETTE.ui}`;
     ctx.fillStyle = PALETTE.inkDim;
     /* The heads carry the unit, because that is where someone looks to find out what a number
        means - and a size with no unit is the thing that made this incomparable with anything
@@ -1275,7 +1275,7 @@ export function createLadder(host, api) {
     ctx.stroke();
 
     /* -------- the rows -------- */
-    ctx.font = `${fpx}px ${PALETTE.uiNum}`;
+    ctx.font = `500 ${crispFont(fpx)}px ${PALETTE.uiNum}`;
     let maxRow = 0;
     for (const r of visible) maxRow = Math.max(maxRow, r.bSz, r.aSz);
 
@@ -1445,10 +1445,10 @@ export function createLadder(host, api) {
                 ctx.fillText(fmtSize(v), snap(alignRight ? x0c + atW - 4 : x0c + 4), snap(ys + yh / 2));
               }
             };
-            ctx.font = `${Math.max(8, fpx - 1)}px ${PALETTE.uiNum}`;
+            ctx.font = `500 ${crispFont(Math.max(8, fpx - 1))}px ${PALETTE.uiNum}`;
             draw(t.sell, px - atW, true);
             draw(t.buy, px + priceW, false);
-            ctx.font = `${fpx}px ${PALETTE.uiNum}`;
+            ctx.font = `500 ${crispFont(fpx)}px ${PALETTE.uiNum}`;
           } else {
             const w = smooth('T' + r.key, Math.max(1, Math.round(((t.buy + t.sell) / tradedRef) * (priceW - 2))));
             const buyW = snap(smooth('Tb' + r.key, Math.round(w * (t.buy / (t.buy + t.sell)))));
@@ -1464,12 +1464,12 @@ export function createLadder(host, api) {
       }
 
       const onLast = r.i === lastRowIdx;
-      if (onLast) ctx.font = `600 ${fpx}px ${PALETTE.uiNum}`;
+      if (onLast) ctx.font = `600 ${crispFont(fpx)}px ${PALETTE.uiNum}`;
       ctx.fillStyle = beyond ? withAlpha(PALETTE.inkFaint, 0.5)
         : onLast ? PALETTE.ink : PALETTE.inkDim;
       ctx.textAlign = 'center';
       ctx.fillText(full(r.p, dp), snap(px + priceW / 2), snap(ys + yh / 2));
-      if (onLast) ctx.font = `${fpx}px ${PALETTE.uiNum}`;
+      if (onLast) ctx.font = `500 ${crispFont(fpx)}px ${PALETTE.uiNum}`;
     }
 
     /* -------- the session's own marks --------
@@ -1484,7 +1484,7 @@ export function createLadder(host, api) {
       /* ON ITS OWN GROUND. Printed straight onto the ladder it landed across the bottom row's
          price and size - a note explaining that something is missing, made unreadable by the
          very thing it is explaining. */
-      ctx.font = `9px ${PALETTE.ui}`;
+      ctx.font = `500 ${crispFont(9)}px ${PALETTE.ui}`;
       const note = 'No traded profile on this venue';
       const nw = Math.round(ctx.measureText(note).width) + 14;
       const nx = Math.round((ladderW - nw) / 2);
@@ -1508,7 +1508,7 @@ export function createLadder(host, api) {
      * Said ONCE per venue, as the horizon where its book ends, rather than marked on every row.
      * Two faint lines carry the same fact as sixty small ones and leave the ladder readable. */
     if (st.agg && st.agg.cover) {
-      ctx.font = `600 8px ${PALETTE.ui}`;
+      ctx.font = `600 ${crispFont(8)}px ${PALETTE.ui}`;
       for (const [venue, range] of Object.entries(st.agg.cover)) {
         if (!range) continue;
         for (const edge of [range.lo, range.hi]) {
@@ -1541,7 +1541,7 @@ export function createLadder(host, api) {
         ['POC', st.vap.poc, PALETTE.poc],
         ['VWAP', st.vap.vwap, PALETTE.vwap],
       ];
-      ctx.font = `600 8px ${PALETTE.ui}`;
+      ctx.font = `600 ${crispFont(8)}px ${PALETTE.ui}`;
       /* TAGS THAT COLLIDE STEP SIDEWAYS. At a coarse reach the day's POC and its VWAP are often
          the same two hundred dollars apart as the row height, so the later tag simply covered the
          earlier one - and a mark you cannot see is a mark that is not there. Each tag remembers
@@ -1598,7 +1598,7 @@ export function createLadder(host, api) {
     /* -------- footer: the hovered row, in full -------- */
     ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
     ctx.fillRect(0, H - FOOT_H, ladderW, FOOT_H);
-    ctx.font = `9px ${PALETTE.uiNum}`;
+    ctx.font = `500 ${crispFont(9)}px ${PALETTE.uiNum}`;
     ctx.textAlign = 'left';
     const idx = st.hoverY != null && st.hoverX != null && st.hoverX < ladderW
       ? Math.floor((st.hoverY - top) / rowH) : -1;
@@ -1643,7 +1643,7 @@ export function createLadder(host, api) {
       const tot = sumB + sumA || 1;
       const lc = ladderColors();
       const pb = Math.round((sumB / tot) * 100);
-      ctx.font = `600 9px ${PALETTE.uiNum}`;
+      ctx.font = `600 ${crispFont(9)}px ${PALETTE.uiNum}`;
       const lab = `${pb}%`;
       const rab = `${100 - pb}%`;
       const lw = Math.round(ctx.measureText(lab).width);
@@ -1673,7 +1673,7 @@ export function createLadder(host, api) {
     if (stale) {
       /* Said in seconds, because "how long has this been dead" is the question, and a word like
          "stale" alone does not answer it. */
-      ctx.font = `600 10px ${PALETTE.ui}`;
+      ctx.font = `600 ${crispFont(10)}px ${PALETTE.ui}`;
       const msg = `NO BOOK FOR ${Math.round(staleFor / 1000)}s`;
       const mw = Math.round(ctx.measureText(msg).width) + 16;
       const mx = Math.round((ladderW - mw) / 2);
@@ -1720,7 +1720,7 @@ export function createLadder(host, api) {
        docks this at - which is how the clock ended up touching the price. The three columns are
        sized from what the strings actually measure in this font, and the clock is dropped whole
        when the sum stops fitting: a time you cannot read is worth less than a price you can. */
-    ctx.font = `10px ${PALETTE.uiNum}`;
+    ctx.font = `500 ${crispFont(10)}px ${PALETTE.uiNum}`;
     const sizeW = Math.max(34, Math.ceil(ctx.measureText('888.8k').width) + 6);
     const priceProbe = Math.ceil(ctx.measureText(full(st.lastPrice ?? 88888.8, dpT)).width) + 8;
     const room = inner - sizeW - priceProbe;
@@ -1740,7 +1740,7 @@ export function createLadder(host, api) {
 
     ctx.fillStyle = withAlpha(PALETTE.ink, 0.04);
     ctx.fillRect(x0 + 1, HEAD_H, tapeW, COLHEAD_H);
-    ctx.font = `600 9px ${PALETTE.ui}`;
+    ctx.font = `600 ${crispFont(9)}px ${PALETTE.ui}`;
     ctx.fillStyle = PALETTE.inkDim;
     if (timeX != null) {
       ctx.textAlign = 'left';
@@ -1756,7 +1756,7 @@ export function createLadder(host, api) {
        or "this panel is broken", and for the first few seconds after opening it is always the
        first - so it says so instead of leaving a third of the panel to be interpreted. */
     if (!st.tape.length) {
-      ctx.font = `11px ${PALETTE.ui}`;
+      ctx.font = `500 ${crispFont(11)}px ${PALETTE.ui}`;
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.textAlign = 'center';
       ctx.fillText('Waiting for prints\u2026', snap(x0 + tapeW / 2), snap(top + 26));
@@ -1768,7 +1768,7 @@ export function createLadder(host, api) {
     const ref = recent.length ? recent[Math.floor(recent.length * 0.9)] || 1 : 1;
     const fmtSz = sizeFormatter();
     const lc = ladderColors();
-    ctx.font = `10px ${PALETTE.uiNum}`;
+    ctx.font = `500 ${crispFont(10)}px ${PALETTE.uiNum}`;
     for (let i = 0; i < n && i < st.tape.length; i++) {
       const t = st.tape[st.tape.length - 1 - i];
       /* Row edges on whole device pixels, same reason as the ladder's rows: a strip of

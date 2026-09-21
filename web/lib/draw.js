@@ -539,6 +539,17 @@ export function snapTextOn(ctx) {
   return ctx;
 }
 
+/* DEVICE-WHOLE TYPE. Windows at 125% or 150% hands every canvas a fractional pixel grid: a 10px
+ * face is 12.5 device pixels tall and the glyphs land across the half, which is the soft small
+ * text the owner read as "a bit blurry". Rounding the size onto the device grid (10 CSS px at
+ * 1.25 becomes 10.4 = exactly 13 device pixels) puts every glyph row on whole pixels. Positions
+ * were already grid-locked by snapTextOn; the size is the other half of the same rule. At a
+ * ratio of 1 this is the identity, so nothing changes on unscaled displays. */
+export function crispFont(px, dpr) {
+  const d = dpr || (typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1);
+  return Math.max(7, Math.round(px * d) / d);
+}
+
 const rampCache = new Map();
 
 /* ------------------------------------------------------------------ OKLab
@@ -2230,7 +2241,7 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
   }
 
   if (cfg.showValues) {
-    ctx.font = `9px ${PALETTE.mono}`;
+    ctx.font = `500 ${crispFont(9)}px ${PALETTE.mono}`;
     ctx.fillStyle = PALETTE.inkFaint;
     ctx.textAlign = 'left';
     const step = Math.max(1, Math.ceil(12 / Math.max(1, yOf(profile.rows[0].price) - yOf(profile.rows[0].price + tick))));
@@ -2546,7 +2557,7 @@ export function drawLevels(ctx, levels, geom, cfg) {
      at a ratio of exactly 1. */
   const ldpr = deviceRatio(geom);
   const lSnap = (v) => (geom.crisp === false ? v : snapTo(v, ldpr));
-  ctx.font = `10px ${PALETTE.mono}`;
+  ctx.font = `500 ${crispFont(10, ldpr)}px ${PALETTE.mono}`;
   for (const lv of levels) {
     const y = yOf(lv.price);
     if (y < geom.clipTop || y > geom.clipBottom) continue;
@@ -2597,7 +2608,7 @@ export function drawTpo(ctx, model, geom, cfg) {
 
   const rowH = Math.max(1, yOf(model.rows[0].price) - yOf(model.rows[0].price + tick));
   const showLetters = cfg.showLetters && rowH >= (cfg.minBarHeightForLetters ?? 6);
-  ctx.font = `${Math.min(10, Math.max(6, Math.floor(rowH * 0.8)))}px ${PALETTE.mono}`;
+  ctx.font = `500 ${crispFont(Math.min(10, Math.max(6, Math.floor(rowH * 0.8))))}px ${PALETTE.mono}`;
   ctx.textAlign = 'left';
 
   const inVa = (p) => Number.isFinite(model.vah) && p <= model.vah && p >= model.val;
@@ -2647,7 +2658,7 @@ export function drawTpo(ctx, model, geom, cfg) {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     ctx.fillStyle = PALETTE.vwap;
-    ctx.font = `9px ${PALETTE.mono}`;
+    ctx.font = `500 ${crispFont(9)}px ${PALETTE.mono}`;
     ctx.fillText('IB', x0 + widest + 4, yOf(model.ib.high) + 3);
   }
 

@@ -39,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.4.4.0")]
-[assembly: AssemblyFileVersion("1.4.4.0")]
+[assembly: AssemblyVersion("1.4.5.0")]
+[assembly: AssemblyFileVersion("1.4.5.0")]
 
 class Setup
 {
@@ -51,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.4.4";
+    public const string APP_VERSION = "1.4.5";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -1332,6 +1332,7 @@ class Setup
                             // the page is the whole window, so our strip is the only bar there is.
                             Arguments = "--kiosk \"" + url + "\" --user-data-dir=\"" + profile + "\"" +
                                 " --no-first-run --no-default-browser-check --edge-kiosk-type=fullscreen" +
+                                " --hide-crash-restore-bubble --disable-session-crashed-bubble --noerrdialogs" +
                                 " --window-size=" + (work.Width - 80) + "," + (work.Height - 80) +
                                 " --window-position=-32000,-32000",
                             UseShellExecute = true
@@ -1350,13 +1351,26 @@ class Setup
                         // Hold the browser offscreen until the page has actually rendered - the
                         // splash covers the whole boot, and the chart appears fully formed (native
                         // -app feel). The page's <title> shows up once the HTML is in; then a beat
-                        // for the first paint. Timeout falls through to adopt whatever we have.
+                        // for the first paint. THE TITLE IS ALSO THE GATE: a Chromium handoff that
+                        // loses the URL opens the browser's OWN start page (the feed the owner read
+                        // as Bing) inside OUR profile's window - and the old code adopted whatever
+                        // window existed when this wait ran out, which is how that page became the
+                        // "app". If the title never says liquidity, the window is not our chart:
+                        // kill it, let the sweep clear the profile, and try the next attempt; the
+                        // last resort below says so honestly and never adopts a stranger.
+                        bool ours = false;
                         for (int i = 0; i < 100; i++)
                         {
                             var t2 = new StringBuilder(128);
                             GetWindowText(h, t2, 128);
-                            if (t2.ToString().IndexOf("liquidity", StringComparison.OrdinalIgnoreCase) >= 0) break;
+                            if (t2.ToString().IndexOf("liquidity", StringComparison.OrdinalIgnoreCase) >= 0) { ours = true; break; }
                             Thread.Sleep(200);
+                        }
+                        if (!ours)
+                        {
+                            log("embed try " + attempt + ": window never showed our page");
+                            KillStaleProfileBrowser(profile);
+                            continue;
                         }
                         Thread.Sleep(1200);
                         IntPtr adopt = h;
@@ -1397,8 +1411,28 @@ class Setup
                     }
                 }
                 Thread.Sleep(1200);
+                /* A killed browser takes seconds to FULLY exit, and a launch that arrives while the
+                   old one still owns the profile is swallowed by it - the command line is handed to
+                   a dying process, the URL is lost, and what opens instead is the browser's own
+                   start page. Wait until NOTHING carries our profile before the caller relaunches. */
+                for (int i = 0; i < 16 && ProfileInUse(profile); i++) Thread.Sleep(500);
             }
             catch (Exception ex) { log("stale sweep: " + ex.Message); }
+        }
+
+        /* Is any browser process still running with OUR profile? The sweep's exit condition. */
+        bool ProfileInUse(string profile)
+        {
+            try
+            {
+                using (var q = new System.Management.ManagementObjectSearcher(
+                    "SELECT CommandLine FROM Win32_Process WHERE Name='msedge.exe' OR Name='chrome.exe'"))
+                    foreach (var o in q.Get())
+                        if (((o["CommandLine"] as string) ?? "").IndexOf(profile, StringComparison.OrdinalIgnoreCase) >= 0)
+                            return true;
+            }
+            catch { }
+            return false;
         }
 
         static string BrowserExe()

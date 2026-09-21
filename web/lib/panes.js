@@ -2,7 +2,7 @@
  * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
  * resized, collapsed or hidden without touching the others. */
 
-import { PALETTE, short, full, PANE_FONT, inkFor, textW, lowColor, rampColor, washed } from './draw.js';
+import { PALETTE, short, full, PANE_FONT, inkFor, textW, lowColor, rampColor, washed, crispFont } from './draw.js';
 
 /* THE DEVICE GRID.
  *
@@ -115,7 +115,7 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
    * size just clips the descenders against the pane's top rule. */
   const labelPx = geom && geom.labelFont ? geom.labelFont : PANE_FONT;
   const baseY = paneSnap(pane.y + Math.round(labelPx * 1.15), pdpr);
-  ctx.font = `${labelPx}px ${PALETTE.ui}`;
+  ctx.font = `600 ${crispFont(labelPx, pdpr)}px ${PALETTE.ui}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.inkDim;
   /* Start where the pane chrome's CHIP ends, not where the gear ends - the chip carries the
@@ -130,7 +130,7 @@ export function paneFrame(ctx, pane, geom, label, rightText) {
   let end = LABEL_X + textW(ctx, shown) + 10;
   if (rightText) {
     /* The house numerals - the platform face, never the mono (see NUM_FONT above). */
-    ctx.font = `600 ${labelPx}px ${NUM_FONT}`;
+    ctx.font = `600 ${crispFont(labelPx, pdpr)}px ${NUM_FONT}`;
     const rt = fitText(ctx, rightText, limit - end - 4);
     if (rt) {
       ctx.fillStyle = PALETTE.ink;
@@ -398,7 +398,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     }
 
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;
+    ctx.font = `${crispFont(PANE_FONT, pdpr)}px ${PALETTE.mono}`;
     ctx.textAlign = 'left';
     /* The gutter's two extremes are read as numbers, so they go on the grid like every other
        digit on this chart. */
@@ -617,7 +617,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   if (!oiBars || !oiBars.some(Boolean)) {
     // an array of nulls used to fall through and print a garbage 0..1 axis
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+    ctx.font = `500 ${crispFont(PANE_FONT, pdpr)}px ${PALETTE.ui}`;
     ctx.textAlign = 'left';
     ctx.fillText('no open interest for this range', paneSnap(headerEnd, pdpr), paneSnap(pane.y + 12, pdpr));
     return;
@@ -815,7 +815,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   if (cfg.textType && cfg.textType !== 'None') {
     /* Apple-Clock numerals: the platform face at a medium weight, quiet ink. The mono face here is
        what made the numbers read as a readout taped over the chart rather than part of it. */
-    ctx.font = `500 ${PANE_FONT - 1}px ${NUM_FONT}`;
+    ctx.font = `500 ${crispFont(PANE_FONT - 1, pdpr)}px ${NUM_FONT}`;
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.inkDim;
     let lastRight = -Infinity;
@@ -879,7 +879,7 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   if (cfg.showLastValue !== false) {
     const fmt = (v) => (cfg.shortNumbers === false ? full(v, 0) : short(v));
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `${PANE_FONT}px ${NUM_FONT}`;
+    ctx.font = `${crispFont(PANE_FONT, pdpr)}px ${NUM_FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(fmt(hi), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + 9, pdpr));
     ctx.fillText(fmt(lo), paneSnap(gutterXOf(geom, plotW), pdpr), paneSnap(inner.y + inner.h - 1, pdpr));
@@ -901,7 +901,7 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
 
   if (!oiBars || !oiBars.some(Boolean)) {
     ctx.fillStyle = PALETTE.inkFaint;
-    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+    ctx.font = `500 ${crispFont(PANE_FONT, pdpr)}px ${PALETTE.ui}`;
     ctx.fillText('needs open interest', paneSnap(headerEnd, pdpr), paneSnap(pane.y + 12, pdpr));
     return;
   }
@@ -1760,7 +1760,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
   if (cfg.showLabel !== false) {
     const names = slots.map((r) => (r.type === 'Delta' && r.source === 'Max. delta' ? 'Max. delta'
       : r.type === 'Delta' && r.source === 'Min. delta' ? 'Min. delta' : r.type));
-    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+    ctx.font = `500 ${crispFont(PANE_FONT, pdpr)}px ${PALETTE.ui}`;
     let wMax = 0;
     for (const n of names) wMax = Math.max(wMax, textW(ctx, n));
     /* On a phone the gutter column starts past the plot and the panel ran off the glass -
@@ -1772,7 +1772,7 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       const ly0 = snapPx(pane.y + 1);
       ctx.fillRect(snapPx(lx - 5), ly0, snapPx(Math.ceil(wMax) + 32), snapPx(pane.y + pane.h - 1) - ly0);
     }
-    ctx.font = `${PANE_FONT}px ${PALETTE.ui}`;
+    ctx.font = `500 ${crispFont(PANE_FONT, pdpr)}px ${PALETTE.ui}`;
     ctx.textAlign = 'left';
     // the X, seated on the first line ahead of the first name
     const xx = lx + 3;
