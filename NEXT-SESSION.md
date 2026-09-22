@@ -1,8 +1,29 @@
-# liquiditycharts.xyz - where things stand, 2026-09-21 (21z: TEXT RUN crisp+bold + icon set Regular + Bing killed for good - v1.4.5, LIVE, pushed d0a1a07)
+# liquiditycharts.xyz - where things stand, 2026-09-23 (21z.2: the alert + survives the walk to the axis - LIVE d4e3e80; 21z text run + icons + v1.4.5)
 
 Owner: "bing opens when i open the app" + "texts inconsistent, blurry, too thin - use bold on some
 texts and icons, clean crisp native style, same for cpr and all texts, make them fit the icons".
 Both shipped, deployed, verified.
+
+# 21z.2 - the alert + survives the walk to the axis (d4e3e80, LIVE)
+- Owner could never reach the + on the crosshair's price tag: the readout drew only while the hand
+  was over the candles and died a few pixels before the axis. draw() now splits onBars/onStrip -
+  rule + tag + + ride the whole price strip (to plotW + axisWidth()); the snapped vertical line and
+  the time chip stay candle-only. Pointer-move/down and the + hit test use the same bound, so the +
+  is clickable parked on the axis; the click lands a silent alert at the tag price.
+- Deployed app.js?v=20260921a. Verify tools/_plus21z.mjs (walk + tag-in-every-frame + click ->
+  alerts 0->1, 0 errors; the + centre is plotW+13, hit box +-4/+6) and verify-crosshair 7/7 via
+  URL=https://app.liquiditycharts.xyz/chart.html?static=25 (the gate needs a server; override URL).
+- MID-SESSION CLOBBER: the squawk session's own redeploy restored their stale app.js on prod
+  (their clone lacks the fix) - caught by the served-md5 check (0 onStrip hits, md5 mismatch);
+  re-scp + re-probe PASS. After any deploy race, md5 prod vs local before trusting the deploy.
+- chart.html DRIFT RESOLVED: the squawk session's 8e0b345 committed the stamps this tree carried
+  (incl. app.js?v=20260921a); fc local==prod. My push raced their 9 commits -> d4e3e80 was assembled
+  with plumbing (temp GIT_INDEX_FILE, read-tree their tip, update-index, commit-tree, push SHA:main);
+  local main reset --mixed onto it, dirty carry-overs (aggBook.ts BAND, panel.css<CR> deletion)
+  intact. GOTCHAS: worktree add fails here ("Could not reset index file"); clone checkout fails on
+  the tracked web/panel.css<CR> (Windows "invalid path"); pushes need GIT_SSH_COMMAND with the
+  deploy key (IdentitiesOnly).
+
 
 # 21z - what changed, where
 - BING ROOT CAUSE (the last one): v1.4.0 killed the Fallback that Process.Start'ed the default
