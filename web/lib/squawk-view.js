@@ -41,12 +41,17 @@ const write = (key, value) => {
 };
 
 const saved = read(K, {});
+/* ARMED IS A SESSION STATE, and keeping it in localStorage was the lie that made the box feel
+ * broken: the browser takes audio permission back on every visit, so a persisted "on" produced
+ * a box that claimed to be on and said nothing. Now the truth is structural - a visit starts
+ * OFF, one press turns the voice on for that visit, Replay always works because a press IS the
+ * gesture the browser requires. Only volume and the first-run intro persist. */
 const s = {
-  armed: !!saved.armed,
+  armed: false,
   volume: typeof saved.volume === 'number' ? saved.volume : 0.9,
   introDone: !!saved.introDone,
 };
-const save = () => write(K, { armed: s.armed, volume: s.volume, introDone: s.introDone });
+const save = () => write(K, { volume: s.volume, introDone: s.introDone });
 
 /* ------------------------------------------------------------------ state */
 const items = new Map(); /* id -> item */
@@ -241,23 +246,40 @@ export function setArmed(on) {
 
 export function getVolume() { return s.volume; }
 
-/* REPLAY: say the most recent headline again - next in line, or immediately if the voice is
- * idle. It is the cheapest button in the box: the WAV already exists on the server and is
- * already decoded in this tab, so this is a queue hop, not a synthesis. Needs the armed
- * context, because a disarmed box has no AudioContext to speak through. */
+/* REPLAY, rewritten around the one rule the browser gives us: a press is a gesture, and a
+ * gesture is all it takes to let a page speak. So Replay unlocks the audio itself and plays
+ * the most recent headline DIRECTLY - it works with the voice on, and it works with the voice
+ * off, and it never depends on the queue. While it talks, the queue holds; when it ends, the
+ * desk carries on exactly where it was. */
 export function replayLast() {
-  if (!s.armed || !order.length) return false;
+  unlockAudio();
+  if (!ctx) return false;
+  let target = null;
   for (let i = order.length - 1; i >= 0; i--) {
     const it = items.get(order[i]);
-    if (!it || it.playing || it.state === 'failed') continue;
-    const qi = queue.indexOf(it.id);
-    if (qi >= 0) queue.splice(qi, 1);
-    queue.unshift(it.id);
-    pump();
-    emitChange();
-    return true;
+    if (it && !it.playing && it.state !== 'failed') { target = it; break; }
   }
-  return false;
+  if (!target) return false;
+  return decode(target).then((buf) => {
+    playing = true;
+    target.playing = true;
+    emitChange();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(gain);
+    src.onended = () => {
+      target.playing = false;
+      target.spoken = true;
+      playing = false;
+      emitChange();
+      if (s.armed) setTimeout(pump, GAP_MS);
+    };
+    src.start();
+    return true;
+  }).catch(() => {
+    playing = false;
+    return false;
+  });
 }
 
 export function setVolume(v) {
@@ -359,15 +381,17 @@ export function openSquawkWindow() {
 
   function render() {
     const speaking = order.some((id) => items.get(id)?.playing);
-    pill.textContent = !s.armed ? 'VOICE OFF' : speaking ? 'SPEAKING' : 'VOICE ON';
+    pill.textContent = speaking ? 'SPEAKING' : s.armed ? 'VOICE ON' : 'VOICE OFF';
     pill.classList.toggle('on', s.armed);
     pill.classList.toggle('live', speaking);
     arm.textContent = s.armed ? 'Turn voice off' : 'Turn voice on';
     arm.classList.toggle('on', s.armed);
-    rep.disabled = !s.armed || !order.length;
-    rep.title = s.armed ? 'Say the most recent headline again' : 'Turn the voice on first';
+    rep.disabled = !order.length;
+    rep.title = s.armed
+      ? 'Say the most recent headline again'
+      : 'Say the most recent headline once - the voice itself stays off';
     status.textContent = !s.armed
-      ? 'Headlines will not be read aloud until you turn the voice on.'
+      ? 'Voice is off. Replay still works. Turn the voice on to hear headlines as they land.'
       : speaking || queue.length
         ? 'Reading the wires. New headlines are read as they land.'
         : 'Voice is on. The next headline gets read the moment it lands.';
