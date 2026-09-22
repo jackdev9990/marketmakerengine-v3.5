@@ -111,7 +111,7 @@ button.sb,
 .nw-srcbtn,
 .fl-step,
 .fl-chip,
-.up-pill {
+.up-card {
   transition: background-color var(--t-tap) var(--ease), border-color var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
 
@@ -369,7 +369,7 @@ button.sb:active,
 .nw-srcbtn:active,
 .fl-step:active,
 .fl-chip:active,
-.up-pill:active {
+.up-card:active {
   transform: none;
   box-shadow: none;
   background: var(--c-press);
@@ -477,10 +477,10 @@ button.sb:active,
 .fl-step[hidden],
 .fl-chip[hidden] { display: none; }
 
-/* The capsule, kept for the one thing it is right for: a TAG, which labels rather than acts. */
+/* The capsule, kept for the one thing it is right for: a TAG, which labels rather than acts.
+   (The update notice left this list when it stopped being a capsule and became a card.) */
 .nw-pill,
-.nw-symchip,
-.up-pill { border-radius: var(--r-tag); }
+.nw-symchip { border-radius: var(--r-tag); }
 
 /* =============================================================== the field, for TEXT
  *
@@ -604,7 +604,7 @@ input[type='search']::-webkit-search-decoration { -webkit-appearance: none; disp
   .ctl, .btn, .chip, .tab, .tfq, .navbtn, .sb-btn, button.sb, .win-btn, .dw-btn, .ot-btn,
   .rb-btn, .th-preset, .newtab-view, .toggles button, .ip-pill, .cp-btn,
   .pp-btn, .pp-ibtn, .pp-addbtn, .pp-spinbtn, .nw-chip, .nw-segbtn, .nw-srcbtn, .fl-step,
-  .fl-chip, .up-pill,
+  .fl-chip, .up-card,
   .fld-input, .fld-pick, input.txt, .search, .set-search, .im-search, .wl-search,
   .toolfly-search, .al-input, .nw-searchwrap, .aw-searchwrap { transition: none; }
 }

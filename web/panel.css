@@ -58,23 +58,51 @@ body.shell > .statusbar { flex: 0 0 auto; }
 /* While a TAB is carried the frames also give up the pointer, so the drag falls through to the
    cells. Separate class: divider drags and tab drags start and end in different places. */
 .sh-grid.tabdrag .sh-frame { pointer-events: none; }
-/* The update pill: one quiet capsule above the status bar. It appears only when the build under
-   this tab has moved on, and clicking it is the only thing it does. */
-.up-pill {
+/* The update card: a small notice above the status bar, not a capsule. A pill that says "reload"
+   is a cookie banner; this carries a title, a reason and two verbs, the way a desk gets told.
+   Appears only when the build under this tab has moved on. */
+.up-card {
   position: fixed;
   right: 14px;
   bottom: 34px;
   z-index: 80;
-  padding: 7px 14px;
+  width: 268px;
+  padding: 12px 14px;
   border: 1px solid var(--line-2);
-  border-radius: 999px;
+  border-radius: var(--r);
   background: var(--panel-2);
   color: var(--ink);
   font: var(--t-sm) var(--ui);
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+  /* the shared floating-surface elevation, from the token - the one thing the old pill had
+     that this keeps */
+  box-shadow: var(--elev-pop);
+  animation: up-card-in var(--t-tap) var(--ease);
 }
-.up-pill:hover { border-color: var(--ink-faint); }
+@keyframes up-card-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.up-card-title {
+  font-weight: var(--w-semi);
+  margin-bottom: 2px;
+}
+.up-card-body {
+  color: var(--ink-dim);
+  line-height: var(--lh-ui);
+  margin-bottom: 10px;
+}
+.up-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.up-card-actions .ctl { height: 28px; padding: 0 10px; }
+.up-card-actions .btn.primary { height: 28px; padding: 0 12px; }
+@media (max-width: 380px) {
+  .up-card { left: 14px; right: 14px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .up-card { animation: none; }
+}
 /* The drop hint: which half of which pane the drop would become. A wash and a line, in the
    product's own focus colour - the zone is a statement, not a decoration. */
 .sh-drop {

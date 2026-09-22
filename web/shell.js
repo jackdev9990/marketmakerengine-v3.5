@@ -693,9 +693,24 @@ addEventListener('message', (e) => {
       if (!boot) return;
       if (bootSeen == null) { bootSeen = boot; return; }
       if (boot !== bootSeen && !pill) {
-        pill = el('button', 'up-pill', 'Updated - reload');
-        pill.title = 'The site was updated behind this tab. Reload to get the new build.';
-        pill.addEventListener('click', () => location.reload());
+        /* The update CARD, not a capsule: a pill that says "reload" is a cookie banner. Title,
+           the one-line reason, and two verbs - reload now, or later, and later is respected:
+           the card only ever shows once per build. */
+        pill = el('div', 'up-card');
+        const title = el('div', 'up-card-title', 'Site updated');
+        const bodyEl = el('div', 'up-card-body', 'A new build shipped behind this tab. Reload to move onto it.');
+        const actions = el('div', 'up-card-actions');
+        const later = el('button', 'ctl', 'Later');
+        later.type = 'button';
+        later.addEventListener('click', () => pill.remove());
+        const reload = el('button', 'btn primary', 'Reload now');
+        reload.type = 'button';
+        reload.addEventListener('click', () => location.reload());
+        actions.appendChild(later);
+        actions.appendChild(reload);
+        pill.appendChild(title);
+        pill.appendChild(bodyEl);
+        pill.appendChild(actions);
         document.body.appendChild(pill);
       }
     } catch { /* offline or mid-deploy: try again next round */ }
