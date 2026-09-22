@@ -77,6 +77,8 @@ import { quotes as newsQuotes } from '../news/quotes.js';
 import { mark as newsMark } from '../news/marks.js';
 import { logo as newsLogo, logoSyms } from '../news/logos.js';
 import type { NewsCategory } from '../news/types.js';
+import { startSquawk, subscribeSquawk, recentSquawk, audioFor, squawkStatus, setArmed } from '../news/squawk.js';
+import { piperFile } from '../news/piper.js';
 
 /* One id per process: see /api/version. Every deploy restarts the service, so a change in
    this value is the signal that the build underneath a long-lived tab has moved on. */
@@ -1746,6 +1748,64 @@ const server = createServer((req, res) => {
       return;
     }
 
+    /* ------------------------------------------------------------ squawk
+     *
+     * The same wire with a voice. The stream carries TEXT to every browser - the ticker is free;
+     * the ?armed flag is a browser saying "I will play audio", and the count of armed browsers is
+     * what decides whether the server spends CPU synthesizing at all. One connection each, no
+     * per-listener state, the same shape as /api/news above.
+     */
+    if (url.pathname === '/api/news/squawk') {
+      const armed = url.searchParams.get('armed') === '1';
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      res.write('retry: 3000\n\n');
+      if (armed) setArmed(1);
+      res.write(`event: status\ndata: ${JSON.stringify(squawkStatus())}\n\n`);
+      const seed = recentSquawk(40);
+      if (seed.length) res.write(`data: ${JSON.stringify(seed)}\n\n`);
+      const offSq = subscribeSquawk((evt) => {
+        res.write(`data: ${JSON.stringify(evt)}\n\n`);
+      });
+      const keepSq = setInterval(() => res.write(': ping\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(keepSq);
+        offSq();
+        if (armed) setArmed(-1);
+      });
+      return;
+    }
+
+    /* The WAV for one squawk item, synthesized on demand when the item landed while nobody was
+     * armed. Cached on disk by the text hash, so every listener after the first costs one file
+     * read. Immutable by hash - a week of cache-control is an honest number here. */
+    if (url.pathname.startsWith('/api/news/squawk/audio/')) {
+      const id = url.pathname.slice('/api/news/squawk/audio/'.length);
+      if (!/^[A-Za-z0-9_.:-]{6,80}$/.test(id)) return json(400, { error: 'bad squawk id' });
+      return void audioFor(id)
+        .then((a) => {
+          if (!a) return json(404, { error: 'no such squawk item' });
+          const bytes = piperFile(a.hash);
+          if (!bytes) return json(503, { error: 'voice unavailable' });
+          res.writeHead(200, {
+            'content-type': 'audio/wav',
+            'content-length': bytes.length,
+            'cache-control': 'public, max-age=604800',
+          });
+          res.end(bytes);
+          return undefined;
+        })
+        .catch((e) => json(502, { error: String(e) }));
+    }
+
+    /* What the lane knows about itself: Piper health, ring depth, synthesis timings. */
+    if (url.pathname === '/api/news/squawk/status') {
+      return json(200, squawkStatus());
+    }
+
     /* The Hyperliquid liquidation map.
      *
      * Served from the in-process cache the poller fills. It is a CACHE, so a miss is normal on a
@@ -2588,6 +2648,9 @@ server.listen(PORT, () => {
    * journal was doubled in the first place. The reader refuses a repeated id (see history() in
    * news/store.ts), so nothing reaches a browser twice either way. */
   if (UPSTREAM) step('startNews', () => startNews());
+  /* The squawk subscribes to the same poller, started beside it so the lane is never a headline
+     behind the feed - and it costs nothing while no browser is armed. */
+  if (UPSTREAM) step('startSquawk', () => startSquawk());
   /* Pull the venue's instrument table once at boot, so the first chart of the session already
      knows what one tick is on its symbol rather than assuming a tenth of a dollar. */
   if (UPSTREAM) step('warmInstrumentTicks', () => warmInstrumentTicks());

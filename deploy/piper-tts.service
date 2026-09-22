@@ -1,0 +1,22 @@
+# Piper TTS for the squawk: the model holds itself warm in this process, loopback only.
+# One voice, loaded once at boot - a headline costs a synthesis pass, not a model load.
+# See src/news/piper.ts for the client, src/news/squawk.ts for the lane.
+#
+# Nice + two ONNX threads ON PURPOSE: this box also serves the charts, and it runs near
+# saturation. A synthesis that queues behind the chart server for half a second is invisible;
+# two syntheses fighting the recorder for every core are audio jitter and dropped bars.
+[Unit]
+Description=Piper TTS server (squawk voice)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/piper/venv/bin/python3 -m piper.http_server --host 127.0.0.1 --port 5000 --data-dir /opt/piper/voices --model en_US-norman-medium
+Restart=always
+RestartSec=3
+Nice=10
+Environment=OMP_NUM_THREADS=2
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,79 @@
+/* SQUAWK: the desk window. Flat, hairlines, one teal accent when armed - the same language as
+   the feed it listens to. See web/lib/squawk-view.js for the engine. */
+.sq-winbody {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+
+.sq-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sq-arm.on {
+  color: var(--buy-hi);
+  border-color: var(--buy-hi);
+}
+
+.sq-vol {
+  flex: 0 0 90px;
+  accent-color: var(--buy-hi);
+}
+
+.sq-status {
+  margin-left: auto;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  text-align: right;
+  letter-spacing: var(--tr-tight);
+}
+
+.sq-note {
+  padding: 6px 12px;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--line);
+}
+
+.sq-list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.sq-row {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sq-row.playing {
+  box-shadow: inset 2px 0 0 var(--buy-hi);
+  background: var(--panel-2);
+}
+
+.sq-rowtop {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.sq-time,
+.sq-state {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-row.playing .sq-state {
+  color: var(--buy-hi);
+}
+
+.sq-title {
+  font-size: var(--t-md);
+  color: var(--ink);
+}
