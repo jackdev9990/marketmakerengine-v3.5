@@ -102,7 +102,10 @@ async function decode(item) {
 async function pump() {
   if (!s.armed || playing || !ctx || !queue.length) return;
   const item = items.get(queue[0]);
-  if (!item || item.state !== 'ready') return; /* its audio event re-kicks the pump */
+  /* pending is FINE here: the audio route synthesizes on demand, so the client never has to
+     trust the server's eager path to have run - a headline that landed while this tab was
+     suspended still gets a voice the moment the queue reaches it. Only a proven failure skips. */
+  if (!item || item.state === 'failed') return;
   playing = true;
   queue.shift();
   try {
@@ -159,6 +162,9 @@ function ensureStream() {
     try { data = JSON.parse(m.data); } catch { return; }
     if (Array.isArray(data)) {
       for (const it of data) addKnown(it);
+      /* A reconnect IS a resume: whatever landed while this tab was suspended arrives as seed.
+         The freshest of it still deserves a voice - only the actual backlog stays silent. */
+      catchUp();
       return;
     }
     if (!data || typeof data !== 'object') return;
@@ -170,6 +176,7 @@ function ensureStream() {
       pump();
     }
   };
+  es.onopen = () => { catchUp(); pump(); };
   /* EventSource reconnects itself, and the URL already carries the current armed flag. */
 }
 
@@ -183,9 +190,29 @@ function addLive(it) {
   if (!it || !it.id || items.has(it.id)) return;
   remember(it);
   /* Only LIVE items queue. The seed fills the log with what the desk already heard before this
-     page existed - speaking it would be the exact thing a squawk must never do. */
+     page existed - speaking it would be the exact thing a squawk must never do. catchUp() is the
+     narrow exception: brand-new items met on a reconnect. */
   if (s.armed) enqueue(it);
   emitChange();
+}
+
+/* THE RESUME RULE. A phone that slept through a headline should not be lied to about it - but an
+   hour of backlog read aloud is its own failure. So a reconnect speaks only what is genuinely
+   fresh: seen by the server within the last 90 seconds. Everything older stays a row. */
+const CATCHUP_MS = 90_000;
+
+function catchUp() {
+  if (!s.armed) return;
+  const now = Date.now();
+  const fresh = [];
+  for (const id of order) {
+    const it = items.get(id);
+    if (it && !it.spoken && !it.playing && !queue.includes(id) && now - (it.seen ?? it.ts) < CATCHUP_MS) {
+      fresh.push(it);
+    }
+  }
+  for (const it of fresh) enqueue(it);
+  if (fresh.length) pump();
 }
 
 function remember(it) {
@@ -345,6 +372,18 @@ export function openSquawkWindow() {
 /* The stream runs from the moment the news view loads, armed or not: text is free, and a window
    opened later already has the log. */
 ensureStream();
+
+/* iOS stops the clock on a backgrounded tab: the audio context suspends and the stream dies.
+   Coming back to the tab is a resume - wake the context, let EventSource reconnect, and speak
+   anything the resume caught. Browser-only: anything evaluating this module outside a page
+   (a gate, a server-side import) gets the module, not a ReferenceError. */
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (ctx && ctx.state === 'suspended') void ctx.resume().then(() => pump()).catch(() => {});
+    pump();
+  });
+}
 
 /* --------------------------------------------------------------- desk settings
  *
