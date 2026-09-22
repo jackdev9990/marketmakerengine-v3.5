@@ -35,7 +35,7 @@ const VIEW_MODULE = {
   wallet: () => import('./wallet-view.js?v=20260907m'),
   book: () => import('./book-view.js'),
   watchlist: () => import('./watchlist-view.js?v=20260907al'),
-  news: () => import('./news-view.js?v=20260923c'),
+  news: () => import('./news-view.js?v=20260923e'),
 };
 /* What each one is closed with. hideNewTab has to close whatever is open without importing
    anything to find out - a view that was never opened has nothing to close, and importing it in

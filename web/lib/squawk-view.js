@@ -49,9 +49,8 @@ const saved = read(K, {});
 const s = {
   armed: false,
   volume: typeof saved.volume === 'number' ? saved.volume : 0.9,
-  introDone: !!saved.introDone,
 };
-const save = () => write(K, { volume: s.volume, introDone: s.introDone });
+const save = () => write(K, { volume: s.volume });
 
 /* ------------------------------------------------------------------ state */
 const items = new Map(); /* id -> item */
@@ -289,6 +288,21 @@ export function setVolume(v) {
   emitChange();
 }
 
+/* THE TOOLBAR BUTTON. One job, one job only: open the desk. Start, stop, replay and settings
+ * live IN the desk where they can be seen and pressed - nothing about the squawk is ever
+ * hidden behind a hover, a right-click or a toggle. The dot is the only state it shows. */
+export function squawkButton(cls) {
+  const b = el('button', cls || 'ctl');
+  b.type = 'button';
+  const dot = el('span', 'sq-dot');
+  b.appendChild(dot);
+  b.appendChild(el('span', null, 'Squawk'));
+  b.title = 'Open the squawk desk';
+  b.addEventListener('click', () => openSquawkWindow());
+  onChange(() => { dot.classList.toggle('on', s.armed); });
+  return b;
+}
+
 /* ------------------------------------------------------------------ the desk window */
 const SQ_WIN_ID = 'squawk';
 
@@ -296,9 +310,8 @@ export function openSquawkWindow() {
   if (isOpen(SQ_WIN_ID)) { focusWindow(SQ_WIN_ID); return; }
   const body = el('div', 'sq-winbody');
 
-  /* THREE CALM ROWS, and nothing that can overflow: the state in words, the two verbs, the
-     volume. A phone 340 pixels wide renders this exactly like a wide monitor, because every row
-     is built to be its own line - nothing here wraps, squeezes or fights for space. */
+  /* The head of the desk: state pill + one-line status, then ONE WIDE VERB that says what it
+     does in the words a person would use, flanked by the two quiet tools. */
   const stateRow = el('div', 'sq-staterow');
   const pill = el('span', 'sq-pill', 'VOICE OFF');
   const status = el('div', 'sq-status');
@@ -306,7 +319,7 @@ export function openSquawkWindow() {
   const actions = el('div', 'sq-actions');
   const arm = el('button', 'ctl sq-arm');
   arm.type = 'button';
-  const rep = el('button', 'ctl sq-replay', 'Replay last');
+  const rep = el('button', 'ctl sq-replay', 'Replay last headline');
   rep.type = 'button';
   rep.title = 'Say the most recent headline again';
   rep.addEventListener('click', () => replayLast());
@@ -352,9 +365,6 @@ export function openSquawkWindow() {
   const list = el('div', 'sq-list');
   const stack = el('div', 'sq-stack');
   list.appendChild(stack);
-  body.appendChild(stateRow);
-  body.appendChild(actions);
-  body.appendChild(volRow);
   body.appendChild(now);
   body.appendChild(panel);
   body.appendChild(note);
@@ -540,7 +550,7 @@ function paintSettings() {
     String(settings.lengthScale),
     (v) => saveSettings({ lengthScale: Number(v) }),
   )));
-  const test = el('button', 'ctl sq-test', 'Speak a test line');
+    const test = el('button', 'ctl sq-test', 'Speak a test line');
   test.type = 'button';
   test.addEventListener('click', async () => {
     test.disabled = true;
@@ -558,20 +568,8 @@ function paintSettings() {
   )));
   p.appendChild(el('div', 'sq-pnote',
     'Voice and speed apply from the next headline. The voice is shared by every desk and survives '
-    + 'deploys. Closing this window never stops the voice - only the Squawk toggle does.'));
+    + 'deploys. Closing this window never stops the voice - only Stop the voice does.'));
   p.scrollTop = keep;
-}
-
-/* Arm + first-run intro: the desk window opens ONCE, the first time this browser arms. After
-   that arming is silent and the desk is opened by right-clicking the toolbar button - a reader
-   who toggles the voice should not have a window flung at him every time. */
-export function armWithIntro() {
-  setArmed(true);
-  if (!s.introDone) {
-    s.introDone = true;
-    save();
-    openSquawkWindow();
-  }
 }
 
 

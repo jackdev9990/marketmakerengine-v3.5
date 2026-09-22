@@ -219,3 +219,15 @@
 
 .sq-test { justify-self: end; }
 
+/* the toolbar button's state dot */
+.sq-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  display: inline-block;
+  margin-right: 6px;
+  flex: 0 0 auto;
+}
+.sq-dot.on { background: var(--buy-hi); }
+

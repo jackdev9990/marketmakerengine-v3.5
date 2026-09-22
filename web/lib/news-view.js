@@ -327,29 +327,10 @@ export function renderNews(host, handlers = {}) {
   });
   tools.appendChild(dayBtn);
 
-/* THE SQUAWK TOGGLE. Arm and disarm only - the DESK is a separate surface (right-click opens
-   it), because a reader who toggles the voice off and on should not have a window flung at him.
-   The label says which state it is in because a muted-by-default feature must be findable. */
-  const sqBtn = el('button', 'ctl nw-tool');
-  sqBtn.type = 'button';
-  sqBtn.title = 'Squawk: read new headlines aloud (right-click opens the desk)';
-  const sqLabel = el('span', 'nw-toolcount', s_label());
-  function s_label() { return squawk.isArmed() ? 'Squawk on' : 'Squawk'; }
-  sqBtn.addEventListener('click', () => {
-    /* EVERY press lands you in the desk: arm first if the box is off, then open - a control
-       that sometimes opens its own window and sometimes silently does nothing is the bug this
-       button shipped with once, and the reason the test button was "missing". */
-    if (!squawk.isArmed()) squawk.armWithIntro();
-    else squawk.openSquawkWindow();
-    sqLabel.textContent = s_label();
-  });
-  sqBtn.addEventListener('contextmenu', (ev) => {
-    ev.preventDefault();
-    squawk.openSquawkWindow();
-  });
-  squawk.onChange(() => { sqLabel.textContent = s_label(); });
-  sqBtn.appendChild(sqLabel);
-  tools.appendChild(sqBtn);
+/* THE SQUAWK BUTTON. One job: open the desk. Start, stop, replay and settings live in the
+   desk where they can be seen and pressed - nothing about the squawk hides behind a hover,
+   a right-click or a toggle. The dot answers "is the voice on" at a glance. */
+  tools.appendChild(squawk.squawkButton('ctl nw-tool'));
 
   const gearBtn = el('button', 'ctl nw-tool');
   gearBtn.type = 'button';
