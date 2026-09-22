@@ -34,7 +34,7 @@ import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
 import { openDayPicker } from './day-picker.js';
-import * as squawk from './squawk-view.js?v=20260923b';
+import * as squawk from './squawk-view.js?v=20260923c';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -336,8 +336,11 @@ export function renderNews(host, handlers = {}) {
   const sqLabel = el('span', 'nw-toolcount', s_label());
   function s_label() { return squawk.isArmed() ? 'Squawk on' : 'Squawk'; }
   sqBtn.addEventListener('click', () => {
-    if (squawk.isArmed()) squawk.setArmed(false);
-    else squawk.armWithIntro();
+    /* EVERY press lands you in the desk: arm first if the box is off, then open - a control
+       that sometimes opens its own window and sometimes silently does nothing is the bug this
+       button shipped with once, and the reason the test button was "missing". */
+    if (!squawk.isArmed()) squawk.armWithIntro();
+    else squawk.openSquawkWindow();
     sqLabel.textContent = s_label();
   });
   sqBtn.addEventListener('contextmenu', (ev) => {

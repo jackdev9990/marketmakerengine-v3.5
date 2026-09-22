@@ -1,12 +1,18 @@
 /* SQUAWK: the desk window. Flat, hairlines, one teal accent when armed - the same language as
    the feed it listens to. See web/lib/squawk-view.js for the engine. */
 .sq-winbody {
-  position: absolute;
-  inset: 0;
   display: flex;
   flex-direction: column;
   background: var(--panel);
 }
+
+/* The desk is the box; the log scrolls inside itself, so the frame's own scrolling is turned
+   off rather than left to fight it. The wrapper must be POSITIONED and sized by the frame:
+   left absolute-free, it once escaped to the whole window node and drew its first row over the
+   title bar - where it quietly ate the close button's clicks. Mirror of .news-win in news.css,
+   which exists because the news feed made the identical escape first. */
+.win.squawk-win .win-body { overflow: hidden; }
+.win.squawk-win .sq-winbody { position: relative; height: 100%; min-height: 0; }
 
 /* Row 1: the state, in words. Row 2: the two verbs. Row 3: volume. Each row is its own line, so
    nothing can overflow at any width - a 340px phone sheet renders this identically to a wide

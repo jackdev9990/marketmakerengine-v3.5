@@ -250,8 +250,31 @@ export function startSquawk(): void {
   if (started) return;
   started = true;
   loadConfig();
+  rebuildFromArchive();
   subscribeNews((batch) => {
     for (const n of batch) handle(n);
   });
+}
+
+/* A RESTART WIPES THE RING, and with it the Replay button - a desk freshly deployed could not
+ * say the last headline again, which is exactly when somebody presses it. The day files are
+ * the archive the feed already keeps, so the ring is rebuilt from today and yesterday: rows
+ * come back as text (nothing old is spoken), Replay synthesizes on demand, and catch-up on a
+ * client reconnect still speaks only what is under 90 seconds old. */
+function rebuildFromArchive(): void {
+  const dir = join('data', 'news');
+  const items: NewsItem[] = [];
+  for (const offset of [0, 86_400_000]) {
+    const file = join(dir, `${new Date(Date.now() - offset).toISOString().slice(0, 10)}.ndjson`);
+    try {
+      if (!existsSync(file)) continue;
+      for (const line of readFileSync(file, 'utf8').split('\n')) {
+        if (!line.trim()) continue;
+        try { items.push(JSON.parse(line) as NewsItem); } catch { /* one bad line is not a feed */ }
+      }
+    } catch { /* unreadable day: the live wire carries on without it */ }
+  }
+  items.sort((a, b) => a.ts - b.ts);
+  for (const n of items.slice(-60)) handle(n);
 }
 
