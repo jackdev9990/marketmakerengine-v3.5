@@ -8,30 +8,48 @@
   background: var(--panel);
 }
 
-.sq-head {
+/* Row 1: the state, in words. Row 2: the two verbs. Row 3: volume. Each row is its own line, so
+   nothing can overflow at any width - a 340px phone sheet renders this identically to a wide
+   monitor, which is the whole trick. */
+.sq-staterow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 0;
+}
+
+.sq-actions {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 0;
+}
+
+.sq-actions .sq-replay,
+.sq-actions .sq-gear {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 12px;
+}
+
+.sq-volrow {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px 14px 12px;
   border-bottom: 1px solid var(--line);
 }
 
-.sq-arm.on {
-  color: var(--buy-hi);
-  border-color: var(--buy-hi);
-}
-
-.sq-vol {
-  flex: 0 0 90px;
-  accent-color: var(--buy-hi);
-}
-
-.sq-status {
-  margin-left: auto;
+.sq-vollabel {
   font-size: var(--t-xs);
   color: var(--ink-faint);
+}
+
+.sq-volval {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
   text-align: right;
-  letter-spacing: var(--tr-tight);
 }
 
 .sq-note {
@@ -96,7 +114,36 @@
 
 .sq-pill.live {
   background: var(--buy-hi);
+  border-color: var(--buy-hi);
   color: var(--panel);
+}
+
+/* The hero verb: one wide button that says what it does in plain words, filled with the desk
+   green while the voice is on. */
+.sq-arm {
+  flex: 1 1 auto;
+  height: 40px;
+  border-radius: var(--r);
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
+}
+
+.sq-arm.on {
+  color: var(--panel);
+  background: var(--buy-hi);
+  border-color: var(--buy-hi);
+}
+
+.sq-vol {
+  flex: 1 1 auto;
+  accent-color: var(--buy-hi);
+}
+
+.sq-status {
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  line-height: 1.5;
+  min-width: 0;
 }
 
 /* now-playing strip: exists only while it is true */

@@ -274,11 +274,28 @@ export function openSquawkWindow() {
   if (isOpen(SQ_WIN_ID)) { focusWindow(SQ_WIN_ID); return; }
   const body = el('div', 'sq-winbody');
 
-  /* HEAD: the state pill, the arm, the quick volume, the settings door. */
-  const head = el('div', 'sq-head');
-  const pill = el('span', 'sq-pill', 'OFF');
+  /* THREE CALM ROWS, and nothing that can overflow: the state in words, the two verbs, the
+     volume. A phone 340 pixels wide renders this exactly like a wide monitor, because every row
+     is built to be its own line - nothing here wraps, squeezes or fights for space. */
+  const stateRow = el('div', 'sq-staterow');
+  const pill = el('span', 'sq-pill', 'VOICE OFF');
+  const status = el('div', 'sq-status');
+
+  const actions = el('div', 'sq-actions');
   const arm = el('button', 'ctl sq-arm');
   arm.type = 'button';
+  const rep = el('button', 'ctl sq-replay', 'Replay last');
+  rep.type = 'button';
+  rep.title = 'Say the most recent headline again';
+  rep.addEventListener('click', () => replayLast());
+  const gear = el('button', 'ctl sq-gear', 'Settings');
+  gear.type = 'button';
+  actions.appendChild(arm);
+  actions.appendChild(rep);
+  actions.appendChild(gear);
+
+  const volRow = el('div', 'sq-volrow');
+  const volLabel = el('span', 'sq-vollabel', 'Volume');
   const vol = el('input', 'sq-vol');
   vol.type = 'range';
   vol.min = '0';
@@ -286,20 +303,20 @@ export function openSquawkWindow() {
   vol.step = '0.05';
   vol.value = String(s.volume);
   vol.setAttribute('aria-label', 'Squawk volume');
-  vol.addEventListener('input', () => setVolume(vol.value));
-  const gear = el('button', 'ctl sq-gear', 'Settings');
-  gear.type = 'button';
-  const rep = el('button', 'ctl sq-replay', 'Replay');
-  rep.type = 'button';
-  rep.title = 'Say the most recent headline again';
-  rep.addEventListener('click', () => replayLast());
-  const status = el('div', 'sq-status');
-  head.appendChild(pill);
-  head.appendChild(arm);
-  head.appendChild(rep);
-  head.appendChild(vol);
-  head.appendChild(gear);
-  head.appendChild(status);
+  vol.addEventListener('input', () => {
+    setVolume(vol.value);
+    volVal.textContent = `${Math.round(s.volume * 100)}%`;
+  });
+  const volVal = el('span', 'sq-volval', `${Math.round(s.volume * 100)}%`);
+  volRow.appendChild(volLabel);
+  volRow.appendChild(vol);
+  volRow.appendChild(volVal);
+
+  stateRow.appendChild(pill);
+  stateRow.appendChild(status);
+  body.appendChild(stateRow);
+  body.appendChild(actions);
+  body.appendChild(volRow);
 
   /* NOW: what the voice is saying this second. Hidden the rest of the time - a strip that is
      always there is noise, and this one only exists while it is true. */
@@ -313,7 +330,9 @@ export function openSquawkWindow() {
   const list = el('div', 'sq-list');
   const stack = el('div', 'sq-stack');
   list.appendChild(stack);
-  body.appendChild(head);
+  body.appendChild(stateRow);
+  body.appendChild(actions);
+  body.appendChild(volRow);
   body.appendChild(now);
   body.appendChild(panel);
   body.appendChild(note);
@@ -323,8 +342,8 @@ export function openSquawkWindow() {
     id: SQ_WIN_ID,
     title: 'Squawk',
     body,
-    w: 460,
-    h: 580,
+    w: 360,
+    h: 540,
     side: 'right',
     onClose: () => { off(); settingsUi = null; },
   });
@@ -340,20 +359,18 @@ export function openSquawkWindow() {
 
   function render() {
     const speaking = order.some((id) => items.get(id)?.playing);
-    pill.textContent = !s.armed ? 'OFF' : speaking ? 'LIVE' : 'ARMED';
+    pill.textContent = !s.armed ? 'VOICE OFF' : speaking ? 'SPEAKING' : 'VOICE ON';
     pill.classList.toggle('on', s.armed);
-    pill.classList.toggle('live', s.armed && speaking);
-    arm.textContent = s.armed ? 'Armed' : 'Disarmed';
+    pill.classList.toggle('live', speaking);
+    arm.textContent = s.armed ? 'Turn voice off' : 'Turn voice on';
     arm.classList.toggle('on', s.armed);
     rep.disabled = !s.armed || !order.length;
-    rep.title = s.armed
-      ? 'Say the most recent headline again'
-      : 'Arm the squawk first - a disarmed box has no voice';
-    status.textContent = s.armed
-      ? (playing || queue.length || spokenCount
-        ? `${spokenCount} spoken · ${queue.length} queued`
-        : 'armed - waiting for the next headline')
-      : 'disarmed - one press lets the page speak';
+    rep.title = s.armed ? 'Say the most recent headline again' : 'Turn the voice on first';
+    status.textContent = !s.armed
+      ? 'Headlines will not be read aloud until you turn the voice on.'
+      : speaking || queue.length
+        ? 'Reading the wires. New headlines are read as they land.'
+        : 'Voice is on. The next headline gets read the moment it lands.';
     const playingItem = order.map((id) => items.get(id)).find((it) => it && it.playing);
     now.hidden = !playingItem;
     if (playingItem) now.textContent = `speaking - ${playingItem.title}`;
