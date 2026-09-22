@@ -184,10 +184,13 @@ function ensureAudio(item: SquawkItem): void {
     });
 }
 
-/** Arming mid-stream: speak what is already pending, oldest first. */
+/** Arming mid-stream: speak what is pending and genuinely FRESH. The archive rebuild fills the
+ *  ring with the whole day as pending - without this window, one armed browser connecting after
+ *  a deploy would have the box read the entire day aloud, one synthesis at a time. */
 function kick(): void {
+  const fresh = Date.now() - 120_000;
   for (const it of ring) {
-    if (it.state === 'pending') ensureAudio(it);
+    if (it.state === 'pending' && it.seen >= fresh) ensureAudio(it);
   }
 }
 
