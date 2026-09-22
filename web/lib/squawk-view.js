@@ -394,7 +394,7 @@ export function openSquawkWindow() {
     pill.textContent = speaking ? 'SPEAKING' : s.armed ? 'VOICE ON' : 'VOICE OFF';
     pill.classList.toggle('on', s.armed);
     pill.classList.toggle('live', speaking);
-    arm.textContent = s.armed ? 'Turn voice off' : 'Turn voice on';
+    arm.textContent = s.armed ? 'Stop the voice' : 'Start the voice';
     arm.classList.toggle('on', s.armed);
     rep.disabled = !order.length;
     rep.title = s.armed
