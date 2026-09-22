@@ -241,6 +241,25 @@ export function setArmed(on) {
 
 export function getVolume() { return s.volume; }
 
+/* REPLAY: say the most recent headline again - next in line, or immediately if the voice is
+ * idle. It is the cheapest button in the box: the WAV already exists on the server and is
+ * already decoded in this tab, so this is a queue hop, not a synthesis. Needs the armed
+ * context, because a disarmed box has no AudioContext to speak through. */
+export function replayLast() {
+  if (!s.armed || !order.length) return false;
+  for (let i = order.length - 1; i >= 0; i--) {
+    const it = items.get(order[i]);
+    if (!it || it.playing || it.state === 'failed') continue;
+    const qi = queue.indexOf(it.id);
+    if (qi >= 0) queue.splice(qi, 1);
+    queue.unshift(it.id);
+    pump();
+    emitChange();
+    return true;
+  }
+  return false;
+}
+
 export function setVolume(v) {
   s.volume = Math.min(1, Math.max(0, Number(v) || 0));
   save();
@@ -270,9 +289,14 @@ export function openSquawkWindow() {
   vol.addEventListener('input', () => setVolume(vol.value));
   const gear = el('button', 'ctl sq-gear', 'Settings');
   gear.type = 'button';
+  const rep = el('button', 'ctl sq-replay', 'Replay');
+  rep.type = 'button';
+  rep.title = 'Say the most recent headline again';
+  rep.addEventListener('click', () => replayLast());
   const status = el('div', 'sq-status');
   head.appendChild(pill);
   head.appendChild(arm);
+  head.appendChild(rep);
   head.appendChild(vol);
   head.appendChild(gear);
   head.appendChild(status);
@@ -321,6 +345,10 @@ export function openSquawkWindow() {
     pill.classList.toggle('live', s.armed && speaking);
     arm.textContent = s.armed ? 'Armed' : 'Disarmed';
     arm.classList.toggle('on', s.armed);
+    rep.disabled = !s.armed || !order.length;
+    rep.title = s.armed
+      ? 'Say the most recent headline again'
+      : 'Arm the squawk first - a disarmed box has no voice';
     status.textContent = s.armed
       ? (playing || queue.length || spokenCount
         ? `${spokenCount} spoken · ${queue.length} queued`
