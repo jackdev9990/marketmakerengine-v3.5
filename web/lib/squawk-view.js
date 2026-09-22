@@ -41,8 +41,12 @@ const write = (key, value) => {
 };
 
 const saved = read(K, {});
-const s = { armed: !!saved.armed, volume: typeof saved.volume === 'number' ? saved.volume : 0.9 };
-const save = () => write(K, { armed: s.armed, volume: s.volume });
+const s = {
+  armed: !!saved.armed,
+  volume: typeof saved.volume === 'number' ? saved.volume : 0.9,
+  introDone: !!saved.introDone,
+};
+const save = () => write(K, { armed: s.armed, volume: s.volume, introDone: s.introDone });
 
 /* ------------------------------------------------------------------ state */
 const items = new Map(); /* id -> item */
@@ -224,7 +228,9 @@ export function openSquawkWindow() {
   if (isOpen(SQ_WIN_ID)) { focusWindow(SQ_WIN_ID); return; }
   const body = el('div', 'sq-winbody');
 
+  /* HEAD: the state pill, the arm, the quick volume, the settings door. */
   const head = el('div', 'sq-head');
+  const pill = el('span', 'sq-pill', 'OFF');
   const arm = el('button', 'ctl sq-arm');
   arm.type = 'button';
   const vol = el('input', 'sq-vol');
@@ -235,16 +241,30 @@ export function openSquawkWindow() {
   vol.value = String(s.volume);
   vol.setAttribute('aria-label', 'Squawk volume');
   vol.addEventListener('input', () => setVolume(vol.value));
+  const gear = el('button', 'ctl sq-gear', 'Settings');
+  gear.type = 'button';
   const status = el('div', 'sq-status');
+  head.appendChild(pill);
   head.appendChild(arm);
   head.appendChild(vol);
+  head.appendChild(gear);
   head.appendChild(status);
+
+  /* NOW: what the voice is saying this second. Hidden the rest of the time - a strip that is
+     always there is noise, and this one only exists while it is true. */
+  const now = el('div', 'sq-now');
+  now.hidden = true;
+
+  const panel = el('div', 'sq-panel');
+  panel.hidden = true;
 
   const note = el('div', 'sq-note');
   const list = el('div', 'sq-list');
   const stack = el('div', 'sq-stack');
   list.appendChild(stack);
   body.appendChild(head);
+  body.appendChild(now);
+  body.appendChild(panel);
   body.appendChild(note);
   body.appendChild(list);
 
@@ -252,10 +272,10 @@ export function openSquawkWindow() {
     id: SQ_WIN_ID,
     title: 'Squawk',
     body,
-    w: 430,
-    h: 540,
+    w: 460,
+    h: 580,
     side: 'right',
-    onClose: () => off(),
+    onClose: () => { off(); settingsUi = null; },
   });
   rec.node.classList.add('squawk-win');
 
@@ -268,6 +288,10 @@ export function openSquawkWindow() {
   }
 
   function render() {
+    const speaking = order.some((id) => items.get(id)?.playing);
+    pill.textContent = !s.armed ? 'OFF' : speaking ? 'LIVE' : 'ARMED';
+    pill.classList.toggle('on', s.armed);
+    pill.classList.toggle('live', s.armed && speaking);
     arm.textContent = s.armed ? 'Armed' : 'Disarmed';
     arm.classList.toggle('on', s.armed);
     status.textContent = s.armed
@@ -275,8 +299,11 @@ export function openSquawkWindow() {
         ? `${spokenCount} spoken · ${queue.length} queued`
         : 'armed - waiting for the next headline')
       : 'disarmed - one press lets the page speak';
+    const playingItem = order.map((id) => items.get(id)).find((it) => it && it.playing);
+    now.hidden = !playingItem;
+    if (playingItem) now.textContent = `speaking - ${playingItem.title}`;
     note.hidden = !skipped;
-    note.textContent = skipped ? `${skipped} dropped to stay current` : '';
+    note.textContent = skipped ? `${skipped} dropped to stay current · closing this window never stops the voice` : '';
     stack.replaceChildren(
       ...order
         .slice()
@@ -294,12 +321,149 @@ export function openSquawkWindow() {
     );
   }
 
+  /* Settings live in the panel; the panel paints from the server's answer, and every control
+     writes straight back. See settingsUi / paintSettings below - module level, because the
+     helpers and the fetch plumbing have nothing to do with this one window. */
+  gear.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    gear.classList.toggle('open', !panel.hidden);
+    if (!panel.hidden) {
+      settingsUi = { panel };
+      void loadSettings().then(() => { if (settingsUi) paintSettings(); });
+    } else {
+      settingsUi = null;
+    }
+  });
+
   ensureStream();
+  void loadSettings();
   const off = onChange(render);
   render();
 }
 
+
 /* The stream runs from the moment the news view loads, armed or not: text is free, and a window
    opened later already has the log. */
 ensureStream();
+
+/* --------------------------------------------------------------- desk settings
+ *
+ * Voice, speed and the speak filter are the INSTALL's settings - one desk, one voice - so they
+ * live on the server and this panel is a remote control, not a per-browser preference. Volume
+ * stays local: how loud YOUR room is has no business on the server. The controls mirror the
+ * news panel's rows and segments (same shapes, sq- names) so the two settings surfaces read as
+ * one product.
+ */
+let settings = null;
+let settingsUi = null;
+
+const panelRow = (label, node) => {
+  const r = el('div', 'sq-prow');
+  r.appendChild(el('div', 'sq-plabel', label));
+  r.appendChild(node);
+  return r;
+};
+
+const segmented = (options, value, onPick) => {
+  const wrap = el('div', 'sq-seg');
+  for (const [id, label] of options) {
+    const b = el('button', `sq-segbtn${id === value ? ' on' : ''}`, label);
+    b.type = 'button';
+    b.addEventListener('click', () => onPick(id));
+    wrap.appendChild(b);
+  }
+  return wrap;
+};
+
+async function loadSettings() {
+  try {
+    const r = await fetch('/api/news/squawk/settings');
+    if (!r.ok) return;
+    settings = await r.json();
+    if (settingsUi) paintSettings();
+  } catch { /* the panel paints from whatever it last knew */ }
+}
+
+async function saveSettings(patch) {
+  try {
+    const r = await fetch('/api/news/squawk/settings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (!r.ok) return;
+    settings = await r.json();
+    if (settingsUi) paintSettings();
+    emitChange();
+  } catch { /* offline: the panel keeps the last known values */ }
+}
+
+export async function testSpeakLine() {
+  unlockAudio();
+  try {
+    const r = await fetch('/api/news/squawk/test', { method: 'POST' });
+    if (!r.ok) return false;
+    const bytes = await r.arrayBuffer();
+    const buf = await ctx.decodeAudioData(bytes);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(gain);
+    src.start();
+    return true;
+  } catch { return false; }
+}
+
+function paintSettings() {
+  if (!settingsUi || !settings) return;
+  const p = settingsUi.panel;
+  const keep = p.scrollTop;
+  p.textContent = '';
+  const filterKey = settings.cats.length === 0 ? 'all'
+    : settings.cats.length === 2 && settings.cats.includes('macro') && settings.cats.includes('crypto') ? 'macro+crypto'
+      : settings.cats.join(',');
+  p.appendChild(el('div', 'sq-pgroup', 'Voice'));
+  p.appendChild(panelRow('Voice', segmented(
+    [['norman', 'Norman (fast)'], ['ryan', 'Ryan (rich)']],
+    settings.voice,
+    (v) => saveSettings({ voice: v }),
+  )));
+  p.appendChild(panelRow('Speed', segmented(
+    [['1.1', 'Slower'], ['1', 'Normal'], ['0.92', 'Brisk']],
+    String(settings.lengthScale),
+    (v) => saveSettings({ lengthScale: Number(v) }),
+  )));
+  const test = el('button', 'ctl sq-test', 'Speak a test line');
+  test.type = 'button';
+  test.addEventListener('click', async () => {
+    test.disabled = true;
+    test.textContent = 'Synthesizing';
+    const ok = await testSpeakLine();
+    test.textContent = ok ? 'Speak a test line' : 'Voice unavailable';
+    test.disabled = false;
+  });
+  p.appendChild(panelRow('Check it', test));
+  p.appendChild(el('div', 'sq-pgroup', 'What gets spoken'));
+  p.appendChild(panelRow('Categories', segmented(
+    [['all', 'Everything'], ['macro+crypto', 'Macro & crypto'], ['macro', 'Macro'], ['crypto', 'Crypto']],
+    filterKey,
+    (v) => saveSettings({ cats: v === 'all' ? [] : v === 'macro+crypto' ? ['macro', 'crypto'] : [v] }),
+  )));
+  p.appendChild(el('div', 'sq-pnote',
+    'Voice and speed apply from the next headline. The voice is shared by every desk and survives '
+    + 'deploys. Closing this window never stops the voice - only the Squawk toggle does.'));
+  p.scrollTop = keep;
+}
+
+/* Arm + first-run intro: the desk window opens ONCE, the first time this browser arms. After
+   that arming is silent and the desk is opened by right-clicking the toolbar button - a reader
+   who toggles the voice should not have a window flung at him every time. */
+export function armWithIntro() {
+  setArmed(true);
+  if (!s.introDone) {
+    s.introDone = true;
+    save();
+    openSquawkWindow();
+  }
+}
+
 

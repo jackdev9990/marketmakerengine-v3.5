@@ -77,7 +77,7 @@ import { quotes as newsQuotes } from '../news/quotes.js';
 import { mark as newsMark } from '../news/marks.js';
 import { logo as newsLogo, logoSyms } from '../news/logos.js';
 import type { NewsCategory } from '../news/types.js';
-import { startSquawk, subscribeSquawk, recentSquawk, audioFor, squawkStatus, setArmed } from '../news/squawk.js';
+import { startSquawk, subscribeSquawk, recentSquawk, audioFor, squawkStatus, setArmed, squawkSettings, updateSquawkSettings, testSpeak } from '../news/squawk.js';
 import { piperFile } from '../news/piper.js';
 
 /* One id per process: see /api/version. Every deploy restarts the service, so a change in
@@ -1804,6 +1804,52 @@ const server = createServer((req, res) => {
     /* What the lane knows about itself: Piper health, ring depth, synthesis timings. */
     if (url.pathname === '/api/news/squawk/status') {
       return json(200, squawkStatus());
+    }
+
+    /* The desk's settings: voice, speed, speak filter. GET reads, POST writes - validated in
+       squawk.ts, where an unknown voice or an out-of-range speed is REFUSED rather than clamped
+       silently. One desk, one voice: these are the install's settings, not a browser's. */
+    if (url.pathname === '/api/news/squawk/settings') {
+      if (req.method === 'POST') {
+        let body = '';
+        let size = 0;
+        req.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > 4096) {
+            req.destroy();
+            return;
+          }
+          body += chunk;
+        });
+        req.on('end', () => {
+          try {
+            const result = updateSquawkSettings(body ? JSON.parse(body) : {});
+            if (!result.ok) return json(400, { error: result.error });
+            json(200, squawkSettings());
+          } catch {
+            json(400, { error: 'body is not json' });
+          }
+        });
+        return;
+      }
+      return json(200, squawkSettings());
+    }
+
+    /* The settings panel's test button: one canned line in the CURRENT voice and speed, straight
+       back as a WAV. A desk checks a voice change here instead of waiting for real news. */
+    if (url.pathname === '/api/news/squawk/test' && req.method === 'POST') {
+      return void testSpeak()
+        .then((bytes) => {
+          if (!bytes) return json(503, { error: 'voice unavailable' });
+          res.writeHead(200, {
+            'content-type': 'audio/wav',
+            'content-length': bytes.length,
+            'cache-control': 'no-store',
+          });
+          res.end(bytes);
+          return undefined;
+        })
+        .catch((e) => json(502, { error: String(e) }));
     }
 
     /* The Hyperliquid liquidation map.

@@ -34,7 +34,7 @@ import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
 import { openDayPicker } from './day-picker.js';
-import * as squawk from './squawk-view.js?v=20260922a';
+import * as squawk from './squawk-view.js?v=20260922b';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -327,19 +327,22 @@ export function renderNews(host, handlers = {}) {
   });
   tools.appendChild(dayBtn);
 
-/* THE SQUAWK TOGGLE. One button, two jobs: arm the voice (the browser's one-time permission,
-   see squawk-view.js) and open the desk window on first arm so the log is somewhere to read.
+/* THE SQUAWK TOGGLE. Arm and disarm only - the DESK is a separate surface (right-click opens
+   it), because a reader who toggles the voice off and on should not have a window flung at him.
    The label says which state it is in because a muted-by-default feature must be findable. */
   const sqBtn = el('button', 'ctl nw-tool');
   sqBtn.type = 'button';
-  sqBtn.title = 'Squawk: read new headlines aloud';
+  sqBtn.title = 'Squawk: read new headlines aloud (right-click opens the desk)';
   const sqLabel = el('span', 'nw-toolcount', s_label());
   function s_label() { return squawk.isArmed() ? 'Squawk on' : 'Squawk'; }
   sqBtn.addEventListener('click', () => {
-    const next = !squawk.isArmed();
-    squawk.setArmed(next);
-    if (next) squawk.openSquawkWindow();
+    if (squawk.isArmed()) squawk.setArmed(false);
+    else squawk.armWithIntro();
     sqLabel.textContent = s_label();
+  });
+  sqBtn.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    squawk.openSquawkWindow();
   });
   squawk.onChange(() => { sqLabel.textContent = s_label(); });
   sqBtn.appendChild(sqLabel);

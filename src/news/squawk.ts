@@ -21,10 +21,82 @@
  * Piper itself is a separate resident service - see piper.ts for why, deploy/piper-tts.service
  * for the unit.
  */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { subscribeNews } from './poller.js';
 import { speakable } from './speak.js';
-import { synthesize, piperStatus } from './piper.js';
-import type { NewsItem } from './types.js';
+import { synthesize, piperStatus, piperFile, VOICES } from './piper.js';
+import type { NewsCategory, NewsItem } from './types.js';
+
+/* --------------------------------------------------------------- desk settings
+ *
+ * ONE DESK, ONE VOICE: voice, speed and the speak filter are properties of the INSTALL, not of
+ * a browser tab - the squawk is one voice in one room, and two tabs arguing about it would be
+ * two squawks. They live in data/news/squawk-config.json (survives deploys, same as the X
+ * session), validated on the way in, and the client edits them through /api/news/squawk/settings.
+ */
+const CONFIG_FILE = join('data', 'news', 'squawk-config.json');
+const ALL_CATS: NewsCategory[] = ['crypto', 'stocks', 'macro', 'world'];
+
+interface SquawkConfig {
+  voice: string;
+  lengthScale: number;
+  /** Empty = speak everything; otherwise a headline must carry one of these categories. */
+  cats: NewsCategory[];
+}
+
+const DEFAULTS: SquawkConfig = { voice: 'norman', lengthScale: 1, cats: [] };
+let config: SquawkConfig = { ...DEFAULTS };
+
+function loadConfig(): void {
+  try {
+    const raw = JSON.parse(readFileSync(CONFIG_FILE, 'utf8')) as Partial<SquawkConfig>;
+    if (raw.voice && VOICES[raw.voice]) config.voice = raw.voice;
+    if (Number.isFinite(raw.lengthScale)) config.lengthScale = Math.min(1.3, Math.max(0.7, Number(raw.lengthScale)));
+    if (Array.isArray(raw.cats)) config.cats = raw.cats.filter((c) => ALL_CATS.includes(c as NewsCategory));
+  } catch { /* no file yet: defaults are the config */ }
+}
+
+function saveConfig(): void {
+  try {
+    const dir = join('data', 'news');
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    writeFileSync(CONFIG_FILE, `${JSON.stringify(config, null, 2)}\n`);
+  } catch { /* a config that cannot persist still runs for this process */ }
+}
+
+export function squawkSettings() {
+  return { voice: config.voice, lengthScale: config.lengthScale, cats: [...config.cats], voices: Object.keys(VOICES) };
+}
+
+export function updateSquawkSettings(patch: unknown): { ok: boolean; error?: string } {
+  if (patch == null || typeof patch !== 'object') return { ok: false, error: 'body must be an object' };
+  const p = patch as Partial<SquawkConfig>;
+  if (p.voice !== undefined) {
+    if (!VOICES[p.voice]) return { ok: false, error: 'unknown voice' };
+    config.voice = p.voice;
+  }
+  if (p.lengthScale !== undefined) {
+    const n = Number(p.lengthScale);
+    if (!Number.isFinite(n) || n < 0.7 || n > 1.3) return { ok: false, error: 'lengthScale must be 0.7-1.3' };
+    config.lengthScale = n;
+  }
+  if (p.cats !== undefined) {
+    if (!Array.isArray(p.cats)) return { ok: false, error: 'cats must be an array' };
+    config.cats = p.cats.filter((c): c is NewsCategory => ALL_CATS.includes(c as NewsCategory));
+  }
+  saveConfig();
+  return { ok: true };
+}
+
+const TEST_LINE = 'Squawk test. U S CPI year over year 3.2 percent, forecast 3.1, previous 3.4.';
+
+/** The bytes for the settings panel's test button, in the CURRENT voice and speed. */
+export async function testSpeak(): Promise<Buffer | null> {
+  const r = await synthesize(TEST_LINE, { voice: config.voice, lengthScale: config.lengthScale });
+  return r ? piperFile(r.hash) : null;
+}
+
 
 export interface SquawkItem {
   /** Monotonic within this process; the client's queue orders on it. */
@@ -96,7 +168,7 @@ function ensureAudio(item: SquawkItem): void {
   chain = chain
     .then(async () => {
       if (item.state !== 'pending') return;
-      const r = await synthesize(item.speak);
+      const r = await synthesize(item.speak, { voice: config.voice, lengthScale: config.lengthScale });
       if (r) {
         item.hash = r.hash;
         item.ms = r.ms;
@@ -120,6 +192,10 @@ function kick(): void {
 }
 
 function handle(item: NewsItem): void {
+  /* The desk's speak filter: empty speaks everything, otherwise the headline must carry one of
+     the categories the desk asked for. The text STILL flows to the ticker - this gate is about
+     what gets a voice, not what gets a row. */
+  if (config.cats.length && !item.cats.some((c) => config.cats.includes(c))) return;
   const speak = speakable(item.title);
   if (speak.length < 8) return;
   const key = speak.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -173,6 +249,7 @@ export function audioFor(id: string): Promise<{ hash: string } | null> {
 export function startSquawk(): void {
   if (started) return;
   started = true;
+  loadConfig();
   subscribeNews((batch) => {
     for (const n of batch) handle(n);
   });
