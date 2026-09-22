@@ -6681,17 +6681,30 @@ function draw() {
 
   if (cfg('grid.showCrosshair') && S.cursor) {
     const { x, y } = S.cursor;
-    if (x <= barsW) {
+    /* THE READOUT RIDES THE WHOLE PRICE STRIP - candles, profile columns, axis.
+     *
+     * It used to draw only while the hand was over the candles (x <= barsW), and everything on
+     * the tag's left edge dies with it: the + is the alert seed, and it sits at the axis - so
+     * walking the mouse toward it crossed out of the candles and the target vanished a few
+     * pixels before the pointer arrived. The owner could never reach it ("i move my mouse there
+     * and it disappears"). Now the horizontal rule, the price tag and the + persist across the
+     * strip; only what NEEDS a bar - the snapped vertical rule and the time chip - stays
+     * candle-only. */
+    const onBars = x <= barsW;
+    const onStrip = !onBars && x <= plotW + axisWidth();
+    if (onBars || onStrip) {
       /* Snapped, the crosshair lands on the CANDLE - the same anchor the panes below it use - so
          the one vertical line runs through the candle and through the middle of that bar's open
          interest candle. Snapping to the slot centre put it 151px to the right of the candle on a
          wide footprint bar, which is a ruler that measures the wrong thing. */
-      const snapX = cfg('grid.snapCrosshair') && S.hover != null
+      const snapX = onBars && cfg('grid.snapCrosshair') && S.hover != null
         ? anchorX(S.hover - view.from)
         : x;
-      /* Diagnostic: cheap, read-only, and the only way to prove from outside the canvas that the
-         line follows the hand rather than stepping bar to bar - see verify-crosshair.mjs. */
-      window.__cross = { x: snapX, y, mouseX: x, snapped: !!cfg('grid.snapCrosshair') };
+      if (onBars) {
+        /* Diagnostic: cheap, read-only, and the only way to prove from outside the canvas that the
+           line follows the hand rather than stepping bar to bar - see verify-crosshair.mjs. */
+        window.__cross = { x: snapX, y, mouseX: x, snapped: !!cfg('grid.snapCrosshair') };
+      }
       /* The cursor SET, as the reference offers it: Cross draws the full crosshair; Dot, Arrow,
          Demonstration and Eraser replace the pointer instead.
          Only Cross draws anything: the other cursor types ARE the pointer (lib/cursors.js), so
@@ -6702,8 +6715,10 @@ function draw() {
         ctx.setLineDash([3, 4]);
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(Math.round(snapX) + 0.5, 0);
-        ctx.lineTo(Math.round(snapX) + 0.5, L.timeY);
+        if (onBars) {
+          ctx.moveTo(Math.round(snapX) + 0.5, 0);
+          ctx.lineTo(Math.round(snapX) + 0.5, L.timeY);
+        }
         ctx.moveTo(0, Math.round(y) + 0.5);
         ctx.lineTo(plotW, Math.round(y) + 0.5);
         ctx.stroke();
@@ -6717,30 +6732,32 @@ function draw() {
           axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink, null, null, false, true);
         }
       }
-      const hb = Replay.visible(S.bars)[S.hover];
-      if (hb && cfg('grid.showMouseCoordinate')) {
-        /* The SAME tag as the price one, in the same colours.
-         *
-         * This hard-coded #1b1b1e for its ground while the price tag read PALETTE.panel2, so the
-         * two halves of one crosshair readout disagreed - and on a light theme the time half was
-         * a black box with dark text in it, which is unreadable rather than merely inconsistent.
-         * It also fixed its own font at 10px monospace while the price tag honours the axis font
-         * size, so raising that grew one tag and not the other. */
-        const label = TF.stamp(tz(), hb.timeStart, cfg('grid.dateFormat') === 'ISO' ? 'iso' : 'tv');
-        const size = cfg('grid.priceAxisFontSize') || 10;
-        ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
-        const tw = ctx.measureText(label).width + 12;
-        /* Chip and glyphs land on the pixel grid: a fractional left edge softens both vertical
-           sides of the chip, which under a dashed crosshair reads as a rendering fault. */
-        const chipX = Math.round(snapX - tw / 2);
-        ctx.fillStyle = PALETTE.panel2;
-        ctx.fillRect(chipX, L.timeY + 1, Math.round(tw), TIME_H - 2);
-        ctx.fillStyle = PALETTE.ink;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, chipX + Math.round(tw) / 2, L.timeY + TIME_H / 2);
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
+      if (onBars) {
+        const hb = Replay.visible(S.bars)[S.hover];
+        if (hb && cfg('grid.showMouseCoordinate')) {
+          /* The SAME tag as the price one, in the same colours.
+           *
+           * This hard-coded #1b1b1e for its ground while the price tag read PALETTE.panel2, so the
+           * two halves of one crosshair readout disagreed - and on a light theme the time half was
+           * a black box with dark text in it, which is unreadable rather than merely inconsistent.
+           * It also fixed its own font at 10px monospace while the price tag honours the axis font
+           * size, so raising that grew one tag and not the other. */
+          const label = TF.stamp(tz(), hb.timeStart, cfg('grid.dateFormat') === 'ISO' ? 'iso' : 'tv');
+          const size = cfg('grid.priceAxisFontSize') || 10;
+          ctx.font = `${size}px ${fontStack(cfg('chart.font'))}`;
+          const tw = ctx.measureText(label).width + 12;
+          /* Chip and glyphs land on the pixel grid: a fractional left edge softens both vertical
+             sides of the chip, which under a dashed crosshair reads as a rendering fault. */
+          const chipX = Math.round(snapX - tw / 2);
+          ctx.fillStyle = PALETTE.panel2;
+          ctx.fillRect(chipX, L.timeY + 1, Math.round(tw), TIME_H - 2);
+          ctx.fillStyle = PALETTE.ink;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, chipX + Math.round(tw) / 2, L.timeY + TIME_H / 2);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+        }
       }
     }
   }
