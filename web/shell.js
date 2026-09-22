@@ -688,9 +688,7 @@ addEventListener('message', (e) => {
       if (chip && build) {
         chip.hidden = false;
         chip.textContent = build;
-        chip.title = builtAt
-          ? `UI deployed ${new Date(builtAt).toUTCString().replace(':00 GMT', ' UTC')} (${ago(builtAt)})`
-          : 'Development build';
+        chip.title = builtAt ? `Built ${ago(builtAt)}` : 'Development build';
       }
       if (!boot) return;
       if (bootSeen == null) { bootSeen = boot; return; }

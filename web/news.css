@@ -95,27 +95,39 @@
 }
 .nw-cats::-webkit-scrollbar { display: none; }
 
-/* A category filter: the system's quiet role and the system's latch, at the dense height. Only
-   what is local to this strip is stated here. */
-.nw-chip { flex: 0 0 auto; }
+/* A category filter: the system's quiet role and the system's latch, at the dense height, cut as
+   a pill - the picker's softened corners carried onto the strip. Only what is local to this strip
+   is stated here. */
+.nw-cats .nw-chip {
+  border-radius: 999px;
+  padding: 0 11px;
+  height: 26px;
+}
 
 .nw-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
 
 /* The hairline, the corner, the ground and the focus are the field role - controls.css - carried
-   by the wrapper here because this field sets its glyph BESIDE the text rather than behind it. */
+   by the wrapper here because this field sets its glyph BESIDE the text rather than behind it.
+   iOS-clean: a filled pill, quiet until focused, no frame to read as a form input. */
 .nw-searchwrap {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px;
+  padding: 0 10px;
+  height: 30px;
   color: var(--ink-faint);
   max-width: 200px;
+  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: border-color var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
   /* Searching is occasional and the category chips are the filter people actually use, so when the
      header runs out of room this is what gives way - down to a field still wide enough to read a
      word or two of what was typed in it. */
   min-width: 116px;
 }
-.nw-searchwrap:focus-within { color: var(--ink-dim); }
+.nw-searchwrap:hover { border-color: var(--line); }
+.nw-searchwrap:focus-within { color: var(--ink-dim); border-color: var(--line-2); background: var(--panel); }
 
 .nw-search {
   font: inherit;
@@ -262,9 +274,11 @@
 }
 .nw-segbtn:last-child { border-right: 0; }
 
+/* An iOS switch: wider track, rounder knob, the desk's green when it means on. The travel is the
+   track minus the knob minus its insets - one number, stated once, the knob transition relies on. */
 .nw-switch {
-  width: 34px;
-  height: 18px;
+  width: 42px;
+  height: 24px;
   border-radius: 999px;
   border: 1px solid var(--line-2);
   background: var(--track);
@@ -279,13 +293,13 @@
   position: absolute;
   top: 1px;
   left: 1px;
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--ink-dim);
   transition: transform var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
 }
-.nw-switch.on .nw-knob { transform: translateX(16px); background: var(--ink); }
+.nw-switch.on .nw-knob { transform: translateX(18px); background: var(--ink); }
 
 .nw-srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px; }
 
