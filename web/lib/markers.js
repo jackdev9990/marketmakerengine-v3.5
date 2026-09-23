@@ -259,9 +259,14 @@ export function labelBox(x0, x1, y, w, cfg) {
      never run past the frame. */
   const PLATE_NUDGE_X = 0;
   /* LAST CANDLE (21y, owner: the labels "should stay glued to the last candle positions so they
-     don't move with me"). The plate's RIGHT edge sits on the candle - cfg.tipX, the newest bar's
-     x clamped to the frame - so panning carries it with that bar instead of sliding it along the
-     dash. No candle coordinate (a geom without lastX) falls back to the line's own end. */
+     don't move with me"), RE-ANCHORED (21z.3, owner: the labels "detach from the left end of
+     the dashlines when i scroll left"). The plate's RIGHT edge sits on the line's own left end -
+     cfg.tipX now carries the DASH's tip (s.x0), not the candle's x. 21y glued it to the candle,
+     but 20x parks the dash's tip at the column until the candle crosses it - so the moment the
+     chart scrolled, the plate floated off its line while the dash never moved. On the line's own
+     end the two move as one: parked at the column at live and in the column's home zone, riding
+     once the candle passes the column, riding the peel into history, docking at the frame when
+     the dash folds flat. A caller that sends no tip (drawLastPrice) falls back to the line's end. */
   const tip = cfg.labelSide === 'Last candle';
   const anchor = tip && Number.isFinite(cfg.tipX) ? Math.min(cfg.tipX, x1) : x1;
   const bx = left ? Math.min(x1 - bw, Math.max(0, Math.min(x0, x1 - bw)) + PLATE_NUDGE_X)
@@ -342,12 +347,11 @@ export function drawMarkers(ctx, levels, geom, cfg) {
    * furniture rather than as six rules drawn across the window. A share of the plot rather than a
    * pixel count, so the look holds on a phone and on a wide monitor. */
   const columnX = grid.snap((geom.plotW || geom.barsW) * COLUMN_AT);
-  /* THE LAST CANDLE'S X, clamped to the frame (21y). lastX is the newest candle's canvas x and
-     frameX is where the bars stop - the fold's own reference, loop-invariant, hoisted here. The
-     'Last candle' plate glues its right edge to min(lastX, frameX): it pans WITH the newest bar,
-     and when the candle sinks under the axis (deep history) it docks at the frame. */
+  /* THE BARS' RIGHT EDGE (21k.13, 21y). lastX is the newest candle's canvas x and frameX is
+     where the bars stop - the fold's own reference, loop-invariant, hoisted here. The 20x fold
+     below keys the dash's tip on it; the 'Last candle' plate keys on the dash's tip (s.x0), so
+     plate and line share one anchor in every pan state. */
   const frameX = (Number.isFinite(geom.left) ? geom.left : 0) + geom.barsW;
-  const tipX = Number.isFinite(geom.lastX) ? Math.min(geom.lastX, frameX) : NaN;
   /* One lane of taken heights per END of the line: see the collision note below. */
   const taken = { left: [], right: [] };
 
@@ -581,8 +585,9 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       if (!geom.reserved || !geom.reserved.length) return false;
       const top = yy - step / 2;
       const bottom = yy + step / 2;
-      /* A tip plate sits at the candle, not at the line's end - its claimed strip anchors there. */
-      const rightRef = g.side === 'tip' && Number.isFinite(tipX) ? Math.min(x1In, tipX) : x1In;
+      /* A tip plate sits at the LINE's own left end (21z.3) - its claimed strip anchors there,
+         not at the candle: the dash's tip is the anchor the plate itself now rides. */
+      const rightRef = g.side === 'tip' ? Math.min(x1In, x0In) : x1In;
       const bx1 = g.side === 'left' ? x0In + w + 12 : rightRef;
       const bx0 = g.side === 'left' ? x0In : rightRef - w - 12;
       return geom.reserved.some((b) => !(bx0 > b.x1 || bx1 < b.x0 || top > b.y1 || bottom < b.y0));
@@ -613,7 +618,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       grid,
       fontSize: cfg.fontSize,
       labelSide: g.side === 'left' ? 'Left end' : g.side === 'tip' ? 'Last candle' : 'Right end',
-      tipX,
+      /* THE TIP IS THE LINE'S OWN LEFT END (21z.3). 21y passed min(lastX, frameX) here - the
+         candle - which let the plate sail off its line the instant the chart scrolled, because
+         the 20x dash parks at its column until the candle crosses it. s.x0 already IS the tip
+         after that fold: column at live, the candle once it passes the column, the peel into
+         history. Plate and line can now never disagree about where the start is. */
+      tipX: Math.min(x0In, x1In),
       labelAlign: g.align === 'on' ? 'On the line'
         : g.align === 'below' ? 'Below the line' : 'Above the line',
     });
