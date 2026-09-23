@@ -317,7 +317,7 @@ async function stepBook(handlers, picked = false) {
      that with the category name again. */
   if (handlers.onView && !picked) handlers.onView(viewLabel('book', 'DOM'));
   if (!picked || !handlers.bookApi) {
-    const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+    const hint = el('div', 'newtab-hint', 'Please select an instrument…');
     host.appendChild(hint);
     const back = el('button', 'newtab-back');
     back.type = 'button';
@@ -352,7 +352,7 @@ async function stepBook(handlers, picked = false) {
 function stepTpoFlow(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView('TPO Flow');
-  const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
   host.appendChild(hint);
   const back = el('button', 'newtab-back');
   back.type = 'button';
@@ -470,7 +470,7 @@ async function stepFlows(handlers) {
 function stepLiqmap(handlers) {
   clearSteps();
   if (handlers.onView) handlers.onView(viewLabel('liqmap', 'Liquidation map'));
-  const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
   host.appendChild(hint);
   const back = el('button', 'newtab-back');
   back.type = 'button';
@@ -499,7 +499,7 @@ function step2(handlers) {
   /* Slim, like the reference: a quiet prompt and a way back - no boxed tile standing in an
      empty room. The picker opens itself; CANCELLING it returns to the menu instead of
      stranding this page ("only a single box and Back underneath - I don't want that flow"). */
-  const hint = el('div', 'newtab-hint', 'Please select an instrumentâ€¦');
+  const hint = el('div', 'newtab-hint', 'Please select an instrument…');
   host.appendChild(hint);
   const back = el('button', 'newtab-back');
   back.type = 'button';
