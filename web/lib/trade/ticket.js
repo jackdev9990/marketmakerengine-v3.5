@@ -39,6 +39,7 @@
 import { fmtUsd, fmtSize, fmtPx, makeCloid } from './format.js';
 import { lucide } from '../icons.js';
 import { askConfirm } from '../ask.js';
+import { pulse } from '../haptics.js';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -396,7 +397,10 @@ export function createTicket(host, ctx) {
     if (e.key === 'End') { setPct(100); e.preventDefault(); }
   });
 
-  submit.addEventListener('click', () => void send());
+  /* The press that fires an order pulses (21z.4) - a button cannot carry the label-switch tick
+     (button[for] is inert, and a disabled button must not tap anyway), so this is the Android
+     receipt; an iPhone stays silent here, exactly like every other button in the app. */
+  submit.addEventListener('click', () => { pulse(18); void send(); });
 
   function pctFromX(clientX) {
     const r = track.getBoundingClientRect();

@@ -441,10 +441,19 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
     box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
     padding-bottom: env(safe-area-inset-bottom);
     transform: translateY(105%);
-    transition: transform 0.28s var(--ease);
+    /* THE HOUSE SHEET CURVE (21z.4): cubic-bezier(.32,.72,0,1) is the iOS sheet deceleration every
+       other surface here uses (hub 320ms in / 240ms out, watchlist slab settle). The trade sheet
+       was still on the generic --ease, which is why it read slightly dead next to the hub. */
+    transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
     pointer-events: none;
   }
-  .tsheet.open { transform: none; pointer-events: auto; }
+  .tsheet.open {
+    transform: none;
+    pointer-events: auto;
+    /* The entrance is the longer leg (hub's 320ms) - the exit stays snappy. A transition on the
+       .open state only governs the run INTO open; the base rule owns the run back down. */
+    transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
 
   /* The grabber is the affordance AND the drag handle - wide enough to be caught by a thumb
      mid-flick, drawn as the same pill every iOS sheet wears. */
@@ -559,8 +568,11 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
     color: var(--ink);
     cursor: pointer;
   }
-  .tpill-coin { letter-spacing: var(--tr-ticker, 0.02em); }
-  .tpill-pnl { font-size: var(--t-xs); }
+  /* The chip's spans are painted by paintPill AFTER the arming, so they miss armHapticClose's own
+     pointer-events sweep - none them explicitly so a thumb on the PnL still lands on the label
+     (and its hidden switch), never on a span that would swallow it. */
+  .tpill-coin { letter-spacing: var(--tr-ticker, 0.02em); pointer-events: none; }
+  .tpill-pnl { font-size: var(--t-xs); pointer-events: none; }
   .tpill-pnl.up { color: var(--up, #22c374); }
   .tpill-pnl.down { color: var(--down, #ef5350); }
 

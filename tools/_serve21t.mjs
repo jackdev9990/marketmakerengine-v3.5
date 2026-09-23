@@ -12,4 +12,4 @@ createServer((req, res) => {
     res.setHeader('Content-Type', MIME[extname(u)] || 'application/octet-stream');
     res.end(data);
   });
-}).listen(8123, () => console.log('serving', root, 'on 8123'));
+}).listen(Number(process.env.PORT || 8123), () => console.log('serving', root, 'on', process.env.PORT || 8123));

@@ -29,6 +29,7 @@
 import { createTicket } from './ticket.js';
 import { createLedger } from './ledger.js';
 import { openAccounts, closeAccounts, syncAccounts } from './accounts.js';
+import { pulse, armHapticClose } from '../haptics.js';
 import { createBroker } from './broker.js';
 import { assetInfo, approveAgent, listAgents } from './exchange.js';
 import { getOrCreateAgent, loadAgent, clearAgent, getAgentAddress } from './agent.js';
@@ -109,10 +110,12 @@ export function openTradePanel(api) {
     const grab = el('div', 'tsheet-grab');
     grab.title = 'Drag down to close';
     const tabs = el('div', 'tsheet-tabs');
-    const tabTrade = el('button', 'tsheet-tab on', 'Trade');
-    const tabBook = el('button', 'tsheet-tab', 'Positions');
-    tabTrade.type = 'button';
-    tabBook.type = 'button';
+    /* Tabs are labels over the armed switch (the mtab-x build) - a phone taps them, a keyboard
+       never has to. */
+    const tabTrade = el('label', 'tsheet-tab on', 'Trade');
+    const tabBook = el('label', 'tsheet-tab', 'Positions');
+    tabTrade.setAttribute('role', 'button');
+    tabBook.setAttribute('role', 'button');
     const paneTrade = el('div', 'tsheet-pane on');
     const paneBook = el('div', 'tsheet-pane tsheet-book');
     tabs.append(tabTrade, tabBook);
@@ -128,21 +131,30 @@ export function openTradePanel(api) {
     pill.hidden = true;
     pill.setAttribute('role', 'toolbar');
     pill.setAttribute('aria-label', 'Trading');
-    const pillSell = el('button', 'tpill-side sell', 'Sell');
-    const pillBuy = el('button', 'tpill-side buy', 'Buy');
-    pillSell.type = 'button';
-    pillBuy.type = 'button';
-    pillSell.addEventListener('click', () => openTradeSheet({ side: 'sell' }));
-    pillBuy.addEventListener('click', () => openTradeSheet({ side: 'buy' }));
-    const pillMid = el('span', 'tpill-mid');
+    /* THE TAP TALKS BACK (21z.4): the doors and the chip are LABELS over armHapticClose's hidden
+       switch - the close-icon contract every phone surface here uses. It only works on real
+       <label> elements (button[for] is inert and would swallow the click), so they are labels with
+       role=button, the mtab-x build: iOS fires its native selection tick on the touch, Android
+       pulses(18) off the same change. */
+    const pillSell = el('label', 'tpill-side sell', 'Sell');
+    pillSell.setAttribute('role', 'button');
+    pillSell.setAttribute('aria-label', 'Open the ticket to sell');
+    armHapticClose(pillSell, () => openTradeSheet({ side: 'sell' }));
+    const pillBuy = el('label', 'tpill-side buy', 'Buy');
+    pillBuy.setAttribute('role', 'button');
+    pillBuy.setAttribute('aria-label', 'Open the ticket to buy');
+    armHapticClose(pillBuy, () => openTradeSheet({ side: 'buy' }));
+    const pillMid = el('label', 'tpill-mid');
     pillMid.title = 'Open the trading ticket';
-    pillMid.addEventListener('click', () => openTradeSheet());
+    pillMid.setAttribute('role', 'button');
+    armHapticClose(pillMid, () => openTradeSheet());
     pill.append(pillSell, pillMid, pillBuy);
     document.body.appendChild(pill);
 
     sheet = { wrap, back, grab, tabTrade, tabBook, paneTrade, paneBook, open: false, tab: 'trade' };
-    tabTrade.addEventListener('click', () => showSheetTab('trade'));
-    tabBook.addEventListener('click', () => showSheetTab('book'));
+    armHapticClose(tabTrade, () => showSheetTab('trade'));
+    armHapticClose(tabBook, () => showSheetTab('book'));
+    /* The dim itself stays a plain click-away: an outside tap is silent on the reference too. */
     back.addEventListener('click', () => closeTradeSheet());
     sheetDrag(grab, wrap);
   } else {
@@ -488,7 +500,7 @@ function sheetDrag(grab, wrap) {
       grab.removeEventListener('pointerup', up);
       grab.removeEventListener('pointercancel', up);
       wrap.style.transition = '';
-      if (dy > 90) closeTradeSheet();
+      if (dy > 90) { pulse(18); closeTradeSheet(); }   /* the latch tick - Android; an iOS drag cannot tick */
       else wrap.style.transform = '';
     };
     grab.addEventListener('pointermove', move);
@@ -508,7 +520,10 @@ function paintPill() {
   const a = panel.broker?.state;
   const pos = (a?.positions || []).find((x) => x.coin === panel.coin && Number(x.szi) !== 0);
   const pnl = pos ? Number(pos.unrealizedPnl) || 0 : 0;
+  /* The armed haptic box is a child too - a repaint must re-mount it or the chip goes silent. */
+  const box = mid.querySelector('.haptic-switch');
   mid.textContent = '';
+  if (box) mid.append(box);
   mid.append(el('span', 'tpill-coin', coin));
   if (pos) mid.append(el('span', `tpill-pnl ${pnl >= 0 ? 'up' : 'down'}`, fmtUsd(pnl, { sign: true })));
 }
@@ -766,12 +781,24 @@ function paint() {
   const walletEl = el('button', 'ctl tp-wallet');
   walletEl.title = 'Wallet and agent';
   walletEl.addEventListener('click', () => (isPaper() ? resetPaper() : openWalletMenu()));
-  const close = el('button', 'ctl icon tp-x', '×');
   /* On the phone the X puts the SHEET away - trading itself stays on, and the pill at the thumb
      carries the reopen. Turning trading OFF is the hub's Trade switch, which is how the reference
-     splits it too. */
-  close.title = PHONE ? 'Close the trade sheet' : 'Close the trade column';
-  close.addEventListener('click', () => { if (PHONE) closeTradeSheet(); else panel.api.closed?.(); });
+     splits it too. The phone X is a label over the armed switch (the msheet-close build) so the
+     touch ticks on an iPhone; the desktop column keeps a real button - a keyboard surface wants a
+     real button, and a mouse click never ticks anyway. */
+  let close;
+  if (PHONE) {
+    close = el('label', 'ctl icon tp-x', '×');
+    close.setAttribute('role', 'button');
+    close.setAttribute('aria-label', 'Close the trade sheet');
+    close.title = 'Close the trade sheet';
+    armHapticClose(close, closeTradeSheet);
+  } else {
+    close = el('button', 'ctl icon tp-x', '×');
+    close.type = 'button';
+    close.title = 'Close the trade column';
+    close.addEventListener('click', () => panel.api.closed?.());
+  }
   head.append(coinEl, netEl, el('span', 'spacer'), walletEl, close);
   body.appendChild(head);
   panel.head = { coinEl, netEl, walletEl };
