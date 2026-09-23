@@ -85,7 +85,7 @@ server {
     gzip_min_length 512;
     gzip_vary on;
 
-    listen 443 ssl; # managed by Certbot
+    listen 443 ssl http2; # managed by Certbot
     # HTTP/2: this app holds SEVERAL server-sent-event streams open at once (live bars, tape,
     # order book, liquidations, the flow feed). On HTTP/1.1 a browser allows six connections per
     # origin and an SSE stream never returns one, so the streams alone exhausted the pool and a
