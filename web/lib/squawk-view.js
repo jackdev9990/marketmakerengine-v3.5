@@ -586,4 +586,20 @@ if (typeof document !== 'undefined') {
   });
 }
 
+/* Support hook: paste window.__sq() in a console (or let the probe call it) and the desk
+   answers exactly what it thinks is happening - armed, log depth, queue, stream, audio. */
+if (typeof window !== 'undefined') {
+  window.__sq = () => ({
+    armed: s.armed,
+    log: order.length,
+    queue: queue.length,
+    playing,
+    skipped,
+    speed: s.speed,
+    volume: s.volume,
+    stream: es ? es.readyState : 'no stream',
+    audio: ctx ? ctx.state : 'no context',
+  });
+}
+
 
