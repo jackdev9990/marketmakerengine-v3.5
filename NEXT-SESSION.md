@@ -1,4 +1,43 @@
-# liquiditycharts.xyz - where things stand, 2026-09-23 (21z.4: the trade surface talks back - LIVE f994383; 21z.3 plates + 21z.2 alert + before that)
+# liquiditycharts.xyz - where things stand, 2026-09-23 (21z.5: the version heartbeat - LIVE 667424e; 21z.4 trade feel + 21z.3 plates + before that)
+
+Owner: "it wont let me scroll into the future - it stops me at the last candle", plus the
+automarker plates "move fast to the right, not smooth the whole way" when he scrolls. Deployed,
+probed on prod, all gates green. ONE ACTION FOR THE OWNER: restart the app once more (the
+heartbeat cannot save the session it boots in); after that it keeps itself current forever.
+
+# 21z.5 - the version heartbeat (a session that outlives its own code)
+- THE WALL IS NOT IN THE CODE. Prod probe tools/_chk21m-pan.mjs (kept since 21k.13): drag into the
+  future overshoots +410 bars past the last candle and holds 10s with no snap-back, 0 errors.
+  OVERSCROLL=Infinity since 21k.5, limits().hi is Infinity so the touch rubber-band branch never
+  arms, and the drag seeds the float vp.right (21k.13's fix). Confirmed against the SERVED bytes,
+  not just the repo. His two symptoms (the stop, and the "fast to the right" spring on release)
+  are exactly what finite-overscroll code feels like -> he is running a STALE SESSION again: the
+  app is left open for days (PC kiosk, phone home-screen tab) and never re-fetches. 21k.13's
+  diagnosis, recurring 4 days later, and the marker-plate "fix" he thanked us for last round was
+  likely the same ghost.
+- THE FIX: relBeat() in app.js - on visibility-wake and every 5 min, fetch /chart.html no-store,
+  regex the server's __REL stamp, reload ONCE when it differs from the running one. Guarded: never
+  under an active hand (drag/pinch/timeDrag/scaleDrag/touchHold.active), document.hidden skips,
+  60s sessionStorage rate-limit against a flapping deploy, no-op when in sync (a few KB per beat).
+  chart.html stamps app.js?v=20260921a -> 20260923a. HONEST LIMIT: the heartbeat rides in app.js,
+  so a session opened BEFORE this deploy boots without it - one last manual restart for him, then
+  the whole "fixed but he doesn't have it" class (walls, ghosts, stale anything) is dead forever.
+- VERIFY: node --check + eslint clean; NEW tools/_relbeat21z5.mjs (KEPT) - local static tree AND
+  prod: boots, in-sync is a no-op, a differing stamp is detected, no spurious reload, 0 page
+  errors; _chk21m-pan on prod still wall-free; verify-trade + verify-paper ALL GREEN against prod
+  (they take the ORIGIN AS ARGV: `node tools/verify-trade.mjs https://app.liquiditycharts.xyz` -
+  the npm script alone defaults to localhost:8085 and refuses); md5 app.js local==served; served
+  chart.html carries 20260923a.
+- GIT: race #4 - squawk pushed 2 (desk sliders, speak tweaks) mid-session and chart.html clashed.
+  GOTCHA FIXED IN THE PLAYBOOK: the overlap check must diff from the SHARED BASE (git
+  merge-base), NOT from my commit - diffing from my commit lists my own files as "theirs". Their
+  chart.html == mine minus exactly my one stamp line -> plumbing push took their tip + a re-hashed
+  blob of the merged chart.html -> 667424e; mixed reset aligned local, their dirt intact. No
+  deploy clobber followed (checked served bytes after the push).
+- NEXT: none of this needs code. If he STILL reports the wall after restarting once and the
+  heartbeat having run, THEN hunt a phone-specific gesture path; also worth checking whether the
+  Windows app's kiosk reload preserves its login gate happily across relBeat reloads (it is a
+  plain location.reload, same-origin, so it should).
 
 Owner: nothing new this round - this is the "deeper TV-iOS pass" 21m recorded as NEXT (the
 TradingView sheet+pill itself was 21l/21m, Sep 20; the session resumption's "mobile trading panel
