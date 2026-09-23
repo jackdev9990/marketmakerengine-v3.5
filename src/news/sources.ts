@@ -499,6 +499,17 @@ export const JUNK: RegExp[] = [
      filter on the wide wires drops anyway, because a Spider-Man story tags no instrument. */
   /\b(red carpet|film festival|grammy award|the oscars|super bowl halftime)\b/i,
 
+  /* THE ENTERTAINMENT REVIEW WEARS A BRAND NAME AS CAMOUFLAGE: "'Brothers' Review: ... Charming
+     Apple TV Comedy" tagged AAPL off the word Apple and walked straight through marketsOnly, which
+     only asks that a story touch an instrument. A review has no event behind it - no earnings, no
+     launch, no guidance - so the pill is a false friend and the row is noise however it tags. The
+     grammar is the QUOTED TITLE beside "review" or a recap/trailer colon, which the review desks
+     always write and a markets desk never does: "Fed's review of bank oversight" carries no quoted
+     title and survives. */
+  /[‘“"'][^‘“”"']{1,80}[’”"']\s+review\b/i,
+  /\breview\s*[:\-]\s*[‘“"'][^‘“”"']{1,80}[’”"']/i,
+  /\b(recap|premiere|finale|trailer)\s*[:\-]\s*[‘“"']/i,
+
   /* AN ACCOUNT ADVERTISING ITSELF IS NOT NEWS, and this arrived with the X sources: the first
      thing Watcher Guru's timeline filed was "We're on Telegram, follow us for 24/7 news alerts",
      and Unusual Whales' was "We have just launched a free trial of the Unusual Whales API". Both
