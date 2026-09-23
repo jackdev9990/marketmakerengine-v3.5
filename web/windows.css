@@ -873,6 +873,21 @@ kbd {
 
 .ip-searchwrap { margin: 12px 14px 8px; }
 
+/* THE SEARCH IS A PILL. The bare bordered box was the form-control shape, one more rectangle in
+   a window of them; the news feed's field made the house shape for "this surface's one search" -
+   filled with the panel ground, full radius, no edge until hover. The tv appearance's .search
+   reset outranks any bare class rule, so this carries the appearance attribute itself. */
+.win .ip-searchwrap .im-search {
+  border-radius: 999px;
+  background: var(--panel-2);
+  border-color: transparent;
+}
+:root[data-appearance] .win .ip-searchwrap .im-search {
+  background: var(--panel-2);
+  border-color: transparent;
+}
+.ip-searchwrap .im-search:hover { border-color: var(--c-line-hover); }
+
 /* Eleven venues in a seven-hundred-pixel window is more strip than there is room for, so it
    scrolls - and SAYS so, by fading its last few pixels rather than guillotining a name. The
    window's right edge cut "Coinbase" to "Coin" mid-word, which reads as a layout that has broken
@@ -893,7 +908,7 @@ kbd {
    shape for them - but they are FILTERS, the same job the chips in every dialog next door do, and
    two shapes for one job across two windows is exactly the inconsistency this system exists to
    end. They take the field, the latch and the radius every other filter takes. */
-.ip-pill { flex: 0 0 auto; }
+.ip-pill { flex: 0 0 auto; border-radius: 999px; }
 .ip-pill.soon { color: var(--ink-faint); }
 .ip-fav.on { color: #d0a05a; }
 .ip-fav.on svg { fill: currentColor; }
