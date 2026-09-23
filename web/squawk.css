@@ -42,6 +42,13 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px 12px;
+}
+
+.sq-speedrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 12px;
   border-bottom: 1px solid var(--line);
 }
 

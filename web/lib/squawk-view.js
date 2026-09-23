@@ -49,8 +49,9 @@ const saved = read(K, {});
 const s = {
   armed: false,
   volume: typeof saved.volume === 'number' ? saved.volume : 0.9,
+  speed: typeof saved.speed === 'number' ? Math.min(1.15, Math.max(0.85, saved.speed)) : 1,
 };
-const save = () => write(K, { volume: s.volume });
+const save = () => write(K, { volume: s.volume, speed: s.speed });
 
 /* ------------------------------------------------------------------ state */
 const items = new Map(); /* id -> item */
@@ -64,6 +65,8 @@ let gain = null;
 let playing = false;
 let skipped = 0;
 let spokenCount = 0;
+let currentSrc = null; /* the buffer source speaking RIGHT NOW - speed changes act on it live */
+let speedPostTimer = null;
 
 const changeFns = new Set();
 export function onChange(fn) {
@@ -116,6 +119,8 @@ async function pump() {
     const buf = await decode(item);
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    src.playbackRate.value = 1 / s.speed;
+    currentSrc = src;
     src.connect(gain);
     item.playing = true;
     emitChange();
@@ -265,6 +270,8 @@ export function replayLast() {
     emitChange();
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    src.playbackRate.value = 1 / s.speed;
+    currentSrc = src;
     src.connect(gain);
     src.onended = () => {
       target.playing = false;
@@ -286,6 +293,24 @@ export function setVolume(v) {
   save();
   if (gain) gain.gain.value = s.volume;
   emitChange();
+}
+
+const speedValText = () => (s.speed < 0.95 ? 'Slower' : s.speed > 1.05 ? 'Faster' : 'Normal');
+
+/* SPEED, live. The slider acts on the source that is speaking THIS SECOND through playbackRate,
+ * and posts the value to the server (debounced - one POST per rest, not per tick) so every
+ * future headline is synthesized at the same pace. 1/scale because Piper's length_scale reads
+ * "seconds per unit" - bigger is slower - while playbackRate reads "units per second". */
+export function setSpeed(scale) {
+  const v = Math.min(1.15, Math.max(0.85, Number(scale) || 1));
+  s.speed = v;
+  save();
+  if (currentSrc) {
+    try { currentSrc.playbackRate.value = 1 / v; } catch { /* a source that just ended */ }
+  }
+  emitChange();
+  clearTimeout(speedPostTimer);
+  speedPostTimer = setTimeout(() => { saveSettings({ lengthScale: v }); }, 600);
 }
 
 /* THE TOOLBAR BUTTON. One job, one job only: open the desk. Start, stop, replay and settings
@@ -348,11 +373,32 @@ export function openSquawkWindow() {
   volRow.appendChild(vol);
   volRow.appendChild(volVal);
 
+  /* SPEED rides beside volume and both are LIVE: they act on the line being spoken this
+     second, not on the next one. */
+  const speedRow = el('div', 'sq-speedrow');
+  const speedLabel = el('span', 'sq-vollabel', 'Speed');
+  const speed = el('input', 'sq-vol');
+  speed.type = 'range';
+  speed.min = '0.85';
+  speed.max = '1.15';
+  speed.step = '0.05';
+  speed.value = String(s.speed);
+  speed.setAttribute('aria-label', 'Squawk speed');
+  const speedVal = el('span', 'sq-volval', speedValText());
+  speed.addEventListener('input', () => {
+    setSpeed(speed.value);
+    speedVal.textContent = speedValText();
+  });
+  speedRow.appendChild(speedLabel);
+  speedRow.appendChild(speed);
+  speedRow.appendChild(speedVal);
+
   stateRow.appendChild(pill);
   stateRow.appendChild(status);
   body.appendChild(stateRow);
   body.appendChild(actions);
   body.appendChild(volRow);
+  body.appendChild(speedRow);
 
   /* NOW: what the voice is saying this second. Hidden the rest of the time - a strip that is
      always there is noise, and this one only exists while it is true. */
@@ -462,6 +508,8 @@ if (typeof window !== 'undefined') {
     queue: queue.length,
     playing,
     skipped,
+    speed: s.speed,
+    rate: currentSrc ? currentSrc.playbackRate.value : null,
     stream: es ? es.readyState : 'no stream',
     audio: ctx ? ctx.state : 'no context',
   });
@@ -560,11 +608,6 @@ function paintSettings() {
     settings.voice,
     (v) => saveSettings({ voice: v }),
   )));
-  p.appendChild(panelRow('Speed', segmented(
-    [['1.1', 'Slower'], ['1', 'Normal'], ['0.92', 'Brisk']],
-    String(settings.lengthScale),
-    (v) => saveSettings({ lengthScale: Number(v) }),
-  )));
     const test = el('button', 'ctl sq-test', 'Speak a test line');
   test.type = 'button';
   test.addEventListener('click', async () => {
@@ -582,8 +625,9 @@ function paintSettings() {
     (v) => saveSettings({ cats: v === 'all' ? [] : v === 'macro+crypto' ? ['macro', 'crypto'] : [v] }),
   )));
   p.appendChild(el('div', 'sq-pnote',
-    'Voice and speed apply from the next headline. The voice is shared by every desk and survives '
-    + 'deploys. Closing this window never stops the voice - only Stop the voice does.'));
+    'Voice applies from the next headline. Speed and volume are live - drag them while a line '
+    + 'is being read. The voice is shared by every desk and survives deploys. Closing this '
+    + 'window never stops the voice.'));
   p.scrollTop = keep;
 }
 

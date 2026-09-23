@@ -1,4 +1,4 @@
-﻿/* The new-tab page: what a "+" gives you before an instrument is chosen.
+/* The new-tab page: what a "+" gives you before an instrument is chosen.
  *
  * The reference tool's flow, which the owner asked for by number: (1) a fresh tab opens BLANK with
  * the view types on it, (2) choosing Chart shows "Please select Instrument", (3) the instrument
