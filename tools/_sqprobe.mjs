@@ -65,7 +65,7 @@ note(winOpen ? 'desk window opened on arm' : 'desk window did NOT open on arm');
 if (winOpen) await page.screenshot({ path: join(OUT, '1-desk.png') });
 
 /* 3. the desk has the three verbs and a state */
-for (const label of ['Start the voice', 'Stop the voice', 'Replay last headline', 'Settings']) {
+for (const label of ['Start the voice', 'Stop the voice', 'Replay last', 'Settings']) {
   const b = page.locator('.squawk-win button', { hasText: label }).first();
   note(`button "${label}": ${await b.count() ? 'present' : 'MISSING'}`);
 }
