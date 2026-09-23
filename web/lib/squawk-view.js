@@ -1,23 +1,24 @@
 /* SQUAWK: the wire with a voice.
  *
  * The server lane (src/news/squawk.ts) decides WHAT gets spoken; this file is the desk side:
- * one EventSource for the text, one AudioContext for the sound, one strictly-serial queue so two
- * headlines can never talk over each other, and a small window that shows what was heard.
+ * one EventSource for the text, one AudioContext for the sound, one strictly-serial queue so
+ * two headlines can never talk over each other, Replay that always answers a press, and Speed
+ * + Volume sliders that act on the line being spoken THIS SECOND.
  *
- * THE ARM IS LOAD-BEARING. A browser will not let a page make sound until a person has acted, so
- * the squawk ships disarmed and one press ("Squawk") creates the AudioContext, pushes a silent
- * buffer through it, and from then on every later headline is allowed to speak. Until then the
- * lane still runs - the text arrives and the window keeps the log - it just does not open its
- * mouth. That is the browser's rule, not a preference; every squawk on the web obeys it.
+ * THE THREE RULES THE BROWSER FORCES, handled honestly:
+ *   1. A page may not make sound until a person presses something. So "voice on" needs one
+ *      press per visit - Start the voice, Replay, anything: the press itself unlocks the
+ *      context. After that, every headline speaks hands-free.
+ *   2. A locked/backgrounded tab is silenced by the OS, not by us. On return, anything the desk
+ *      saw in the last 90 seconds still gets said - older stays as text, because reading an
+ *      hour of backlog at somebody is its own failure.
+ *   3. Only one voice, ever, strictly serial, with the next WAV pre-fetched while the current
+ *      one speaks. A burst that out-paces the voice drops its OLDEST queued line (counted)
+ *      rather than reading stale numbers into a market that already moved.
  *
- * THE QUEUE NEVER STALLS. While one headline is speaking, the next ready WAV is already fetched
- * and decoded, so the gap between items is a fixed 350ms of breath, not network time. If a burst
- * out-paces the voice, the OLDEST queued headline is dropped (counted, shown) rather than letting
- * the box read minutes of stale numbers into a market that moved - an NFP morning prints a dozen
- * wires in a minute and a squawk that catches up ten minutes later is a squawk nobody uses.
- *
- * Per mount, like every view here: the engine is a module singleton (one voice per page, ever),
- * the window is a view of it that can open and close freely.
+ * PERSISTENCE: on/off, volume and speed are remembered per device. After a refresh the voice
+ * comes back on with the first click anywhere on the page (a browser needs one gesture per
+ * visit - the site gets it from whatever you were going to click anyway).
  */
 import { ago } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
@@ -29,7 +30,7 @@ const el = (tag, cls, text) => {
   return n;
 };
 
-const K = 'orderflow.squawk.v1';
+const K = 'orderflow.squawk.v2';
 const read = (key, fallback) => {
   try {
     const raw = localStorage.getItem(key);
@@ -41,17 +42,13 @@ const write = (key, value) => {
 };
 
 const saved = read(K, {});
-/* ARMED IS A SESSION STATE, and keeping it in localStorage was the lie that made the box feel
- * broken: the browser takes audio permission back on every visit, so a persisted "on" produced
- * a box that claimed to be on and said nothing. Now the truth is structural - a visit starts
- * OFF, one press turns the voice on for that visit, Replay always works because a press IS the
- * gesture the browser requires. Only volume and the first-run intro persist. */
+const clampSpeed = (v) => Math.min(1.15, Math.max(0.85, Number(v) || 1));
 const s = {
-  armed: false,
+  armed: !!saved.armed,
   volume: typeof saved.volume === 'number' ? saved.volume : 0.9,
-  speed: typeof saved.speed === 'number' ? Math.min(1.15, Math.max(0.85, saved.speed)) : 1,
+  speed: typeof saved.speed === 'number' ? clampSpeed(saved.speed) : 1,
 };
-const save = () => write(K, { volume: s.volume, speed: s.speed });
+const save = () => write(K, { armed: s.armed, volume: s.volume, speed: s.speed });
 
 /* ------------------------------------------------------------------ state */
 const items = new Map(); /* id -> item */
@@ -59,13 +56,13 @@ const order = []; /* ids, oldest first */
 const queue = []; /* ids waiting to speak, oldest first */
 const QUEUE_MAX = 4;
 const GAP_MS = 350;
+const CATCHUP_MS = 90_000;
 let es = null;
 let ctx = null;
 let gain = null;
+let currentSrc = null; /* the buffer source speaking RIGHT NOW */
 let playing = false;
 let skipped = 0;
-let spokenCount = 0;
-let currentSrc = null; /* the buffer source speaking RIGHT NOW - speed changes act on it live */
 let speedPostTimer = null;
 
 const changeFns = new Set();
@@ -76,8 +73,8 @@ export function onChange(fn) {
 const emitChange = () => { for (const fn of [...changeFns]) { try { fn(); } catch { /* one dead view */ } } };
 
 /* ------------------------------------------------------------------ sound */
-/* The gesture-driven unlock: called from the Arm click. After one silent buffer has passed
-   through the graph under a user gesture, programmatic sources are allowed to sound. */
+/* Called from a press (Start / Replay / test): the gesture unlocks the context, and after that
+   the page may speak hands-free for the rest of the visit. */
 function unlockAudio() {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -91,7 +88,7 @@ function unlockAudio() {
     src.buffer = silent;
     src.connect(gain);
     src.start(0);
-  } catch { /* no audio on this device: the text still works */ }
+  } catch { /* a device that cannot make sound still gets the text */ }
 }
 
 const urlFor = (item) => `/api/news/squawk/audio/${encodeURIComponent(item.id)}`;
@@ -105,13 +102,11 @@ async function decode(item) {
   return item.buf;
 }
 
-/* ------------------------------------------------------------------ queue */
+/* ------------------------------------------------------------------ the queue */
 async function pump() {
   if (!s.armed || playing || !ctx || !queue.length) return;
   const item = items.get(queue[0]);
-  /* pending is FINE here: the audio route synthesizes on demand, so the client never has to
-     trust the server's eager path to have run - a headline that landed while this tab was
-     suspended still gets a voice the moment the queue reaches it. Only a proven failure skips. */
+  /* pending is fine: the audio route synthesizes on demand. Only a proven failure skips. */
   if (!item || item.state === 'failed') return;
   playing = true;
   queue.shift();
@@ -127,16 +122,15 @@ async function pump() {
     src.onended = () => {
       item.playing = false;
       item.spoken = true;
-      spokenCount += 1;
       playing = false;
       emitChange();
       setTimeout(pump, GAP_MS);
     };
     src.start();
-    /* The next one is already fetched and decoded while this speaks: the gap after this WAV is
-       breath, not network. */
+    /* the next one is fetched and decoded while this speaks: the gap after this WAV is
+       breath, not network */
     const next = items.get(queue[0]);
-    if (next && next.state === 'ready') decode(next).catch(() => {});
+    if (next && next.state !== 'failed') decode(next).catch(() => {});
   } catch {
     playing = false;
     item.state = 'failed';
@@ -148,22 +142,20 @@ async function pump() {
 function enqueue(item) {
   if (queue.includes(item.id)) return;
   queue.push(item.id);
-  /* A burst out-paces the voice: drop the OLDEST, say so, keep the desk current. */
   if (queue.length > QUEUE_MAX) {
     const dropped = queue.shift();
     skipped += 1;
     const d = items.get(dropped);
-    if (d) d.spoken = true; /* it will never play; stop offering it to the UI as queued */
+    if (d) d.spoken = true;
     emitChange();
   }
   pump();
 }
-
-/* ------------------------------------------------------------------ stream */
+/* ------------------------------------------------------------------ the stream */
 function ensureStream() {
   if (es) return;
-  /* A browser global. Anything that evaluates this module outside a page (a gate importing the
-     graph, a future server-side import) must get the module, not a ReferenceError. */
+  /* Browser-only: anything evaluating this module outside a page gets the module, not a
+     ReferenceError. */
   if (typeof EventSource === 'undefined') return;
   es = new EventSource(`/api/news/squawk?armed=${s.armed ? 1 : 0}`);
   es.onmessage = (m) => {
@@ -171,8 +163,6 @@ function ensureStream() {
     try { data = JSON.parse(m.data); } catch { return; }
     if (Array.isArray(data)) {
       for (const it of data) addKnown(it);
-      /* A reconnect IS a resume: whatever landed while this tab was suspended arrives as seed.
-         The freshest of it still deserves a voice - only the actual backlog stays silent. */
       catchUp();
       return;
     }
@@ -186,7 +176,7 @@ function ensureStream() {
     }
   };
   es.onopen = () => { catchUp(); pump(); };
-  /* EventSource reconnects itself, and the URL already carries the current armed flag. */
+  /* EventSource reconnects itself; the URL already carries the current armed flag. */
 }
 
 function addKnown(it) {
@@ -198,30 +188,11 @@ function addKnown(it) {
 function addLive(it) {
   if (!it || !it.id || items.has(it.id)) return;
   remember(it);
-  /* Only LIVE items queue. The seed fills the log with what the desk already heard before this
-     page existed - speaking it would be the exact thing a squawk must never do. catchUp() is the
-     narrow exception: brand-new items met on a reconnect. */
+  /* Only LIVE items queue. The seed fills the log with what landed before this page existed -
+     speaking that would be the exact thing a squawk must never do. catchUp() is the narrow
+     exception: genuinely fresh items met on a reconnect. */
   if (s.armed) enqueue(it);
   emitChange();
-}
-
-/* THE RESUME RULE. A phone that slept through a headline should not be lied to about it - but an
-   hour of backlog read aloud is its own failure. So a reconnect speaks only what is genuinely
-   fresh: seen by the server within the last 90 seconds. Everything older stays a row. */
-const CATCHUP_MS = 90_000;
-
-function catchUp() {
-  if (!s.armed) return;
-  const now = Date.now();
-  const fresh = [];
-  for (const id of order) {
-    const it = items.get(id);
-    if (it && !it.spoken && !it.playing && !queue.includes(id) && now - (it.seen ?? it.ts) < CATCHUP_MS) {
-      fresh.push(it);
-    }
-  }
-  for (const it of fresh) enqueue(it);
-  if (fresh.length) pump();
 }
 
 function remember(it) {
@@ -234,15 +205,28 @@ function remember(it) {
   }
 }
 
+/* THE RESUME RULE. A tab that slept through a headline gets the fresh part said on return -
+   seen by the server within the last 90 seconds - and nothing older. */
+function catchUp() {
+  if (!s.armed) return;
+  const now = Date.now();
+  for (const id of order) {
+    const it = items.get(id);
+    if (it && !it.spoken && !it.playing && !queue.includes(id) && now - (it.seen ?? it.ts) < CATCHUP_MS) {
+      enqueue(it);
+    }
+  }
+  pump();
+}
+
 /* ------------------------------------------------------------------ controls */
 export function isArmed() { return s.armed; }
 
 export function setArmed(on) {
-  const next = !!on;
-  s.armed = next;
+  s.armed = !!on;
   save();
-  if (next) unlockAudio();
-  /* The server's armed count is per-connection: re-open with the flag in the URL. */
+  if (s.armed) unlockAudio();
+  /* The server counts armed browsers per connection: re-open with the flag in the URL. */
   if (es) { es.close(); es = null; }
   ensureStream();
   emitChange();
@@ -250,20 +234,40 @@ export function setArmed(on) {
 
 export function getVolume() { return s.volume; }
 
-/* REPLAY, rewritten around the one rule the browser gives us: a press is a gesture, and a
- * gesture is all it takes to let a page speak. So Replay unlocks the audio itself and plays
- * the most recent headline DIRECTLY - it works with the voice on, and it works with the voice
- * off, and it never depends on the queue. While it talks, the queue holds; when it ends, the
- * desk carries on exactly where it was. */
+export function setVolume(v) {
+  s.volume = Math.min(1, Math.max(0, Number(v) || 0));
+  save();
+  if (gain) gain.gain.value = s.volume;
+  emitChange();
+}
+
+export function getSpeed() { return s.speed; }
+
+/* Speed is LIVE twice over: it re-rates the source speaking this second, and (debounced) it
+   is posted to the server so every future headline is synthesized at the same pace. */
+export function setSpeed(scale) {
+  s.speed = clampSpeed(scale);
+  save();
+  if (currentSrc) {
+    try { currentSrc.playbackRate.value = 1 / s.speed; } catch { /* a source that just ended */ }
+  }
+  emitChange();
+  clearTimeout(speedPostTimer);
+  speedPostTimer = setTimeout(() => { saveSettings({ lengthScale: s.speed }); }, 600);
+}
+/* REPLAY. A press is a gesture, and a gesture is all it takes to let a page speak - so Replay
+ * unlocks the audio itself and plays the most recent headline DIRECTLY. It works with the
+ * voice on (queue holds while it talks) and with the voice off (it speaks once and stops).
+ * The WAV is cached on the server and decoded in-tab, so this is instant. */
 export function replayLast() {
   unlockAudio();
-  if (!ctx) return false;
+  if (!ctx) return Promise.resolve(false);
   let target = null;
   for (let i = order.length - 1; i >= 0; i--) {
     const it = items.get(order[i]);
     if (it && !it.playing && it.state !== 'failed') { target = it; break; }
   }
-  if (!target) return false;
+  if (!target) return Promise.resolve(false);
   return decode(target).then((buf) => {
     playing = true;
     target.playing = true;
@@ -288,34 +292,26 @@ export function replayLast() {
   });
 }
 
-export function setVolume(v) {
-  s.volume = Math.min(1, Math.max(0, Number(v) || 0));
-  save();
-  if (gain) gain.gain.value = s.volume;
-  emitChange();
+/* The settings panel's test line: one canned sentence in the current voice, straight from the
+   server. A press, so it may unlock the context too. */
+export async function testSpeakLine() {
+  unlockAudio();
+  try {
+    const r = await fetch('/api/news/squawk/test', { method: 'POST' });
+    if (!r.ok) return false;
+    const bytes = await r.arrayBuffer();
+    const buf = await ctx.decodeAudioData(bytes);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(gain);
+    src.start();
+    return true;
+  } catch { return false; }
 }
 
-const speedValText = () => (s.speed < 0.95 ? 'Slower' : s.speed > 1.05 ? 'Faster' : 'Normal');
-
-/* SPEED, live. The slider acts on the source that is speaking THIS SECOND through playbackRate,
- * and posts the value to the server (debounced - one POST per rest, not per tick) so every
- * future headline is synthesized at the same pace. 1/scale because Piper's length_scale reads
- * "seconds per unit" - bigger is slower - while playbackRate reads "units per second". */
-export function setSpeed(scale) {
-  const v = Math.min(1.15, Math.max(0.85, Number(scale) || 1));
-  s.speed = v;
-  save();
-  if (currentSrc) {
-    try { currentSrc.playbackRate.value = 1 / v; } catch { /* a source that just ended */ }
-  }
-  emitChange();
-  clearTimeout(speedPostTimer);
-  speedPostTimer = setTimeout(() => { saveSettings({ lengthScale: v }); }, 600);
-}
-
-/* THE TOOLBAR BUTTON. One job, one job only: open the desk. Start, stop, replay and settings
- * live IN the desk where they can be seen and pressed - nothing about the squawk is ever
- * hidden behind a hover, a right-click or a toggle. The dot is the only state it shows. */
+/* THE TOOLBAR BUTTON. One job: open the desk. Start, stop, replay, speed, volume and settings
+ * live IN the desk where they can be seen and pressed - nothing about the squawk hides behind
+ * a hover, a right-click or a toggle. The dot answers "is the voice on" at a glance. */
 export function squawkButton(cls) {
   const b = el('button', cls || 'ctl');
   b.type = 'button';
@@ -327,7 +323,6 @@ export function squawkButton(cls) {
   onChange(() => { dot.classList.toggle('on', s.armed); });
   return b;
 }
-
 /* ------------------------------------------------------------------ the desk window */
 const SQ_WIN_ID = 'squawk';
 
@@ -335,12 +330,14 @@ export function openSquawkWindow() {
   if (isOpen(SQ_WIN_ID)) { focusWindow(SQ_WIN_ID); return; }
   const body = el('div', 'sq-winbody');
 
-  /* The head of the desk: state pill + one-line status, then ONE WIDE VERB that says what it
-     does in the words a person would use, flanked by the two quiet tools. */
+  /* ROW 1 - the state, in words. */
   const stateRow = el('div', 'sq-staterow');
   const pill = el('span', 'sq-pill', 'VOICE OFF');
   const status = el('div', 'sq-status');
+  stateRow.appendChild(pill);
+  stateRow.appendChild(status);
 
+  /* ROW 2 - the two verbs and the door to settings. */
   const actions = el('div', 'sq-actions');
   const arm = el('button', 'ctl sq-arm');
   arm.type = 'button';
@@ -355,8 +352,9 @@ export function openSquawkWindow() {
   actions.appendChild(rep);
   actions.appendChild(gear);
 
+  /* ROW 3 - volume. */
   const volRow = el('div', 'sq-volrow');
-  const volLabel = el('span', 'sq-vollabel', 'Volume');
+  volRow.appendChild(el('span', 'sq-vollabel', 'Volume'));
   const vol = el('input', 'sq-vol');
   vol.type = 'range';
   vol.min = '0';
@@ -364,19 +362,14 @@ export function openSquawkWindow() {
   vol.step = '0.05';
   vol.value = String(s.volume);
   vol.setAttribute('aria-label', 'Squawk volume');
-  vol.addEventListener('input', () => {
-    setVolume(vol.value);
-    volVal.textContent = `${Math.round(s.volume * 100)}%`;
-  });
+  vol.addEventListener('input', () => setVolume(vol.value));
   const volVal = el('span', 'sq-volval', `${Math.round(s.volume * 100)}%`);
-  volRow.appendChild(volLabel);
+  volVal.title = 'Volume';
   volRow.appendChild(vol);
-  volRow.appendChild(volVal);
 
-  /* SPEED rides beside volume and both are LIVE: they act on the line being spoken this
-     second, not on the next one. */
+  /* ROW 4 - speed. */
   const speedRow = el('div', 'sq-speedrow');
-  const speedLabel = el('span', 'sq-vollabel', 'Speed');
+  speedRow.appendChild(el('span', 'sq-vollabel', 'Speed'));
   const speed = el('input', 'sq-vol');
   speed.type = 'range';
   speed.min = '0.85';
@@ -384,24 +377,11 @@ export function openSquawkWindow() {
   speed.step = '0.05';
   speed.value = String(s.speed);
   speed.setAttribute('aria-label', 'Squawk speed');
-  const speedVal = el('span', 'sq-volval', speedValText());
-  speed.addEventListener('input', () => {
-    setSpeed(speed.value);
-    speedVal.textContent = speedValText();
-  });
-  speedRow.appendChild(speedLabel);
+  speed.addEventListener('input', () => setSpeed(speed.value));
+  const speedVal = el('span', 'sq-volval', speedText(s.speed));
+  speedVal.title = 'Speed';
   speedRow.appendChild(speed);
-  speedRow.appendChild(speedVal);
 
-  stateRow.appendChild(pill);
-  stateRow.appendChild(status);
-  body.appendChild(stateRow);
-  body.appendChild(actions);
-  body.appendChild(volRow);
-  body.appendChild(speedRow);
-
-  /* NOW: what the voice is saying this second. Hidden the rest of the time - a strip that is
-     always there is noise, and this one only exists while it is true. */
   const now = el('div', 'sq-now');
   now.hidden = true;
 
@@ -412,6 +392,11 @@ export function openSquawkWindow() {
   const list = el('div', 'sq-list');
   const stack = el('div', 'sq-stack');
   list.appendChild(stack);
+
+  body.appendChild(stateRow);
+  body.appendChild(actions);
+  body.appendChild(volRow);
+  body.appendChild(speedRow);
   body.appendChild(now);
   body.appendChild(panel);
   body.appendChild(note);
@@ -422,11 +407,15 @@ export function openSquawkWindow() {
     title: 'Squawk',
     body,
     w: 360,
-    h: 540,
+    h: 600,
     side: 'right',
     onClose: () => { off(); settingsUi = null; },
   });
   rec.node.classList.add('squawk-win');
+/* __SQCUT_5__ */
+  function speedText(v) {
+    return v < 0.95 ? 'Slower' : v > 1.05 ? 'Faster' : 'Normal';
+  }
 
   function stateWord(it) {
     if (it.playing) return 'speaking';
@@ -444,13 +433,14 @@ export function openSquawkWindow() {
     arm.textContent = s.armed ? 'Stop the voice' : 'Start the voice';
     arm.classList.toggle('on', s.armed);
     rep.disabled = !order.length;
-    rep.title = s.armed
-      ? 'Say the most recent headline again'
-      : 'Say the most recent headline once - the voice itself stays off';
+    vol.value = String(s.volume);
+    volVal.textContent = `${Math.round(s.volume * 100)}%`;
+    speed.value = String(s.speed);
+    speedVal.textContent = speedText(s.speed);
     status.textContent = !s.armed
-      ? 'Voice is off. Replay still works. Turn the voice on to hear headlines as they land.'
+      ? 'Voice is off. Start it and every new headline is read as it lands. Replay works either way.'
       : speaking || queue.length
-        ? 'Reading the wires. New headlines are read as they land.'
+        ? 'Reading the wires.'
         : 'Voice is on. The next headline gets read the moment it lands.';
     const playingItem = order.map((id) => items.get(id)).find((it) => it && it.playing);
     now.hidden = !playingItem;
@@ -474,9 +464,6 @@ export function openSquawkWindow() {
     );
   }
 
-  /* Settings live in the panel; the panel paints from the server's answer, and every control
-     writes straight back. See settingsUi / paintSettings below - module level, because the
-     helpers and the fetch plumbing have nothing to do with this one window. */
   gear.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     gear.classList.toggle('open', !panel.hidden);
@@ -494,46 +481,11 @@ export function openSquawkWindow() {
   render();
 }
 
-
-/* The stream runs from the moment the news view loads, armed or not: text is free, and a window
-   opened later already has the log. */
-ensureStream();
-
-/* Support hook: one call from a console (or the probe) that answers "what does the desk think
-   is happening right now" - armed, how much log, what is queued, is the stream alive. */
-if (typeof window !== 'undefined') {
-  window.__sq = () => ({
-    armed: s.armed,
-    log: order.length,
-    queue: queue.length,
-    playing,
-    skipped,
-    speed: s.speed,
-    rate: currentSrc ? currentSrc.playbackRate.value : null,
-    stream: es ? es.readyState : 'no stream',
-    audio: ctx ? ctx.state : 'no context',
-  });
-}
-
-/* iOS stops the clock on a backgrounded tab: the audio context suspends and the stream dies.
-   Coming back to the tab is a resume - wake the context, let EventSource reconnect, and speak
-   anything the resume caught. Browser-only: anything evaluating this module outside a page
-   (a gate, a server-side import) gets the module, not a ReferenceError. */
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    if (ctx && ctx.state === 'suspended') void ctx.resume().then(() => pump()).catch(() => {});
-    pump();
-  });
-}
-
-/* --------------------------------------------------------------- desk settings
+/* ------------------------------------------------------------------ desk settings
  *
- * Voice, speed and the speak filter are the INSTALL's settings - one desk, one voice - so they
- * live on the server and this panel is a remote control, not a per-browser preference. Volume
- * stays local: how loud YOUR room is has no business on the server. The controls mirror the
- * news panel's rows and segments (same shapes, sq- names) so the two settings surfaces read as
- * one product.
+ * Voice, speed and the speak filter belong to the INSTALL - one desk, one voice - so they live
+ * on the server (data/news/squawk-config.json) and this panel is a remote control. On/off and
+ * volume stay on the device. Every control writes straight back and is validated server-side.
  */
 let settings = null;
 let settingsUi = null;
@@ -579,21 +531,6 @@ async function saveSettings(patch) {
   } catch { /* offline: the panel keeps the last known values */ }
 }
 
-export async function testSpeakLine() {
-  unlockAudio();
-  try {
-    const r = await fetch('/api/news/squawk/test', { method: 'POST' });
-    if (!r.ok) return false;
-    const bytes = await r.arrayBuffer();
-    const buf = await ctx.decodeAudioData(bytes);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(gain);
-    src.start();
-    return true;
-  } catch { return false; }
-}
-
 function paintSettings() {
   if (!settingsUi || !settings) return;
   const p = settingsUi.panel;
@@ -608,7 +545,7 @@ function paintSettings() {
     settings.voice,
     (v) => saveSettings({ voice: v }),
   )));
-    const test = el('button', 'ctl sq-test', 'Speak a test line');
+  const test = el('button', 'ctl sq-test', 'Speak a test line');
   test.type = 'button';
   test.addEventListener('click', async () => {
     test.disabled = true;
@@ -625,10 +562,28 @@ function paintSettings() {
     (v) => saveSettings({ cats: v === 'all' ? [] : v === 'macro+crypto' ? ['macro', 'crypto'] : [v] }),
   )));
   p.appendChild(el('div', 'sq-pnote',
-    'Voice applies from the next headline. Speed and volume are live - drag them while a line '
-    + 'is being read. The voice is shared by every desk and survives deploys. Closing this '
-    + 'window never stops the voice.'));
+    'Voice applies from the next headline. Speed and volume are live in the desk - drag them '
+    + 'while a line is being read. The voice is shared by every desk and survives deploys.'));
   p.scrollTop = keep;
+}
+
+/* ------------------------------------------------------------------ init */
+/* The stream runs from the moment the news view loads, armed or not: text is free, and a desk
+   opened later already has the log. */
+ensureStream();
+
+/* PERSISTED VOICE, browser-legal. "Voice on" is remembered, but a refreshed page may not speak
+   until its first user gesture. The first click ANYWHERE on the site is that gesture - the
+   chart, a pill, anything he was going to press anyway - and the voice simply comes back. */
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', () => {
+    if (s.armed && (!ctx || ctx.state === 'suspended')) unlockAudio();
+  }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (ctx && ctx.state === 'suspended') void ctx.resume().then(() => pump()).catch(() => {});
+    pump();
+  });
 }
 
 
