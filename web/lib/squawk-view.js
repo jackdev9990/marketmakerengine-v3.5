@@ -452,6 +452,20 @@ export function openSquawkWindow() {
    opened later already has the log. */
 ensureStream();
 
+/* Support hook: one call from a console (or the probe) that answers "what does the desk think
+   is happening right now" - armed, how much log, what is queued, is the stream alive. */
+if (typeof window !== 'undefined') {
+  window.__sq = () => ({
+    armed: s.armed,
+    log: order.length,
+    queue: queue.length,
+    playing,
+    skipped,
+    stream: es ? es.readyState : 'no stream',
+    audio: ctx ? ctx.state : 'no context',
+  });
+}
+
 /* iOS stops the clock on a backgrounded tab: the audio context suspends and the stream dies.
    Coming back to the tab is a resume - wake the context, let EventSource reconnect, and speak
    anything the resume caught. Browser-only: anything evaluating this module outside a page
