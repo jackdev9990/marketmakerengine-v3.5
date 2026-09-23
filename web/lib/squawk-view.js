@@ -185,13 +185,29 @@ function addKnown(it) {
   emitChange();
 }
 
+/* SPEAK WHAT YOU SEE. The desk inherits the news feed's own filters - muted sources and the
+ * category chips - straight from their settings, so the voice never says a word about a
+ * headline the feed is hiding. No second filter to maintain: change the chips in the feed and
+ * the voice follows on the next headline. */
+const NEWS_FILTER_KEYS = { cats: 'orderflow.news.cats.v1', muted: 'orderflow.news.muted.v1' };
+
+function passesNewsFilter(it) {
+  try {
+    const muted = read(NEWS_FILTER_KEYS.muted, []);
+    if (Array.isArray(muted) && muted.includes(it.src)) return false;
+    const cats = read(NEWS_FILTER_KEYS.cats, []);
+    if (Array.isArray(cats) && cats.length && !(it.cats || []).some((c) => cats.includes(c))) return false;
+  } catch { /* filters unreadable: speak */ }
+  return true;
+}
+
 function addLive(it) {
   if (!it || !it.id || items.has(it.id)) return;
   remember(it);
   /* Only LIVE items queue. The seed fills the log with what landed before this page existed -
      speaking that would be the exact thing a squawk must never do. catchUp() is the narrow
      exception: genuinely fresh items met on a reconnect. */
-  if (s.armed) enqueue(it);
+  if (s.armed && passesNewsFilter(it)) enqueue(it);
   emitChange();
 }
 
@@ -212,7 +228,8 @@ function catchUp() {
   const now = Date.now();
   for (const id of order) {
     const it = items.get(id);
-    if (it && !it.spoken && !it.playing && !queue.includes(id) && now - (it.seen ?? it.ts) < CATCHUP_MS) {
+    if (it && !it.spoken && !it.playing && !queue.includes(id) && passesNewsFilter(it)
+        && now - (it.seen ?? it.ts) < CATCHUP_MS) {
       enqueue(it);
     }
   }

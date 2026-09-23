@@ -48,6 +48,24 @@ const ABBREV: Array<[RegExp, string]> = [
   [/\best\.?\b/gi, 'estimate'],
 ];
 
+/* NAMES AND SHORTHAND THE PHONEMIZER GETS WRONG. espeak reads "Xi" as "Zai" and "EDT" as a
+ * syllable, and no voice model fixes that - the fix belongs HERE, before the audio exists.
+ * Kept short and evidence-based: a name goes in when a headline mispronounces it on the real
+ * wire, not speculatively. */
+const NAMES: Array<[RegExp, string]> = [
+  [/\bXi Jinping\b/gi, 'Shee Jin Ping'],
+  [/\bXi\b/g, 'Shee'],
+  [/\bJinping\b/gi, 'Jin Ping'],
+  [/\bCrew-(\d+)\b/gi, 'Crew $1'],
+  [/\bEDT\b/g, 'E D T'],
+  [/\bEST\b/g, 'E S T'],
+  [/\bCST\b/g, 'C S T'],
+  [/\bPDT\b/g, 'P D T'],
+  [/\bPST\b/g, 'P S T'],
+  [/\bUTC\b/g, 'U T C'],
+  [/\bBBL\b/gi, 'barrels'],
+];
+
 /** 1e3/1e6/1e9/1e12 suffixes, spoken. */
 const MULT: Record<string, string> = {
   k: 'thousand', K: 'thousand',
@@ -82,6 +100,7 @@ export function speakable(title: string): string {
   t = t.replace(/\$[A-Z]{2,12}\b/g, ' ');
   t = money(t);
   for (const [re, spoken] of ABBREV) t = t.replace(re, spoken);
+  for (const [re, spoken] of NAMES) t = t.replace(re, spoken);
   t = t.replace(/(\d(?:[\d,\.]*)?)\s?%/g, '$1 percent');
   t = t.replace(/&/g, ' and ');
   t = t.replace(/\s\+\s/g, ' plus ');
