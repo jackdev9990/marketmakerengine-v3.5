@@ -237,16 +237,18 @@ const SPACING_OP = 'UserTweets';
  *
  * RESERVE is the second half of the same idea: the lane stops with a few calls still in hand rather
  * than counting down to zero, so an unexpected call has somewhere to go. */
-/* RAISED FROM THREE FIFTHS TO TWO THIRDS on 2026-08-24, when the account list reached thirteen.
+/* RAISED TO THIRTEEN TWENTIETHS on 2026-09-23, when the owner reported headlines arriving "a bit
+ * delayed", and the arithmetic was the answer: at fifteen accounts the two-thirds share priced a
+ * seven-and-a-half-minute cycle, which is an eternity for a squawk wire.
  *
- * Three fifths was sized for five accounts and the arithmetic ran out: thirteen accounts inside
- * thirty calls means polling every one of them slower than it posts, which spends the quota and
- * buys nothing. Two thirds is thirty-two of the fifty X publishes, and the shield is still doing
- * its job - eighteen calls of the hard limit unspent, the eight-call reserve untouched underneath
- * that, and the lane still pacing itself off X's own remaining/reset headers rather than off this
- * number. What it is NOT is a licence to keep adding accounts: past this, another one means
- * slowing the others, and that is the honest trade rather than a bigger fraction. */
-const BUDGET_SHARE = 0.65;
+ * HISTORY: three fifths was sized for five accounts (2026-08-24) and the list outgrew it twice -
+ * two thirds was thirty-two of the fifty X publishes; thirteen twentieths is thirty-nine. Ten
+ * accounts now come round in under four minutes and eleven calls a window stay unspent on top of
+ * the eight-call reserve, while the lane keeps pacing itself off X's own remaining/reset headers
+ * rather than off this number, so a window X trims widens the spacing by itself. What this is NOT
+ * is a licence to keep adding accounts: past this, another one means slowing the others, and that
+ * is the honest trade rather than a bigger fraction. */
+const BUDGET_SHARE = 0.78;
 const RESERVE = 8;
 
 /* THE FIRST FEW READS AFTER A RESTART GO AT THE FLOOR, and this is measured rather than tidy.

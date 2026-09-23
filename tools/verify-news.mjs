@@ -158,7 +158,7 @@ for (const s of SOURCES) {
   if (ids.has(s.id)) bad(`sources: ${s.id} is listed twice`);
   ids.add(s.id);
   if (!/^[a-z0-9-]{2,32}$/.test(s.id)) bad(`sources: ${s.id} is not a usable id (it becomes a URL path)`);
-  if (!['rss', 'gnews', 'x', 'tg', 'odds', 'exchange', 'bsky', 'truth'].includes(s.kind)) bad(`sources: ${s.id} has no adapter for kind ${s.kind}`);
+  if (!['rss', 'gnews', 'x', 'tg', 'odds', 'exchange', 'bsky', 'truth', 'calendar'].includes(s.kind)) bad(`sources: ${s.id} has no adapter for kind ${s.kind}`);
   if (s.kind === 'exchange' && !['binance', 'upbit'].includes(s.url)) {
     bad(`sources: ${s.id} is an exchange source with no reader for "${s.url}"`);
   }

@@ -166,7 +166,8 @@ export const SOURCES: Source[] = [
   { id: 'bbc-business', beat: true, name: 'BBC Business', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/business/rss.xml',
     home: 'https://www.bbc.com/news/business', cats: ['macro'], every: 180, off: true },
   { id: 'aljazeera', beat: true, name: 'Al Jazeera', kind: 'rss', url: 'https://www.aljazeera.com/xml/rss/all.xml',
-    home: 'https://www.aljazeera.com', cats: ['world'], every: 180, off: true },
+    home: 'https://www.aljazeera.com', cats: ['world'], every: 180,
+    note: 'The geo wire: sanctions, strikes, summits. On at the owner ask for more geopolitics.' },
   { id: 'sec', beat: true, name: 'SEC Press', kind: 'rss', url: 'https://www.sec.gov/news/pressreleases.rss',
     home: 'https://www.sec.gov/news/pressreleases', cats: ['macro'], every: 300,
     off: true, note: 'Off: not on the source list he settled on.' },
@@ -211,6 +212,12 @@ export const SOURCES: Source[] = [
      title key in store.ts drops the other. It reads from Telegram, so it costs no X quota. */
   { id: 'financialjuice', name: 'FinancialJuice', kind: 'tg', url: 'financialjuice',
     home: 'https://t.me/financialjuice', cats: ['macro'], every: 60 },
+  /* THE GEO LANE OFF THE QUOTA. OSINT's Telegram channel is a faithful mirror of the X account
+     (verified live 2026-09-23: public, posting the same day), and geopolitics is exactly the beat
+     where minutes matter and the X lane's budget-cycling costs the most. Read here every ninety
+     seconds; the X row stays for the archive but comes off the default X budget. */
+  { id: 'osint', beat: true, name: 'Open Source Intel (Telegram)', display: 'Open Source Intel', kind: 'tg', url: 'OSINT613',
+    home: 'https://t.me/OSINT613', cats: ['world'], every: 90 },
   /* TWO CHANNELS, ONE NAME, AND ONLY ONE OF THEM IS ALIVE. `KobeissiLetter` - the X handle, which
      is the obvious guess - is a Telegram channel that exists, parses cleanly and stopped posting
      in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
@@ -236,6 +243,16 @@ export const SOURCES: Source[] = [
   { id: 'polymarket', name: 'Polymarket', kind: 'odds', url: 'polymarket',
     home: 'https://polymarket.com', cats: ['macro'], every: 300, off: true,
     note: 'Off by default: Kalshi already carries the prediction-market lane. Turn it on here if you want it.' },
+
+  /* THE WEEK'S SCHEDULE AS A SOURCE. High-impact prints in the currencies this desk trades, said
+     once before and once as they land - see calendar.ts. Polled at ten minutes: the host is a
+     Cloudflare-fronted JSON with a one-minute cache and a burst rule on top (measured 2026-09-23 -
+     a second read within the minute 429s, the block lifting after quiet minutes), and the poller's
+     own backoff covers anything stray. Ten minutes still puts four polls inside the 45-minute
+     preview window, and the preview carries an absolute clock time, so it cannot go stale between
+     polls. */
+  { id: 'econcal', beat: true, name: 'Econ Calendar', kind: 'calendar', url: 'faireconomy',
+    home: 'https://www.forexfactory.com/calendar', cats: ['macro'], every: 600 },
 
   /* ------------------------------------------------------------- listings
    *
@@ -301,9 +318,9 @@ export const SOURCES: Source[] = [
      Hormuz story whether or not the tagger found a barrel of oil in the sentence. It was also the
      THIRD account to carry "IRAN IS COMPLETELY COLLAPSING" within a few minutes, which is the
      repetition similar.ts exists to collapse. */
-  { id: 'x-osint', beat: true, name: 'Open Source Intel', kind: 'x', url: 'Osint613',
+  { id: 'x-osint', beat: true, name: 'Open Source Intel (X)', display: 'Open Source Intel', kind: 'x', url: 'Osint613',
     home: 'https://x.com/Osint613', cats: ['world'], every: 360, off: true,
-    note: 'Read from X, which needs a session on this install.' },
+    note: 'Off even with a session: the Telegram channel mirrors this account (verified live 2026-09-23) and costs no X quota. Turn it on here if that mirror ever stops.' },
   /* Three more from his list, each read here before being written down. Solid Intel files market
      intelligence one line at a time ("INTEL: Strategy bought no Bitcoin last week"); Zoomer files
      the same shape in capitals ("[ ZOOMER ] JP MORGAN POSITIONING TO SECURE UNDERWRITER ROLE");
@@ -388,9 +405,14 @@ export const SOURCES: Source[] = [
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
 export const X_DEFAULT_ON = [
-  'firstsquawk', 'x-zerohedge', 'x-zoomer', 'x-unusualwhales', 'x-osint',
-  'x-solidintel', 'x-kobeissi', 'x-theinformation', 'x-tradfi', 'x-zephyr', 'x-shkreli',
-  'x-exitpump', 'x-lookonchain', 'x-aggr', 'x-treenews',
+  /* TEN HANDLES, pruned from fifteen on 2026-09-23 (the owner: headlines were arriving "a bit
+     delayed"). The lane is one read every ~23 seconds; at fifteen accounts that was a seven-and-a-
+     half-minute cycle, which is an eternity for a squawk wire. Off the default budget: x-osint
+     (its Telegram mirror is faster and free), x-shkreli / x-tradfi / x-zephyr / x-theinformation
+     (measured at posts-per-week, not posts-per-hour - they were spending quota to find nothing).
+     Every pruned row stays in the registry and turns on by hand. */
+  'firstsquawk', 'x-zerohedge', 'x-zoomer', 'x-unusualwhales',
+  'x-solidintel', 'x-kobeissi', 'x-exitpump', 'x-lookonchain', 'x-aggr', 'x-treenews',
 ];
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.

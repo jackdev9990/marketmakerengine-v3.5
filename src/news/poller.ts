@@ -31,6 +31,7 @@ import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './stor
 import { learnAvatar, warmMarks, mark } from './marks.js';
 import { warmLogos } from './logos.js';
 import { fetchKalshi, fetchPolymarket } from './odds.js';
+import { fetchEconCalendar } from './calendar.js';
 import { fetchBinanceListings, fetchUpbitListings } from './exchange.js';
 import { fetchBsky } from './bsky.js';
 import { parseTruth } from './truth.js';
@@ -224,6 +225,10 @@ async function poll(st: State): Promise<void> {
       /* A prediction market publishes prices, not headlines. The sentence is written here, from
          a move the market actually made - see odds.ts for the editorial rule. */
       raws = st.src.url === 'kalshi' ? await fetchKalshi() : await fetchPolymarket();
+    } else if (st.src.kind === 'calendar') {
+      /* The week's schedule speaks twice: once before a high-impact print, once as it lands.
+         See calendar.ts for the filter and the once-only rule. */
+      raws = await fetchEconCalendar();
     } else if (st.src.kind === 'truth') {
       /* Truth Social through trumpstruth.org, which needs a reader of its own - see truth.ts. Thirty
          posts in a hundred have no title and twenty-two are nothing but a repost of a link, and the

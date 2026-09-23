@@ -76,9 +76,9 @@ const MAX_P = 0.95;
  * a much higher volume bar than the one for reporting a move. Introductions are capped harder than
  * moves, so they trickle in among the news rather than arriving as a page of odds.
  */
-const KALSHI_INTRO_USD = 1_000;
+const KALSHI_INTRO_USD = 750;
 const POLY_INTRO_VOL_USD = 500_000;
-const INTRO_PER_POLL = 2;
+const INTRO_PER_POLL = 3;
 
 /** What this feed last SAID about a market, which is what a move is measured against - not the
  *  last price we saw, or a market drifting a point at a time would never trip the threshold.
