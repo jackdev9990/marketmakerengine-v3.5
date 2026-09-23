@@ -64,7 +64,15 @@ const NAMES: Array<[RegExp, string]> = [
   [/\bPST\b/g, 'P S T'],
   [/\bUTC\b/g, 'U T C'],
   [/\bBBL\b/gi, 'barrels'],
+  [/\b(\d+(?:[.,]\d+)?)\s?BP\b/gi, '$1 basis points'],
 ];
+
+/* Short all-caps tokens the engine mangles when read as words - these get spelled out letter
+ * by letter (espeak reads spaced single letters perfectly). News-agency and network names
+ * dominate this list; everything else short-and-caps falls through to deShout and is read as
+ * the word it is ("ACT" -> "act", not "A C T"). */
+const SPELL_OUT = new Set(['AFP', 'AP', 'CT', 'PT', 'WSJ', 'BBC', 'CNN', 'CNBC', 'FDA', 'MRI', 'FT',
+  'USD', 'EUR', 'GBP', 'JPY', 'CHF', 'AUD', 'CAD', 'NZD', 'CNH', 'CNY', 'XAU', 'XAG']);
 
 /** 1e3/1e6/1e9/1e12 suffixes, spoken. */
 const MULT: Record<string, string> = {
@@ -106,6 +114,9 @@ export function speakable(title: string): string {
   t = t.replace(/\s\+\s/g, ' plus ');
   t = t.replace(/[—–]/g, ', ');
   t = t.replace(/!{2,}/g, '.');
+  /* before de-shouting: acronyms that must be LETTERED get spaced here, so the de-shout pass
+     (which only touches multi-letter words) leaves them alone. */
+  t = t.replace(/\b([A-Z]{2,4})\b/g, (w) => (SPELL_OUT.has(w) ? w.split('').join(' ') : w));
   t = deShout(t);
   /* Strip anything that is not text the voice should attempt: emoji, control marks, stray symbols
      that survive the tables above. Same guard as the row builder - this string came off the
