@@ -1783,7 +1783,10 @@ const server = createServer((req, res) => {
      * armed. Cached on disk by the text hash, so every listener after the first costs one file
      * read. Immutable by hash - a week of cache-control is an honest number here. */
     if (url.pathname.startsWith('/api/news/squawk/audio/')) {
-      const id = url.pathname.slice('/api/news/squawk/audio/'.length);
+      /* Ids carry colons (firstsquawk:1c03e8...) which arrive percent-encoded; decode BEFORE
+         validating or every real id is refused and the box goes silent. Same shape as the logo
+         route above, which decodes for the same reason. */
+      const id = decodeURIComponent(url.pathname.slice('/api/news/squawk/audio/'.length));
       if (!/^[A-Za-z0-9_.:-]{6,80}$/.test(id)) return json(400, { error: 'bad squawk id' });
       return void audioFor(id)
         .then((a) => {
