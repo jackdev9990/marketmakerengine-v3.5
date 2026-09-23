@@ -1,4 +1,49 @@
-# liquiditycharts.xyz - where things stand, 2026-09-23 (21z.2: the alert + survives the walk to the axis - LIVE d4e3e80; 21z text run + icons + v1.4.5)
+# liquiditycharts.xyz - where things stand, 2026-09-23 (21z.4: the trade surface talks back - LIVE f994383; 21z.3 plates + 21z.2 alert + before that)
+
+Owner: nothing new this round - this is the "deeper TV-iOS pass" 21m recorded as NEXT (the
+TradingView sheet+pill itself was 21l/21m, Sep 20; the session resumption's "mobile trading panel
+not started" note was a misread of that old entry). Deployed, re-shipped after a squawk clobber,
+probed on prod, 0 page errors.
+
+# 21z.4 - the trade surface talks back
+- SPRING: .tsheet rode generic var(--ease) while the house sheet curve is cubic-bezier(.32,.72,0,1)
+  (hub 320ms in / 240ms out, watchlist slab settle). Open now 320ms, close 240ms (trade.css phone
+  block; transition on .tsheet.open owns the run up, the base rule the run down).
+- HAPTICS, the house contract: pill doors, mid chip, sheet tabs and the phone X are now LABELS over
+  armHapticClose's hidden switch (the mtab-x build: el('label',...) + role=button). THE LESSON THAT
+  MATTERS: armHapticClose on a real <button> is doubly broken - button[for] is inert (no tick) AND
+  the arming replaces the click path so the button silently stops working (the submit stopped
+  sending until the local gate caught it; verify-paper would NOT have caught it - it drives the
+  engine, not the buttons; verify-trade WOULD - it clicks the form). Buttons that must stay buttons
+  (submit, desktop column X) get pulse(18) in their click listener instead - Android receipt, iOS
+  silent, like every other button in the app. The dim is a plain silent click-away; drag-dismiss
+  pulses(18) on the latch (Android; iOS drags cannot tick, 20g2 limit). paintPill re-mounts the
+  armed box its own textContent wipe would delete; .tpill-coin/.tpill-pnl carry pointer-events:none
+  (painted after the arming).
+- VERIFY: node --check x2, eslint clean; tools/_feel21z4.mjs (NEW, KEPT) - 20 checks: curve resolved
+  320/240ms, all five labels armed, submit stays an unarmed button, armed X/door/mid still DRIVE
+  open/close/preselect, mid keeps the last side, dim + drag-dismiss close - green against a local
+  static tree AND prod; verify-trade + verify-paper ALL GREEN on prod (https origin arg; real
+  secp256k1 -> Hyperliquid TESTNET path intact after the submit surgery); _mtrade21 green on prod;
+  md5 x3 local==VPS==served; shots _mrk/prod-0*.png (pixel-identical chrome - labels wear the same
+  classes).
+- GIT SAGA #3 + CLOBBER #3: the squawk session pushed 3 more (ab2b878 voice, 2b1b876 hook,
+  8a8129d nginx http2) while this ran -> zero-overlap check -> plumbing push again (temp
+  GIT_INDEX_FILE, read-tree their tip, update-index my 6 blobs, commit-tree -p, push SHA:main) ->
+  f994383; local main --mixed reset onto it, their WIP dirt untouched. Their redeploy then reverted
+  web/lib/trade/panel.js + ticket.js on prod MID-VERIFY (trade.css survived) -> re-scp x3, md5 +
+  probe green. THEIR CLONE STILL LACKS f994383: any deploy from it reverts the trade feel - make
+  that session git pull FIRST.
+- TOOLING: _serve21t.mjs honours PORT - a stale 8123 listener from an old session (IPv4) vs the new
+  one (::1) split the stack and served one probe run the PRE-EDIT tree, which looked like the edits
+  did nothing; pin probes to http://127.0.0.1:<fresh-port>. tools/_mtrade21.mjs finally lives in
+  the repo (21l/21m shipped it from the pre-repo workspace only). verify:css is red AT HEAD
+  (pre-existing UNSTYLED list: pick-*, lv-*, sq-stack, wl-del-label, wp-foot) - not ours, don't
+  "fix" the watchlist over it.
+- NEXT: owner's real-device pass (he feels the ticks now - iPhone ticks on doors/chip/tabs/X,
+  Android everywhere incl. submit + dismiss); candidate follow-ups if he asks: armed tabs for the
+  ticket's Long/Short + Market/Limit (kept out of this round to keep the money surface minimal),
+  tv-iOS spring polish on the pill itself (scale-in on appear).
 
 Owner: "bing opens when i open the app" + "texts inconsistent, blurry, too thin - use bold on some
 texts and icons, clean crisp native style, same for cpr and all texts, make them fit the icons".
