@@ -1,10 +1,5 @@
-/* SQUAWK: the desk window. Flat, hairlines, one teal accent when armed - the same language as
-   the feed it listens to. See web/lib/squawk-view.js for the engine. */
-.sq-winbody {
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-}
+/* SQUAWK: the desk window. Flat, hairlines, one teal accent that only appears when it means
+   something - the same language as the feed it listens to. See web/lib/squawk-view.js. */
 
 /* The desk is the box; the log scrolls inside itself, so the frame's own scrolling is turned
    off rather than left to fight it. The wrapper must be POSITIONED and sized by the frame:
@@ -14,142 +9,42 @@
 .win.squawk-win .win-body { overflow: hidden; }
 .win.squawk-win .sq-winbody { position: relative; height: 100%; min-height: 0; }
 
-/* Row 1: the state, in words. Row 2: the two verbs. Row 3: volume. Each row is its own line, so
-   nothing can overflow at any width - a 340px phone sheet renders this identically to a wide
-   monitor, which is the whole trick. */
+.sq-winbody {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+
+/* ROW 1 - state. A micro-label pill and a sentence. */
 .sq-staterow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 14px 0;
-}
-
-.sq-actions {
-  display: flex;
-  gap: 8px;
-  padding: 10px 14px 0;
-}
-
-.sq-actions .sq-replay,
-.sq-actions .sq-gear {
-  flex: 0 0 auto;
-  height: 40px;
-  padding: 0 12px;
-}
-
-.sq-volrow {
-  display: flex;
-  align-items: center;
   gap: 10px;
-  padding: 10px 14px 12px;
+  padding: 12px 14px 2px;
 }
 
-.sq-speedrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sq-vollabel {
-  font-size: var(--t-xs);
-  color: var(--ink-faint);
-}
-
-.sq-volval {
-  font-size: var(--t-xs);
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-  min-width: 32px;
-  text-align: right;
-}
-
-.sq-note {
-  padding: 6px 12px;
-  font-size: var(--t-xs);
-  color: var(--ink-faint);
-  border-bottom: 1px solid var(--line);
-}
-
-.sq-list {
-  flex: 1;
-  overflow-y: auto;
-}
-
-.sq-row {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sq-row.playing {
-  box-shadow: inset 2px 0 0 var(--buy-hi);
-  background: var(--panel-2);
-}
-
-.sq-rowtop {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 2px;
-}
-
-.sq-time,
-.sq-state {
-  font-size: var(--t-xs);
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.sq-row.playing .sq-state {
-  color: var(--buy-hi);
-}
-
-.sq-title {
-  font-size: var(--t-md);
-  color: var(--ink);
-}
-
-/* state pill: OFF / ARMED / LIVE, one teal accent when it means it */
 .sq-pill {
-  font-size: var(--t-xs);
+  flex: 0 0 auto;
+  font-size: var(--t-2xs);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
-  letter-spacing: var(--tr-tight);
   color: var(--ink-faint);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: 2px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-tag);
+  padding: 3px 9px;
 }
 
 .sq-pill.on {
   color: var(--buy-hi);
-  border-color: var(--buy-hi);
+  border-color: color-mix(in srgb, var(--buy-hi) 45%, transparent);
 }
 
 .sq-pill.live {
   background: var(--buy-hi);
   border-color: var(--buy-hi);
   color: var(--panel);
-}
-
-/* The hero verb: one wide button that says what it does in plain words, filled with the desk
-   green while the voice is on. */
-.sq-arm {
-  flex: 1 1 auto;
-  height: 40px;
-  border-radius: var(--r);
-  font-size: var(--t-sm);
-  font-weight: var(--w-semi);
-}
-
-.sq-arm.on {
-  color: var(--panel);
-  background: var(--buy-hi);
-  border-color: var(--buy-hi);
-}
-
-.sq-vol {
-  flex: 1 1 auto;
-  accent-color: var(--buy-hi);
 }
 
 .sq-status {
@@ -159,19 +54,163 @@
   min-width: 0;
 }
 
-/* now-playing strip: exists only while it is true */
-.sq-now {
-  padding: 7px 12px;
+/* ROW 2 - the verbs. One hero that states the state, two quiet tools beside it. */
+.sq-actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px 2px;
+}
+
+.sq-arm {
+  flex: 1 1 auto;
+  height: 42px;
+  border-radius: var(--r);
   font-size: var(--t-sm);
-  color: var(--buy-hi);
+  font-weight: var(--w-semi);
+  color: var(--ink-dim);
+}
+
+.sq-arm:hover { color: var(--ink); border-color: var(--line-2); }
+.sq-arm.on {
+  color: var(--panel);
+  background: var(--buy-hi);
+  border-color: var(--buy-hi);
+}
+.sq-arm.on:hover { background: color-mix(in srgb, var(--buy-hi) 88%, var(--panel)); }
+.sq-arm:active { background: color-mix(in srgb, var(--buy-hi) 78%, var(--panel)); }
+
+.sq-replay,
+.sq-gear {
+  flex: 0 0 auto;
+  height: 42px;
+  padding: 0 12px;
+}
+/* __SQCSS_2__ */
+
+/* ROWS 3+4 - the two live sliders. A 4px track painted by JS (teal = filled share), a quiet
+   circular thumb, the value answering at the right edge. */
+.sq-volrow,
+.sq-speedrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 4px;
+}
+
+.sq-speedrow { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+
+.sq-vollabel {
+  flex: 0 0 52px;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+}
+
+.sq-volval {
+  flex: 0 0 44px;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sq-vol {
+  flex: 1 1 auto;
+  height: 4px;
+  border-radius: 999px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--line-2);
+  outline: none;
+  cursor: pointer;
+}
+
+.sq-vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .2);
+  cursor: pointer;
+  transition: border-color var(--t-tap) var(--ease);
+}
+
+.sq-vol:hover::-webkit-slider-thumb,
+.sq-vol:focus-visible::-webkit-slider-thumb { border-color: var(--ink-faint); }
+
+.sq-vol::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  cursor: pointer;
+}
+
+.sq-vol:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
+
+/* the now-playing strip: exists only while it is true */
+.sq-now {
+  padding: 8px 14px;
+  font-size: var(--t-sm);
+  color: var(--ink);
   border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--buy-hi) 10%, var(--panel));
+}
+
+.sq-note {
+  padding: 7px 14px;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--line);
+}
+
+/* the log */
+.sq-list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.sq-row {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sq-row:hover { background: var(--panel-2); }
+
+.sq-row.playing {
+  box-shadow: inset 2px 0 0 var(--buy-hi);
   background: var(--panel-2);
 }
 
-/* settings door + panel: same language as the news panel (rows, groups, notes, segments) */
-.sq-gear.open {
-  color: var(--ink);
+.sq-rowtop {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
 }
+
+.sq-time,
+.sq-state {
+  font-size: var(--t-2xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+}
+
+.sq-row.playing .sq-state { color: var(--buy-hi); }
+
+.sq-title {
+  font-size: var(--t-sm);
+  color: var(--ink);
+  line-height: var(--lh-ui);
+}
+/* __SQCSS_3__ */
+
+/* settings panel: the news panel's own grammar (rows, groups, notes, segments), sq- names */
+.sq-gear.open { color: var(--ink); }
 
 .sq-panel {
   flex: 0 0 auto;
@@ -238,3 +277,6 @@
 }
 .sq-dot.on { background: var(--buy-hi); }
 
+@media (prefers-reduced-motion: reduce) {
+  .sq-vol, .sq-vol::-webkit-slider-thumb { transition: none; }
+}

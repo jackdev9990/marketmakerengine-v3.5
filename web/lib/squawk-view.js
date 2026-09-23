@@ -30,6 +30,16 @@ const el = (tag, cls, text) => {
   return n;
 };
 
+/* A slider that reads as the product's: a 4px teal-to-hairline track with the filled share
+   tracking the value. Painted from JS because the filled-left look needs a gradient that
+   native range inputs will not draw for you. */
+const paintSlider = (input) => {
+  const min = Number(input.min) || 0;
+  const max = Number(input.max) || 1;
+  const p = ((Number(input.value) - min) / (max - min)) * 100;
+  input.style.background = `linear-gradient(to right, var(--buy-hi) 0%, var(--buy-hi) ${p}%, var(--line-2) ${p}%, var(--line-2) 100%)`;
+};
+
 const K = 'orderflow.squawk.v2';
 const read = (key, fallback) => {
   try {
@@ -359,7 +369,7 @@ export function openSquawkWindow() {
   const arm = el('button', 'ctl sq-arm');
   arm.type = 'button';
   arm.addEventListener('click', () => setArmed(!s.armed));
-  const rep = el('button', 'ctl sq-replay', 'Replay last headline');
+  const rep = el('button', 'ctl sq-replay', 'Replay last');
   rep.type = 'button';
   rep.title = 'Say the most recent headline again';
   rep.addEventListener('click', () => replayLast());
@@ -380,6 +390,7 @@ export function openSquawkWindow() {
   vol.value = String(s.volume);
   vol.setAttribute('aria-label', 'Squawk volume');
   vol.addEventListener('input', () => setVolume(vol.value));
+  paintSlider(vol);
   const volVal = el('span', 'sq-volval', `${Math.round(s.volume * 100)}%`);
   volVal.title = 'Volume';
   volRow.appendChild(vol);
@@ -395,6 +406,7 @@ export function openSquawkWindow() {
   speed.value = String(s.speed);
   speed.setAttribute('aria-label', 'Squawk speed');
   speed.addEventListener('input', () => setSpeed(speed.value));
+  paintSlider(speed);
   const speedVal = el('span', 'sq-volval', speedText(s.speed));
   speedVal.title = 'Speed';
   speedRow.appendChild(speed);
@@ -452,8 +464,10 @@ export function openSquawkWindow() {
     rep.disabled = !order.length;
     vol.value = String(s.volume);
     volVal.textContent = `${Math.round(s.volume * 100)}%`;
+    paintSlider(vol);
     speed.value = String(s.speed);
     speedVal.textContent = speedText(s.speed);
+    paintSlider(speed);
     status.textContent = !s.armed
       ? 'Voice is off. Start it and every new headline is read as it lands. Replay works either way.'
       : speaking || queue.length
