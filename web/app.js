@@ -12564,3 +12564,34 @@ else {
 await loadBars();
 infoRow(null);
 applyHash();
+
+/* THE VERSION HEARTBEAT - for a session that outlives its own code.
+ *
+ * This app is left open for days: a kiosk window on the PC, a home-screen tab on the phone. A
+ * session opened before a fix shipped never sees that fix, and the reports come back as ghosts -
+ * "the chart stops me at the last candle" against a wall that has been gone for days (21k.13,
+ * again on 21z.5), with "restart the app" as the only cure each time. So the app now checks
+ * itself: on wake and every five minutes it fetches chart.html fresh (no-store), reads the
+ * server's __REL stamp, and if it differs from the one this session booted with, reloads once.
+ * The check never fires under his hand (a drag, a pinch, a held readout) and an in-sync session
+ * just fetches a few kilobytes and carries on, so the cost of forever-current is nothing felt. */
+const REL_BEAT_MS = 5 * 60 * 1000;
+let relBeatAt = 0;
+async function relBeat() {
+  if (document.hidden || drag || pinch || timeDrag || scaleDrag || (touchHold && touchHold.active)) return;
+  relBeatAt = Date.now();
+  try {
+    const res = await fetch(`/chart.html?hc=${relBeatAt}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const m = /window\.__REL\s*=\s*'([^']+)'/.exec(await res.text());
+    if (!m || m[1] === window.__REL) return;
+    const last = Number(sessionStorage.getItem('__relBeat') || 0);
+    if (Date.now() - last < 60000) return;  // a flapping deploy must not loop the reload
+    sessionStorage.setItem('__relBeat', String(Date.now()));
+    location.reload();
+  } catch { /* offline or mid-deploy - the next beat retries */ }
+}
+setInterval(relBeat, REL_BEAT_MS);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - relBeatAt > 30000) void relBeat();
+});
