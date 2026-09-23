@@ -3797,3 +3797,11 @@ move with me".
 - Deliberately NOT committed (still): aggBook.ts BAND 0.03 (21k.14),
   web/panel.css<CR> deletion, untracked tools/_shot*/deploy exes.
 
+
+## 21z.3 (2026-09-23) - automarker plates on the dash's left tip (8233695, LIVE)
+- Owner: labels detach from the dashlines' left ends on scroll-left. The 20x column-home rule and the 21y candle-glue disagreed: the plate rode the candle while the dash stood at the column.
+- FIX (web/lib/markers.js ONLY): cfg.tipX passed to labelBox is now the line's own left end (x0In, min over the group); claimed() rightRef = min(x1In, x0In); the module-level tipX (min(lastX, frameX)) is gone. drawLastPrice passes no tipX -> its right-end answer is unchanged.
+- Behaviour: live/home-zone = plates at the column (ON the line's left end); candle past the column = plate+tip ride together; history peel = plate rides the retracting tip; full fold = plate docks at the frame.
+- GOTCHAS: web/markers.js = stale mirror (the first scp of the round pushed it to prod - caught fast, fixed by re-shipping HEAD's lib); probe hygiene: clear both hook buffers per phase, exclude dash pattern '3+3' (last-price line) and 0-starts (week/month lines from 'Where each period began').
+- VERIFY: _tips21z3.mjs on prod 5/5 + 7/7 attached, 0 errors; _diag21z3.mjs harness; verify-markers/-mrktags green; md5 local==VPS==served.
+- git: squawk race #2 - 7 commits (e152b0d..3b18e4f), zero file overlap; rebase refused (dirty shared tree) -> temp-index plumbing (read-tree origin/main + update-index + commit-tree -p) -> 8233695 pushed clean.
