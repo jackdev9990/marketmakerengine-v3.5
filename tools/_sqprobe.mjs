@@ -70,6 +70,24 @@ for (const label of ['Start the voice', 'Stop the voice', 'Replay last headline'
   note(`button "${label}": ${await b.count() ? 'present' : 'MISSING'}`);
 }
 
+/* 4b. THE HERO BUTTON MUST ACTUALLY ARM. This exact regression shipped once: a rebuilt desk
+   drew a beautiful Start button with no click handler, and "doesn't turn green" was the bug
+   report. Press it, then demand the module state agrees. */
+const armBtn = page.locator('.squawk-win .sq-arm').first();
+if (await armBtn.count()) {
+  await armBtn.click();
+  await page.waitForTimeout(600);
+  const st = await page.evaluate('window.__sq ? window.__sq() : null');
+  note('after Start press: ' + JSON.stringify(st));
+  if (!st || st.armed !== true) errors.push('Start the voice did NOT arm the desk');
+  const onCount = await page.locator('.squawk-win .sq-arm.on').count();
+  note(onCount ? 'arm button turned green' : 'arm button DID NOT turn green');
+  if (!onCount) errors.push('arm button did not turn green');
+  await page.screenshot({ path: join(OUT, '2b-armed.png') });
+} else {
+  errors.push('no arm button in the desk');
+}
+
 /* 4. Settings paints, and the test line is in it */
 await page.locator('.squawk-win button', { hasText: 'Settings' }).first().click();
 await page.waitForTimeout(700);

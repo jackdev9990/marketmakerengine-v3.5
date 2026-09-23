@@ -319,6 +319,7 @@ export function openSquawkWindow() {
   const actions = el('div', 'sq-actions');
   const arm = el('button', 'ctl sq-arm');
   arm.type = 'button';
+  arm.addEventListener('click', () => setArmed(!s.armed));
   const rep = el('button', 'ctl sq-replay', 'Replay last headline');
   rep.type = 'button';
   rep.title = 'Say the most recent headline again';
