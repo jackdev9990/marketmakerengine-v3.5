@@ -1,4 +1,23 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.8: the press-release wires + the X lane pruned to breaking - LIVE 97bf6ef; 21z.7 voice + 21z.6 chooser)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.8b: the PR keep gate - LIVE 94fdcca; 21z.8 wires + 21z.7 voice + 21z.6 chooser)
+
+Owner, after the PR firehose went live: "too much noise my head is getting fried - some of
+them are good". SHIPPED 94fdcca: the PR wires now answer a WHITELIST KEEP GATE
+(isMarketRelease in sources.ts, wired in poller.ts's admission chain for noVoice sources
+only): money changing hands, M&A, buybacks, contracts, FDA, earnings/revenue growth,
+guidance changes, dividends, offerings, chapter 11, delistings, settlements, lawsuits,
+investigations, layoffs, restructuring, C-suite exits, trials, patents. Verified against
+the friend's feed verbatim (tools/_prgate21z8.ts kept: 26 noise drops, 6 real keeps ALL
+GREEN) and against the LIVE feed (3 kept of 20: CEO appointment, securities class action,
+investor deadline; strikes/franchises/white papers/surveys dropped). LESSON that cost a
+test cycle: the first draft wrapped the alternation in \b(...)\b, which kills prefix stems
+(acquis/investigat never match inside Acquisition/Investigation) - prefix stems need no
+trailing \b. Prod evidence after deploy: prnewswire ok=True, count=0 (the 20 pre-gate rows
+are in today's store so dedupe eats re-reads; PRN's RSS refreshes in ~10-15 min batches, so
+new gated rows arrive in bursts - expect a handful an hour, not a hundred). Old junk rows
+from the first unfiltered hour sit in today's scrollback and age out at midnight. origin/main
+= 859fed3+ (notes commit).
+
+
 
 Owner sent screenshots of a friend's terminal (app.godelterminal.com) running a live
 press-release wire and asked for the same, plus the earlier "friend got it 8 min ago, mine
