@@ -40,7 +40,7 @@ const paintSlider = (input) => {
   input.style.background = `linear-gradient(to right, var(--buy-hi) 0%, var(--buy-hi) ${p}%, var(--line-2) ${p}%, var(--line-2) 100%)`;
 };
 
-const K = 'orderflow.squawk.v2';
+const K = 'orderflow.squawk.v3';
 const read = (key, fallback) => {
   try {
     const raw = localStorage.getItem(key);
@@ -51,10 +51,13 @@ const write = (key, value) => {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* session only */ }
 };
 
+/* v3, 2026-09-24: the default flips to ARMED - the owner's ask was "enable it as soon as I
+   enter the website, don't have it off". Bumping the key wipes the old saved false once; from
+   here a pressed "Stop the voice" persists, and everything else boots hot. */
 const saved = read(K, {});
 const clampSpeed = (v) => Math.min(1.15, Math.max(0.85, Number(v) || 1));
 const s = {
-  armed: !!saved.armed,
+  armed: saved.armed == null ? true : !!saved.armed,
   volume: typeof saved.volume === 'number' ? saved.volume : 0.9,
   speed: typeof saved.speed === 'number' ? clampSpeed(saved.speed) : 1,
 };
@@ -83,8 +86,10 @@ export function onChange(fn) {
 const emitChange = () => { for (const fn of [...changeFns]) { try { fn(); } catch { /* one dead view */ } } };
 
 /* ------------------------------------------------------------------ sound */
-/* Called from a press (Start / Replay / test): the gesture unlocks the context, and after that
-   the page may speak hands-free for the rest of the visit. */
+/* Unlocks the context. Called on load when the desk boots armed (Chrome's engagement heuristic
+   lets a daily-used site resume its own audio), and from the fallback listeners below, whose
+   gesture may be anything - the first click, key or touch anywhere on the page. After it, the
+   page speaks hands-free for the rest of the visit. */
 function unlockAudio() {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -99,6 +104,19 @@ function unlockAudio() {
     src.connect(gain);
     src.start(0);
   } catch { /* a device that cannot make sound still gets the text */ }
+}
+
+/* THE AUTO-ARM FALLBACK. Browsers gate sound behind a user gesture, but the gesture does not
+   have to be a button WE drew: any click, key or touch anywhere on the page is one, and the
+   first one unlocks the context and starts the queue. Passive capture listeners, never
+   removed, no button to hunt for - the desk is a kiosk, and any input is the kiosk in use. */
+for (const type of ['pointerdown', 'keydown', 'touchstart']) {
+  document.addEventListener(type, () => {
+    if (!s.armed) return;
+    if (ctx && ctx.state !== 'suspended') return;
+    unlockAudio();
+    pump();
+  }, { passive: true, capture: true });
 }
 
 const urlFor = (item) => `/api/news/squawk/audio/${encodeURIComponent(item.id)}`;
