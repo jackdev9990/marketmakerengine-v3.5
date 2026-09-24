@@ -1,5 +1,43 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.7: the voice goes human + wire quality gates - LIVE 22606a2; 21z.6 chooser + before)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.8: the press-release wires + the X lane pruned to breaking - LIVE 97bf6ef; 21z.7 voice + 21z.6 chooser)
 
+Owner sent screenshots of a friend's terminal (app.godelterminal.com) running a live
+press-release wire and asked for the same, plus the earlier "friend got it 8 min ago, mine
+shows it old". Both shipped this round (97bf6ef + 80c7a93), LIVE and probed.
+
+# 21z.8 - godel recon + the PR wires + the X cycle pruned to breaking
+- GODEL RECON: app.godelterminal.com is Next.js; its own news API (api/news/items, api/news/
+  categories) is AUTH-GATED (307 to login), so the vendor cannot be read. But the screenshots
+  are the answer: the feed is 100% press-release wires - Business Wire, PR Newswire,
+  GlobeNewswire, ACCESS Newswire - a source mix, not a filter (GLM reached the same conclusion).
+- PR WIRES ADDED (measured from the box, registry law): prnewswire LIVE (their RSS answers
+  200 and fresh; 20 rows ingested in the first 2 min on prod); globenewswire (RSS 000 from
+  here, v4+v6), accessnewswire (404 on every path), businesswire (retired RSS, 403) are OFF
+  rows carrying the measurement - on the day a route answers. ALL FOUR ROWS ARE noVoice (new
+  Source flag in types.ts; squawk.ts handle() skips them): a release every half minute is a
+  ticker, not a script - the desk stays out of cider-launch readalouds.
+- X CYCLE: pruned X_DEFAULT_ON ten -> SEVEN (firstsquawk leads, then zerohedge, solidintel,
+  kobeissi, unusualwhales, aggr, lookonchain): the lane is single-file at ~23s/read whatever
+  the list, so cycle 3.9min -> 2m45s. GOTCHA: x-treenews ignored the prune until its registry
+  row got off:true - X_DEFAULT_ON only ADDS ids; a row without off:true is enabled by the
+  default "everything not off" set regardless. Verified on prod: 7 handles, treenews off.
+- LATENCY TRUTH for the owner: the friend is faster because X's quota is 50 reads/15min PER
+  ACCOUNT; one session on ten handles = a ~4min cycle no matter what code does. The doubling
+  lever is a SECOND throwaway X session (x.ts reads one session file today; rotation is the
+  next build the moment he brings one). Reuters' 94min median lag is Google News' index, not
+  our polling (60s polls).
+- VERIFY: verify:news green (66 sources, fixtures consistent); tsx imports clean; deploy
+  restart, settle 5/5; live: 7 X handles, treenews off, prnewswire ok with 20 rows in 2min.
+  Commits 80c7a93 + 97bf6ef on origin/main.
+- GOTCHAS (recurring, cost real time): PowerShell mangles every inline ssh with quotes/parens
+  AND eats backslash-r out of scp'd files edited on Windows - strip CRs LOCALLY before scp
+  ([IO.File]::WriteAllText with the CR-replaced text), then plain `bash /tmp/x.sh`.
+  Also: a git push raced its own clone once - clone THEN push, never parallel.
+- NEXT: (1) second X session from the owner -> build rotation in x.ts, cycle ~1m30s;
+  (2) Telegram mirrors for prunable handles (watcherguru/walterbloomberg pattern); (3) he may
+  want the PR wires in a separate feed tab so they do not bury the breaking wires - ask;
+  (4) toolbar cluster pass from 21z.6 still queued.
+
+# 21z.7 - the voice goes human + wire quality gates (LIVE 22606a2)
 Owner: the squawk voice "doesnt sound like a real person" and a friend's squawk sounds like
 Andrew Tate; the wire carries non-breaking fluff ("tyson face opponent...") and sometimes reads
 truncated headlines. All three shipped in one round, LIVE and probed on prod.
