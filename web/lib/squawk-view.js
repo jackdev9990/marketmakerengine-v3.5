@@ -572,7 +572,7 @@ function paintSettings() {
       : settings.cats.join(',');
   p.appendChild(el('div', 'sq-pgroup', 'Voice'));
   p.appendChild(panelRow('Voice', segmented(
-    [['norman', 'Norman (fast)'], ['ryan', 'Ryan (rich)']],
+    [['andrew', 'Andrew (deep)'], ['guy', 'Guy (anchor)'], ['ava', 'Ava'], ['emma', 'Emma'], ['brian', 'Brian'], ['norman', 'Norman (old)']],
     settings.voice,
     (v) => saveSettings({ voice: v }),
   )));

@@ -1,0 +1,20 @@
+# Edge TTS for the squawk: the human-sounding neural voices, computed in Microsoft's cloud -
+# zero synthesis load on this box, about a second to first byte. NOT AN OFFICIAL API: the
+# endpoint can change or start refusing datacenter addresses without notice, which is why this
+# is the PRIMARY but never the ONLY engine - Kokoro (5001) and Piper (5000) stay resident, and
+# src/news/piper.ts fails over by URL when the primary stops answering.
+[Unit]
+Description=Edge TTS server (squawk voice, primary)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/edge
+ExecStart=/opt/edge/venv/bin/python3 /opt/edge/server.py
+Restart=always
+RestartSec=3
+Nice=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

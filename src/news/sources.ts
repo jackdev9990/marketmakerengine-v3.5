@@ -522,6 +522,15 @@ export const JUNK: RegExp[] = [
   /^(we|our)\b[^.!?]{0,70}\b(launch(ed|ing)?|introduc(e|ed|ing)|announc(e|ed|ing) (our|the launch)|now available|free trial|sign up|subscribe|follow us|join (us|our)|are on telegram|discount|promo|giveaway)\b/i,
   /^(introducing|announcing)\b.{0,40}\b(our|the new)\b/i,
 
+  /* SPORT AND SHOWBIZ ARE NOT THE DESK. The world wires file Tyson v Whoever and the Oscar
+     race, and every one of them reads as noise on a trading feed - the owner's "not breaking
+     stuff". Narrow to the unmistakable: league and fight names, award season, celebrity paste.
+     EACH RULE STANDS DOWN when market words are present, because "Sony beats on box office
+     revenue guidance" is a real headline about a real stock - the stand-down shape is the
+     obituary rule's, borrowed verbatim. */
+  /(?![\s\S]*\b(beats?|miss(es|ed)?|tops?|shares?|stock|stocks|revenue|earnings|guidance|profit|sales|forecast|jumps?|falls?|rises?|sinks?)\b)[\s\S]*\b(tyson fury|ufc|wwe|nfl|nba|mlb|nhl|nascar|formula one|premier league|la liga|serie a|bundesliga|champions league|super bowl|the olympics?|wimbledon)\b/i,
+  /(?![\s\S]*\b(beats?|miss(es|ed)?|tops?|shares?|stock|stocks|revenue|earnings|guidance|profit|sales|forecast|jumps?|falls?|rises?|sinks?)\b)[\s\S]*\b(box office|the oscars?|grammys?|the emmys?|film festival|kardashian|reality show|celebrity)\b/i,
+
   /* AN OBITUARY IS NOT MARKET NEWS. The Reuters world desk files a few a day - "German billionaire
      Klaus-Michael Kuehne dies at age 89" - and they are the clearest case of a row that belongs to
      a newspaper rather than to a trading feed. It became visible the day the market-only default

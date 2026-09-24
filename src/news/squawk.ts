@@ -45,7 +45,7 @@ interface SquawkConfig {
   cats: NewsCategory[];
 }
 
-const DEFAULTS: SquawkConfig = { voice: 'norman', lengthScale: 1, cats: [] };
+const DEFAULTS: SquawkConfig = { voice: 'andrew', lengthScale: 1, cats: [] };
 let config: SquawkConfig = { ...DEFAULTS };
 
 function loadConfig(): void {
@@ -201,6 +201,10 @@ function handle(item: NewsItem): void {
   if (config.cats.length && !item.cats.some((c) => config.cats.includes(c))) return;
   const speak = speakable(item.title);
   if (speak.length < 8) return;
+  /* A headline the WIRE truncated - a trailing ellipsis, "Tyson faces opponent ..." - reads as
+     a sentence the desk walked away from mid-word, the exact incompleteness the owner flagged.
+     The row still shows on the ticker; the voice just declines to read half a story. */
+  if (/(…|\.\.\.)\s*$/.test(item.title.trim())) return;
   const key = speak.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   const now = Date.now();
   const at = seen.get(key);

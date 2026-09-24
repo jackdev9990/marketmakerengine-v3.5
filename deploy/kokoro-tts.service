@@ -1,0 +1,24 @@
+# Kokoro-82M TTS for the squawk: the human-sounding voice, holding the ONNX model warm.
+# Same HTTP contract as piper.http_server on its own port (5001), loopback only, so the app
+# client (src/news/piper.ts) speaks to either engine unchanged and a rollback is an env flip.
+# Two ONNX threads ON PURPOSE - see piper-tts.service: this box also serves the charts, and a
+# synthesis that queues behind the chart server for half a second is invisible, while two
+# syntheses fighting the recorder for every core are audio jitter and dropped bars.
+[Unit]
+Description=Kokoro TTS server (squawk voice)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/kokoro
+ExecStart=/opt/kokoro/venv/bin/python3 /opt/kokoro/server.py
+Restart=always
+RestartSec=3
+Nice=10
+Environment=OMP_NUM_THREADS=2
+Environment=PYTHONUNBUFFERED=1
+MemoryHigh=1200M
+MemoryMax=1600M
+
+[Install]
+WantedBy=multi-user.target
