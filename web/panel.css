@@ -289,7 +289,7 @@ body.panel .statusbar { display: none; }
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 200px;
+  min-width: 240px;
 }
 
 .newtab-mrow {
@@ -309,6 +309,18 @@ body.panel .statusbar { display: none; }
 .newtab-mrow.off { color: var(--ink-faint); cursor: default; }
 .newtab-mrow.off:hover { background: transparent; }
 .newtab-mlabel { flex: 0 0 auto; }
+/* The label over its one-line description ("what is this?"). The sub rides UNDER the label,
+   not beside it, so the column keeps the width a fast eye scans and the sentence costs the
+   regulars nothing - it is ink-faint and small on purpose. */
+.newtab-mtext { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.newtab-msub {
+  color: var(--ink-faint);
+  font: var(--w-regular) var(--t-xs) var(--ui);
+  white-space: nowrap;
+}
+/* The memory chip sits at the row's far edge - found by scan, read in passing. */
+.newtab-mlast { margin-left: auto; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
+.newtab-mrow:hover .newtab-mlast { color: var(--ink-dim); }
 .newtab-mwhy { margin-left: 8px; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
 /* A group heading in the corner menu. Quiet: it is a signpost, not a row. */
 /* Same treatment as the widget drawer's section labels, deliberately: two surfaces that both
