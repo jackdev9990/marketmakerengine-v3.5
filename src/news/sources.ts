@@ -311,13 +311,13 @@ export const SOURCES: Source[] = [
    * store.ts, the same rule that stops fifteen wires printing the same Reuters copy. The Telegram
    * rows stay because they are what keeps the squawk alive on a box with no session. */
   { id: 'firstsquawk', name: 'First Squawk', kind: 'x', url: 'FirstSquawk',
-    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 150, off: true,
-    note: 'Read from X, which needs a session on this install; it turns itself on when there is one. Without it, FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram.' },
+    home: 'https://x.com/FirstSquawk', cats: ['macro'], every: 60, off: true,
+    note: 'Read from X, which needs a session on this install; it turns itself on when there is one. Without it, FinancialJuice and Walter Bloomberg carry the same macro squawk on Telegram. 60s: the one wire the owner wants sub-minute.' },
   { id: 'x-unusualwhales', beat: true, name: 'Unusual Whales (X)', display: 'Unusual Whales', kind: 'x', url: 'unusual_whales',
-    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 360, off: true,
+    home: 'https://x.com/unusual_whales', cats: ['stocks'], every: 300, off: true,
     note: 'Read from X, which needs a session on this install. Their Bluesky account is read without one and runs a few hours behind this.' },
   { id: 'x-kobeissi', name: 'The Kobeissi Letter (X)', display: 'The Kobeissi Letter', kind: 'x', url: 'KobeissiLetter',
-    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 480, off: true,
+    home: 'https://x.com/KobeissiLetter', cats: ['macro'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install. Their Telegram channel carries the same posts and is read without one.' },
   { id: 'x-theinformation', beat: true, name: 'The Information', kind: 'x', url: 'theinformation',
     home: 'https://x.com/theinformation', cats: ['stocks'], every: 540, off: true,
@@ -333,7 +333,7 @@ export const SOURCES: Source[] = [
    * from it has to reach an instrument before it enters the feed. A wire earns the benefit of the
    * doubt because a newsroom files news; a person on X files their afternoon. */
   { id: 'x-zerohedge', name: 'ZeroHedge', kind: 'x', url: 'zerohedge',
-    home: 'https://x.com/zerohedge', cats: ['macro'], every: 180, off: true, marketsOnly: true,
+    home: 'https://x.com/zerohedge', cats: ['macro'], every: 240, off: true, marketsOnly: true,
     note: 'Read from X, which needs a session on this install. The one-line market headlines; their blog is a separate source and is off.' },
   /* Geopolitics rather than markets: troop movements, parliaments, what a minister just said. Filed
      under world, not kept to instruments - a trader reading the macro chip wants the Strait of
@@ -355,7 +355,7 @@ export const SOURCES: Source[] = [
     home: 'https://trumpstruth.org', cats: ['world'], every: 120, marketsOnly: true,
     note: 'His Truth Social posts through trumpstruth.org, the only free mirror with a feed. Kept to the posts that reach a market.' },
   { id: 'x-solidintel', name: 'Solid Intel', kind: 'x', url: 'solidintel_x',
-    home: 'https://x.com/solidintel_x', cats: ['stocks'], every: 480, off: true,
+    home: 'https://x.com/solidintel_x', cats: ['stocks'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install.' },
   { id: 'x-zoomer', name: 'Zoomer', kind: 'x', url: 'zoomerfied',
     home: 'https://x.com/zoomerfied', cats: ['stocks'], every: 360, off: true,
@@ -385,7 +385,7 @@ export const SOURCES: Source[] = [
     home: 'https://x.com/exitpumpbtc', cats: ['crypto'], every: 480, off: true,
     note: 'Read from X, which needs a session on this install. Bitcoin orderflow: walls, bids and where they sit.' },
   { id: 'x-lookonchain', beat: true, name: 'Lookonchain', kind: 'x', url: 'lookonchain',
-    home: 'https://x.com/lookonchain', cats: ['crypto'], every: 480, off: true,
+    home: 'https://x.com/lookonchain', cats: ['crypto'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install. On-chain flows: ETF net flows, treasuries, what the large wallets did.' },
   { id: 'x-zephyr', name: 'Zephyr', kind: 'x', url: 'zephyr_z9',
     home: 'https://x.com/zephyr_z9', cats: ['stocks'], every: 600, off: true, marketsOnly: true,
@@ -408,7 +408,7 @@ export const SOURCES: Source[] = [
     note: 'Off even with a session: the Telegram channel mirrors this account and costs no X quota. Turn it on if that mirror ever stops.' },
 
   { id: 'x-aggr', name: 'Aggr News (X)', display: 'AGGR', kind: 'x', url: 'AggrNews',
-    home: 'https://x.com/AggrNews', cats: ['crypto'], every: 180,
+    home: 'https://x.com/AggrNews', cats: ['crypto'], every: 300,
     note: 'Aggregated crypto wire, read from X. On by default at the owner\'s request.' },
   { id: 'x-treenews', name: 'Tree News (X)', display: 'Tree News', kind: 'x', url: 'treenews',
     home: 'https://x.com/treenews', cats: ['crypto'], every: 240, off: true,
@@ -439,6 +439,12 @@ export const X_DEFAULT_ON = [
   'firstsquawk', 'x-zerohedge', 'x-solidintel', 'x-kobeissi',
   'x-unusualwhales', 'x-aggr', 'x-lookonchain',
 ];
+
+/* THE CADENCE IS WEIGHTED, not even, as of 2026-09-24. The lane is one read every ~23 seconds
+ * (39 of X's 50 per quarter hour) and the demand sum over the rows' own `every` values must
+ * stay under that pace or the queue drifts late. First Squawk at 60s - the owner wants that
+ * wire sub-minute - costs 15 of the 39; the rest stretch to 4-6 minutes so the whole sums to
+ * ~83% of capacity. A second session halves everything the moment one exists. */
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
  *
