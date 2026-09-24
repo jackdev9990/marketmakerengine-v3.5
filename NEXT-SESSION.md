@@ -1,4 +1,34 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.8c: weighted X cadence, First Squawk 60s - LIVE 3e654c0; 21z.8b PR keep gate + 21z.8 wires + 21z.7 voice + 21z.6 chooser)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.9: the semis-and-AI lane + native voice picker - LIVE 028c1c1; 21z.8c cadence + before)
+
+Owner scalps INTC/AMD/NVDA/AVGO/Cerebras, wants AI+semis news, proper filters, and asked if
+the voice picker looks cheap (it did). SHIPPED 028c1c1, LIVE and probed.
+
+# 21z.9 - the semis-and-AI lane + native voice picker
+- FIVE FEEDS ADDED (all probed fresh from the box before entering the registry): tomshardware
+  (volume row, 20+/day, noVoice - a gadget launch an hour would own the desk), hpcwire,
+  servethehome, morethanmoore (Ian Cutress), semianalysis (Dylan Patel). 71 sources now.
+- "SEMIS & AI" CHIP in the news view's chip row (news-view.js): filters rows by matched asset
+  in SEMIS_SYMS (NVDA/AMD/INTC/AVGO/TSM/MU/SMH/SOXL/ARM/CBRS...) OR headline word
+  (SEMIS_WORDS: ai/gpu/chip/semiconductor/foundry/hbm/cerebras/data center...). Persisted via
+  localStorage key orderflow.news.semis.v1. The rows carry `assets` so the filter is exact on
+  tickers; the word regex catches the stories the tagger misses.
+- VOICE PICKER REBUILT native-style (squawk-view.js paintSettings + squawk.css .sq-vlist):
+  vertical radio rows - dot, name, character note right-aligned - active row gets the accent
+  dot (buy-hi, same as the desk's on-dot) and full ink. Old 6-button segmented strip removed.
+- THE VOICE QUESTION ANSWERED: the picker WAS cheap (six cramped segmented buttons, no
+  explanation of what differed). If other panels feel the same, the segmented pattern is the
+  thing to replace panel by panel.
+- VERIFY: node --check x2, eslint clean, verify:news green (71 sources). Deploy settle 5/5.
+  Live: all five semis feeds polled + ingesting (tomshardware 11 rows in the first minutes).
+- ALSO this round (21z.8c, 3e654c0): the X cadence went WEIGHTED - firstsquawk every=60s
+  (probed: next-poll 32s), zerohedge 240, aggr/uw 300, si/kb/lo 360; demand 27.9s vs lane
+  capacity 23.1s = 83%. THE LANE MECHANIC LEARNED: each row's `every` IS its freshness; the
+  23s spacing only throttles the total. Latency tuning = registry numbers, no scheduler work.
+- NEXT: (1) second X session -> rotation -> every handle ~1m30s; (2) ask whether PR wires
+  should get their own tab so they never bury breaking wires; (3) voice picker pattern could
+  replace segmented() in the hub/view sheets too; (4) toolbar cluster pass (21z.6).
+
+
 
 Owner: news still "30s-1min late", wants 20s-1min. SHIPPED 3e654c0: the X lane's cadence is
 now WEIGHTED per handle instead of one-rate-for-all - firstsquawk every=60s (the wire he
