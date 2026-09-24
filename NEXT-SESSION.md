@@ -1,9 +1,59 @@
-# liquiditycharts.xyz - where things stand, 2026-09-26 (21z.6: the + chooser speaks - LIVE 0b610f4; 21z.5 heartbeat + before that)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.7: the voice goes human + wire quality gates - LIVE 22606a2; 21z.6 chooser + before)
 
-Owner: "go" on the menu-cleanliness proposals. Shipped 1-4 of the + chooser list, deployed,
-probed local + prod, 0 page errors.
+Owner: the squawk voice "doesnt sound like a real person" and a friend's squawk sounds like
+Andrew Tate; the wire carries non-breaking fluff ("tyson face opponent...") and sometimes reads
+truncated headlines. All three shipped in one round, LIVE and probed on prod.
+
+# 21z.7 - edge neural voice (primary) + kokoro (fallback) + wire gates
+- THREE ENGINES, ONE CONTRACT, TRY ORDER IN CODE (src/news/piper.ts BASES): edge-tts
+  (127.0.0.1:5002, Microsoft neural voices - Andrew/Guy/Ava/Emma/Brian, the sound the squawk
+  bots use; ~0.6s per line, zero box CPU) -> kokoro-82M (127.0.0.1:5001, offline Apache
+  fallback, int8 ONNX, ~15s per line on 2 threads - SLOW, that is why it is fallback #1, not
+  primary) -> piper (127.0.0.1:5000, the old norman voice, untouched). Each engine serves
+  piper.http_server's contract (GET /info, POST /synthesize {text,voice,length_scale}) so the
+  client is engine-agnostic; health is cached PER BASE 15s; any engine answering keeps the
+  desk talking. edge is NOT an official API - if Microsoft kills it, the desk falls to kokoro
+  automatically and nobody has to be awake.
+- UNITS: deploy/edge-tts.service (/opt/edge, venv edge-tts) + deploy/kokoro-tts.service
+  (/opt/kokoro, venv kokoro-onnx, model /opt/kokoro/kokoro-v1.0.int8.onnx + voices.bin, 92MB
+  + 28MB, OMP 2 threads, MemoryHigh 1200M). Server scripts deploy/edge-server.py (maps desk
+  voice keys norman->GuyNeural ryan->AndrewNeural andrew->AndrewNeural etc.; passes native
+  en-US-/en-GB- names; returns MP3 - the desk decodes via decodeAudioData so container does
+  not matter) and deploy/kokoro-server.py (any unknown voice -> am_michael, WAV out).
+- DESK: default voice now 'andrew' (squawk.ts DEFAULTS + piper.ts VOICE + VOICES table keys
+  andrew/guy/ava/emma/brian/norman/ryan); settings dropdown (squawk-view.js) offers Andrew
+  (deep)/Guy (anchor)/Ava/Emma/Brian + Norman (old). His saved config file did not exist, so
+  the default just applies. Audio cache key carries the voice, so nothing old replays.
+- WIRE GATES (owner: "give me the breaking stuff... with qual filters"): (1) JUNK += sport
+  and showbiz rules (tyson fury|ufc|wwe|nfl|nba|...|wimbledon + box office|oscars|grammys|
+  kardashian|celebrity...) - EACH with a market-word STAND-DOWN borrowed from the obituary
+  rule, because verify:news itself caught "Sony beats on box office revenue guidance" being
+  eaten by v1 of the rule. THE GATE WORKS: trust it. (2) The voice REFUSES headlines the
+  wire truncated (trailing ellipsis in squawk.ts handle()) - the row stays on the ticker,
+  the desk no longer reads half a story.
+- VERIFY: typecheck is RED AT HEAD (pre-existing: src/server/index.ts x4, src/liqmap/
+  worker.ts x5, src/news/squawk.ts:193 it.seen - none mine, proven by git show HEAD);
+  my files import clean under tsx. eslint web clean. verify:news green (32 fixtures) AFTER
+  the stand-down fix. LIVE: POST /api/news/squawk/test on prod returns real LAME MP3 in
+  ~1s; edge/kokoro/piper all active; deploy restart, settle 5/5, public 200. Commit 22606a2
+  on origin/main.
+- SESSION GOTCHAS (all expensive today): (1) NEVER put quotes/parens/pipes in an inline ssh
+  command from this Windows box - PowerShell eats them; write a LOCAL file, scp it, run it.
+  Heredocs through ssh are worse. (2) Start-Process splits -ArgumentList on spaces - inline
+  `bash -c "..."` dies; use a wrapper SCRIPT FILE (tools/_deploy21z6.sh pattern still in
+  place; it is the deploy runner now). (3) `bash` on this PC is broken WSL - use
+  'C:\Program Files\Git\bin\bash.exe'. (4) Sequential, never parallel, for dependent ssh
+  steps (a push raced its own clone this round and failed once). (5) kokoro-onnx voices
+  asset is voices-v1.0.bin under model-files-v1.0 (the old voices.bin URL 404s to a 9-byte
+  "Not Found"). (6) onnxruntime ignores OMP_NUM_THREADS - do not chase kokoro speed that way.
+- NEXT: (1) a "breaking-first" ordering/voice-priority if he wants squawk accounts (First
+  Squawk, WatcherGuru, Kobeissi, Unusual Whales) to jump the RSS wires, not just be filtered;
+  (2) listen to Andrew vs Guy on a real session and let him pick per taste; (3) 21z.6's held
+  chooser items (two-column, + auto-open) still on offer; (4) toolbar cluster pass.
 
 # 21z.6 - the + chooser speaks (subtitles + Last used memory)
+Owner: "go" on the menu-cleanliness proposals. Shipped 1-4 of the + chooser list, deployed,
+probed local + prod, 0 page errors.
 - SHIPPED: every row of the new-tab menu carries a one-line subtitle (.newtab-msub under
   .newtab-mlabel inside .newtab-mtext; menu min-width 200->240): Chart "Candles, footprint,
   clusters", TPO Flow "The chart in market-profile dress", DOM "Depth-of-market ladder",

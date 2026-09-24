@@ -1,3 +1,21 @@
+## 2026-09-24 - 21z.7: the voice goes human - edge neural primary, kokoro fallback, wire gates (22606a2, LIVE)
+Owner: voice robotic + friend's squawk sounds like "Andrew Tate" (= Andrew, Microsoft neural);
+wire full of non-breaking fluff and truncated reads. SHIPPED: three TTS engines behind one
+piper-compatible contract, try order in piper.ts BASES - edge (127.0.0.1:5002, Andrew/Guy/Ava/
+Emma/Brian, ~0.6s/line, MP3, zero box CPU, unofficial-API risk) -> kokoro-82M (5001, offline
+Apache fallback, ~15s/line on CPU - fallback NOT primary) -> piper (5000, untouched). Per-base
+health cache 15s; desk default voice 'andrew'; dropdown offers the neural set + Norman (old).
+Wire gates: JUNK += sport/showbiz rules each with a market-word STAND-DOWN (verify:news caught
+"Sony beats on box office revenue guidance" - trust that gate), and the voice refuses
+trailing-ellipsis headlines ("tyson face opponent...") while the ticker keeps them.
+LIVE-PROBED: POST /api/news/squawk/test on prod returns real LAME MP3 ~1s; edge/kokoro/piper
+all active; deploy restart + settle 5/5. typecheck RED AT HEAD pre-existing (index.ts,
+liqmap/worker.ts, squawk.ts:193 it.seen - proven via git show HEAD); verify:news green.
+GOTCHAS: inline ssh commands with quotes/parens from this box get eaten by PowerShell - local
+file + scp, always; dependent ssh steps sequential (a push raced its clone once today);
+kokoro voices asset = voices-v1.0.bin; onnxruntime ignores OMP_NUM_THREADS.
+NEXT: breaking-first ordering for the X squawk accounts; owner picks Andrew vs Guy by ear.
+
 ## 2026-09-26 - 21z.6: the + chooser speaks - subtitles + Last used memory (0b610f4, LIVE)
 Owner approved the menu-cleanliness list; shipped the chooser items. Every new-tab row now
 has a faint one-line subtitle under its label (.newtab-mtext/.newtab-msub, menu 240px) and
