@@ -1,4 +1,31 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.9: the semis-and-AI lane + native voice picker - LIVE 028c1c1; 21z.8c cadence + before)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.9b: the stamps that never rolled + same-source merge - LIVE 04babe0; 21z.9 semis lane + before)
+
+Owner, after 21z.9: the Semis & AI chip "isnt on by default and doesnt save progress when i
+reload", the wire "repeats some news", and WatcherGuru "is slow and trash, i need the actual
+source". ROOT CAUSE OF THE FIRST TWO-ISH: **I shipped 21z.9 without rolling the view stamps** -
+newtab.js still imported news-view.js?v=20260924a (pre-chip code), news-view imported
+squawk-view.js?v=20260924a (pre-radio-picker), squawk.css stayed 20260924a (unstyled rows).
+He was running the OLD app. Fixed in 04babe0: news-view.js?v=20260924b, squawk-view.js
+?v=20260924b, squawk.css?v=20260924b, __REL cz->da. THE RULE, WRITTEN WHERE I WILL READ IT:
+**every web/lib/*.js and *.css edit means rolling its ?v= in the importer AND __REL - before
+deploy, not after.** The importer for news-view/squawk-view is NEWTAB.JS line 35-38 (the
+hardcoded per-module stamps the memory warned about). Persistence itself was never broken:
+the chip state saves to localStorage orderflow.news.semis.v1 and restores - it just was not
+in the code he was running.
+- REPEATS: store.ts's near-duplicate merge skipped SAME-SOURCE pairs ("the exact key's job") -
+but a source reposting its own line with one word different ("UPDATE", tightened sentence)
+evaded the exact key too. That skip is gone; sameStory (figures veto, opposites, actors,
+instruments, 0.7 coverage) now judges every pair, so self-reposts merge while genuine
+follow-ups with new numbers stay their own rows.
+- SPEED: LiveSquawk/RANsquawk have NO public Telegram mirrors (t.me/s/ pages 200 with zero
+messages - calibrated against WatcherGuru's 20), so the fast-lane roster stands as is:
+firstsquawk 60s, watcherguru/financialjuice/walterbloomberg TG 60s, osint mirror. The real
+"actual source" speed needs the second X session (rotation build ready to go) or a paid wire -
+free options were all measured and are off rows with the numbers on them.
+- VERIFY: verify:news green (71 sources); served bytes checked (da + 20260924b + SEMIS_SYMS in
+served news-view.js); watcherguru healthy. origin/main = 04babe0.
+
+
 
 Owner scalps INTC/AMD/NVDA/AVGO/Cerebras, wants AI+semis news, proper filters, and asked if
 the voice picker looks cheap (it did). SHIPPED 028c1c1, LIVE and probed.
