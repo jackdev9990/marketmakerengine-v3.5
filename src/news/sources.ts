@@ -64,6 +64,28 @@ export const SOURCES: Source[] = [
   { id: 'ap', name: 'Associated Press', kind: 'gnews', url: gnews('apnews.com'),
     home: 'https://apnews.com', cats: ['world'], every: 90,
     note: 'AP\'s own feed answers 401. This is their copy through Google News.', marketsOnly: true },
+  /* THE PRESS-RELEASE WIRES, added 2026-09-24 at the owner's ask: his friend's terminal carries
+   * a live corporate-wire tab (Business Wire, PR Newswire, GlobeNewswire, ACCESS Newswire - the
+   * four-source mix in his screenshots) and he wants the same stream. MEASURED from this box
+   * the same day: PR Newswire's own RSS answers fresh (200, minutes old); GlobeNewswire's feed
+   * endpoint and ACCESS Newswire's RSS answer 000/404 from here, and Business Wire retired its
+   * public RSS (403) - those three are OFF rows carrying the measurement, on the day a route
+   * answers. Godel Terminal's own news API (app.godelterminal.com/api/news/items) is auth-
+   * gated, so its exact vendor cannot be read - but the four wires in the screenshots are the
+   * giveaway. Each row is noVoice: a release every half minute is a ticker, not a script. */
+  { id: 'prnewswire', name: 'PR Newswire', kind: 'rss', url: 'https://www.prnewswire.com/rss/news-releases-list.rss',
+    home: 'https://www.prnewswire.com', cats: ['stocks'], every: 60, noVoice: true,
+    note: "Their public RSS, answering fresh. The corporate-release wire the friend's terminal runs on - ticker rows, never read aloud." },
+  { id: 'globenewswire', name: 'GlobeNewswire', kind: 'rss', url: 'https://www.globenewswire.com/RssFeed/1352/rss',
+    home: 'https://www.globenewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true,
+    note: 'Their RSS answers 000 from this box today, IPv4 and v6. On the day it answers.' },
+  { id: 'accessnewswire', name: 'ACCESS Newswire', kind: 'rss', url: 'https://www.accessnewswire.com/rss',
+    home: 'https://www.accessnewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true,
+    note: 'No RSS route answers (404 on every known path). On the day one appears.' },
+  { id: 'businesswire', name: 'Business Wire', kind: 'rss', url: 'https://www.businesswire.com/rss/home.rss',
+    home: 'https://www.businesswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true,
+    note: 'Business Wire retired its public RSS (403). The terminals that carry it read a paid vendor.' },
+
   { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
     home: 'https://www.benzinga.com', cats: ['stocks'], every: 60,
     note: 'Benzinga Lightning is a paid squawk with no public endpoint; this is their open newsroom feed.', off: true },
@@ -389,8 +411,8 @@ export const SOURCES: Source[] = [
     home: 'https://x.com/AggrNews', cats: ['crypto'], every: 180,
     note: 'Aggregated crypto wire, read from X. On by default at the owner\'s request.' },
   { id: 'x-treenews', name: 'Tree News (X)', display: 'Tree News', kind: 'x', url: 'treenews',
-    home: 'https://x.com/treenews', cats: ['crypto'], every: 240,
-    note: 'Tree News crypto wire, read from X. On by default at the owner\'s request.' },
+    home: 'https://x.com/treenews', cats: ['crypto'], every: 240, off: true,
+    note: 'Off 2026-09-24 when the X lane was pruned to the breaking wires: each handle costs one read of the same account budget, and an aggregator is not first-eyes-on-the-wire. One click turns it back on.' },
 ];
 
 /* WHICH X ACCOUNTS A SESSION TURNS ON, named rather than "everything on the X adapter".

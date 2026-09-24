@@ -92,6 +92,11 @@ export interface Source {
    * (Bloomberg, CNBC, Reuters markets) do not carry it, because there the filter would only ever
    * throw away good rows. */
   marketsOnly?: boolean;
+  /** The desk never READS this source out loud. Press-release wires file a headline every half
+   *  minute, most of it a product launch or an award - exactly the "not breaking stuff" the
+   *  owner filtered out of the voice - but the rows are gold on the TICKER the moment they land
+   *  (a buyback, a contract win, an executive exit). Show them; keep them out of the audio lane. */
+  noVoice?: boolean;
   /** Printed in the UI wherever a source cannot be served. Honest, not hidden. */
   note?: string;
 }

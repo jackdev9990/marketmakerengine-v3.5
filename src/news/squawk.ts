@@ -26,6 +26,7 @@ import { join } from 'node:path';
 import { subscribeNews } from './poller.js';
 import { speakable } from './speak.js';
 import { synthesize, piperStatus, piperFile, VOICES } from './piper.js';
+import { BY_ID } from './sources.js';
 import type { NewsCategory, NewsItem } from './types.js';
 
 /* --------------------------------------------------------------- desk settings
@@ -199,6 +200,10 @@ function handle(item: NewsItem): void {
      the categories the desk asked for. The text STILL flows to the ticker - this gate is about
      what gets a voice, not what gets a row. */
   if (config.cats.length && !item.cats.some((c) => config.cats.includes(c))) return;
+  /* The press-release wires are TICKER rows, not a script - see noVoice on the Source. A
+     corporate wire files a headline every half minute and most of it is a product launch;
+     the rows still flow to the feed, the desk just never reads them aloud. */
+  if (BY_ID.get(item.src)?.noVoice) return;
   const speak = speakable(item.title);
   if (speak.length < 8) return;
   /* A headline the WIRE truncated - a trailing ellipsis, "Tyson faces opponent ..." - reads as
