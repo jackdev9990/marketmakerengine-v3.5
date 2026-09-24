@@ -25,7 +25,7 @@
  */
 import { createHash } from 'node:crypto';
 import { parseFeed, parseX, parseTelegram, trimPublisher, stripLeadingFlags, stripTrailingLink, type RawItem } from './parse.js';
-import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, isLowValue, publicSources } from './sources.js';
+import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, isMarketRelease, isLowValue, publicSources } from './sources.js';
 import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
@@ -303,6 +303,10 @@ async function poll(st: State): Promise<void> {
            it carries nothing, is it one of the thin shapes? Both questions need the same tag, and
            tagging is the expensive part. */
         .filter((i) => {
+          /* The PR wires answer to the KEEP gate - see isMarketRelease in sources.ts. The junk
+             gates below still apply on top: whitelisted wording on a wire is not a licence to
+             carry wire spam that names a ticker. */
+          if (BY_ID.get(st.src.id)?.noVoice && !isMarketRelease(i.title)) return false;
           const tagged = tagFor(st.src, i.title);
           return admits(st.src, tagged) && !isLowValue(i.title, tagged);
         });

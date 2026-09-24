@@ -604,6 +604,18 @@ export const isReaction = (title: string): boolean => {
 
 export const isJunk = (title: string): boolean => isReaction(title) || JUNK.some((re) => re.test(title));
 
+/* A PRESS-RELEASE WIRE PASSES A KEEP GATE, not the drop gates above. The corporate wires file
+ * hundreds of releases a day and the owner's verdict on the unfiltered firehose was "too much
+ * noise, my head is getting fried - some of them are good". So a PR row only lands when it says
+ * something a trader buys or sells on: money changing hands, a deal, an approval, a bankruptcy,
+ * a listing, a corner-office exit, a guidance change. A WHITELIST on purpose - it will miss
+ * real releases ("So-and-so expands in Europe") and that is the trade he asked for: the wire
+ * is for the ten that matter in an hour, not the six hundred that do not. Only noVoice sources
+ * (the PR wires) are held to this; journalists' feeds keep the ordinary gates. */
+const MARKET_RELEASE = /(acquis|merger|merges with|buyback|repurchas|awarded .*contract|contract worth|multi-year (agreement|contract|deal) worth|\$\d|\bfda\b|\bclearance\b|\bapproval\b|\bearnings\b|financial results|quarterly (results|report|dividend)|revenue (growth|guidance|outlook)|(raises|cuts|updates|revises) (its )?(full-year )?(guidance|outlook|forecast)|\bdividend\b|public offering|priced (its|the) (offering|ipo)|chapter 11|bankruptcy|receivership|\bdelist|\buplist|listing on|\bsettlement\b|\blawsuit\b|\bsues\b|class action|investigat|short seller|\blayoff|workforce reduction|restructuring|reorganiz|(appoints|names) .*(chief (executive|financial|operating)|ceo|cfo|coo)|steps down as|resigns|clinical (trial|study)|phase (1|2|3|i|ii|iii) (trial|data|results)|\bpatent\b|breakthrough|\bfda clears|receives? fda)/i;
+
+export const isMarketRelease = (title: string): boolean => MARKET_RELEASE.test(title);
+
 /* SHAPES THAT ARE ONLY NOISE WHEN THE LINE CARRIES NOTHING ELSE.
  *
  * "Theirs feels cleaner, can we filter out five or ten percent more." The rules above can be
