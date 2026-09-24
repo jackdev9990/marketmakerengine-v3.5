@@ -132,8 +132,10 @@ function nearDuplicate(it: NewsItem): NewsItem | null {
   for (const other of ring) {
     if (it.ts - other.ts > NEAR_WINDOW_MS) break;
     if (other.ts - it.ts > NEAR_WINDOW_MS) continue;
-    /* One source repeating itself is the exact key's job, not this one. */
-    if (other.src === it.src) continue;
+    /* The exact key catches verbatim repeats, but a source reposting its own line with one word
+       different ("UPDATE", a tightened sentence) evaded it - the repeats the owner kept seeing.
+       sameStory's vetoes (figures, negation, actors, instruments) keep a genuine follow-up that
+       carries new information its own row. */
     if (sameStory(it.title, other.title, syms, other.assets.map((a) => a.sym))) return other;
   }
   return null;
