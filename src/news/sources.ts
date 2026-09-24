@@ -405,14 +405,17 @@ export const SOURCES: Source[] = [
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
 export const X_DEFAULT_ON = [
-  /* TEN HANDLES, pruned from fifteen on 2026-09-23 (the owner: headlines were arriving "a bit
-     delayed"). The lane is one read every ~23 seconds; at fifteen accounts that was a seven-and-a-
-     half-minute cycle, which is an eternity for a squawk wire. Off the default budget: x-osint
-     (its Telegram mirror is faster and free), x-shkreli / x-tradfi / x-zephyr / x-theinformation
-     (measured at posts-per-week, not posts-per-hour - they were spending quota to find nothing).
-     Every pruned row stays in the registry and turns on by hand. */
-  'firstsquawk', 'x-zerohedge', 'x-zoomer', 'x-unusualwhales',
-  'x-solidintel', 'x-kobeissi', 'x-exitpump', 'x-lookonchain', 'x-aggr', 'x-treenews',
+  /* SEVEN HANDLES, pruned from ten on 2026-09-24 (the owner, on a friend's faster squawk: his
+     feed carried an Iran-cargo flash live while ours showed it old). The lane is single-file,
+     one read every ~23 seconds whatever the list, so the CYCLE is 23s x handles: ten was four
+     minutes, seven is two-and-three-quarters. The pruned three (x-zoomer, x-exitpump,
+     x-treenews) are aggregation/pump accounts rather than first-eyes-on-the-wire, so the
+     breaking budget goes to the handles that break: firstsquawk leads the queue, then
+     zerohedge, solidintel, kobeissi, unusualwhales, aggr, lookonchain. Every pruned row stays
+     in the registry and turns on by hand; the honest next doubling is a second X session,
+     which halves the cycle again whenever the owner brings one. */
+  'firstsquawk', 'x-zerohedge', 'x-solidintel', 'x-kobeissi',
+  'x-unusualwhales', 'x-aggr', 'x-lookonchain',
 ];
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
