@@ -1,4 +1,18 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.8b: the PR keep gate - LIVE 94fdcca; 21z.8 wires + 21z.7 voice + 21z.6 chooser)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.8c: weighted X cadence, First Squawk 60s - LIVE 3e654c0; 21z.8b PR keep gate + 21z.8 wires + 21z.7 voice + 21z.6 chooser)
+
+Owner: news still "30s-1min late", wants 20s-1min. SHIPPED 3e654c0: the X lane's cadence is
+now WEIGHTED per handle instead of one-rate-for-all - firstsquawk every=60s (the wire he
+named; reads land ~30-75s after posting), zerohedge 240, aggr/unusualwhales 300,
+solidintel/kobeissi/lookonchain 360. Demand sums to one read per 27.9s against the lane's
+23.1s capacity = 83% utilization, inside the single account's 39-of-50 budget. Verified on
+prod: firstsquawk next-poll 32s after boot. HOW THE LANE ACTUALLY WORKS (learned this
+session): each row's own `every` sets its freshness; the 23s xSpacingMs is only the GLOBAL
+throttle - so latency tuning is pure registry config (every values), no scheduler change.
+The next doubling is still a SECOND X SESSION (owner to provide; x.ts rotation is the build).
+Probes kept: tools/_prgate21z8.ts (keep-gate fixtures), tools/_prtitles.sh + tools/_prn.titles
+flow (live-feed gate sampling; run the titles check from the BOX - prnewswire blocks this PC).
+
+
 
 Owner, after the PR firehose went live: "too much noise my head is getting fried - some of
 them are good". SHIPPED 94fdcca: the PR wires now answer a WHITELIST KEEP GATE
