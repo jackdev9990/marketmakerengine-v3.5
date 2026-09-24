@@ -1,4 +1,48 @@
-# liquiditycharts.xyz - where things stand, 2026-09-23 (21z.5: the version heartbeat - LIVE 667424e; 21z.4 trade feel + 21z.3 plates + before that)
+# liquiditycharts.xyz - where things stand, 2026-09-26 (21z.6: the + chooser speaks - LIVE 0b610f4; 21z.5 heartbeat + before that)
+
+Owner: "go" on the menu-cleanliness proposals. Shipped 1-4 of the + chooser list, deployed,
+probed local + prod, 0 page errors.
+
+# 21z.6 - the + chooser speaks (subtitles + Last used memory)
+- SHIPPED: every row of the new-tab menu carries a one-line subtitle (.newtab-msub under
+  .newtab-mlabel inside .newtab-mtext; menu min-width 200->240): Chart "Candles, footprint,
+  clusters", TPO Flow "The chart in market-profile dress", DOM "Depth-of-market ladder",
+  Liq map "Liquidation levels on the chart", Liq feed "The live liquidation wire", News
+  "Headlines, prices, the calendar", Watchlist "Symbols you follow", Wallets "Positions,
+  orders, fills", Web "Directory of outside tools". Plus LAST USED: every choice lands in
+  localStorage 'newtab.last' (guarded try/catch) and the row it led to wears a quiet
+  "Last used" chip (.newtab-mlast, margin-left auto) the next time the page opens.
+- HELD BACK, WITH RECEIPTS: the two-column grid - the code records the owner's own verdict
+  ("one running column... a centred block of rows is a landing page"), so the corner-column
+  grammar stayed; and + auto-opening the last view - the blank decision tab is the reference
+  flow he asked for by number. Both offered again; one word flips either.
+- FILES/STAMPS: web/lib/newtab.js, web/panel.css, app.js (newtab.js?v=20260907aq->ar),
+  chart.html (panel.css 20260922d->20260924a, app.js 20260923a->20260924b, __REL cy->cz).
+  Commit 0b610f4, origin/main, deployed via deploy.sh ("settled: build 0b610f4, no restart,
+  every stream kept" - web-only, as designed). Served bytes verified: both hosts carry cz +
+  the new classes; served newtab.js/panel.css content-equal to local (md5 differs ONLY by
+  CRLF - git archive ships LF, the Windows working copy is CRLF; compare with CRs stripped).
+- VERIFY: NEW kept probe tools/_menu21z6.mjs (own static server on 127.0.0.1:8129 - PIN THE
+  IPv4 HOST, the split-stack gotcha): 7/7 green (9 rows, 9 subtitles, no chip on fresh
+  profile, chip on News alone after picking, no phone row overflow, menu fits phone stage,
+  0 page errors). eslint clean. verify:polish FAILS 2 budgets (transition 4 distinct, font
+  family 4-5 distinct) - CONFIRMED PRE-EXISTING by running it against prod tunnel at 41d4d38
+  BEFORE believing it was ours. Its scene clicks (#settingsBtn, .tab-add...) time out in this
+  Playwright env ("visible, enabled and stable" then blocked) - same for _menushots; drive
+  clicks through page.evaluate(getElementById().click()) instead.
+- THIS PC: `bash` = broken WSL relay. Run deploy.sh via 'C:\Program Files\Git\bin\bash.exe'
+  with a wrapper SCRIPT FILE (tools/_deploy21z6.sh pattern) - Start-Process splits the -c
+  string on spaces, so inline -c one-liners die.
+- PUBLISH/DEPLOY RACE: the squawk plumber's /tmp/lc-repo sat at 7db81fd (2 clean unpushed
+  commits); prod build was 41d4d38 = origin tip, so deploying my HEAD reverted nothing.
+  Published through a FRESH clone /tmp/lc-21z6 and left their clone untouched - do not
+  merge into a clone whose tip you do not share; diff from merge-base remains the law.
+- NEXT: (1) settings/indicators/context shots + the toolbar cluster pass (labeled groups,
+  tooltips for the cryptic: "Tick* 80", "123"; rare controls into the more menu); (2) owner's
+  answer on alerts-sheet restyle still pending; (3) if he wants + auto-open after all, it is
+  a five-line change in step1 (localStorage is already there).
+
+
 
 Owner: "it wont let me scroll into the future - it stops me at the last candle", plus the
 automarker plates "move fast to the right, not smooth the whole way" when he scrolls. Deployed,

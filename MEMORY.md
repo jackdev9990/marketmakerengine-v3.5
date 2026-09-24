@@ -1,3 +1,19 @@
+## 2026-09-26 - 21z.6: the + chooser speaks - subtitles + Last used memory (0b610f4, LIVE)
+Owner approved the menu-cleanliness list; shipped the chooser items. Every new-tab row now
+has a faint one-line subtitle under its label (.newtab-mtext/.newtab-msub, menu 240px) and
+the last choice wears a quiet "Last used" chip (.newtab-mlast; localStorage 'newtab.last',
+try/catch-guarded). HELD by on-record owner law: two-column grid ("a centred block of rows
+is a landing page") and + auto-open (the blank decision tab is the reference flow) - both
+offered again in NEXT-SESSION.md. Stamps: newtab.js?v=ar, panel.css 20260924a, app.js
+20260924b, __REL cz; web-only deploy, no restart. Verify: kept tools/_menu21z6.mjs 7/7;
+verify:polish's 2 budget FAILs (transition/font family) are PRE-EXISTING - proven against
+prod at 41d4d38 before touching anything. GOTCHAS: `bash` on this PC is broken WSL - use
+Git Bash + a wrapper script file (Start-Process splits -c on spaces); scene clicks time out
+on Playwright actionability here - click via page.evaluate; publish through a FRESH VPS
+clone (/tmp/lc-21z6), never into the plumber's /tmp/lc-repo (theirs sat at 7db81fd,
+clean+unpushed; prod was 41d4d38 so nothing reverted). md5 local-vs-served differs by CRLF
+only - strip CRs before comparing.
+
 ## 2026-09-23 - 21z.5: the version heartbeat - the stale-session ghost class is dead (667424e, LIVE)
 Owner: "it wont let me scroll into the future, stops me at the last candle" + automarker plates "move fast to the right, not smooth the whole way" when scrolling. PROD HAS NO WALL: _chk21m-pan overshoots +410 bars past the last candle, held 10s, no snap-back (OVERSCROLL=Infinity since 21k.5, limits().hi = Infinity so the touch rubber-band branch never even arms, drag seeds the float vp.right per 21k.13's fix - all confirmed in the SERVED bytes, not just the repo). Both symptoms are the finite-overscroll + release-spring feel of a STALE SESSION: his app stays open for days (PC kiosk, phone home-screen tab) and never re-fetches - 21k.13's exact diagnosis, recurring 4 days later. FIX = the app checks itself: relBeat() in app.js (visibility-wake + every 5 min) fetches chart.html no-store, compares the server's __REL against the running one, reloads ONCE on mismatch - guarded never to fire under an active hand (drag/pinch/timeDrag/scaleDrag/touchHold), 60s rate-limit against a flapping deploy, no-op in sync. chart.html stamps app.js?v=20260921a->20260923a. CRITICAL HONESTY: sessions already open still need ONE more manual restart - after that, "fixed but he doesn't have it" is dead forever. LESSON: before chasing a "regression", run the kept prod probe FIRST - the bug was never in the code. Race #4 (squawk desk sliders, chart.html clash = exactly my one stamp line on top of their identical content) -> plumbing push 667424e; NOTE the overlap check must diff from the SHARED BASE (merge-base), not from my commit - diffing from my commit lists my own files as clashes. Verified: node --check + eslint clean; NEW tools/_relbeat21z5.mjs (kept) local+prod (boot, in-sync no-op, stale detection, no spurious reload, 0 errors); verify-trade + verify-paper ALL GREEN on prod (arg = origin URL, not env: node tools/verify-trade.mjs https://app.liquiditycharts.xyz); md5 app.js local==served; served chart.html carries 20260923a.
 
