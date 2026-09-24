@@ -170,6 +170,27 @@ export const SOURCES: Source[] = [
   { id: 'forbes', name: 'Forbes', kind: 'rss', url: 'https://www.forbes.com/business/feed/',
     home: 'https://www.forbes.com', cats: ['stocks'], every: 180, marketsOnly: true,
     note: 'Their business feed carries sport and lifestyle down the same pipe, so this one is kept to the stories that reach a market.' },
+  /* THE SEMIS-AND-AI LANE, added 2026-09-24: the owner scalps Intel, AMD, Nvidia, Broadcom,
+     Cerebras and the rest of the complex, and the general wires only carry the biggest
+     headlines. MEASURED from this box the same day (registry law): all five answered fresh.
+     Tom's Hardware is the volume row (20+ posts a day) and is noVoice - a gadget launch every
+     hour would own the desk; the rest are low volume and read normally. */
+  { id: 'tomshardware', name: "Tom's Hardware", kind: 'rss', url: 'https://www.tomshardware.com/feeds.xml',
+    home: 'https://www.tomshardware.com', cats: ['stocks'], every: 120, noVoice: true,
+    note: 'Chips, GPUs, AI hardware - the highest-volume semis feed there is. Ticker rows; the voice stays off it.' },
+  { id: 'hpcwire', name: 'HPCwire', kind: 'rss', url: 'https://www.hpcwire.com/feed/',
+    home: 'https://www.hpcwire.com', cats: ['stocks'], every: 300,
+    note: 'AI and supercomputing hardware, low volume.' },
+  { id: 'servethehome', name: 'ServeTheHome', kind: 'rss', url: 'https://www.servethehome.com/feed/',
+    home: 'https://www.servethehome.com', cats: ['stocks'], every: 480,
+    note: 'Server and networking hardware - the AI data-center build-out beat.' },
+  { id: 'morethanmoore', name: 'More Than Moore', kind: 'rss', url: 'https://morethanmoore.substack.com/feed',
+    home: 'https://morethanmoore.substack.com', cats: ['stocks'], every: 480,
+    note: 'Ian Cutress (ex-AnandTech) on CPUs, GPUs and foundries.' },
+  { id: 'semianalysis', name: 'SemiAnalysis', kind: 'rss', url: 'https://semianalysis.substack.com/feed/',
+    home: 'https://semianalysis.com', cats: ['stocks'], every: 600,
+    note: "Dylan Patel's semiconductor research - a post is an event, not a wire item." },
+
   /* A research letter rather than a wire: it files a few times a month, at length. Polled at the
      slowest interval this registry allows, because anything faster is a request that finds the
      same post it found last time. */

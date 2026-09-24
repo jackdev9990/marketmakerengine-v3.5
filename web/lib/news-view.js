@@ -59,6 +59,7 @@ const K = {
   cats: 'orderflow.news.cats.v1',
   muted: 'orderflow.news.muted.v1',
   tradeable: 'orderflow.news.tradeable.v1',
+  semis: 'orderflow.news.semis.v1',
   pillMode: 'orderflow.news.pills.v1',
   timeMode: 'orderflow.news.time.v1',
   density: 'orderflow.news.density.v1',
@@ -72,6 +73,13 @@ const read = (key, fallback) => {
     return raw == null ? fallback : JSON.parse(raw);
   } catch { return fallback; }
 };
+
+/* SEMIS & AI: the symbols and title words behind the owner's scalping book (Intel, AMD, Nvidia,
+ * Broadcom, Cerebras and the rest of the complex). The "Semis & AI" chip filters rows to this
+ * set - by matched asset where the tagger knows the ticker, or by the words in the headline,
+ * because half the AI-chip stories never name one it knows. */
+const SEMIS_SYMS = new Set(['NVDA', 'AMD', 'INTC', 'AVGO', 'TSM', 'MU', 'QCOM', 'ARM', 'TXN', 'ADI', 'MRVL', 'ON', 'LSCC', 'SMH', 'SOXL', 'SOXS', 'ASML', 'AMAT', 'LRCX', 'KLAC', 'SNPS', 'CDNS', 'GFS', 'UMC', 'CBRS', 'CRDO', 'ALAB']);
+const SEMIS_WORDS = /\b(ai|artificial intelligence|gpu|gpus|chip|chips|semiconductor|semiconductors|foundry|foundries|wafer|fabs?\b|hbm|cerebras|nvidia|amd|intel|broadcom|tsmc|qualcomm|arm holdings|datacenter|data center)\b/i;
 const write = (key, value) => {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* session only */ }
 };
@@ -167,6 +175,7 @@ export function renderNews(host, handlers = {}) {
      *
      * The switch is still there for anyone who wants only the rows with a market on them. */
     tradeable: !!read(K.tradeable, false),
+  semis: !!read(K.semis, false),
     /* Not remembered between sessions on purpose: it is a "let me look at everything" gesture, not
        a preference, and a panel that opens full of dead rows because of a click last Tuesday is
        the thing this was added to prevent. */
@@ -254,6 +263,18 @@ export function renderNews(host, handlers = {}) {
     catBtns.set(c.id, b);
     chips.appendChild(b);
   }
+
+  /* A one-press lane for the semis-and-AI complex the owner scalps - see SEMIS_SYMS above. */
+  const semisChip = el('button', 'nw-chip', 'Semis & AI');
+  semisChip.type = 'button';
+  semisChip.classList.toggle('on', state.semis);
+  semisChip.addEventListener('click', () => {
+    state.semis = !state.semis;
+    write(K.semis, state.semis);
+    semisChip.classList.toggle('on', state.semis);
+    refilter();
+  });
+  chips.appendChild(semisChip);
   head.appendChild(chips);
 
   const tools = el('div', 'nw-tools');
@@ -380,6 +401,7 @@ export function renderNews(host, handlers = {}) {
     if (state.muted.has(n.src)) return false;
     if (state.cats.size && !n.cats.some((c) => state.cats.has(c))) return false;
     if (state.tradeable && !n.assets.length) return false;
+    if (state.semis && !(n.assets.some((a) => SEMIS_SYMS.has(a.sym)) || SEMIS_WORDS.test(n.title))) return false;
     if (state.sym && !n.assets.some((a) => a.sym === state.sym)) return false;
     if (state.q) {
       const hay = `${n.title} ${n.body ?? ''} ${(state.sources.get(n.src)?.name) ?? ''}`.toLowerCase();

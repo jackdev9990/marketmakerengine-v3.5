@@ -571,11 +571,35 @@ function paintSettings() {
     : settings.cats.length === 2 && settings.cats.includes('macro') && settings.cats.includes('crypto') ? 'macro+crypto'
       : settings.cats.join(',');
   p.appendChild(el('div', 'sq-pgroup', 'Voice'));
-  p.appendChild(panelRow('Voice', segmented(
-    [['andrew', 'Andrew (deep)'], ['guy', 'Guy (anchor)'], ['ava', 'Ava'], ['emma', 'Emma'], ['brian', 'Brian'], ['norman', 'Norman (old)']],
-    settings.voice,
-    (v) => saveSettings({ voice: v }),
-  )));
+  /* The voice picker is a proper choice list, not a strip of buttons: one row per voice, name
+     and a word about its character, the active row carrying the dot and the ink. Radio grammar
+     - one of a small set - reads natively; six equal buttons said nothing about what differed. */
+  const VOICE_ROWS = [
+    ['andrew', 'Andrew', 'Deep, steady - the network-anchor read'],
+    ['guy', 'Guy', 'Neutral anchor, a touch faster'],
+    ['ava', 'Ava', 'Bright female voice'],
+    ['emma', 'Emma', 'Softer female voice'],
+    ['brian', 'Brian', 'Calm male, low key'],
+    ['norman', 'Norman (old engine)', 'The original offline voice'],
+  ];
+  const vlist = el('div', 'sq-vlist');
+  for (const [key, name, sub] of VOICE_ROWS) {
+    const b = el('button', 'sq-vrow' + (settings.voice === key ? ' on' : ''));
+    b.type = 'button';
+    b.appendChild(el('span', 'sq-vdot'));
+    b.appendChild(el('span', 'sq-vname', name));
+    b.appendChild(el('span', 'sq-vsub', sub));
+    b.addEventListener('click', () => {
+      if (settings.voice !== key) {
+        settings.voice = key;
+        for (const r of [...vlist.children]) r.classList.remove('on');
+        b.classList.add('on');
+        saveSettings({ voice: key });
+      }
+    });
+    vlist.appendChild(b);
+  }
+  p.appendChild(vlist);
   const test = el('button', 'ctl sq-test', 'Speak a test line');
   test.type = 'button';
   test.addEventListener('click', async () => {

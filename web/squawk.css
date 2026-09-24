@@ -280,3 +280,39 @@
 @media (prefers-reduced-motion: reduce) {
   .sq-vol, .sq-vol::-webkit-slider-thumb { transition: none; }
 }
+
+/* THE VOICE PICKER: native radio rows. One column, hairlines between, the active row carrying
+ * the accent dot and full ink - the same grammar as every other "one of a small set" choice in
+ * the app. Press target is the whole row. */
+.sq-vlist { display: flex; flex-direction: column; }
+.sq-vrow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-dim);
+  font: var(--w-regular) var(--t-md) var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.sq-vrow:hover { background: var(--sel); }
+.sq-vrow.on { color: var(--ink); }
+.sq-vdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--ink-faint);
+  flex: 0 0 auto;
+  align-self: center;
+}
+.sq-vrow.on .sq-vdot { border-color: var(--buy-hi); background: var(--buy-hi); }
+.sq-vname { flex: 0 0 auto; }
+.sq-vrow.on .sq-vname { font-weight: var(--w-semi); }
+.sq-vsub { margin-left: auto; color: var(--ink-faint); font-size: var(--t-xs); }
+@media (prefers-reduced-motion: reduce) {
+  .sq-vrow { transition: none; }
+}
