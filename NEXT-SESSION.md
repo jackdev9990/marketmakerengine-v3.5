@@ -1,8 +1,47 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.10: the desk lane - breaking wires speak - LIVE 2e7a710; 21z.9 semis/voice/INTEL + before)
+# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.11: EDGAR + Polygon + impact floor + the ground lane - LIVE a0a5dac; 21z.10 desk lane + before)
 
-Owner, after auto-arm went live: "the squawk is spitting straight pure noise, i need breaking
-and just-in style news useful for trading semis and stocks and crypto", and the semis section
-needed fixing (Tom's Hardware gadget reviews). SHIPPED 2e7a710, LIVE, probed.
+Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
+emergency type news filters, or medium to high impact, but no low impact - if it can turn into
+something big, a small news might be useful", then the four ground-lane OSINT channels "fast for
+new stuff ... small things that could be big later ... for geo news inflation risks" (he scalps
+semis). SHIPPED a0a5dac (+97aacb4), LIVE, probed from the box.
+
+# 21z.11 - the institutional wires + the impact floor + the ground lane
+- SEC EDGAR 8-K LIVE: SourceKind 'edgar'; fetchEdgar in poller.ts polls browse-edgar getcurrent
+  atom every 15s under the DECLARED UA (Source.ua, SEC_UA in sources.ts - SEC blocks generic
+  agents). Titles CIK-joined to tickers via sec.gov/files/company_tickers.json (secCikMap, daily
+  TTL, 8004 CIKs, boot log "[news] sec roster"); only BY_SYM chartable companies become rows,
+  title prefixed $TICKER so the tagger does the rest. noVoice + gate:'news' (ticker rows, silent
+  on the desk). Health live: ok, fails 0; rows land as chartable 8-Ks file.
+- POLYGON ARMED: SourceKind 'polygon', /v2/reference/news adapter, tickers ride the title as
+  cashtags, guid polygon:<id>. OFF until POLYGON_API_KEY is in the service env; startNews turns it
+  on BY ITSELF when the key appears (same principle as the X accounts). Owner has not supplied the
+  key yet. When he does: put it in /etc/liquiditycharts.env (EnvironmentFile), restart.
+- IMPACT FLOOR (the "no low impact" ask): impactOf(title) in sources.ts scores high/mid/low off
+  HIGH_IMPACT/MID_IMPACT regexes (prints/rates/halts/war/hacks/deals = high; fed-talk/earnings/
+  launches = mid; everything else low; OPINION/ANALYSIS/Breakingviews prefixes forced low).
+  SquawkConfig.minImpact = 'high'|'mid'|'low', DEFAULT 'mid' -> the desk drops low-impact rows in
+  BOTH lanes; 'high only' for emergencies-only mode. Settings panel "Min impact" segmented
+  (squawk-view.js; live settings endpoint carries minImpact:'mid'). Arabic lines score low (the
+  scorer reads English) so the Arabic ground desks stay on the tape, never on the voice.
+- GROUND LANE: four OSINT telegram channels at 45s on the public-page reader, world beat, ON the
+  voice lane above the floor: mideastspectator (@Middle_East_Spectator), alibk3 (@Alibk3),
+  alfaqaar (@Alfaqaar313), iraninarabic (@IraninArabic, Arabic). OSINT itself 90s -> 45s.
+  Live: all four polled, 0 fails, rows on the tape within ~seconds of posting.
+- WATCHERGURU OFF THE VOICE LANE (owner: "i dont have bs news like watcher guru") - the row stays
+  on the ticker. First Squawk kept; flag the inconsistency next time noise comes up.
+- VERIFY: verify:news green (77 sources, +9 impact fixtures, new kinds gated; 30s-poll floor
+  exempts edgar/polygon; edgar row must carry the UA); intel probe tools/_intel21z10.ts ALL
+  GREEN; typecheck clean except the KNOWN pre-existing squawk.ts 'seen' error (now at :209) and
+  the liqmap/server ones. Deploy shipped TWICE (97aacb4, then a0a5dac after the ground lane -
+  the first run "aborted" client-side but LANDED; the script's cooldown batched the second).
+  settle 5/5 x2, public 200. PUBLISHED to GitHub via the VPS fresh-clone route (local push cannot
+  read the repo; bundle -> scp -> /tmp clone -> push; tools/_publish21z11.sh). Local origin/main
+  ref is stale by design - GitHub main IS a0a5dac.
+- NEXT: (1) POLYGON_API_KEY from owner -> wire lands itself; (2) X session #2 rotation (cookies
+  in hand, x.ts single door, per-session budgets); (3) if EDGAR rows read too raw ("8-K - Company
+  (CIK) (Filer)"), a label pass could pretty the title; (4) impact tiers are regex - first week
+  of miss feedback should tune HIGH/MID (fixtures live in verify:news).
 
 # 21z.10 - the desk lane + the semis noise gate
 - THE DESK LANE: SquawkConfig.lane = 'breaking' | 'all', DEFAULT 'breaking'. handle() now skips
