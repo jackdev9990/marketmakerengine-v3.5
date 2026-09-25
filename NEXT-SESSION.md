@@ -1,4 +1,35 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.9c: the INTEL label fix + squawk twins merge - LIVE 84a819e; 21z.9b stamps + 21z.9 semis lane + before)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.10: the desk lane - breaking wires speak - LIVE 2e7a710; 21z.9 semis/voice/INTEL + before)
+
+Owner, after auto-arm went live: "the squawk is spitting straight pure noise, i need breaking
+and just-in style news useful for trading semis and stocks and crypto", and the semis section
+needed fixing (Tom's Hardware gadget reviews). SHIPPED 2e7a710, LIVE, probed.
+
+# 21z.10 - the desk lane + the semis noise gate
+- THE DESK LANE: SquawkConfig.lane = 'breaking' | 'all', DEFAULT 'breaking'. handle() now skips
+  any item whose src is not in VOICE_WIRES (sources.ts) when the lane is breaking: the audio
+  squawks (firstsquawk/walterbloomberg/financialjuice/watcherguru/osint), their X originals
+  (zerohedge/solidintel/kobeissi/aggr/unusualwhales/lookonchain), the wires (reuters/ap/
+  bloomberg x3/cnbc/benzinga/forexlive/investing), econcal, trumptruth, coindesk, theblock.
+  Journalism (axios/fortune/forbes/ft/barrons/semafor/aljazeera/bbc/semis-analysis feeds) stays
+  ON THE TICKER, out of the audio lane. Settings panel: "Desk feed - Breaking wires/Everything"
+  (squawk-view.js; server validates lane in updateSquawkSettings; loadConfig accepts it).
+  HIS SAVED CONFIG HAD NO lane FIELD -> defaults to breaking, so it is live for him immediately.
+- SEMIS NOISE GATE: Source.gate = 'market' | 'news' (types.ts). prnewswire + the three off PR
+  rows are gate:'market' (the isMarketRelease whitelist); tomshardware is gate:'news' =
+  isConsumerNoise drops reviews/deals/build guides/gaming laptops/listicles at the door
+  (isConsumerNoise in sources.ts, applied in poller's admission for noVoice rows). The semis
+  section now reads like a tape of launches/supply-chain/corporate news, not a shopping guide.
+- VOICE PICKER (last round's .sq-vlist) + these new controls ride squawk-view.js?v=20260924d
+  and __REL dc (stamps rolled THIS time; see 21z.9b for what forgetting costs).
+- VERIFY: typecheck clean for the touched files (squawk.ts:201 'seen' remains the known
+  pre-existing error); eslint clean; verify:news green (71 sources); twins probe ALL GREEN;
+  deploy RESTARTED (src change), settle 5/5, public 200; live settings endpoint carries
+  lane:'breaking', voice 'andrew', 7 voices. origin/main = 2e7a710.
+- NEXT: (1) second X session -> rotation (the 20s-class latency lever, standing offer);
+  (2) PR wires own tab if the ticker still buries breaking rows; (3) if he wants MORE than the
+  breaking wires read, the lane switch is one tap in the desk settings.
+
+
 
 Owner: "INTEL: bla bla" rows wear a wrong INTC pill ("or is it inflation risks?" - no), and
 FinancialJuice + First Squawk repeating each other is "pure noise". SHIPPED 84a819e, LIVE.
