@@ -4368,9 +4368,11 @@ function draw() {
   const cprW = cfg('cprSettings.show') && CPR.drawCpr
     ? Math.min(Math.round(plotW * 0.4), cfg('cprDisplay.width'))
     : 0;
-  /* CPL takes its column off the LEFT, so the bars start after it. */
+  /* CPL takes its column off the LEFT, so the bars start after it. The share cap matches the
+     CPR's - the owner called the two columns adjusting differently, and a 35-vs-40 percent
+     ceiling was exactly that: the CPL stopped growing before the CPR did. */
   const cplW = cfg('cpl.show') && CPR.drawCpr
-    ? Math.min(Math.round(plotW * 0.35), cfg('cpl.width'))
+    ? Math.min(Math.round(plotW * 0.4), cfg('cpl.width'))
     : 0;
   /* Breathing room after the newest bar while the chart is pinned to the live edge, so the forming
    * candle is not welded to the price axis. Taken off the bar area rather than the plot, which
@@ -9070,7 +9072,7 @@ cv.addEventListener('pointermove', (e) => {
   if (colDrag) {
     const dx = e.clientX - colDrag.x0;
     const grow = colDrag.side === 'cpl' ? dx : -dx; // each column grows toward the bars
-    const next = Math.max(40, Math.min(420, Math.round(colDrag.w0 + grow)));
+    const next = Math.max(40, Math.min(560, Math.round(colDrag.w0 + grow)));
     setV(S.settings, colDrag.side === 'cpl' ? 'cpl.width' : 'cprDisplay.width', next);
     schedule();
     return;

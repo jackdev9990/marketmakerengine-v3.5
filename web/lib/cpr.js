@@ -31,6 +31,14 @@ export function barsForPeriod(bars, period, session) {
  * @param {object} geom     { yOf, tick, clipTop, clipBottom, gutterX, gutterW }
  * @param {object} cfg      flattened CPR settings
  */
+/* THE MOUNTAIN CAP (owner: the bars were "maxed" and he "can't tell how big they are" - he wants
+ * to read them "like a mountain"). The longest row used to take the WHOLE bar span, so every
+ * other row was judged against a full-length ruler and the profile's shape was invisible: one
+ * dominant row and the rest were slivers. The tallest bar now tops out at 76% of the span, which
+ * leaves headroom for the numbers and makes the relative sizes - the mountain itself - legible.
+ * Both columns (CPR and CPL) are drawn by this one function, so the cap is symmetric. */
+const PROFILE_HEADROOM = 0.76;
+
 export function drawCpr(ctx, profile, geom, cfg) {
   if (!cfg.show || !profile || !profile.rows.length) return;
   const { yOf, gutterX, gutterW } = geom;
@@ -129,7 +137,7 @@ export function drawCpr(ctx, profile, geom, cfg) {
     const hClipped = Math.min(geom.clipBottom, yTop + h) - yClipped;
     if (hClipped <= 0) continue;
 
-    const w = Math.max(cOne, cSnap((r.total / profile.maxTotal) * barSpan));
+    const w = Math.max(cOne, cSnap((r.total / profile.maxTotal) * barSpan * PROFILE_HEADROOM));
     const x = cSnap(cfg.flipSide ? barOrigin - w : barOrigin);
     const isPoc = r.price === profile.poc;
 
