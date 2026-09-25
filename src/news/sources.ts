@@ -283,7 +283,25 @@ export const SOURCES: Source[] = [
      where minutes matter and the X lane's budget-cycling costs the most. Read here every ninety
      seconds; the X row stays for the archive but comes off the default X budget. */
   { id: 'osint', beat: true, name: 'Open Source Intel (Telegram)', display: 'Open Source Intel', kind: 'tg', url: 'OSINT613',
-    home: 'https://t.me/OSINT613', cats: ['world'], every: 90 },
+    home: 'https://t.me/OSINT613', cats: ['world'], every: 45 },
+  /* THE GROUND LANE, added 2026-09-25 at the owner's ask. Four OSINT channels he already reads for
+     the Iran-US beat - war escalation, tanker movements, strikes, "small things that could be big
+     later" - because that beat is an oil-and-inflation trade before it is anything else, and for
+     semis that is the input he watches. Same public-page reader as OSINT, no quota; the fast-wire
+     cadence (45s) is the "instant" - a post lands on the tape within one poll of the channel
+     publishing it. The voice takes them only above the desk's impact floor, so the tracking
+     chatter rides the tape and the strikes speak. */
+  { id: 'mideastspectator', beat: true, name: 'Middle East Spectator (Telegram)', display: 'Middle East Spectator', kind: 'tg', url: 'Middle_East_Spectator',
+    home: 'https://t.me/Middle_East_Spectator', cats: ['world'], every: 45 },
+  { id: 'alibk3', beat: true, name: 'Alibk3 (Telegram)', display: 'Alibk3', kind: 'tg', url: 'Alibk3',
+    home: 'https://t.me/Alibk3', cats: ['world'], every: 45 },
+  { id: 'alfaqaar', beat: true, name: 'Alfaqaar (Telegram)', display: 'Alfaqaar', kind: 'tg', url: 'Alfaqaar313',
+    home: 'https://t.me/Alfaqaar313', cats: ['world'], every: 45 },
+  /* Files in Arabic: it rides the tape (the junk rules count Unicode letters, so Arabic rows live),
+     and the voice stands down on it - the impact scorer reads English, so its lines score low and
+     never clear the floor. Turn on if the Arabic tape is wanted on the desk; it is. */
+  { id: 'iraninarabic', beat: true, name: 'Iran in Arabic (Telegram)', display: 'Iran in Arabic', kind: 'tg', url: 'IraninArabic',
+    home: 'https://t.me/IraninArabic', cats: ['world'], every: 45 },
   /* TWO CHANNELS, ONE NAME, AND ONLY ONE OF THEM IS ALIVE. `KobeissiLetter` - the X handle, which
      is the obvious guess - is a Telegram channel that exists, parses cleanly and stopped posting
      in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
@@ -497,6 +515,7 @@ export const X_DEFAULT_ON = [
  * the feed, they just never interrupt the room. */
 export const VOICE_WIRES = new Set([
   'firstsquawk', 'walterbloomberg', 'financialjuice', 'osint',
+  'mideastspectator', 'alibk3', 'alfaqaar', 'iraninarabic',
   'x-zerohedge', 'x-solidintel', 'x-kobeissi', 'x-aggr', 'x-unusualwhales', 'x-lookonchain',
   'reuters', 'ap', 'bloomberg', 'bloomberg-econ', 'bloomberg-tech', 'cnbc', 'benzinga',
   'forexlive', 'investing', 'econcal', 'trumptruth', 'coindesk', 'theblock', 'polygon',
