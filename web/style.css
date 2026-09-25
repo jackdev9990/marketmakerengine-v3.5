@@ -1304,6 +1304,9 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   overflow: hidden;
 }
 .cap { color: var(--ink-faint); font-size: var(--t-sm); padding: 0 6px 0 7px; }
+/* The multiplication sign reads as a typo asterisk at 11px when it sits at full ink next to
+   "Tick" - step it down so the word carries and the mark whispers. */
+.cap .lbl { opacity: 0.5; }
 .stepper .ctl { border-radius: 0; border: 0; height: 100%; }
 .bar.fit-2 .stepper .sub,
 .bar.fit-3 .stepper .sub { display: none; }

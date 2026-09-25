@@ -3673,8 +3673,11 @@ function legendHeadLines() {
        The bar timestamp went with it: a time is read off the crosshair readout and the status
        bar, not off a legend. 'T 319' went to the status bar's own Trades figure, spelled out. */
     flow.push(
-      { s: `CL: ${cfg('chart.clusterMode')}`, c: F, pri: 3 },
-      { s: `TXT: ${cfg('chart.textMode')}`, c: F, pri: 3 },
+      /* Spell the labels like the rest of the row speaks - bare word then value (Vol, Delta,
+         Buys). "CL: / TXT:" was the reference's own abbreviation, but to a fresh eye TXT reads
+         as a typo, and a legend is the worst place to make someone decode. */
+      { s: `Cluster ${cfg('chart.clusterMode')}`, c: F, pri: 3 },
+      { s: `Text ${cfg('chart.textMode')}`, c: F, pri: 3 },
     );
   }
 
