@@ -7894,7 +7894,9 @@ function chrome() {
   $('dateInput').value = S.date || '';
   const set = S.catalogue.find((c) => c.symbol === S.symbol && c.venue === S.venue);
   const di = $('dateInput');
-  di.max = todayUtc();
+  /* NO max. The input used to cap at today, which made "go to 2028" impossible through the one
+     control built for jumping dates - the native picker refused every future value before this
+     code ever ran. Future dates are the point (see the change handler below). */
   if (set) {
     di.min = set.first;
     // the archive range belongs where someone asks how far back this goes, not in the toolbar
@@ -12263,8 +12265,28 @@ $('themeBtn').addEventListener('click', () => openThemePanel({
   },
 }));
 $('dateInput').addEventListener('change', (e) => {
-  S.date = e.target.value;
-  S.followNow = e.target.value === todayUtc();
+  const v = e.target.value;
+  if (!v) return;
+  /* A FUTURE DATE IS A DRAWING SURFACE, not a data request. No bars exist past today, so loading
+     one would blank the chart; instead the view PANS along the unbounded axis until the chosen
+     date sits at the right edge - today's tape stays loaded behind it, the axis reads 2028, and
+     levels can be drawn there. Today and the past keep loading bars exactly as before. */
+  const t = Date.parse(v + 'T00:00:00Z');
+  if (Number.isFinite(t) && t > Date.parse(todayUtc() + 'T00:00:00Z')) {
+    S.followNow = false;
+    e.target.value = todayUtc();      /* the DATA stays on today; only the view travels */
+    S.date = todayUtc();
+    const total = S.bars.length;
+    const idx = Tools.barIndexOfTime(t);
+    if (total && Number.isFinite(idx)) {
+      setRight((total - 1) + Math.max(1, idx), 'go-to-date');
+      commitView();
+      schedule();
+      return;
+    }
+  }
+  S.date = v;
+  S.followNow = v === todayUtc();
   commitView();
   S.autofit = true;
   loadBars();
