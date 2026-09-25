@@ -418,7 +418,7 @@ export const SOURCES: Source[] = [
     note: 'His Truth Social posts through trumpstruth.org, the only free mirror with a feed. Kept to the posts that reach a market.' },
   { id: 'x-solidintel', name: 'Solid Intel', kind: 'x', url: 'solidintel_x',
     home: 'https://x.com/solidintel_x', cats: ['stocks'], every: 360, off: true,
-    note: 'Read from X, which needs a session on this install.' },
+    note: 'Off, 2026-09-25, the owner\u2019s call: retail-grade recaps of what faster handles already flashed. Re-enable by hand if it earns its slot back.' },
   { id: 'x-zoomer', name: 'Zoomer', kind: 'x', url: 'zoomerfied',
     home: 'https://x.com/zoomerfied', cats: ['stocks'], every: 360, off: true,
     note: 'Read from X, which needs a session on this install.' },
@@ -489,16 +489,15 @@ export const SOURCES: Source[] = [
  *
  * An operator turning one of those on by hand still works. This is the DEFAULT, not a rule. */
 export const X_DEFAULT_ON = [
-  /* SEVEN HANDLES, pruned from ten on 2026-09-24 (the owner, on a friend's faster squawk: his
-     feed carried an Iran-cargo flash live while ours showed it old). The lane is single-file,
-     one read every ~23 seconds whatever the list, so the CYCLE is 23s x handles: ten was four
-     minutes, seven is two-and-three-quarters. The pruned three (x-zoomer, x-exitpump,
-     x-treenews) are aggregation/pump accounts rather than first-eyes-on-the-wire, so the
-     breaking budget goes to the handles that break: firstsquawk leads the queue, then
-     zerohedge, solidintel, kobeissi, unusualwhales, aggr, lookonchain. Every pruned row stays
-     in the registry and turns on by hand; the honest next doubling is a second X session,
-     which halves the cycle again whenever the owner brings one. */
-  'firstsquawk', 'x-zerohedge', 'x-solidintel', 'x-kobeissi',
+  /* SIX HANDLES, pruned from seven on 2026-09-25: Solid Intel off at the owner's call ("a bit bs
+     retail dumbo news") - it is a recap account, not first-eyes-on-the-wire, and its 360s slot
+     was spending breaking budget on summaries of what the other handles had already flashed.
+     The lane is single-file, one read every ~23 seconds whatever the list, so the CYCLE is
+     23s x handles: seven was two-and-three-quarters of a minute, six is about two-eighteen.
+     firstsquawk leads the queue, then zerohedge, kobeissi, unusualwhales, aggr, lookonchain.
+     Every pruned row stays in the registry and turns on by hand; the honest next doubling is a
+     second X session, which halves the cycle again whenever the owner brings one. */
+  'firstsquawk', 'x-zerohedge', 'x-kobeissi',
   'x-unusualwhales', 'x-aggr', 'x-lookonchain',
 ];
 
@@ -516,7 +515,7 @@ export const X_DEFAULT_ON = [
 export const VOICE_WIRES = new Set([
   'firstsquawk', 'walterbloomberg', 'financialjuice', 'osint',
   'mideastspectator', 'alibk3', 'alfaqaar', 'iraninarabic',
-  'x-zerohedge', 'x-solidintel', 'x-kobeissi', 'x-aggr', 'x-unusualwhales', 'x-lookonchain',
+  'x-zerohedge', 'x-kobeissi', 'x-aggr', 'x-unusualwhales', 'x-lookonchain',
   'reuters', 'ap', 'bloomberg', 'bloomberg-econ', 'bloomberg-tech', 'cnbc', 'benzinga',
   'forexlive', 'investing', 'econcal', 'trumptruth', 'coindesk', 'theblock', 'polygon',
 ]);
