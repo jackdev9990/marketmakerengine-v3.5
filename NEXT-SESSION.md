@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.17: settings keys all round-trip - the two red gates are green - LIVE bf7a6fa; 21z.16 2028 fix + before)
+# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.18: the mountain cap on CPR/CPL + the columns resize by the same rules - LIVE 3886ec7; 21z.17 settings keys + before)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -10,10 +10,26 @@ the minimize icon bugs ... its grey when i refresh ... should be on", then "sett
 different should be same ... userfriendly and nice buttons", the instruments menu that cannot
 scroll left-right with venues cut off at the right edge, "nicer alerts ... glitched bulky ai
 cheap generated bs sloppy", and "sometimes i jsut click on the chart and an alert gets placed" —
-and THIRD TIME: "chart still wont leme go into the future it stops at last candle on the fram
-window on btcusd? i asked multiple times to fix so i can go to 2028?" — then "settings menu feels
-ai and cheap pls fix some bugs in there too and cehck so all settings work properly and not
-glitched".
+then "settings menu feels ai and cheap pls fix some bugs in there too and cehck so all settings
+work properly and not glitched", then THIRD TIME: "chart still wont leme go into the future it
+stops at last candle on the fram window on btcusd? i asked multiple times to fix so i can go to
+2028?", then "cpl isnt adjusting same as cpr also cpr candels should be so tall because i cant
+tell how big they are, make them shorter so theyre not maxed... i want to see them like a
+mountain yk so i can kinda gauge what they are".
+
+# 21z.18 - the mountain cap + symmetric column resize
+- MOUNTAIN CAP (cpr.js): the profile row's width was (row/maxTotal) * barSpan - the longest row
+  took the WHOLE column, so the shape read as one maxed bar with slivers and relative sizes were
+  unjudgeable. The tallest bar now tops out at PROFILE_HEADROOM = 0.76 of the span; the profile
+  reads like a mountain and the numbers keep their lane (they sit past the bars' new tips).
+  BOTH columns draw through this one function (drawCpr), so CPR and CPL are capped alike.
+- CPL/CPR RESIZE PARITY: the CPL column was capped at 35% of the plot while the CPR got 40% -
+  the asymmetry behind "cpl isnt adjusting same as cpr". Both 40% now, and the seam-drag
+  ceiling rose 420 -> 560px (the % cap still bounds on narrow windows).
+- VERIFIED on prod: _chkcols21k6 - cpr 1464->1514->1354 across drags, cpl 90->170, 0 page
+  errors; deploy 3886ec7 browser-only, public 200. GitHub main = 2cf4747 (notes 21z.18).
+- NEXT: (1) POLYGON_API_KEY; (2) Telegram push session for true ms; (3) X session #2 rotation;
+  (4) settings-dialog visual pass (screenshot-first); (5) verify:css unstyled list standing debt.
 
 # 21z.17 - the settings keys all round-trip; the two red gates are green
 - RAN THE SETTINGS GATES and both red ones were REAL bugs:
