@@ -25,7 +25,8 @@
  */
 import { createHash } from 'node:crypto';
 import { parseFeed, parseX, parseTelegram, trimPublisher, stripLeadingFlags, stripTrailingLink, type RawItem } from './parse.js';
-import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, isMarketRelease, isConsumerNoise, isLowValue, publicSources } from './sources.js';
+import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, isMarketRelease, isConsumerNoise, isLowValue, publicSources, SEC_UA } from './sources.js';
+import { BY_SYM } from './assets.js';
 import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
@@ -145,6 +146,55 @@ async function fetchFeed(st: State): Promise<RawItem[] | null> {
   const items = parseFeed(xml);
   if (!items.length) throw new Error('answered with no items');
   return items;
+}
+
+/* SEC PUBLISHES ITS OWN ROSTER: CIK -> ticker, refreshed daily, one JSON file. EDGAR's feed names
+   companies by CIK, not ticker, and SEC's own mapping is the honest way to join them - not a guess
+   from the company name. A company that trades under no ticker in this registry simply never
+   becomes a row. Fetched once at first use and again at most daily; it is ~1MB. */
+let secCiks: Map<number, string> | null = null;
+let secCiksAt = 0;
+async function secCikMap(): Promise<Map<number, string>> {
+  if (secCiks && Date.now() - secCiksAt < 86_400_000) return secCiks;
+  const res = await fetch('https://www.sec.gov/files/company_tickers.json', {
+    headers: { 'user-agent': SEC_UA },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new Error(`SEC roster: HTTP ${res.status}`);
+  const j = await res.json() as Record<string, { cik_str: number; ticker: string }>;
+  const map = new Map<number, string>();
+  for (const e of Object.values(j)) if (e.ticker) map.set(e.cik_str, e.ticker.toUpperCase());
+  if (!map.size) throw new Error('SEC roster answered empty');
+  secCiks = map;
+  secCiksAt = Date.now();
+  console.log(`[news] sec roster: ${map.size} CIKs`);
+  return map;
+}
+
+/** EDGAR'S "latest filings" atom feed, polled with the User-Agent SEC requires and 304 support. */
+async function fetchEdgar(st: State): Promise<RawItem[] | null> {
+  const headers: Record<string, string> = { 'user-agent': st.src.ua ?? SEC_UA, accept: 'application/atom+xml, application/xml, text/xml, */*' };
+  if (st.etag) headers['if-none-match'] = st.etag;
+  if (st.modified) headers['if-modified-since'] = st.modified;
+  const res = await fetch(st.src.url, { headers, signal: AbortSignal.timeout(20_000) });
+  if (res.status === 304) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  st.etag = res.headers.get('etag');
+  st.modified = res.headers.get('last-modified');
+  const entries = parseFeed(await res.text());
+  /* The join: "<FORM> - Company (000CIK) (Filer)" -> the ticker, prefixed as a cashtag so the
+     tagger does the rest. Only chartable companies become rows - the feed also carries the
+     micro-caps and the shells, and a tape of those is not a wire. */
+  const ciks = await secCikMap();
+  const keep: RawItem[] = [];
+  for (const r of entries) {
+    const cik = Number(r.title.match(/\((\d{10})\)/)?.[1] ?? 0);
+    const ticker = cik ? ciks.get(cik) : undefined;
+    if (!ticker || !BY_SYM.has(ticker)) continue;
+    keep.push({ ...r, title: `$${ticker} ${r.title}` });
+  }
+  /* A quiet page is a fine answer - not every page of filings holds one of our names. */
+  return keep;
 }
 
 /* --------------------------------------------------------------- one source */
@@ -275,6 +325,30 @@ async function poll(st: State): Promise<void> {
         return posts;
       });
       console.log(`[news] x ${st.src.id}: ${raws?.length ?? 0} posts in ${Date.now() - t0}ms`);
+    } else if (st.src.kind === 'edgar') {
+      raws = await fetchEdgar(st);
+    } else if (st.src.kind === 'polygon') {
+      /* THE BACKBONE. Off until POLYGON_API_KEY exists in the service environment - honestly off,
+         not quietly broken: the row says so in the settings panel, and this error says so in the
+         health line if it is ever enabled without the key. */
+      const key = process.env.POLYGON_API_KEY?.trim();
+      if (!key) throw new Error('POLYGON_API_KEY is not set on this install');
+      const res = await fetch(`${st.src.url}&apiKey=${key}`, { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const j = await res.json() as { results?: Array<{ id: string; title: string; description?: string; published_utc: string; article_url: string; tickers?: string[] }> };
+      /* Tickers arrive already uppercase and NASDAQ-shaped; they ride the title as cashtags, where
+         the tagger turns the chartable ones into assets. Six covers every story worth reading. */
+      raws = (j.results ?? []).map((r) => {
+        const tags = (r.tickers ?? []).slice(0, 6).map((t) => `$${t}`).join(' ');
+        return {
+          title: tags ? `${tags} ${r.title}` : r.title,
+          url: r.article_url,
+          ts: Date.parse(r.published_utc),
+          ...(r.description ? { body: r.description.slice(0, 400) } : {}),
+          guid: `polygon:${r.id}`,
+        };
+      });
+      if (!raws.length) throw new Error('answered with no articles');
     } else {
       raws = await fetchFeed(st);
     }
@@ -405,6 +479,12 @@ export function startNews(): void {
     const who = xStatus();
     console.log(`[news] X: reading ${X_DEFAULT_ON.length} accounts as @${who.account ?? 'unknown'} `
       + `(session from ${who.from}), one read every ${Math.round(xSpacingMs() / 1000)}s`);
+  }
+  /* THE BACKBONE TURNS ITSELF ON with the key, same principle as the X accounts: `off` is a
+     statement about the ROUTE (no key, no real-time wire), not about the source. */
+  if (process.env.POLYGON_API_KEY?.trim() && BY_ID.has('polygon')) {
+    enabled.add('polygon');
+    console.log('[news] Polygon: key present, wire enabled');
   }
   /* Before the ring is filled, so a source turned off is absent from the seed as well as from the
      stream - see setSourceFilter in store.ts. */

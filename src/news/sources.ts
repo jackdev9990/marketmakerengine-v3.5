@@ -43,6 +43,11 @@ import type { NewsCategory, Source, SourceKind } from './types.js';
 const gnews = (site: string) =>
   `https://news.google.com/rss/search?q=when:2d+site:${site}&hl=en-US&gl=US&ceid=US:en`;
 
+/* SEC'S RULE, not ours: every request to sec.gov carries a User-Agent that declares who is asking
+   and how to reach them. Generic agents get 403s, and an aggressive anonymous poller gets the box's
+   whole address blocked - which would take the fastest corporate wire with it. */
+export const SEC_UA = 'liquiditycharts.xyz market wire - contact@liquiditycharts.xyz';
+
 export const SOURCES: Source[] = [
   /* ------------------------------------------------------------------ wires */
   { id: 'bloomberg', name: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/markets/news.rss',
@@ -85,6 +90,24 @@ export const SOURCES: Source[] = [
   { id: 'businesswire', name: 'Business Wire', kind: 'rss', url: 'https://www.businesswire.com/rss/home.rss',
     home: 'https://www.businesswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true, gate: 'market',
     note: 'Business Wire retired its public RSS (403). The terminals that carry it read a paid vendor.' },
+
+  /* THE INSTITUTIONAL WIRES, added 2026-09-24 at the owner's ask ("i need the actual source"):
+   * SEC EDGAR'S OWN ATOM FEED is the fastest corporate news that exists - the 8-K IS the event,
+   * and it lands here the second EDGAR accepts it. Polled every 15 seconds with the User-Agent
+   * SEC requires; every filing whose company maps to a chartable ticker becomes a ticker row,
+   * silent on the desk (the headline is a form number, not a sentence) and first on the tape. */
+  { id: 'edgar', name: 'SEC EDGAR 8-K', kind: 'edgar',
+    url: 'https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&company=&dateb=&owner=include&count=40&output=atom',
+    home: 'https://www.sec.gov', cats: ['stocks'], every: 15, noVoice: true, gate: 'news', ua: SEC_UA,
+    note: 'EDGAR itself, every 15 seconds: the material-event filings the moment they clear, ticker attached. Ticker rows; the voice leaves 8-Ks to the wires that translate them.' },
+  /* POLYGON IS THE BACKBONE, and it is the one row here that needs a key: POLYGON_API_KEY in the
+     service environment turns it on (paid tier for real-time). It aggregates the ticker-tagged
+     wires - Business Wire, GlobeNewswire, PR Newswire among them - which is how the terminals
+     that carry those wires carry them. Until the key lands, the row stays off, honestly. */
+  { id: 'polygon', name: 'Polygon wire', kind: 'polygon',
+    url: 'https://api.polygon.io/v2/reference/news?limit=50&order=desc&sort=published_utc',
+    home: 'https://polygon.io', cats: ['stocks', 'crypto'], every: 15, off: true,
+    note: 'Ticker-tagged wire aggregation, real-time on their paid tier. On the moment POLYGON_API_KEY is set on the service.' },
 
   { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
     home: 'https://www.benzinga.com', cats: ['stocks'], every: 60,
@@ -473,10 +496,10 @@ export const X_DEFAULT_ON = [
  * everything else is TICKER-ONLY: Tom's Hardware reviews and a feature in Axios still show in
  * the feed, they just never interrupt the room. */
 export const VOICE_WIRES = new Set([
-  'firstsquawk', 'walterbloomberg', 'financialjuice', 'watcherguru', 'osint',
+  'firstsquawk', 'walterbloomberg', 'financialjuice', 'osint',
   'x-zerohedge', 'x-solidintel', 'x-kobeissi', 'x-aggr', 'x-unusualwhales', 'x-lookonchain',
   'reuters', 'ap', 'bloomberg', 'bloomberg-econ', 'bloomberg-tech', 'cnbc', 'benzinga',
-  'forexlive', 'investing', 'econcal', 'trumptruth', 'coindesk', 'theblock',
+  'forexlive', 'investing', 'econcal', 'trumptruth', 'coindesk', 'theblock', 'polygon',
 ]);
 
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
@@ -661,6 +684,31 @@ export const isMarketRelease = (title: string): boolean => MARKET_RELEASE.test(t
  * lines and the earnings-adjacent pieces. */
 const CONSUMER_NOISE = /\b(review|reviews|hands-on|unboxing|unboxed|deals?|discount|coupon|giveaway|how to|buying guide|build guide|pc build|gaming laptop|best budget|worth it|top \d+|specs compared|rumor round)\b/i;
 export const isConsumerNoise = (title: string): boolean => CONSUMER_NOISE.test(title);
+
+/* IMPACT TIERS for the desk. The owner, verbatim: "very strict quality or emergency type news
+ * filters, or medium to high impact, but no low impact - if it can turn into something big, a
+ * small news might be useful." So a headline is scored high / mid / low and the desk keeps the
+ * first two by default:
+ *
+ *   HIGH  the event itself: prints, decisions, emergencies, attacks, halts, bankruptcies,
+ *         hacks, enforcement, deals done. The words wires shout.
+ *   MID   could become the event: guidance, hearings, a cabinet pick, a trial date, a launch
+ *         from a company the tagger knows. Speak it on the fast wires, quietly.
+ *   LOW   everything else - meetings about meetings, optimism, sport. Never spoken, whatever
+ *         lane the desk is on; the ticker can carry it.
+ */
+const HIGH_IMPACT = /(breaking|urgent|just in|emergency|state of emergency|halt(ed|s|ing)?\b|trading halt|bankrupt|chapter \d+|default(ed|s)? on|receivership|missile(s)? (strike|attack|launched)|airstrike|air strike|drone (strike|attack)|strike[sd]? on|invad|declares? war|war (with|breaks)|nuclear|sanction|coup|earthquake|tsunami|hurricane|landfall|airspace closed|airspace closed|exploit(ed)?|hacked|hack|breach|stolen|drained|liquidat|sec (sues|charges)|cftc (sues|charges)|doj sues|charged with fraud|etf (approval|approved|launches)|approves? (spot )?(bitcoin|ethereum) etf|tariff|trade war|downgrade|upgraded|guidance (cut|raise)|cuts? (full.year )?(guidance|outlook)|raises (full.year )?(guidance|outlook)|acquisition|acquir|merger|takeover|buyout|buyback|repurchase|assassinat|explosion|shooting|rate (cut|hike|hold)|rate decision|cuts? rates? by|hikes? rates? by|interest.rate decision|\bcpi\b|\bnfp\b|nonfarm payrolls|\bgdp\b|\bpce\b|jobless claims)/i;
+
+const MID_IMPACT = /(\bfed\b|powell|ecb|lagarde|boj|boe|pboc|\bcpi\b|inflation|\bnfp\b|nonfarm|payrolls|\bgdp\b|jobless claims|unemployment|ppi|retail sales|consumer confidence|\bism\b|\bpmi\b|earnings|beats?|miss(es|ed)?|revenue|guidance|outlook|dividend|offering|insider|13d|13f|stake|price target|initiates coverage|upgrade|downgrade|approved|clearance|trial|fda|launch(es|ed)?|partnership|contract|outage|data breach|resign|steps down|layoff|restructuring|export (controls?|ban)|chip ban|blackwell|ryzen|cerebras)/i;
+
+export type Impact = 'high' | 'mid' | 'low';
+export const impactOf = (title: string): Impact => {
+  /* The opinion desks are never the event, whatever the words inside say. */
+  if (/^(opinion|analysis|commentary|breakingviews?|editorial)\b/i.test(title)) return 'low';
+  if (HIGH_IMPACT.test(title)) return 'high';
+  if (MID_IMPACT.test(title)) return 'mid';
+  return 'low';
+};
 
 /* TRANSCRIPTION TWINS. FinancialJuice and First Squawk are two transcriptions of the same audio
  * squawk feed (Walter Bloomberg rides the same wire), so one event arrives in the same minute

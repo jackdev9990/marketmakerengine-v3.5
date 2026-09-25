@@ -18,7 +18,7 @@
  */
 import { tag, tagFor, admits, titleKey } from '../src/news/tag.js';
 import { ASSETS, BY_SYM, TOPICS, SAFE_TICKERS } from '../src/news/assets.js';
-import { SOURCES, isJunk, isLowValue, publicSources } from '../src/news/sources.js';
+import { SOURCES, isJunk, isLowValue, publicSources, impactOf } from '../src/news/sources.js';
 import { parseFeed, parseX, parseTelegram, decode, trimPublisher, stripLeadingFlags } from '../src/news/parse.js';
 import { canonicalUrl } from '../src/news/store.js';
 import { oddsTitle } from '../src/news/odds.js';
@@ -158,7 +158,7 @@ for (const s of SOURCES) {
   if (ids.has(s.id)) bad(`sources: ${s.id} is listed twice`);
   ids.add(s.id);
   if (!/^[a-z0-9-]{2,32}$/.test(s.id)) bad(`sources: ${s.id} is not a usable id (it becomes a URL path)`);
-  if (!['rss', 'gnews', 'x', 'tg', 'odds', 'exchange', 'bsky', 'truth', 'calendar'].includes(s.kind)) bad(`sources: ${s.id} has no adapter for kind ${s.kind}`);
+  if (!['rss', 'gnews', 'x', 'tg', 'odds', 'exchange', 'bsky', 'truth', 'calendar', 'edgar', 'polygon'].includes(s.kind)) bad(`sources: ${s.id} has no adapter for kind ${s.kind}`);
   if (s.kind === 'exchange' && !['binance', 'upbit'].includes(s.url)) {
     bad(`sources: ${s.id} is an exchange source with no reader for "${s.url}"`);
   }
@@ -169,18 +169,41 @@ for (const s of SOURCES) {
   if (['x', 'tg', 'odds', 'exchange'].includes(s.kind) && !/^[A-Za-z0-9_]{1,32}$/.test(s.url)) {
     bad(`sources: ${s.id} reads an account, so its url must be a bare handle`);
   }
-  if (s.kind === 'rss' || s.kind === 'gnews' || s.kind === 'truth') {
+  if (s.kind === 'rss' || s.kind === 'gnews' || s.kind === 'truth' || s.kind === 'edgar' || s.kind === 'polygon') {
     if (!/^https:\/\//.test(s.url)) bad(`sources: ${s.id} must be fetched over https`);
   }
   if (!/^https:\/\//.test(s.home)) bad(`sources: ${s.id} needs a home page, which is where its mark comes from`);
   if (!s.cats.length) bad(`sources: ${s.id} declares no category, so its stories can reach no filter`);
-  if (s.every < 30) bad(`sources: ${s.id} polls every ${s.every}s, which is hammering a free endpoint`);
+  /* THE 30-SECOND FLOOR applies to anonymous scrapes of free endpoints. EDGAR's feed is published
+     for exactly this polling (SEC's fair-access rules ask for a declared User-Agent, which the
+     registry carries on the row), and Polygon is a paid, keyed API - a 15-second poll of either is
+     the design, not a hammer. */
+  if (s.every < 30 && !['edgar', 'polygon'].includes(s.kind)) bad(`sources: ${s.id} polls every ${s.every}s, which is hammering a free endpoint`);
+  if (s.kind === 'edgar' && !s.ua) bad(`sources: ${s.id} polls sec.gov without the User-Agent SEC requires`);
   /* Ten minutes is the ceiling for anything that can be polled properly. The X accounts sit
      exactly on it because their endpoint's quota does not allow more, which is a limit of the
      source rather than a choice about the news. */
   if (s.every > 600) bad(`sources: ${s.id} polls every ${s.every}s, which is slower than the news`);
 }
 if (publicSources().some((s) => 'url' in s)) bad('sources: the public list must not carry poll urls');
+
+/* THE DESK'S IMPACT FLOORS, probed. High is the event itself, mid is what can become one, low is
+   what the ticker can carry and the voice must never say. Each fixture is a real headline shape. */
+const IMPACT = [
+  { t: 'US CPI 3.1% VS 3.0% EXP', want: 'high' },
+  { t: 'FED CUTS RATES BY 25BPS', want: 'high' },
+  { t: 'NVDA HALTED, NEWS PENDING', want: 'high' },
+  { t: 'MASSIVE EXPLOSION REPORTED NEAR THE PORT', want: 'high' },
+  { t: 'Nvidia launches Blackwell Ultra at GTC', want: 'mid' },
+  { t: 'TSMC says July revenue rose 26% year over year', want: 'mid' },
+  { t: "China's Xi says the two councils will meet again soon", want: 'low' },
+  { t: "Australia's ASX 200 slides 0.6% at the open", want: 'low' },
+  { t: 'OPINION: Five books to read before earnings season', want: 'low' },
+];
+for (const f of IMPACT) {
+  const got = impactOf(f.t);
+  if (got !== f.want) bad(`impact: "${f.t}" scored ${got}, wanted ${f.want}`);
+}
 
 /* The junk rules must eat the listicles and nothing else. */
 for (const t of ['Best Stocks Under $5', 'Top Financial Stocks for the Week', 'Best Energy Stocks',

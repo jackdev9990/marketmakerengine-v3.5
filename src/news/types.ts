@@ -53,7 +53,7 @@ export interface NewsItem {
 /* Four ways a source is read, and they are genuinely different problems: a publisher's feed, a
  * Google News query standing in for a publisher who retired theirs, a public Telegram channel, and
  * X's embed payload. See parse.ts for what each one costs. */
-export type SourceKind = 'rss' | 'x' | 'gnews' | 'tg' | 'odds' | 'exchange' | 'bsky' | 'truth' | 'calendar';
+export type SourceKind = 'rss' | 'x' | 'gnews' | 'tg' | 'odds' | 'exchange' | 'bsky' | 'truth' | 'calendar' | 'edgar' | 'polygon';
 
 export interface Source {
   id: string;
@@ -92,6 +92,9 @@ export interface Source {
    * (Bloomberg, CNBC, Reuters markets) do not carry it, because there the filter would only ever
    * throw away good rows. */
   marketsOnly?: boolean;
+  /** Per-source User-Agent override. SEC requires a declared identity on every request and
+   *  blocks generic agents - this is that declaration, not a disguise. */
+  ua?: string;
   /** The desk never READS this source out loud. Press-release wires file a headline every half
    *  minute, most of it a product launch or an award - exactly the "not breaking stuff" the
    *  owner filtered out of the voice - but the rows are gold on the TICKER the moment they land

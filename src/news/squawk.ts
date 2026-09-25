@@ -26,7 +26,7 @@ import { join } from 'node:path';
 import { subscribeNews } from './poller.js';
 import { speakable } from './speak.js';
 import { synthesize, piperStatus, piperFile, VOICES } from './piper.js';
-import { BY_ID, VOICE_WIRES } from './sources.js';
+import { BY_ID, VOICE_WIRES, impactOf } from './sources.js';
 import type { NewsCategory, NewsItem } from './types.js';
 
 /* --------------------------------------------------------------- desk settings
@@ -46,9 +46,12 @@ interface SquawkConfig {
   cats: NewsCategory[];
   /** 'breaking' = only the fast wires get a voice (VOICE_WIRES); 'all' = the whole feed does. */
   lane: 'breaking' | 'all';
+  /** The floor for what the desk will say. 'mid' (the default) drops the low-impact chatter;
+   *  'high' keeps only the emergency-and-prints tier; 'low' would read the wire's shopping copy. */
+  minImpact: 'high' | 'mid' | 'low';
 }
 
-const DEFAULTS: SquawkConfig = { voice: 'andrew', lengthScale: 1, cats: [], lane: 'breaking' };
+const DEFAULTS: SquawkConfig = { voice: 'andrew', lengthScale: 1, cats: [], lane: 'breaking', minImpact: 'mid' };
 let config: SquawkConfig = { ...DEFAULTS };
 
 function loadConfig(): void {
@@ -58,6 +61,7 @@ function loadConfig(): void {
     if (Number.isFinite(raw.lengthScale)) config.lengthScale = Math.min(1.3, Math.max(0.7, Number(raw.lengthScale)));
     if (Array.isArray(raw.cats)) config.cats = raw.cats.filter((c) => ALL_CATS.includes(c as NewsCategory));
     if (raw.lane === 'breaking' || raw.lane === 'all') config.lane = raw.lane;
+    if (raw.minImpact === 'high' || raw.minImpact === 'mid' || raw.minImpact === 'low') config.minImpact = raw.minImpact;
   } catch { /* no file yet: defaults are the config */ }
 }
 
@@ -70,7 +74,7 @@ function saveConfig(): void {
 }
 
 export function squawkSettings() {
-  return { voice: config.voice, lengthScale: config.lengthScale, cats: [...config.cats], lane: config.lane, voices: Object.keys(VOICES) };
+  return { voice: config.voice, lengthScale: config.lengthScale, cats: [...config.cats], lane: config.lane, minImpact: config.minImpact, voices: Object.keys(VOICES) };
 }
 
 export function updateSquawkSettings(patch: unknown): { ok: boolean; error?: string } {
@@ -83,6 +87,10 @@ export function updateSquawkSettings(patch: unknown): { ok: boolean; error?: str
   if (p.lane !== undefined) {
     if (p.lane !== 'breaking' && p.lane !== 'all') return { ok: false, error: 'lane must be breaking or all' };
     config.lane = p.lane;
+  }
+  if (p.minImpact !== undefined) {
+    if (p.minImpact !== 'high' && p.minImpact !== 'mid' && p.minImpact !== 'low') return { ok: false, error: 'minImpact must be high, mid or low' };
+    config.minImpact = p.minImpact;
   }
   if (p.lengthScale !== undefined) {
     const n = Number(p.lengthScale);
@@ -212,6 +220,10 @@ function handle(item: NewsItem): void {
      Everything the lane excludes still flows to the ticker; VOICE_WIRES in sources.ts is the
      roster, and "all" on the settings panel opens the whole feed back up. */
   if (config.lane === 'breaking' && !VOICE_WIRES.has(item.src)) return;
+  /* THE IMPACT FLOOR. The wires speak events; the words wires use to talk about meetings about
+     meetings never clear the bar. impactOf in sources.ts scores high / mid / low and the desk's
+     floor (mid by default) decides which tiers get a voice. */
+  if (impactOf(item.title) === 'low' || (config.minImpact === 'high' && impactOf(item.title) !== 'high')) return;
   /* The press-release wires are TICKER rows, not a script - see noVoice on the Source. A
      corporate wire files a headline every half minute and most of it is a product launch;
      the rows still flow to the feed, the desk just never reads them aloud. */

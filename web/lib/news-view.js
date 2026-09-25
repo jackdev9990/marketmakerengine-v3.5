@@ -34,7 +34,7 @@ import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
 import { openDayPicker } from './day-picker.js';
-import * as squawk from './squawk-view.js?v=20260924d';
+import * as squawk from './squawk-view.js?v=20260925a';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
