@@ -33,6 +33,14 @@ semis), then "why cant u translate it and is it millisecond delay now or can u f
   milliseconds on the ground lane (ask him for api_id/api_hash + one login code); (3) X session #2
   rotation; (4) watch gtx rate behavior over the first days (cache misses only, low volume).
 
+# 21z.13 - Solid Intel off the breaking lane
+- REMOVED at the owner's call ("solid intel a bit bs retail dumbo news maybe remove it"):
+  'x-solidintel' out of X_DEFAULT_ON (seven -> six handles; single-file lane cycle 23s x 6 is
+  about two-eighteen now, and its 360s slot stops spending the 50-reads/15min account budget on
+  recaps) and out of VOICE_WIRES. The registry row stays, off by default, with a note saying why
+  and that it can be re-enabled by hand. LIVE: boot log "X: reading 6 accounts", sources endpoint
+  polled:false. Deploy e2acc18, settle 5/5, public 200.
+
 # 21z.11 - the institutional wires + the impact floor + the ground lane
 - SEC EDGAR 8-K LIVE: SourceKind 'edgar'; fetchEdgar in poller.ts polls browse-edgar getcurrent
   atom every 15s under the DECLARED UA (Source.ua, SEC_UA in sources.ts - SEC blocks generic
