@@ -471,6 +471,7 @@ export function defaults() {
            never renders it; the FPBS window owns it. */
         rowSpec: { kind: 'json', label: 'Rows', value: FPBS_DEFAULT_ROWS() },
         minTextWidth: num('Min width to show text', 5, 1, 40, 1),
+        minTextBarW: num('Min bar width to show text (px)', 14, 4, 80, 1),
         textAlign: pick('Text align', 'Center', ['Left', 'Center', 'Right']),
         showLabel: bool('Show indicator label', true),
         showLabelBg: bool('Show indicator label background', true),

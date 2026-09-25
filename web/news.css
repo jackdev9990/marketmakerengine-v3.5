@@ -960,6 +960,10 @@
   font-size: inherit;
   font-weight: var(--w-medium);
 }
+/* THE HIDDEN ATTRIBUTE MUST WIN over the !important display above: JS hides the pct slot when a
+   quote has no change (or the mode says price-only), and this rule is what made that toggle
+   actually take - without it the slot stayed on screen showing a stale number (verify:hidden). */
+.nw-pill-pct[hidden] { display: none !important; }
 .nw-pill-sym,
 .nw-root[data-density] .nw-pill-sym {
   font-weight: var(--w-medium);

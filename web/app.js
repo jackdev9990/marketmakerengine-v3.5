@@ -6331,16 +6331,10 @@ function draw() {
         return s;
       })());
     } else if (pane.id === 'oi') {
-      /* When the OI series starts mid-window (HL stocks: no venue OI archive exists, the series
-         begins when recording does), say so on the pane - a short line at the right edge is
-         "recording since", not a glitch. */
-      const firstIdx = S.oi ? S.oi.findIndex(Boolean) : -1;
-      const fromNote = firstIdx > 0 && S.bars[firstIdx]
-        ? ` · from ${new Date(S.bars[firstIdx].timeStart).toISOString().slice(11, 16)} UTC`
-        : '';
+      /* The pane header is the static "Open Interest" (owner: the venue-and-symbol string read
+         as gibberish on the strip), so the old source/sourceSymbol/fromNote arguments - which
+         the drawer stopped reading when that changed - are gone rather than passed dead. */
       drawOi(ctx, pane, bars, pg, {
-        source: S.oiMeta ? `${S.oiMeta.venue} ${S.oiMeta.market}${fromNote}` : cfg('oi.source'),
-        sourceSymbol: S.oiMeta?.symbol,
         candles: cfg('oi.candles'), textType: cfg('oi.textType'),
         histogram: cfg('oi.histogram'), lineType: cfg('oi.lineType'),
         shortNumbers: cfg('oi.shortNumbers'), showLastValue: cfg('oi.showLastValue'),
@@ -6439,7 +6433,7 @@ function draw() {
         /* Its CVD rows offer a "Session" basis, and a session is whatever `data.session` says. */
         session: sessionName(),
         colorGradeSteps: cfg('fpbs.colorGradeSteps'), colorGradeStopPct: cfg('fpbs.colorGradeStopPct'),
-        minTextWidth: cfg('fpbs.minTextWidth'), textAlign: cfg('fpbs.textAlign'),
+        minTextWidth: cfg('fpbs.minTextWidth'), minTextBarW: cfg('fpbs.minTextBarW'), textAlign: cfg('fpbs.textAlign'),
         showLabel: cfg('fpbs.showLabel'), showLabelBg: cfg('fpbs.showLabelBg'),
         overrideTextSize: cfg('fpbs.overrideTextSize'), overrideTextSizePx: cfg('fpbs.overrideTextSizePx'),
         overrideShowText: cfg('fpbs.overrideShowText'), overrideSteps: cfg('fpbs.overrideSteps'),

@@ -367,6 +367,8 @@ export const INDICATORS = {
         'fpbs.rowHeight',
         'fpbs.hideZeros',
         'fpbs.legendLeft',
+        'fpbs.minTextWidth',
+        'fpbs.minTextBarW',
       ] },
       { id: 'rows', label: 'Rows', rows: [
         { note: 'Rows are built in the FPBS window: each slot has its own type, source, colours, grading and filter.' },
