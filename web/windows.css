@@ -938,7 +938,7 @@ kbd {
 /* The selected tab gains WEIGHT as well as ink. Colour alone moved a class filter from grey to
    white and left it the same shape, so on a row of six the eye had to compare six greys to find
    the live one. Weight is read before colour is. */
-.ip-tab.on { color: var(--ink); font-weight: var(--w-medium); border-bottom-color: var(--accent, #d0a05a); }
+.ip-tab.on { color: var(--ink); font-weight: var(--w-medium); border-bottom-color: var(--ink); }
 
 .ip-cols {
   flex: 1 1 auto;

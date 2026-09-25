@@ -68,8 +68,11 @@
   --h-tabs: 26px;
   --h-bar: 30px;
   --h-status: 20px;
-  --accent: #2962ff;
-  --accent-hover: #1e53e5;
+  /* NEUTRAL, not TV blue. The blue selector was the one loud colour left in the chrome, and the
+     product reads best in ink and greys - data (teal/red) is the only colour that means
+     anything on a chart. iOS-grade restraint: neutrals carry the interface, colour is data. */
+  --accent: #6d6d75;
+  --accent-hover: #7a7a82;
   /* The blue-black ground, stated here as the stylesheet fallback. The chrome-theme machinery
      writes the same family inline once settings load; this is what the first frame and a fresh
      install stand on. */
