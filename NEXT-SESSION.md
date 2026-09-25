@@ -1,4 +1,35 @@
-# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.9b: the stamps that never rolled + same-source merge - LIVE 04babe0; 21z.9 semis lane + before)
+# liquiditycharts.xyz - where things stand, 2026-09-24 (21z.9c: the INTEL label fix + squawk twins merge - LIVE 84a819e; 21z.9b stamps + 21z.9 semis lane + before)
+
+Owner: "INTEL: bla bla" rows wear a wrong INTC pill ("or is it inflation risks?" - no), and
+FinancialJuice + First Squawk repeating each other is "pure noise". SHIPPED 84a819e, LIVE.
+
+# 21z.9c - the INTEL label + the squawk twins
+- THE INTEL MYSTERY, SOLVED WITH THE ARCHIVE: the rows are First Squawk-style flashes labelled
+  "INTEL: ..." - intelligence/flash shorthand from a crypto aggregator - and the name-matcher
+  read the label as Intel Corporation. Not inflation: MACRO_WORDS never tag assets. FIX in
+  tag.ts's name pass: a match followed IMMEDIATELY by ':' is the wire-label form, so 'intel'
+  stands down there (a whole day of "INTEL: ECB launches...", "INTEL: Iran on highest alert..."
+  wore wrong INTC pills). Real Intel news still tags: "Intel" bare, "Intel Corp", $INTC, INTC.
+  Probe: tools/_intellabel.sh (label rows in archive), tools/_twins21z9.ts (kept, includes the
+  tag fixtures).
+- SQUAWK TWINS: financialjuice + firstsquawk (+ walterbloomberg) are transcriptions of the SAME
+  audio squawk, and one event arrived twice wearing each other's words ("RATES ON HOLD" vs "NO
+  CHANGE TO RATES"). sameStory gained a `relaxed` mode - two shared significant words and half
+  the shorter line, instead of three and seven tenths - applied ONLY to the twin pair
+  (areTwinWires in sources.ts; wired into all four near-duplicate sites in store.ts: stream,
+  scrollback, ring rebuild, nearDuplicate). THE VETOES STILL WIN relaxed: different figures
+  (25bp vs 50bp), negation, direction opposites, different instruments - a real follow-up with
+  new information stays its own row. New OPPOSITES: hold/hike, hold/rise, hold/cut, unchanged/
+  hike... ("rates on hold" vs "may need to rise" was the pair that taught us). Probe
+  tools/_twins21z9.ts ALL GREEN; verify:news green (71 sources).
+- WatcherGuru speed: its Telegram mirror already polls at 60s - the delay is WatcherGuru itself
+  being a re-poster. The fast raw lanes are firstsquawk@60s + walterbloomberg/financialjuice@
+  60s. LiveSquawk/RANsquawk have no public Telegram mirrors (measured: t.me/s/ pages empty
+  against WatcherGuru's 20 msgs). Real 20s-class speed = second X session (rotation build ready)
+  or a paid wire.
+- VERIFY: tsx probes ALL GREEN; verify:news consistent; deploy restart + settle 5/5; public 200.
+
+
 
 Owner, after 21z.9: the Semis & AI chip "isnt on by default and doesnt save progress when i
 reload", the wire "repeats some news", and WatcherGuru "is slow and trash, i need the actual
