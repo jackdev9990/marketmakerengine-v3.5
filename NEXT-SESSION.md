@@ -1,10 +1,37 @@
-# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.11: EDGAR + Polygon + impact floor + the ground lane - LIVE a0a5dac; 21z.10 desk lane + before)
+# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.12: the ground lane translates + 30s cadence - LIVE; 21z.11 EDGAR/floor + before)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
 something big, a small news might be useful", then the four ground-lane OSINT channels "fast for
 new stuff ... small things that could be big later ... for geo news inflation risks" (he scalps
-semis). SHIPPED a0a5dac (+97aacb4), LIVE, probed from the box.
+semis), then "why cant u translate it and is it millisecond delay now or can u fix".
+
+# 21z.12 - the ground lane translates, and the tape tightens to 30s
+- TRANSLATION AT INGEST (src/news/translate.ts): Arabic/Persian titles go through Google's public
+  translate endpoint (gtx, no key) before the junk chain, the tagger and the impact scorer.
+  needsTranslation = latin-letter ratio < 0.7, so English titles cost ZERO requests; content-hash
+  cache (4k entries) + 4-way concurrency + 6s timeout; a failed translation KEEPS THE ORIGINAL
+  (row still files, voice stands down on it). RawItem ids are seed-based, so rows keep stable ids
+  across restarts and pre-translation rows just age out at midnight. LIVE PROOF: Alibk3 post hit
+  the tape in 3.7 SECONDS, translated: "Satellite images show direct hits at Fahd base in Taif".
+- ESCALATION VOCABULARY in HIGH_IMPACT: air defenses, sirens sounded/heard, shot down, interceptors
+  launched, UAVs, drone (strike/activity/spotted), DIRECT HITS (the Taif headline scored low until
+  this was added - fixture now in verify:news).
+- CADENCE: all 7 public-page Telegram channels (walter, FJ, osint, mes, alibk3, alfaqaar,
+  iraninarabic) 60/45 -> 30s. Average ground-lane latency now ~15s worst-case ~30s + translate
+  (~0.3-1s when non-English). X rows stay budget-bound (firstsquawk@60 - tightening it busts the
+  50-reads/15min account budget, that is the 2nd-session lever). EDGAR stays 15s (SEC fairness).
+- THE HONEST MILLISECOND ANSWER: polling cannot go below its interval; true ms = PUSH. Two paths:
+  (1) Telegram MTProto user session (GramJS) - channel posts arrive in ~100-300ms, needs the owner
+  to create api_id/api_hash at my.telegram.org and approve one login (same trust model as the X
+  cookies); (2) Polygon websocket once POLYGON_API_KEY lands. X cannot stream without paid API.
+- VERIFY: verify:news green (77 sources, 12 impact fixtures); tsc clean except the KNOWN
+  squawk.ts 'seen' pre-existing; intel probe incl. live translate from the PC ALL GREEN; deploy
+  cd88672 (translation) + the direct-hits fix settle 5/5, public 200. Translated rows confirmed on
+  the live tape. PUBLISHED via tools/_publish21z11.sh (bundle route).
+- NEXT: (1) POLYGON_API_KEY -> wire + websocket; (2) Telegram push session if he wants true
+  milliseconds on the ground lane (ask him for api_id/api_hash + one login code); (3) X session #2
+  rotation; (4) watch gtx rate behavior over the first days (cache misses only, low volume).
 
 # 21z.11 - the institutional wires + the impact floor + the ground lane
 - SEC EDGAR 8-K LIVE: SourceKind 'edgar'; fetchEdgar in poller.ts polls browse-edgar getcurrent
