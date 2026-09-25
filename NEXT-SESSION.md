@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.14: desk boots armed every visit + window button states + calmer chrome - LIVE d43cb9d; 21z.12/13 + before)
+# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.15: one settings grammar + picker hides dead venues + alerts stop self-placing - LIVE 11b33af; 21z.14 + before)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -6,7 +6,40 @@ something big, a small news might be useful", then the four ground-lane OSINT ch
 new stuff ... small things that could be big later ... for geo news inflation risks" (he scalps
 semis), then "why cant u translate it and is it millisecond delay now or can u fix", then "make
 the start button more clean non ai look and the menu too and icons close and stuff have bugs ...
-the minimize icon bugs ... its grey when i refresh ... should be on".
+the minimize icon bugs ... its grey when i refresh ... should be on", then "settings buttons are
+different should be same ... userfriendly and nice buttons", the instruments menu that cannot
+scroll left-right with venues cut off at the right edge, "nicer alerts ... glitched bulky ai
+cheap generated bs sloppy", and "sometimes i jsut click on the chart and an alert gets placed".
+
+# 21z.15 - one settings grammar, a picker that hides nothing, alerts that wait to be asked
+- SQUAWK SETTINGS HAD THE DESK FEED BLOCK TWICE (my 21z.10 insert orphaned the original) - cut.
+- ONE SETTINGS GRAMMAR: the desk's segmented() now emits the NEWS panel's own nw-seg/nw-segbtn
+  classes (squawk.css's home-grown sq-seg rules deleted) - a control in the desk and the same
+  control in the feed panel are pixel-identical by construction, mobile rules included.
+- INSTRUMENT PICKER (owner: venues cut off at the right, no way to scroll on PC): the pill row
+  now shows only venues WITH a feed - thirteen pills cut to the served few (star + Bybit, Bybit
+  Spot, Hyperliquid, Coinbase; the search box still reaches every venue's catalogue, per the
+  file's own note) - and .ip-pills gained flex-wrap so nothing can ever hide past the edge again
+  (windows.css). Stale first paint (empty catalogue) keeps ALL pills: served.size guard.
+- ALERT SELF-PLACING FIXED (app.js): the crosshair tag's + hit box was the whole 22px tag column
+  at FULL tag height PLUS 4/6px padding - and the tag follows the pointer, so a stray click
+  anywhere near the price axis dropped an alert nobody asked for. The box is now 20x20 centred
+  on the + glyph, click test exact.
+- ALERT STORE WAS SPLIT IN TWO: alert-list.js imported ./alerts.js?v=20260905a while app.js
+  imported ?v=20260907m - two URLs, two module instances, two stores (the exact hazard the
+  20c note warns about). One store again: alert-list now imports 20260907m. Both imports bumped
+  to 20260925a in app.js (alert-list + instrument-picker) since those files changed.
+- ALERTS POLISH (windows.css ?v=20260923a -> 20260925b): the two raw classes got rules -
+  .al-custom-date (tabular numerals in the custom expiry field) and .alw-help (the manager's
+  empty-state help line, centered, faint). The rest of the al-/alw- grammar was already the
+  system's (field role, hairline seps, quiet bin) - the "cheap" read was the unstyled bits.
+- STAMPS: windows.css 20260925b, squawk.css 20260925c (chart.html AND index.html), squawk-view
+  20260925c (news-view.js), instrument-picker 20260925a + alert-list 20260925a (app.js),
+  app.js?v=20260925b + __REL 20260925c (chart.html). Deploy 11b33af was BROWSER-ONLY (no
+  restart, streams kept), settle green, public 200; served bytes verified for all five files.
+- NEXT: (1) POLYGON_API_KEY; (2) Telegram push session for true ms; (3) X session #2 rotation;
+  (4) continue the clean-surface pass (news panel next is his likeliest pick); (5) verify:css's
+  pre-existing unstyled list (lp-*, pick-*, sq-stack, wl-del-label, wp-foot) is a standing debt.
 
 # 21z.14 - the grey-on-refresh bug, honest window buttons, calmer desk
 - GREY ON REFRESH, TWO TEETH, both fixed (squawk-view.js): (1) `armed` was PERSISTED, so one
