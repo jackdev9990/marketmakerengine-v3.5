@@ -628,6 +628,12 @@ function paintSettings() {
     test.disabled = false;
   });
   p.appendChild(panelRow('Check it', test));
+  p.appendChild(el('div', 'sq-pgroup', 'Desk feed'));
+  p.appendChild(panelRow('What speaks', segmented(
+    [['breaking', 'Breaking wires'], ['all', 'Everything']],
+    settings.lane ?? 'breaking',
+    (v) => saveSettings({ lane: v }),
+  )));
   p.appendChild(el('div', 'sq-pgroup', 'What gets spoken'));
   p.appendChild(panelRow('Categories', segmented(
     [['all', 'Everything'], ['macro+crypto', 'Macro & crypto'], ['macro', 'Macro'], ['crypto', 'Crypto']],

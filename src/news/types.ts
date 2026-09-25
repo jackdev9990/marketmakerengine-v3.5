@@ -97,6 +97,9 @@ export interface Source {
    *  owner filtered out of the voice - but the rows are gold on the TICKER the moment they land
    *  (a buyback, a contract win, an executive exit). Show them; keep them out of the audio lane. */
   noVoice?: boolean;
+  /** What a noVoice source must pass to land a row at all. 'market' = the press-release
+   *  whitelist (isMarketRelease); 'news' (the default) = not consumer noise (isConsumerNoise). */
+  gate?: 'market' | 'news';
   /** Printed in the UI wherever a source cannot be served. Honest, not hidden. */
   note?: string;
 }

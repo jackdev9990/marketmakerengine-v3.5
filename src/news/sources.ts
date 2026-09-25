@@ -74,16 +74,16 @@ export const SOURCES: Source[] = [
    * gated, so its exact vendor cannot be read - but the four wires in the screenshots are the
    * giveaway. Each row is noVoice: a release every half minute is a ticker, not a script. */
   { id: 'prnewswire', name: 'PR Newswire', kind: 'rss', url: 'https://www.prnewswire.com/rss/news-releases-list.rss',
-    home: 'https://www.prnewswire.com', cats: ['stocks'], every: 60, noVoice: true,
-    note: "Their public RSS, answering fresh. The corporate-release wire the friend's terminal runs on - ticker rows, never read aloud." },
+    home: 'https://www.prnewswire.com', cats: ['stocks'], every: 60, noVoice: true, gate: 'market',
+    note: "Their public RSS, answering fresh. The corporate-release wire the friend's terminal runs on - gated to releases a trader acts on; ticker rows, never read aloud." },
   { id: 'globenewswire', name: 'GlobeNewswire', kind: 'rss', url: 'https://www.globenewswire.com/RssFeed/1352/rss',
-    home: 'https://www.globenewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true,
+    home: 'https://www.globenewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true, gate: 'market',
     note: 'Their RSS answers 000 from this box today, IPv4 and v6. On the day it answers.' },
   { id: 'accessnewswire', name: 'ACCESS Newswire', kind: 'rss', url: 'https://www.accessnewswire.com/rss',
-    home: 'https://www.accessnewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true,
+    home: 'https://www.accessnewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true, gate: 'market',
     note: 'No RSS route answers (404 on every known path). On the day one appears.' },
   { id: 'businesswire', name: 'Business Wire', kind: 'rss', url: 'https://www.businesswire.com/rss/home.rss',
-    home: 'https://www.businesswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true,
+    home: 'https://www.businesswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true, gate: 'market',
     note: 'Business Wire retired its public RSS (403). The terminals that carry it read a paid vendor.' },
 
   { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
@@ -176,8 +176,8 @@ export const SOURCES: Source[] = [
      Tom's Hardware is the volume row (20+ posts a day) and is noVoice - a gadget launch every
      hour would own the desk; the rest are low volume and read normally. */
   { id: 'tomshardware', name: "Tom's Hardware", kind: 'rss', url: 'https://www.tomshardware.com/feeds.xml',
-    home: 'https://www.tomshardware.com', cats: ['stocks'], every: 120, noVoice: true,
-    note: 'Chips, GPUs, AI hardware - the highest-volume semis feed there is. Ticker rows; the voice stays off it.' },
+    home: 'https://www.tomshardware.com', cats: ['stocks'], every: 120, noVoice: true, gate: 'news',
+    note: 'Chips, GPUs, AI hardware - the highest-volume semis feed there is. Consumer noise (reviews, deals, builds) drops at the door; the voice stays off it.' },
   { id: 'hpcwire', name: 'HPCwire', kind: 'rss', url: 'https://www.hpcwire.com/feed/',
     home: 'https://www.hpcwire.com', cats: ['stocks'], every: 300,
     note: 'AI and supercomputing hardware, low volume.' },
@@ -467,6 +467,18 @@ export const X_DEFAULT_ON = [
  * wire sub-minute - costs 15 of the 39; the rest stretch to 4-6 minutes so the whole sums to
  * ~83% of capacity. A second session halves everything the moment one exists. */
 
+/* THE DESK'S BREAKING LANE: the sources whose flashes move a market inside a minute - the audio
+ * squawk transcriptions and their X originals, the wires, the econ calendar, Trump's Truth (his
+ * posts ARE macro events) and the two fast crypto wires. When the desk lane is "breaking",
+ * everything else is TICKER-ONLY: Tom's Hardware reviews and a feature in Axios still show in
+ * the feed, they just never interrupt the room. */
+export const VOICE_WIRES = new Set([
+  'firstsquawk', 'walterbloomberg', 'financialjuice', 'watcherguru', 'osint',
+  'x-zerohedge', 'x-solidintel', 'x-kobeissi', 'x-aggr', 'x-unusualwhales', 'x-lookonchain',
+  'reuters', 'ap', 'bloomberg', 'bloomberg-econ', 'bloomberg-tech', 'cnbc', 'benzinga',
+  'forexlive', 'investing', 'econcal', 'trumptruth', 'coindesk', 'theblock',
+]);
+
 /* WHEN TWO SOURCES CARRY THE SAME LINE, WHICH ONE THE FEED KEEPS.
  *
  * The squawk lane is four accounts watching one screen, so the same event arrives two or three
@@ -642,6 +654,13 @@ export const isJunk = (title: string): boolean => isReaction(title) || JUNK.some
 const MARKET_RELEASE = /(acquis|merger|merges with|buyback|repurchas|awarded .*contract|contract worth|multi-year (agreement|contract|deal) worth|\$\d|\bfda\b|\bclearance\b|\bapproval\b|\bearnings\b|financial results|quarterly (results|report|dividend)|revenue (growth|guidance|outlook)|(raises|cuts|updates|revises) (its )?(full-year )?(guidance|outlook|forecast)|\bdividend\b|public offering|priced (its|the) (offering|ipo)|chapter 11|bankruptcy|receivership|\bdelist|\buplist|listing on|\bsettlement\b|\blawsuit\b|\bsues\b|class action|investigat|short seller|\blayoff|workforce reduction|restructuring|reorganiz|(appoints|names) .*(chief (executive|financial|operating)|ceo|cfo|coo)|steps down as|resigns|clinical (trial|study)|phase (1|2|3|i|ii|iii) (trial|data|results)|\bpatent\b|breakthrough|\bfda clears|receives? fda)/i;
 
 export const isMarketRelease = (title: string): boolean => MARKET_RELEASE.test(title);
+
+/* CONSUMER NOISE: the hardware-press half of a semis feed - reviews, deals, build guides,
+ * listicles. It is real journalism for a builder and pure static for a scalper, so the noVoice
+ * hardware row (tomshardware) drops it at the door and keeps the launches, the supply-chain
+ * lines and the earnings-adjacent pieces. */
+const CONSUMER_NOISE = /\b(review|reviews|hands-on|unboxing|unboxed|deals?|discount|coupon|giveaway|how to|buying guide|build guide|pc build|gaming laptop|best budget|worth it|top \d+|specs compared|rumor round)\b/i;
+export const isConsumerNoise = (title: string): boolean => CONSUMER_NOISE.test(title);
 
 /* TRANSCRIPTION TWINS. FinancialJuice and First Squawk are two transcriptions of the same audio
  * squawk feed (Walter Bloomberg rides the same wire), so one event arrives in the same minute
