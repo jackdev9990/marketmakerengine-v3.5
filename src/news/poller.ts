@@ -27,6 +27,7 @@ import { createHash } from 'node:crypto';
 import { parseFeed, parseX, parseTelegram, trimPublisher, stripLeadingFlags, stripTrailingLink, type RawItem } from './parse.js';
 import { SOURCES, BY_ID, X_DEFAULT_ON, isJunk, isMarketRelease, isConsumerNoise, isLowValue, publicSources, SEC_UA } from './sources.js';
 import { BY_SYM } from './assets.js';
+import { translateRaws } from './translate.js';
 import { tagFor, admits } from './tag.js';
 import { add, canonicalUrl, loadRecent, ringSize, setSourceFilter } from './store.js';
 import { learnAvatar, warmMarks, mark } from './marks.js';
@@ -352,6 +353,10 @@ async function poll(st: State): Promise<void> {
     } else {
       raws = await fetchFeed(st);
     }
+    /* THE GROUND LANE READS ENGLISH. Arabic and Persian titles are translated at ingest, before
+       the junk chain, the tagger and the impact scorer - so a translated row gets pills, scores,
+       and a voice like any wire row. Failures keep the original (see translate.ts). */
+    if (raws && raws.length) raws = await translateRaws(raws);
     st.ok = Date.now();
     st.err = null;
     st.fails = 0;

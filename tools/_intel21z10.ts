@@ -1,6 +1,18 @@
 /* 21z.10 probe: the impact floor + the institutional registry rows, run locally before deploy. */
-import { impactOf } from '../src/news/sources.js';
-import { SOURCES } from '../src/news/sources.js';
+import { impactOf, SOURCES } from '../src/news/sources.js';
+import { toEnglish, needsTranslation } from '../src/news/translate.js';
+
+/* The translation lane: an Arabic headline must be detected and must come back in English. */
+const arabic = 'إعلان العدو: تفعيل الدفاعات الجوية في منطقة إصبع الجليل';
+if (!needsTranslation(arabic)) { console.error('MISS: Arabic line not flagged for translation'); bad_check(1); }
+const en = await toEnglish(arabic);
+if (en === arabic || !/defen|air|galilee|activat/i.test(en)) {
+  console.error(`MISS: translation came back unusable: "${en}"`);
+  bad_check(1);
+} else {
+  console.log(`translate probe: "${en.slice(0, 70)}"`);
+}
+function bad_check(n: number): void { console.error('probe failed'); process.exit(1); }
 
 const CASES: Array<[string, string]> = [
   ['US CPI 3.1% VS 3.0% EXP', 'high'],

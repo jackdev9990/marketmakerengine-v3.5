@@ -272,18 +272,18 @@ export const SOURCES: Source[] = [
   { id: 'watcherguru', name: 'Watcher Guru', kind: 'tg', url: 'WatcherGuru',
     home: 'https://t.me/WatcherGuru', cats: ['crypto'], every: 60 },
   { id: 'walterbloomberg', name: 'Walter Bloomberg', kind: 'tg', url: 'walterbloomberg',
-    home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 60 },
+    home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 30 },
   /* Asked for by name. It overlaps First Squawk on the macro beat, which was the reason it was off
      - but the overlap is the point of a squawk lane: whichever files first is the row, and the
      title key in store.ts drops the other. It reads from Telegram, so it costs no X quota. */
   { id: 'financialjuice', name: 'FinancialJuice', kind: 'tg', url: 'financialjuice',
-    home: 'https://t.me/financialjuice', cats: ['macro'], every: 60 },
+    home: 'https://t.me/financialjuice', cats: ['macro'], every: 30 },
   /* THE GEO LANE OFF THE QUOTA. OSINT's Telegram channel is a faithful mirror of the X account
      (verified live 2026-09-23: public, posting the same day), and geopolitics is exactly the beat
      where minutes matter and the X lane's budget-cycling costs the most. Read here every ninety
      seconds; the X row stays for the archive but comes off the default X budget. */
   { id: 'osint', beat: true, name: 'Open Source Intel (Telegram)', display: 'Open Source Intel', kind: 'tg', url: 'OSINT613',
-    home: 'https://t.me/OSINT613', cats: ['world'], every: 45 },
+    home: 'https://t.me/OSINT613', cats: ['world'], every: 30 },
   /* THE GROUND LANE, added 2026-09-25 at the owner's ask. Four OSINT channels he already reads for
      the Iran-US beat - war escalation, tanker movements, strikes, "small things that could be big
      later" - because that beat is an oil-and-inflation trade before it is anything else, and for
@@ -292,16 +292,16 @@ export const SOURCES: Source[] = [
      publishing it. The voice takes them only above the desk's impact floor, so the tracking
      chatter rides the tape and the strikes speak. */
   { id: 'mideastspectator', beat: true, name: 'Middle East Spectator (Telegram)', display: 'Middle East Spectator', kind: 'tg', url: 'Middle_East_Spectator',
-    home: 'https://t.me/Middle_East_Spectator', cats: ['world'], every: 45 },
+    home: 'https://t.me/Middle_East_Spectator', cats: ['world'], every: 30 },
   { id: 'alibk3', beat: true, name: 'Alibk3 (Telegram)', display: 'Alibk3', kind: 'tg', url: 'Alibk3',
-    home: 'https://t.me/Alibk3', cats: ['world'], every: 45 },
+    home: 'https://t.me/Alibk3', cats: ['world'], every: 30 },
   { id: 'alfaqaar', beat: true, name: 'Alfaqaar (Telegram)', display: 'Alfaqaar', kind: 'tg', url: 'Alfaqaar313',
-    home: 'https://t.me/Alfaqaar313', cats: ['world'], every: 45 },
-  /* Files in Arabic: it rides the tape (the junk rules count Unicode letters, so Arabic rows live),
-     and the voice stands down on it - the impact scorer reads English, so its lines score low and
-     never clear the floor. Turn on if the Arabic tape is wanted on the desk; it is. */
+    home: 'https://t.me/Alfaqaar313', cats: ['world'], every: 30 },
+  /* Files in Arabic: translated to English at ingest (translate.ts), so its rows tag, score and
+     speak like any wire - and the voice reads them. A translation that fails keeps the original,
+     which scores low and stays on the tape. */
   { id: 'iraninarabic', beat: true, name: 'Iran in Arabic (Telegram)', display: 'Iran in Arabic', kind: 'tg', url: 'IraninArabic',
-    home: 'https://t.me/IraninArabic', cats: ['world'], every: 45 },
+    home: 'https://t.me/IraninArabic', cats: ['world'], every: 30 },
   /* TWO CHANNELS, ONE NAME, AND ONLY ONE OF THEM IS ALIVE. `KobeissiLetter` - the X handle, which
      is the obvious guess - is a Telegram channel that exists, parses cleanly and stopped posting
      in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
@@ -716,7 +716,7 @@ export const isConsumerNoise = (title: string): boolean => CONSUMER_NOISE.test(t
  *   LOW   everything else - meetings about meetings, optimism, sport. Never spoken, whatever
  *         lane the desk is on; the ticker can carry it.
  */
-const HIGH_IMPACT = /(breaking|urgent|just in|emergency|state of emergency|halt(ed|s|ing)?\b|trading halt|bankrupt|chapter \d+|default(ed|s)? on|receivership|missile(s)? (strike|attack|launched)|airstrike|air strike|drone (strike|attack)|strike[sd]? on|invad|declares? war|war (with|breaks)|nuclear|sanction|coup|earthquake|tsunami|hurricane|landfall|airspace closed|airspace closed|exploit(ed)?|hacked|hack|breach|stolen|drained|liquidat|sec (sues|charges)|cftc (sues|charges)|doj sues|charged with fraud|etf (approval|approved|launches)|approves? (spot )?(bitcoin|ethereum) etf|tariff|trade war|downgrade|upgraded|guidance (cut|raise)|cuts? (full.year )?(guidance|outlook)|raises (full.year )?(guidance|outlook)|acquisition|acquir|merger|takeover|buyout|buyback|repurchase|assassinat|explosion|shooting|rate (cut|hike|hold)|rate decision|cuts? rates? by|hikes? rates? by|interest.rate decision|\bcpi\b|\bnfp\b|nonfarm payrolls|\bgdp\b|\bpce\b|jobless claims)/i;
+const HIGH_IMPACT = /(breaking|urgent|just in|emergency|state of emergency|halt(ed|s|ing)?\b|trading halt|bankrupt|chapter \d+|default(ed|s)? on|receivership|missile(s)? (strike|attack|launched)|airstrike|air strike|drone (strike|attack)|strike[sd]? on|invad|declares? war|war (with|breaks)|nuclear|sanction|coup|earthquake|tsunami|hurricane|landfall|airspace closed|airspace closed|exploit(ed)?|hacked|hack|breach|stolen|drained|liquidat|sec (sues|charges)|cftc (sues|charges)|doj sues|charged with fraud|etf (approval|approved|launches)|approves? (spot )?(bitcoin|ethereum) etf|tariff|trade war|downgrade|upgraded|guidance (cut|raise)|cuts? (full.year )?(guidance|outlook)|raises (full.year )?(guidance|outlook)|acquisition|acquir|merger|takeover|buyout|buyback|repurchase|assassinat|explosion|shooting|rate (cut|hike|hold)|rate decision|cuts? rates? by|hikes? rates? by|interest.rate decision|\bcpi\b|\bnfp\b|nonfarm payrolls|\bgdp\b|\bpce\b|jobless claims|air defenses?|sirens? (sound|heard)|shot down|interceptors? launched|uavs?|drones? (strike|attack|activity|spotted|downed|infiltrat))/i;
 
 const MID_IMPACT = /(\bfed\b|powell|ecb|lagarde|boj|boe|pboc|\bcpi\b|inflation|\bnfp\b|nonfarm|payrolls|\bgdp\b|jobless claims|unemployment|ppi|retail sales|consumer confidence|\bism\b|\bpmi\b|earnings|beats?|miss(es|ed)?|revenue|guidance|outlook|dividend|offering|insider|13d|13f|stake|price target|initiates coverage|upgrade|downgrade|approved|clearance|trial|fda|launch(es|ed)?|partnership|contract|outage|data breach|resign|steps down|layoff|restructuring|export (controls?|ban)|chip ban|blackwell|ryzen|cerebras)/i;
 

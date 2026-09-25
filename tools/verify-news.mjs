@@ -194,6 +194,8 @@ const IMPACT = [
   { t: 'FED CUTS RATES BY 25BPS', want: 'high' },
   { t: 'NVDA HALTED, NEWS PENDING', want: 'high' },
   { t: 'MASSIVE EXPLOSION REPORTED NEAR THE PORT', want: 'high' },
+  { t: 'AIR DEFENSES ACTIVATED OVER TEL AVIV', want: 'high' },
+  { t: 'Sirens sounded in northern Israel', want: 'high' },
   { t: 'Nvidia launches Blackwell Ultra at GTC', want: 'mid' },
   { t: 'TSMC says July revenue rose 26% year over year', want: 'mid' },
   { t: "China's Xi says the two councils will meet again soon", want: 'low' },
