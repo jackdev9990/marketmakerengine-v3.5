@@ -77,6 +77,27 @@ mountain yk so i can kinda gauge what they are".
   swept web/lib/*.js for cplW: zero hits. Deploy 1233fa0, stamps app.js?v=20260926d +
   __REL 20260926d, public 200.
 
+# 21z.21 - chrome de-AI pass (owner: upper bar + side panels, "new visitors notice ai flaws in the looks")
+- SCREENSHOT-FIRST: new tools/_audit21z21-chrome.mjs - full-page shot + computed-style inventory
+  of every control in the top 70px and the 330px side columns, grouped into style variants.
+  FINDINGS: controls inheriting UA 13.33px font (.tool/.navbtn - svg-only, no visual harm),
+  radii 0/2/4 split and two active fills - ON INSPECTION deliberate (rail key-cap ring vs axis
+  micro underline are the owner's own specs), NOT touched. The real tells, fixed:
+  1. FRVP was the one BARE WORD on an icon+word row (the row's own comment states the grammar).
+     Now icon+word with the dprange corner-brackets glyph ("drag a range" before it is read).
+  2. "Tick ×" stepper: the multiplication sign read as a typo asterisk at 11px - .cap .lbl
+     stepped to opacity .5 so the word carries.
+  3. Legend "CL: Delta / TXT: Delta" -> raw mode name + "Text Delta" (TXT read as a typo; the
+     cluster value names itself, first pass that prefixed "Cluster" DOUBLED the word -
+     chart.clusterMode is literally "Delta Cluster" - caught on the verify shot, fixed).
+- VERIFIED on prod: shots r21z21-full/-legend.png - FRVP glyph in, x dimmed, legend reads
+  "Delta Cluster Text Delta" clean. Gates green. Deploys ee48af9 + 678d6d6, stamps
+  app.js?v=20260926f / __REL 20260926f, public 200.
+- STILL OPEN (next visual passes, screenshot-first): settings dialog (the queued "feels ai and
+  cheap" pass), watchlist + news panels chrome, hover/active parity sweep, the axis-corner
+  micro buttons. The 21z.6-era queued note "labeled groups, tooltips for the cryptic" is now
+  half-done (Tick/123 explained here); tooltips on 123 remain title-only.
+
 # 21z.17 - the settings keys all round-trip; the two red gates are green
 - RAN THE SETTINGS GATES and both red ones were REAL bugs:
   * verify:cfgkeys (4 mismatches): drawFpbs READ fpbs.minTextBarW that nothing passed - the FPBS
