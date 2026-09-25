@@ -49,6 +49,11 @@ const OPPOSITES: Array<[string, string]> = [
   ['long', 'short'], ['approves', 'rejects'], ['approve', 'reject'], ['opens', 'closes'],
   ['above', 'below'], ['higher', 'lower'], ['bullish', 'bearish'], ['grows', 'shrinks'],
   ['adds', 'removes'], ['expands', 'contracts'], ['wins', 'loses'], ['accepts', 'refuses'],
+  /* The Fed's own two-word fork, met on the squawk wires: "rates on hold" against "rates may
+     rise" are opposite events written with almost no verbs to clash. */
+  ['hold', 'hike'], ['hold', 'raise'], ['hold', 'cut'], ['holds', 'hikes'], ['holds', 'raises'],
+  ['holds', 'cuts'], ['unchanged', 'hike'], ['unchanged', 'raise'], ['unchanged', 'cut'],
+  ['hold', 'rise'], ['hold', 'rises'], ['holds', 'rise'], ['holds', 'rises'],
 ];
 
 const clean = (title: string): string => title
@@ -129,7 +134,13 @@ const actorsIn = (words: Set<string>): Set<string> => {
  *
  * The symbols are passed in where the caller already has them: the poller tags every story on the
  * way in, so the archive never pays to tag one twice. */
-export function sameStory(a: string, b: string, symsA?: string[], symsB?: string[]): boolean {
+export function sameStory(
+  a: string,
+  b: string,
+  symsA?: string[],
+  symsB?: string[],
+  relaxed = false,
+): boolean {
   /* A figure in one that is not in the other: different event, whatever else matches. */
   const fa = figures(a);
   const fb = figures(b);
@@ -165,6 +176,10 @@ export function sameStory(a: string, b: string, symsA?: string[], symsB?: string
 
   let shared = 0;
   for (const w of wa) if (wb.has(w)) shared++;
-  if (shared < 3) return false;
-  return shared / Math.min(wa.size, wb.size) >= 0.7;
+  /* RELAXED is for transcription twins - two services transcribing the same audio squawk wear
+     each other's words, and three-shared-words-of-seven-tenths is too hard a pass for lines
+     that short ("RATES ON HOLD" vs "NO CHANGE TO RATES" share two words of four). The vetoes
+     above still apply in full: figures, direction, actors, instruments. */
+  if (shared < (relaxed ? 2 : 3)) return false;
+  return shared / Math.min(wa.size, wb.size) >= (relaxed ? 0.5 : 0.7);
 }

@@ -124,6 +124,13 @@ export function tag(
 
   // 3. names
   for (const m of lower.matchAll(NAMES.re)) {
+    /* THE WIRE-LABEL EXCEPTION. Squawk wires label their flashes "<WORD>: rest" - and "INTEL:"
+       is First Squawk & co's label for intelligence flashes, none of which are about Intel
+       Corporation. Measured on 2026-09-24: a whole day of "INTEL: ECB launches...", "INTEL:
+       Iran places armed forces on alert..." every one wearing a wrong INTC pill. A match
+       followed immediately by a colon IS the label form, so the ambiguous name stands down;
+       real Intel news still tags through "Intel" bare, "Intel Corp" and $INTC/INTC. */
+    if ((m[1] ?? '') === 'intel' && lower[m.index! + m[0].length] === ':') continue;
     const e = NAMES.byPhrase.get(m[1] ?? '');
     if (!e) continue;
     for (const s of e.syms) bump(s, 1);

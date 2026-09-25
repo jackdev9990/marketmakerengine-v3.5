@@ -27,7 +27,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from
 import { join } from 'node:path';
 import { tagFor, admits, titleKey } from './tag.js';
 import { stripLeadingFlags, stripTrailingLink } from './parse.js';
-import { BY_ID, isJunk, rankOf } from './sources.js';
+import { BY_ID, isJunk, rankOf, areTwinWires } from './sources.js';
 import { sameStory } from './similar.js';
 import type { NewsCategory, NewsItem } from './types.js';
 
@@ -136,7 +136,7 @@ function nearDuplicate(it: NewsItem): NewsItem | null {
        different ("UPDATE", a tightened sentence) evaded it - the repeats the owner kept seeing.
        sameStory's vetoes (figures, negation, actors, instruments) keep a genuine follow-up that
        carries new information its own row. */
-    if (sameStory(it.title, other.title, syms, other.assets.map((a) => a.sym))) return other;
+    if (sameStory(it.title, other.title, syms, other.assets.map((a) => a.sym), areTwinWires(it.src, other.src))) return other;
   }
   return null;
 }
@@ -304,7 +304,7 @@ export function history(q: Query = {}): { items: NewsItem[]; exhausted: boolean 
          halves of a pair the live feed showed them once. Bounded to the page being built, which is
          where a pair minutes apart will both be. */
       const twin = day_.find((o) => o.src !== it.src && Math.abs(o.ts - it.ts) < 15 * 60_000
-        && sameStory(o.title, it.title, o.assets.map((a) => a.sym), it.assets.map((a) => a.sym)));
+        && sameStory(o.title, it.title, o.assets.map((a) => a.sym), it.assets.map((a) => a.sym), areTwinWires(o.src, it.src)));
       if (twin) {
         if (rankOf(it.src) >= rankOf(twin.src)) continue;
         day_.splice(day_.indexOf(twin), 1);
@@ -377,7 +377,7 @@ export function loadRecent(): void {
        and the scrollback do - otherwise a restart brings back every pair the feed had already
        resolved. Oldest first here, so the twin is the one already in the ring. */
     const twin = ring.find((o) => o.src !== it.src && Math.abs(o.ts - it.ts) < 15 * 60_000
-      && sameStory(o.title, it.title, o.assets.map((a) => a.sym), it.assets.map((a) => a.sym)));
+      && sameStory(o.title, it.title, o.assets.map((a) => a.sym), it.assets.map((a) => a.sym), areTwinWires(o.src, it.src)));
     if (twin) {
       if (rankOf(it.src) >= rankOf(twin.src)) continue;
       ring.splice(ring.indexOf(twin), 1);

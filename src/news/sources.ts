@@ -643,6 +643,15 @@ const MARKET_RELEASE = /(acquis|merger|merges with|buyback|repurchas|awarded .*c
 
 export const isMarketRelease = (title: string): boolean => MARKET_RELEASE.test(title);
 
+/* TRANSCRIPTION TWINS. FinancialJuice and First Squawk are two transcriptions of the same audio
+ * squawk feed (Walter Bloomberg rides the same wire), so one event arrives in the same minute
+ * wearing each other's words - "RATES ON HOLD" vs "NO CHANGE TO RATES". For these pairs the
+ * near-duplicate test runs relaxed: two shared significant words and half the shorter line,
+ * instead of three and seven tenths. sameStory's vetoes still apply in full. */
+const SQUAWK_TWINS = new Set(['financialjuice', 'firstsquawk', 'walterbloomberg']);
+export const areTwinWires = (a: string, b: string): boolean =>
+  a !== b && SQUAWK_TWINS.has(a) && SQUAWK_TWINS.has(b);
+
 /* SHAPES THAT ARE ONLY NOISE WHEN THE LINE CARRIES NOTHING ELSE.
  *
  * "Theirs feels cleaner, can we filter out five or ten percent more." The rules above can be
