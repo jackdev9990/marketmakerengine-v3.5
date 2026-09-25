@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.16: the 2028 wall was the DATE PICKER - go-to-date now pans the future - LIVE ee42597; 21z.15 settings/picker/alerts + before)
+# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.17: settings keys all round-trip - the two red gates are green - LIVE bf7a6fa; 21z.16 2028 fix + before)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -11,7 +11,28 @@ different should be same ... userfriendly and nice buttons", the instruments men
 scroll left-right with venues cut off at the right edge, "nicer alerts ... glitched bulky ai
 cheap generated bs sloppy", and "sometimes i jsut click on the chart and an alert gets placed" —
 and THIRD TIME: "chart still wont leme go into the future it stops at last candle on the fram
-window on btcusd? i asked multiple times to fix so i can go to 2028?"
+window on btcusd? i asked multiple times to fix so i can go to 2028?" — then "settings menu feels
+ai and cheap pls fix some bugs in there too and cehck so all settings work properly and not
+glitched".
+
+# 21z.17 - the settings keys all round-trip; the two red gates are green
+- RAN THE SETTINGS GATES and both red ones were REAL bugs:
+  * verify:cfgkeys (4 mismatches): drawFpbs READ fpbs.minTextBarW that nothing passed - the FPBS
+    zoom floor was permanently the default with no setting to move it. Wired end to end:
+    settings.js field (num, default 14, 4..80), rows in settings-layout FPBS page AND the
+    indicator dialog, passed at app.js's drawFpbs call. drawOi was HANDED source/sourceSymbol/
+    fromNote it stopped reading when the pane header went static - args and the recording-since
+    computation removed from app.js.
+  * verify:hidden (3): .nw-pill-pct could not hide - news.css's `display:inline !important`
+    (same-type-as-symbol rule) beat the hidden attribute, so a stale pct showed when the quote
+    had no change. `.nw-pill-pct[hidden] { display:none !important }` added; the attribute wins.
+  * verify:fields still lists 4 (ipp-search radius, nw-searchwrap height/radius/focus) - those
+    are the DELIBERATE pill shapes the owner approved in the 20z polish; documented, not fixed.
+- STAMPS: news.css 20260926a (chart.html AND index.html), app.js?v=20260926a + __REL 20260926a.
+  Deploy bf7a6fa browser-only, settle green, public 200, served bytes verified.
+- The settings-menu VISUAL pass (his "feels ai and cheap") is the next round's main: same recipe
+  as the desk (one surface, hairlines, flat controls, uppercase micro-heads), starting with a
+  screenshot of the open dialog.
 
 # 21z.16 - the 2028 wall was the DATE PICKER, and every route into the future is now probed
 - THE REAL BLOCKER: syncDateInput set `di.max = todayUtc()` on the hidden #dateInput - the one
