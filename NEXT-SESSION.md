@@ -1,10 +1,38 @@
-# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.12: the ground lane translates + 30s cadence - LIVE; 21z.11 EDGAR/floor + before)
+# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.14: desk boots armed every visit + window button states + calmer chrome - LIVE d43cb9d; 21z.12/13 + before)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
 something big, a small news might be useful", then the four ground-lane OSINT channels "fast for
 new stuff ... small things that could be big later ... for geo news inflation risks" (he scalps
-semis), then "why cant u translate it and is it millisecond delay now or can u fix".
+semis), then "why cant u translate it and is it millisecond delay now or can u fix", then "make
+the start button more clean non ai look and the menu too and icons close and stuff have bugs ...
+the minimize icon bugs ... its grey when i refresh ... should be on".
+
+# 21z.14 - the grey-on-refresh bug, honest window buttons, calmer desk
+- GREY ON REFRESH, TWO TEETH, both fixed (squawk-view.js): (1) `armed` was PERSISTED, so one
+  pressed "Stop the voice" came back grey on every refresh forever - armed now boots TRUE every
+  visit; Stop is a SESSION MUTE (until refresh), volume/speed still persist, the stored `armed`
+  field is simply no longer read (no key bump needed). (2) The toolbar Squawk DOT never got its
+  initial class until the first onChange - initialized immediately, so it is teal at first paint.
+- WINDOW BUTTONS ANSWER THEIR STATE (window.js): collapse swapped nothing (a click that acts but
+  never looks different IS the "minimize icon bug") - bMin now swaps minus/chevronUp + tooltip
+  Collapse/Restore; bMax swaps maximize/minimize + Maximise/Restore. window.js itself stays
+  UNVERSIONED on purpose: 23 files import './window.js' unversioned, and stamping one importer
+  would fork the module (two window managers). It has always shipped unversioned.
+- CALMER CHROME (squawk.css, stamps ?v=20260925b on chart.html AND index.html + squawk-view
+  ?v=20260925b in news-view.js + __REL 20260925b): arm button is a flat filled quiet button when
+  off (panel-2, no outline) and flat teal when on (no color-mix-vs-panel hover games); the pill
+  lost its border (bg tint only, still says SPEAKING live); settings panel is ONE surface with
+  the desk (panel bg, hairline top+bottom) instead of a second grey box; group labels are
+  uppercase micro-labels; segmented control unboxed (joined quiet pills, selected = tinted).
+- VERIFY: node --check + eslint clean on both lib files; verify:css exits 1 on a PRE-EXISTING
+  unstyled-class list (lp-*, pick-*, sq-stack, wl-del-label, wp-foot - none touched this pass);
+  deploy d43cb9d was a BROWSER-ONLY deploy (no server files -> no restart, streams kept) and the
+  served chart.html/squawk.css/squawk-view.js all carry the new stamps. PUBLISHED.
+- NEXT: (1) POLYGON_API_KEY -> wire + websocket; (2) Telegram push session for true ms
+  (api_id/api_hash + one login code); (3) X session #2 rotation; (4) the site-wide clean-menu
+  pass he asked for ("same for other menus") - next sessions should keep going surface by
+  surface with the same recipe (one background, hairlines, flat controls, state-honest icons).
 
 # 21z.12 - the ground lane translates, and the tape tightens to 30s
 - TRANSLATION AT INGEST (src/news/translate.ts): Arabic/Persian titles go through Google's public
