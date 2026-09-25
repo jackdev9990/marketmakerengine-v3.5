@@ -5040,7 +5040,18 @@ function draw() {
     try {
       const lcfg = CPR.buildCplConfig(cfg, fontStack(cfg('chart.font')));
       const prof = CPR.cplProfile(bars, lcfg, sessionName());
-      if (prof) CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: 0, gutterW: cplW }, lcfg);
+      if (prof) {
+        /* NOTHING CROSSES THE SEAM - the left column earns the same per-frame insurance the
+           CPR got when mid-drag fractional geometry let a row stick past its boundary and the
+           owner saw "red and blue candles sticking out" while adjusting. Drawing the CPL raw
+           left that door open on this side. */
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, cplW, geomBase.clipBottom);
+        ctx.clip();
+        CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: 0, gutterW: cplW }, lcfg);
+        ctx.restore();
+      }
     } catch (e) { overlayError('CPL', e); }
   }
 

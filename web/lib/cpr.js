@@ -119,7 +119,12 @@ export function drawCpr(ctx, profile, geom, cfg) {
      The old 2px holdback left a hairline of empty gutter between every row and the chart, and
      read as a column that had been placed wrong rather than padded on purpose. */
   const barSpan = Math.max(2, gutterW - labelW);
-  const barOrigin = cfg.flipSide ? gutterX + gutterW : gutterX + labelW;
+  /* The strip the numbers reserved is taken from the side the bars grow AWAY from, for both
+     orientations - it has to, because that is where the numbers actually stand. Reserving it on
+     the origin side instead (the old flipSide:false branch) pushed every row labelW pixels off
+     the candle boundary: the column floated in its own gutter with a dead strip between it and
+     the chart, exactly the "placed wrong" look the FLUSH note above was written against. */
+  const barOrigin = cfg.flipSide ? gutterX + gutterW : gutterX;
   const textX = cfg.flipSide ? gutterX + labelW - 4 : gutterX + gutterW - 2;
 
   for (const r of profile.rows) {
@@ -208,11 +213,14 @@ export function drawCpr(ctx, profile, geom, cfg) {
   }
 
   if (cfg.showOhlcCandle && profile.ohlc) {
-    /* THE PERIOD CANDLE STANDS ON THE EDGE THAT FACES THE CHART'S CANDLES, on both columns -
-       six pixels in from the inner edge, where the profile bars already end. It used to sit
-       wherever flipSide parked it: on the CPR that was the gutter's OUTER edge - inside the
-       column, a gutter away from the chart (owner: "inside of it, not on the edge"). */
-    const cx = gutterX + gutterW - 6;
+    /* THE PERIOD CANDLE STANDS AT THE END THE BARS GROW TOWARD - the tip end, next to the
+       numbers, where the mountain cap leaves a clear lane. It used to sit wherever flipSide
+       parked it, then was pinned to gutterX + gutterW for both columns: correct while the CPR
+       parked edgePad short of the wall, silently wrong once 21k.22 sat the column flush - the
+       candle ended up six pixels from the frame, a column width away from the chart, lying on
+       the bars' bases (the owner's old "inside of it, not on the edge"). The tip end is the
+       honest spot for both columns: clear of every row by the cap's headroom. */
+    const cx = cfg.flipSide ? gutterX + labelW + 6 : gutterX + gutterW - 6;
     const o = profile.ohlc;
     ctx.strokeStyle = PALETTE.inkDim;
     ctx.lineWidth = 1;
