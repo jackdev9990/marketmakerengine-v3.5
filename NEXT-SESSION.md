@@ -57,6 +57,26 @@ mountain yk so i can kinda gauge what they are".
   (cpr 1464->1354, cpl 90->170), 0 page errors, 200. Deploys 45b3524 + stamp 51129bc
   (app.js?v=20260926c, __REL 20260926c - app.js changed twice, stamp bumped each time).
 
+# 21z.20 - CPL IS AN OVERLAY (owner: "cpl is moving whole chart it should be overlay like cpr that what i mean")
+- ROOT CAUSE: the 21k.22 overlay conversion stopped halfway. barsW/geomBase.left/S.plot were
+  converted (no cplW), but the time<->x MAPPERS still added cplW to every position:
+  xOfTime (prints) 4448, xOfBar (events) 4480, geom.xOfTime's at() 4719, timeOfX inverse 4733,
+  plus the renderer call sites Liq.render left 4970, drawBookLines left 5000, footprint cell x
+  5497, and the time-axis label clamp 6632. cprW never entered any of that math - which is
+  exactly why the CPR slid as an overlay and the CPL dragged the whole chart.
+- FIX: cplW removed from all of it. Candles span [0, barsW); the CPL column COVERS the leftmost
+  ones; resizing slides the column over the chart. The legend still docks at cplW so it never
+  hides under the column (chrome, not chart). Time-axis labels clamp to the plot edge now (the
+  CPL's gutter does not cover the axis lane).
+- VISUAL SIDE EFFECT: one-time ~cplW-px leftward shift of the candles on first load of this
+  build (90px more bars on screen; the CPL sits over the leftmost ones) - same change the CPR
+  overlay made when it landed.
+- PROOF (new tools/_chk21z19-cploverlay.mjs): CPL seam +80 -> colEdges.cpl 90->170 exactly,
+  __vp IDENTICAL, and before/after crops of a fixed mid-chart region are pixel-equal (only the
+  column's coverage and the crosshair under the parked pointer differ). 0 page errors. Also
+  swept web/lib/*.js for cplW: zero hits. Deploy 1233fa0, stamps app.js?v=20260926d +
+  __REL 20260926d, public 200.
+
 # 21z.17 - the settings keys all round-trip; the two red gates are green
 - RAN THE SETTINGS GATES and both red ones were REAL bugs:
   * verify:cfgkeys (4 mismatches): drawFpbs READ fpbs.minTextBarW that nothing passed - the FPBS
