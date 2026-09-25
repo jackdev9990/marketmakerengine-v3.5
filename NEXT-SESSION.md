@@ -27,7 +27,8 @@ mountain yk so i can kinda gauge what they are".
   the asymmetry behind "cpl isnt adjusting same as cpr". Both 40% now, and the seam-drag
   ceiling rose 420 -> 560px (the % cap still bounds on narrow windows).
 - VERIFIED on prod: _chkcols21k6 - cpr 1464->1514->1354 across drags, cpl 90->170, 0 page
-  errors; deploy 3886ec7 browser-only, public 200. GitHub main = 2cf4747 (notes 21z.18).
+  errors; deploy 3886ec7 + stamp 73a4af2 (app.js?v=20260926b, __REL 20260926b) browser-only,
+  public 200. GitHub main = published past 73a4af2.
 - NEXT: (1) POLYGON_API_KEY; (2) Telegram push session for true ms; (3) X session #2 rotation;
   (4) settings-dialog visual pass (screenshot-first); (5) verify:css unstyled list standing debt.
 
