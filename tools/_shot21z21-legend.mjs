@@ -1,0 +1,13 @@
+import { chromium } from 'playwright-core';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+const dir = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))[0];
+const exe = join(root, dir, readdirSync(join(root, dir)).find((s) => s.startsWith('chrome-')), 'chrome.exe');
+const browser = await chromium.launch({ executablePath: exe });
+const page = await (await browser.newContext({ viewport: { width: 1680, height: 950 } })).newPage();
+await page.goto('https://liquiditycharts.xyz/chart.html', { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
+await page.waitForTimeout(5000);
+await page.screenshot({ path: new URL('../_mrk/r21z21-legend.png', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), clip: { x: 120, y: 95, width: 560, height: 32 } });
+await browser.close();
