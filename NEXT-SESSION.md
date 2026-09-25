@@ -32,6 +32,31 @@ mountain yk so i can kinda gauge what they are".
 - NEXT: (1) POLYGON_API_KEY; (2) Telegram push session for true ms; (3) X session #2 rotation;
   (4) settings-dialog visual pass (screenshot-first); (5) verify:css unstyled list standing debt.
 
+# 21z.19 - CPR/CPL cleanup audit (owner: "see if we are missing or can make something else cleaner in there")
+- Screenshot-first (new probe tools/_shot21z18-cplclean.mjs, before/after crops in _mrk/r21z18-*).
+- THREE finds, all fixed:
+  1. LABEL STRIP ON THE WRONG SIDE (cpr.js barOrigin): the flipSide:false branch reserved the
+     numbers' labelW strip on the ORIGIN side, so those columns' bars floated labelW pixels off
+     the candle boundary - a dead strip between the column and the chart, contradicting the
+     FLUSH-TO-THE-CANDLES note right above it. Now the strip is taken from the away side for both
+     orientations (barOrigin = flipSide ? gutterX+gutterW : gutterX); bars run flush and got
+     visibly longer on the same 90px default (~30px -> ~55px on the widest row).
+  2. PERIOD CANDLE PINNED TO THE WRONG CORNER (cpr.js cx): hardcoded gutterX+gutterW-6 - correct
+     while the CPR parked edgePad short of the wall, silently wrong once 21k.22 sat it flush: for
+     a flipped right column the candle ended up on the far wall, on the bars' bases. Now
+     flipSide-aware: the TIP end for both columns (flipSide ? gutterX+labelW+6 : gutterX+gutterW-6),
+     clear of every row by the mountain cap's headroom, next to the numbers.
+  3. CPL HAD NO SEAM CLIP (app.js): the CPR draw wraps in "NOTHING CROSSES THE SEAM" per-frame
+     clip; the CPL drew raw, so mid-drag a row could spill onto the candles on the left. Same
+     save/rect(0,0,cplW,clipBottom)/clip/restore wrap.
+- ALSO CONSIDERED, left alone: short-numbers default (his columns run FULL numbers on a 90px
+  column - the 50% strip cap already bounds the squeeze; flipping a persisted default changes
+  nothing for him and a look call is his); CPL background/themeOverride hardcodes (deliberate
+  minimal CPL); VA/POC/edge-line parity (already symmetric).
+- VERIFIED on prod: before/after crops (bars flush + longer, numbers clean), seam drags exact
+  (cpr 1464->1354, cpl 90->170), 0 page errors, 200. Deploys 45b3524 + stamp 51129bc
+  (app.js?v=20260926c, __REL 20260926c - app.js changed twice, stamp bumped each time).
+
 # 21z.17 - the settings keys all round-trip; the two red gates are green
 - RAN THE SETTINGS GATES and both red ones were REAL bugs:
   * verify:cfgkeys (4 mismatches): drawFpbs READ fpbs.minTextBarW that nothing passed - the FPBS
