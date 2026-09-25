@@ -1,0 +1,34 @@
+/* 21z.19: CPL must be an OVERLAY - dragging its seam covers/reveals candles, never moves them.
+   Asserts the viewport is untouched and captures a fixed mid-chart region before/after a drag. */
+import { chromium } from 'playwright-core';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+const dir = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))[0];
+const exe = join(root, dir, readdirSync(join(root, dir)).find((s) => s.startsWith('chrome-')), 'chrome.exe');
+const browser = await chromium.launch({ executablePath: exe });
+const page = await (await browser.newContext({ viewport: { width: 1680, height: 950 } })).newPage();
+const errs = [];
+page.on('pageerror', (e) => errs.push(String(e).slice(0, 120)));
+await page.goto('https://liquiditycharts.xyz/chart.html', { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
+await page.waitForTimeout(6000);
+const e0 = JSON.parse(JSON.stringify(await page.evaluate(() => window.__colEdges)));
+const vp0 = await page.evaluate(() => JSON.stringify(window.__vp));
+const cv = await page.locator('canvas').first().boundingBox();
+const region = { x: cv.x + 320, y: cv.y + 180, width: 360, height: 300 };
+const shot = (n) => page.screenshot({ path: new URL(`../_mrk/r21z19-cpl-${n}.png`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), clip: region });
+await shot('before');
+await page.mouse.move(cv.x + e0.cpl, 400);
+await page.mouse.down();
+await page.mouse.move(cv.x + e0.cpl + 80, 400, { steps: 12 });
+await page.mouse.up();
+await page.waitForTimeout(900);
+const e1 = await page.evaluate(() => JSON.stringify(window.__colEdges));
+const vp1 = await page.evaluate(() => JSON.stringify(window.__vp));
+await shot('after');
+console.log('colEdges before:', JSON.stringify(e0));
+console.log('colEdges after +80:', e1);
+console.log('vp identical:', vp0 === vp1, vp0 === vp1 ? '' : `\n  ${vp0}\n  ${vp1}`);
+console.log('page errors:', errs.length, errs.slice(0, 3));
+await browser.close();

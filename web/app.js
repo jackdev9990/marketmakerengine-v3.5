@@ -4445,7 +4445,11 @@ function draw() {
       else hi = m - 1;
     }
     const frac = Math.max(0, Math.min(1, (ms - bars[lo].timeStart) / tfMs));
-    return cplW + lo * bw + frac * bw - panOff;
+    /* NO CPL TERM, same as every mapper below: the columns are OVERLAYS. A cplW offset here
+       moved the ENTIRE chart - candles, prints, markers - every time the left column was
+       resized, while the CPR (whose width never entered this math) slid as an overlay. The
+       candles span [0, barsW); the CPL simply covers the leftmost ones. */
+    return lo * bw + frac * bw - panOff;
   };
   /* WHERE AN EVENT GOES, as opposed to where a time goes.
    *
@@ -4477,10 +4481,9 @@ function draw() {
     const span = calendarSpan ? gap : (gap > tfMs * 1.5 ? tfMs : gap);
     const into = ms - bars[lo].timeStart;
     if (into >= span) return NaN;   // between two bars that are not neighbours in time
-    return cplW + lo * bw + (into / span) * bw - panOff;
+    return lo * bw + (into / span) * bw - panOff;
   };
-  /* `left` is where the BARS start - past the CPL gutter. Renderers that put a label at x=4 were
-     printing it over that column; anything anchored to the plot's left edge should use this. */
+  /* `left` is where the BARS start - x=0, the plot's left edge; the CPL column overlays it. */
   /* The renderers snap to DEVICE pixels, and they have to agree with the backing store about what
      one is - the canvas is sized at min(2, devicePixelRatio), so that is the number they get
      rather than the raw ratio. */
@@ -4713,7 +4716,7 @@ function draw() {
       if (!bars.length) return 0;
       const first = bars[0].timeStart;
       const last = bars[bars.length - 1].timeStart;
-      const at = (barSpaceX) => cplW + barSpaceX - panOff;
+      const at = (barSpaceX) => barSpaceX - panOff;
       if (ms < first) return at(((ms - first) / tfMs) * bw);
       if (ms > last) return at((bars.length - 1) * bw + ((ms - last) / tfMs) * bw);
       let lo = 0;
@@ -4727,7 +4730,7 @@ function draw() {
     },
     timeOfX: (x) => {
       if (!bars.length) return Date.now();
-      const i = (x - cplW + panOff) / bw;   // the exact inverse of xOfTime
+      const i = (x + panOff) / bw;   // the exact inverse of xOfTime
       const idx = Math.floor(i);
       const frac = i - idx;
       if (idx < 0) return bars[0].timeStart + i * tfMs;
@@ -4964,7 +4967,7 @@ function draw() {
    * draws over yesterday's candles exactly where it was recorded. */
   if (cfg('liq.show') && bars.length) {
     Liq.render(ctx, {
-      symbol: S.symbol, barsW, left: cplW, priceH: L.price.h,
+      symbol: S.symbol, barsW, left: 0, priceH: L.price.h,
       priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
       dpr: Math.min(2, devicePixelRatio || 1),
       /* Not `atLiveEdge`. The tail is only painted into columns its own timestamps land in, so
@@ -4994,7 +4997,7 @@ function draw() {
   if (cfg('dbook.show') && dbookSrc && S.date === todayUtc() && !Replay.isOn()) {
     try {
       drawBookLines(ctx, dbookSrc, {
-        yOf, tick, left: cplW, barsW, clipTop: 0, clipBottom: L.price.h, dpr: Math.min(2, devicePixelRatio || 1),
+        yOf, tick, left: 0, barsW, clipTop: 0, clipBottom: L.price.h, dpr: Math.min(2, devicePixelRatio || 1),
         priceLo: S.vp.priceLo, priceHi: S.vp.priceHi,
       }, {
         show: true,
@@ -5491,7 +5494,7 @@ function draw() {
 
   const drawBar = (b, k, phase) => {
     b = easeLiveBar(b); // the forming bar settles instead of snapping - see liveEase
-    const geom = { ...geomBase, x: cplW + k * bw + gap / 2 - panOff, w: cw, cellH };
+    const geom = { ...geomBase, x: k * bw + gap / 2 - panOff, w: cw, cellH };
     let marks = null;
     if (showClusters) {
       try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }
@@ -6626,7 +6629,7 @@ function draw() {
        it reappears on its own boundary as the view scrolls towards it. */
     if (x - half > barsW - 2) continue;
     let lx = x;
-    if (lx - half < cplW + 2) lx = cplW + 2 + half;
+    if (lx - half < 2) lx = 2 + half;
     if (lx + half > barsW - 2) lx = barsW - 2 - half;
     if (gapXs.some((gx) => Math.abs(gx - lx) < half + 9)) continue;
     /* Against EVERY label already placed, not just the previous one: the ticks arrive in order
