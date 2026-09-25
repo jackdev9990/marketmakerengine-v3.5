@@ -204,7 +204,8 @@ export function openWindow(opts) {
   const titleEl = el('span', 'win-title', title);
   const controls = el('span', 'win-controls');
 
-  // top right: collapse, maximise, close - drawn glyphs, not typed ones
+  // top right: collapse, maximise, close - drawn glyphs that CHANGE with their state, because a
+  // button that acts but never looks different reads as broken (the "minimize icon bug").
   const bMin = el('button', 'win-btn');
   bMin.appendChild(lucide('minus', 13));
   bMin.title = 'Collapse';
@@ -239,6 +240,9 @@ export function openWindow(opts) {
     collapsed = !collapsed;
     node.classList.toggle('collapsed', collapsed);
     node.style.height = collapsed ? TITLE_H + 'px' : g.h + 'px';
+    /* The glyph answers the state: minus means collapsible, chevron means hidden body. */
+    bMin.replaceChildren(lucide(collapsed ? 'chevronUp' : 'minus', 13));
+    bMin.title = collapsed ? 'Restore' : 'Collapse';
   });
 
   bMax.addEventListener('click', (e) => {
@@ -252,6 +256,8 @@ export function openWindow(opts) {
       Object.assign(g, { x: 4, y: 4, w: innerWidth - 8, h: innerHeight - 8 });
       node.classList.add('maximised');
     }
+    bMax.replaceChildren(lucide(restore ? 'minimize' : 'maximize', 12));
+    bMax.title = restore ? 'Restore' : 'Maximise';
     place();
     saveGeo(id, g);
   });

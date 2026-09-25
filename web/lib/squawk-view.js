@@ -51,17 +51,18 @@ const write = (key, value) => {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* session only */ }
 };
 
-/* v3, 2026-09-24: the default flips to ARMED - the owner's ask was "enable it as soon as I
-   enter the website, don't have it off". Bumping the key wipes the old saved false once; from
-   here a pressed "Stop the voice" persists, and everything else boots hot. */
+/* v3, 2026-09-24: the default flips to ARMED. v3.1, 2026-09-25: ARMED EVERY VISIT - the owner
+   hit the desk coming back grey and said "should be on". A pressed Stop is now a SESSION MUTE
+   (until refresh), not a stored setting; volume and speed are still remembered per device. The
+   saved `armed` field is read no longer, so an old stored false stops biting. */
 const saved = read(K, {});
 const clampSpeed = (v) => Math.min(1.15, Math.max(0.85, Number(v) || 1));
 const s = {
-  armed: saved.armed == null ? true : !!saved.armed,
+  armed: true,
   volume: typeof saved.volume === 'number' ? saved.volume : 0.9,
   speed: typeof saved.speed === 'number' ? clampSpeed(saved.speed) : 1,
 };
-const save = () => write(K, { armed: s.armed, volume: s.volume, speed: s.speed });
+const save = () => write(K, { volume: s.volume, speed: s.speed });
 
 /* ------------------------------------------------------------------ state */
 const items = new Map(); /* id -> item */
@@ -365,6 +366,9 @@ export function squawkButton(cls) {
   b.appendChild(el('span', null, 'Squawk'));
   b.title = 'Open the squawk desk';
   b.addEventListener('click', () => openSquawkWindow());
+  /* The dot states the truth IMMEDIATELY - a control that renders its state only after the
+     first event fires boots looking off when it is on (the grey-dot-on-refresh report). */
+  dot.classList.toggle('on', s.armed);
   onChange(() => { dot.classList.toggle('on', s.armed); });
   return b;
 }

@@ -15,7 +15,8 @@
   background: var(--panel);
 }
 
-/* ROW 1 - state. A micro-label pill and a sentence. */
+/* ROW 1 - state. A micro-label pill and a sentence. Quiet by design: the button below carries
+   the state, the pill only answers "is it speaking RIGHT NOW". */
 .sq-staterow {
   display: flex;
   align-items: center;
@@ -31,14 +32,15 @@
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
   color: var(--ink-faint);
-  border: 1px solid var(--line-2);
+  border: 0;
+  background: var(--panel-2);
   border-radius: var(--r-tag);
   padding: 3px 9px;
 }
 
 .sq-pill.on {
   color: var(--buy-hi);
-  border-color: color-mix(in srgb, var(--buy-hi) 45%, transparent);
+  background: color-mix(in srgb, var(--buy-hi) 10%, transparent);
 }
 
 .sq-pill.live {
@@ -54,7 +56,8 @@
   min-width: 0;
 }
 
-/* ROW 2 - the verbs. One hero that states the state, two quiet tools beside it. */
+/* ROW 2 - the verbs. One flat, confident button that states the state in words - no glow, no
+   gradient, no icon theatre. Teal only because it means ON. */
 .sq-actions {
   display: flex;
   gap: 8px;
@@ -63,26 +66,29 @@
 
 .sq-arm {
   flex: 1 1 auto;
-  height: 42px;
+  height: 40px;
   border-radius: var(--r);
   font-size: var(--t-sm);
   font-weight: var(--w-semi);
+  letter-spacing: 0.01em;
   color: var(--ink-dim);
+  background: var(--panel-2);
+  border-color: transparent;
 }
 
-.sq-arm:hover { color: var(--ink); border-color: var(--line-2); }
+.sq-arm:hover { color: var(--ink); background: var(--sel, var(--panel-2)); }
 .sq-arm.on {
-  color: var(--panel);
+  color: #fff;
   background: var(--buy-hi);
-  border-color: var(--buy-hi);
+  border-color: transparent;
 }
-.sq-arm.on:hover { background: color-mix(in srgb, var(--buy-hi) 88%, var(--panel)); }
-.sq-arm:active { background: color-mix(in srgb, var(--buy-hi) 78%, var(--panel)); }
+.sq-arm.on:hover { background: color-mix(in srgb, var(--buy-hi) 90%, #000); }
+.sq-arm:active { background: color-mix(in srgb, var(--buy-hi) 80%, #000); }
 
 .sq-replay,
 .sq-gear {
   flex: 0 0 auto;
-  height: 42px;
+  height: 40px;
   padding: 0 12px;
 }
 /* __SQCSS_2__ */
@@ -209,19 +215,22 @@
 }
 /* __SQCSS_3__ */
 
-/* settings panel: the news panel's own grammar (rows, groups, notes, segments), sq- names */
+/* settings panel: the news panel's own grammar (rows, groups, notes, segments), sq- names.
+   Same surface as the desk itself - one background, hairlines between regions - so the desk
+   reads as one clean card instead of panels stacked on panels. */
 .sq-gear.open { color: var(--ink); }
 
 .sq-panel {
   flex: 0 0 auto;
   max-height: 62%;
   overflow-y: auto;
-  padding: 14px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: var(--panel-2);
+  background: var(--panel);
 }
 
 .sq-panel > * { flex: 0 0 auto; }
@@ -239,7 +248,14 @@
   color: var(--ink-dim);
 }
 
-.sq-pgroup { margin-top: 2px; }
+.sq-pgroup {
+  margin-top: 2px;
+  font-size: var(--t-2xs);
+  font-weight: var(--w-semi);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
 
 .sq-pnote {
   font-size: var(--t-sm);
@@ -250,18 +266,22 @@
 .sq-seg {
   display: inline-flex;
   flex-wrap: wrap;
-  border: 1px solid var(--line);
+  gap: 4px;
+  border: 0;
   border-radius: var(--r);
   overflow: hidden;
 }
 
 .sq-segbtn {
   border: 0;
-  border-right: 1px solid var(--line);
-  border-radius: 0;
+  border-right: 0;
+  border-radius: var(--r-tag);
+  background: var(--panel-2);
+  color: var(--ink-dim);
 }
 
-.sq-segbtn:last-child { border-right: 0; }
+.sq-segbtn:hover { color: var(--ink); }
+.sq-segbtn.on { background: var(--sel, var(--panel-2)); color: var(--ink); font-weight: var(--w-semi); }
 
 .sq-test { justify-self: end; }
 
