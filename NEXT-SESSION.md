@@ -4432,3 +4432,18 @@ move with me".
 - GOTCHAS: web/markers.js = stale mirror (the first scp of the round pushed it to prod - caught fast, fixed by re-shipping HEAD's lib); probe hygiene: clear both hook buffers per phase, exclude dash pattern '3+3' (last-price line) and 0-starts (week/month lines from 'Where each period began').
 - VERIFY: _tips21z3.mjs on prod 5/5 + 7/7 attached, 0 errors; _diag21z3.mjs harness; verify-markers/-mrktags green; md5 local==VPS==served.
 - git: squawk race #2 - 7 commits (e152b0d..3b18e4f), zero file overlap; rebase refused (dirty shared tree) -> temp-index plumbing (read-tree origin/main + update-index + commit-tree -p) -> 8233695 pushed clean.
+
+# 21z.22 - the instrument picker goes iOS-clean (owner: blue selector should be black/white/grey, max 2-3 colors, simplified)
+- ROOT: theme-tv.css --accent was #2962ff TV blue (the shipped default appearance is the TV
+  preset), so every accent consumer - picker tab underline, settings tabs, checkboxes, focus
+  outlines, watchlist/alert tab underlines, the trade ticket primary button, grips - was blue.
+- FIX: --accent #2962ff -> #6d6d75 and --accent-hover #1e53e5 -> #7a7a82 (the same neutrals the
+  default appearance uses). The chrome is now ink + greys in every appearance; colour on the
+  chart is data only (teal/red), marks are identity. Picker tab underline specifically ->
+  var(--ink) (windows.css .ip-tab.on), white, not accent.
+- CONSIDERED, left alone: venue pill borders (the house chip grammar shared with news/settings
+  - de-bordering one surface reintroduces the two-shapes-for-one-job split), gold favourite
+  stars (one small semantic, consistent with the watchlist), coin logos (identity = data).
+- VERIFIED: tools/_shot21z22-picker.mjs before/after (r21z22-ip-*.png) - blue gone, underline
+  white, layout untouched; 0 page errors; public 200. Deploy f-stamp app.js?v=20260926g /
+  __REL 20260926g.
