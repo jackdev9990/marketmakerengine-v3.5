@@ -263,26 +263,6 @@
   line-height: var(--lh-ui);
 }
 
-.sq-seg {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  border: 0;
-  border-radius: var(--r);
-  overflow: hidden;
-}
-
-.sq-segbtn {
-  border: 0;
-  border-right: 0;
-  border-radius: var(--r-tag);
-  background: var(--panel-2);
-  color: var(--ink-dim);
-}
-
-.sq-segbtn:hover { color: var(--ink); }
-.sq-segbtn.on { background: var(--sel, var(--panel-2)); color: var(--ink); font-weight: var(--w-semi); }
-
 .sq-test { justify-self: end; }
 
 /* the toolbar button's state dot */

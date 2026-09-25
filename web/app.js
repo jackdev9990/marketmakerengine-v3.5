@@ -16,7 +16,7 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20260905c';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260907ab';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260925a';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -57,7 +57,7 @@ import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907n';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20260907m';
-import { openAlertList } from './lib/alert-list.js?v=20260905a';
+import { openAlertList } from './lib/alert-list.js?v=20260925a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
@@ -7209,7 +7209,11 @@ function axisTag(ctx, plotW, y, text, bg, fg, border, sizeOverride, bare, plus, 
     ctx.stroke();
     ctx.lineCap = 'butt';
     tx = left + 21;
-    cursorPlusHit = { x: left, y: top, w: 22, h };
+    /* The hit box is the GLYPH, not the tag: it used to be the whole 22px column at the full
+       tag height plus padding, and the tag follows the pointer - so a stray click anywhere near
+       the price axis dropped an alert nobody asked for. Twenty pixels centred on the + is a
+       deliberate press; everything else is chart. */
+    cursorPlusHit = { x: left, y: top + h / 2 - 10, w: 20, h: 20 };
   }
 
   ctx.fillStyle = fg;
@@ -8736,8 +8740,8 @@ cv.addEventListener('pointerdown', (e) => {
     const rc = rectOf();
     const cx = e.clientX - rc.left;
     const cy = e.clientY - rc.top;
-    if (cx >= cursorPlusHit.x - 4 && cx <= cursorPlusHit.x + cursorPlusHit.w + 4
-      && cy >= cursorPlusHit.y - 6 && cy <= cursorPlusHit.y + cursorPlusHit.h + 6) {
+    if (cx >= cursorPlusHit.x && cx <= cursorPlusHit.x + cursorPlusHit.w
+      && cy >= cursorPlusHit.y && cy <= cursorPlusHit.y + cursorPlusHit.h) {
       const gp = S.toolGeom
         ? S.toolGeom.priceOfY(Math.max(0, Math.min(S.toolGeom.priceH, cy)))
         : null;

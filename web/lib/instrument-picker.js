@@ -358,6 +358,11 @@ export function openInstrumentPicker(pairs, current, handlers) {
     vrow.appendChild(star);
     for (const v of VENUES) {
       const have = served.has(v.id);
+      /* A venue with no feed is not a button: it filtered nothing, and thirteen pills in a
+         seven-hundred-pixel row were how the far ones ended up cut off mid-word ("Coin" for
+         Coinbase) with no mouse-way to reach them. The search box still reaches every venue's
+         catalogue - see the note at the top of this file - so nothing is lost, only not shown. */
+      if (!have && served.size) continue;
       const b = el('button', 'ip-pill' + (v.id === venueId ? ' on' : '') + (have ? '' : ' soon'));
       b.textContent = v.label;
       // honest, but quiet: a venue with no feed is dimmed and says so on hover, not in a badge

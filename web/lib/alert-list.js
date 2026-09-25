@@ -10,7 +10,7 @@
  * chips are the only things raised - the list, like the chart, should point at what needs acting on.
  */
 
-import * as Alerts from './alerts.js?v=20260905a';
+import * as Alerts from './alerts.js?v=20260907m';
 import { openWindow, closeWindow } from './window.js';
 import { lucide } from './icons.js';
 

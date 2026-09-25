@@ -551,9 +551,11 @@ const panelRow = (label, node) => {
 };
 
 const segmented = (options, value, onPick) => {
-  const wrap = el('div', 'sq-seg');
+  /* The NEWS settings' own segment classes, on purpose: one grammar for every settings surface,
+     so a control in the desk and the same control in the feed panel are the same button. */
+  const wrap = el('div', 'nw-seg');
   for (const [id, label] of options) {
-    const b = el('button', `sq-segbtn${id === value ? ' on' : ''}`, label);
+    const b = el('button', `nw-segbtn${id === value ? ' on' : ''}`, label);
     b.type = 'button';
     b.addEventListener('click', () => onPick(id));
     wrap.appendChild(b);
@@ -632,12 +634,6 @@ function paintSettings() {
     test.disabled = false;
   });
   p.appendChild(panelRow('Check it', test));
-  p.appendChild(el('div', 'sq-pgroup', 'Desk feed'));
-  p.appendChild(panelRow('What speaks', segmented(
-    [['breaking', 'Breaking wires'], ['all', 'Everything']],
-    settings.lane ?? 'breaking',
-    (v) => saveSettings({ lane: v }),
-  )));
   p.appendChild(el('div', 'sq-pgroup', 'Desk feed'));
   p.appendChild(panelRow('What speaks', segmented(
     [['breaking', 'Breaking wires'], ['all', 'Everything']],

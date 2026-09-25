@@ -895,6 +895,7 @@ kbd {
    uses, for the same reason. */
 .ip-pills {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 14px 10px;
   overflow-x: auto;
@@ -1733,6 +1734,8 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 /* Custom expiry: the date field appears only when the pick says Custom. */
 .al-custom { display: grid; }
 .al-custom .al-input { height: var(--c-md); }
+/* The custom date is a DATE: numbers first, tabular, and no wider than its column needs. */
+.al-custom-date { font-variant-numeric: tabular-nums; }
 
 .al-chans { display: flex; flex-direction: column; gap: 9px; }
 .al-chan {
@@ -1843,6 +1846,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   text-align: center;
 }
 .alw-empty-h { color: var(--ink-dim); font-size: var(--t-md); }
+.alw-help { color: var(--ink-faint); font-size: var(--t-sm); line-height: var(--lh-ui); max-width: 300px; margin: 0 auto; }
 .alw-empty .btn { margin-top: 10px; }
 
 /* The toolbar bell, carrying state: lit while a fired alert on this instrument is waiting to be
