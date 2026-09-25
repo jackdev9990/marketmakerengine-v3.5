@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.15: one settings grammar + picker hides dead venues + alerts stop self-placing - LIVE 11b33af; 21z.14 + before)
+# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.16: the 2028 wall was the DATE PICKER - go-to-date now pans the future - LIVE ee42597; 21z.15 settings/picker/alerts + before)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -9,7 +9,27 @@ the start button more clean non ai look and the menu too and icons close and stu
 the minimize icon bugs ... its grey when i refresh ... should be on", then "settings buttons are
 different should be same ... userfriendly and nice buttons", the instruments menu that cannot
 scroll left-right with venues cut off at the right edge, "nicer alerts ... glitched bulky ai
-cheap generated bs sloppy", and "sometimes i jsut click on the chart and an alert gets placed".
+cheap generated bs sloppy", and "sometimes i jsut click on the chart and an alert gets placed" —
+and THIRD TIME: "chart still wont leme go into the future it stops at last candle on the fram
+window on btcusd? i asked multiple times to fix so i can go to 2028?"
+
+# 21z.16 - the 2028 wall was the DATE PICKER, and every route into the future is now probed
+- THE REAL BLOCKER: syncDateInput set `di.max = todayUtc()` on the hidden #dateInput - the one
+  control the period menu's "Go to date" opens REFUSED every future date before this code ran.
+  Removed. The date change handler now splits: a FUTURE date (t > today UTC) is a DRAWING
+  SURFACE - S.followNow=false, S.date stays today, and the view PANS the unbounded axis via
+  Tools.barIndexOfTime(t) -> setRight((total-1)+idx, 'go-to-date') - so the axis reads 2028 with
+  today's tape loaded behind and levels drawable there; today/past keep loadBars() as before.
+- THE PAN PATHS WERE (AND ARE) CLEAN, proven per-path on prod BTCUSD by the kept
+  tools/_future21z16.mjs: drag +0.75 screens, shift+wheel +1.25, deltaX wheel +0.75, date jump
+  +15,075 screens (right=62496, traceWhy 'go-to-date'), 0 page errors. OVERSCROLL=Infinity and
+  clamp() has no auto-pin (the comment says so in caps). If HE still hits a wall: his tab is
+  running old JS - relBeat reloads on build change and has bumped on every deploy since 09-23,
+  but the session it boots in needs ONE full app restart (not a refresh) to gain the heartbeat.
+- STAMPS: app.js?v=20260925c + __REL 20260925d (chart.html). Deploys ee42597 + probe fix
+  43d56174, browser-only, public 200, served bytes verified. GitHub main = 43d5617.
+- NEXT: (1) POLYGON_API_KEY; (2) Telegram push session for true ms; (3) X session #2 rotation;
+  (4) the clean-surface pass continues; (5) verify:css unstyled list is standing debt.
 
 # 21z.15 - one settings grammar, a picker that hides nothing, alerts that wait to be asked
 - SQUAWK SETTINGS HAD THE DESK FEED BLOCK TWICE (my 21z.10 insert orphaned the original) - cut.
