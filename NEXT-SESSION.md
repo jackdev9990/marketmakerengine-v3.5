@@ -4107,6 +4107,30 @@ header explains why --omit=dev bricks the box). Stale tabs self-announce: /api/v
   20260926k. markers.js has no stamp of its own - it loads through app.js opt() =
   `?v=${__REL}`, so the __REL bump re-fetches it. md5 local==served==VPS for markers.js +
   app.js; served chart.html says 20260926k. Deploy f4619bd browser-only, no restart, public
+
+# 21z.27 - REVERT of 21z.26 + the plates dock at the RIGHT end (owner: the short dashes read
+glitched - "i just meant move them more to the right cause its blocking the last candle")
+- 21z.26 misread him: he never wanted shorter dashes, he wanted the PLATES (name+price
+  labels) moved off the chart's middle. REVERTED the dash cap - `s.x1 = plotRight` is
+  unconditional again and _chk20x is back on its original contract (live dash reaches the
+  frame; future/history/deep untouched; CHK20X PASS).
+- THE ACTUAL FIX (web/lib/markers.js): the tip-side plate's anchor is now the line's RIGHT
+  END, a 12px stand-off short of the axis - labelBox call passes `tipX: x1In - 12` (was
+  `Math.min(x0In, x1In)`, the dash's left tip out at the 55% column), and claimed() rightRef
+  uses the same `x1In - 12` so the reserved strip matches the plate. Verified on prod
+  (r21z26-gap-right-docked.png): dOpen/dVAH/dPOC plates stack at the right edge next to their
+  axis price chips, dashes full width, nothing on the last candle, 0 page errors.
+- WHY THE RIGHT END IS SAFE (the 21z.3 detach story): 21z.3 moved the plate to the dash's
+  left tip because anchoring to the candle detached on scroll. The right end cannot detach at
+  all - x1 is plotRight in every pan state, so plate and line share a constant.
+- HARNESS NOTE: _diag21z3's closing print ("expected plate right edge = lastX") is stale
+  21z.3-era text, diagnostic only, not a gate. Gate set green: CHK20X + verify:markers/
+  -mrktags/-mrkseries/-labels.
+- STAMPS: __REL + app.js?v -> 20260926l (chart.html); app.js imports alert-dialog.js?v=
+  20260926l. markers.js re-fetched via opt()'s ?v=${__REL}. md5 local==served==VPS for
+  markers.js; served chart.html says 20260926l. Deploy fc5202f browser-only, no restart,
+  public 200.
+
   200.
 
   (mutual data corruption) - deleted, button now opens the real Templates window + Defaults.
