@@ -219,17 +219,23 @@ button.sb:hover,
  * you are in. The div rules carry the grouping.
  *
  * Scoped to the bands, deliberately. The same group in a dialog keeps its hairline, because there
- * it is being read. */
+ * it is being read.
+ *
+ * 21z.33, THE GROUNDS ARE WANTED: the 21z.29 flatten took them away ("cleaner") and he came
+ * straight back - the bar should be "more like the old one where its like grey around the tick
+ * box and timeframe box". Without a cell the clusters blurred into one grey stream; the pill is
+ * what gives the eye three values to land on. Restored at rest, one step brighter under the
+ * pointer. */
 .bar .sym-group,
 .bar .tf-group,
 .bar .stepper {
-  background: transparent;
+  background: var(--panel-2);
   border-color: transparent;
 }
 .bar .sym-group:hover,
 .bar .tf-group:hover,
 .bar .stepper:hover {
-  background: var(--panel-2);
+  background: var(--panel-3);
   border-color: transparent;
 }
 

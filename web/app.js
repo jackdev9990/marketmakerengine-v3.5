@@ -12295,7 +12295,10 @@ for (const [id, title, key] of [
  *
  * One set, drawn at one weight, on every platform. Same pattern the phone bar already used. */
 for (const host of document.querySelectorAll('.ic[data-ic]')) {
-  host.replaceChildren(lucide(host.dataset.ic, Number(host.dataset.size) || 18));
+  /* 15, not 18: the toolbar's control rung is 22-28px and an 18px filled-outline glyph filled
+     it edge to edge - the read was "cheap icon set" (owner, 21z.33). 15 is the size the
+     reference draws the same glyphs at, with air around them. */
+  host.replaceChildren(lucide(host.dataset.ic, Number(host.dataset.size) || 15));
 }
 
 $('themeBtn').addEventListener('click', () => openThemePanel({

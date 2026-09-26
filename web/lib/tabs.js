@@ -178,7 +178,9 @@ export function renderTabs(el, state, handlers) {
      that font's optical weight and baseline, so beside the close cross - which is a designed icon
      - the pair never quite matched. This is the set's own square-plus at the same stroke contract
      as everything else in the chrome. */
-  add.appendChild(lucide('squarePlus', 15));
+  /* The BARE plus (21z.33, owner: the boxed square-plus "reads as ai") at the close cross's
+     optical size - what the reference's own strip carries. */
+  add.appendChild(lucide('plus', 13));
   add.setAttribute('aria-label', 'New tab');
   add.title = 'New tab (duplicates the current one)';
   add.addEventListener('click', handlers.onAdd);
