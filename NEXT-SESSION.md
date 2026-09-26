@@ -4638,3 +4638,8 @@ move with me".
   alert-dialog.js?v=20260926j carries the change; public 200.
 - STAMPS: app.js imports alert-dialog.js?v=20260926j (was 20260905a); app.js?v + __REL ->
   20260926j; windows.css?v -> 20260926j (both pages).
+
+# 21z.30 - REVERT of the automarker experiments (owner: plates too far right at the axis, full-pane lines read as just a horizontal dashed line - doing it wrong every single time)
+- markers.js + _chk20x restored WHOLESALE from 488138a (the pre-21z.26 state): plates ride the dash tip at the column, dashes column -> axis, future tip-ride + history peel as designed. CHK20X PASS, markers/mrktags/mrkseries green. Toolbar flatten (21z.29) + alert dialog work (21z.28) STAY.
+- STAMPS: __REL + app.js?v -> 20260926o. Deploy 603847b, no restart, public 200.
+- OPEN: where the plates should finally sit - asked with options (no move / small step right / at a shortened lines end by the candle). DO NOT iterate blind again - get the spot pinned first.
