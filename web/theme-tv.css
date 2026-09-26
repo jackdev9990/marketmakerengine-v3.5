@@ -87,13 +87,14 @@
   --ink-dim: #9598a1;
   --ink-faint: #6a6d78;
   --sel: #2a2a2a;
-  --focus: #2962ff;
+  /* FOCUS AND THE PRIMARY ACTION ARE THE BASE SHEET'S, NOT THIS THEME'S OWN BLUE.
+     --focus and the --primary family stayed TV blue here after the accent went neutral (21z.22),
+     so every focus ring, the settings search box, both Apply buttons and the trade ticket's
+     confirm were still blue under this appearance. The base sheet already answers both in the
+     product's neutral grammar - a #9aa0a6 ring, and a primary that is the ink inversion (light
+     fill, dark label) - so the theme no longer restates them. */
   /* The quiet chip ground (tab period chips and the like) - a wash, not a well. */
   --track: rgba(255, 255, 255, .06);
-  /* The primary action is the accent, filled - not an inversion of the ground. */
-  --primary: #2962ff;
-  --primary-hover: #1e53e5;
-  --primary-ink: #ffffff;
 }
 
 /* ------------------------------------------------------------------ flatness
@@ -391,25 +392,19 @@
 :root[data-appearance='tv'] .chip:hover { border-color: var(--ink-faint); color: var(--ink); }
 
 :root[data-appearance='tv'] .set-tab { border-radius: var(--r) var(--r) 0 0; }
-:root[data-appearance='tv'] .set-tab.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+/* The active tab's ink underline is the base sheet's now (windows.css .set-tab.on) - this theme
+   used to restate it in the accent, first blue, then a grey that read as a disabled tab. */
+/* The Changed chip is a filter, not a destination: the tab rule above hands it the tab's top-only
+   rounding, which made a control read as a seventh tab. It stays a capsule. */
+:root[data-appearance='tv'] .set-tab.set-filter { border-radius: 999px; }
 :root[data-appearance='tv'] .set-navitem.on {
   background: var(--panel-2);
-  border-left-color: var(--accent);
   color: var(--ink);
 }
-
-/* The primary action is the accent, filled - the only filled button on screen. The outline
-   button's own frame, radius and height are the system's; this theme only says what its primary
-   is filled with. */
-:root[data-appearance='tv'] .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-:root[data-appearance='tv'] .btn.primary:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
+/* The primary action is NOT restated here any more. This theme filled it with the accent - first
+   blue, then, after 21z.22, a mid grey that read as a disabled state next to the ghost beside it.
+   The base sheet's --primary tokens (ink inversion: light fill, dark label) are the product's
+   answer, and the settings foot, both Apply buttons and the trade ticket confirm wear them. */
 
 /* The pickers: the active row is marked by the accent, not by a grey bar. */
 :root[data-appearance='tv'] .symrow.on { border-left-color: var(--accent); }

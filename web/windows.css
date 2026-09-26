@@ -152,7 +152,10 @@
 .set-tab:hover { color: var(--ink-dim); }
 .set-tab.on {
   color: var(--ink);
-  border-bottom-color: var(--accent);
+  /* Ink, not the accent: the active tab is the instrument picker's grammar - the white line under
+     the word you are on. Accent grey under the ink box-shadow the tv theme adds painted the one
+     line twice, a grey hairline under a white one. */
+  border-bottom-color: var(--ink);
 }
 
 .set-split {
@@ -563,9 +566,11 @@
   padding: 9px 10px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-left: 2px solid var(--accent);
   border-radius: var(--r);
 }
+/* The 2px accent edge this box used to carry is gone: first blue, then - once the accent went
+   neutral - a grey bar on a box that already sits apart with its own hairline and ground. A
+   callout edge on a stated fact is decoration, and the facts do not need pointing at. */
 .set-source b { color: var(--ink); font-size: var(--t-md); }
 .set-source > span { color: var(--ink-faint); font-size: var(--t-sm); margin-left: 6px; }
 .set-source .set-info {
