@@ -4129,6 +4129,40 @@ glitched - "i just meant move them more to the right cause its blocking the last
 - STAMPS: __REL + app.js?v -> 20260926l (chart.html); app.js imports alert-dialog.js?v=
   20260926l. markers.js re-fetched via opt()'s ?v=${__REL}. md5 local==served==VPS for
   markers.js; served chart.html says 20260926l. Deploy fc5202f browser-only, no restart,
+
+# 21z.28 - marker lines span the FULL pane + the alert dialog de-cheaped (owner: the dashed
+line "isnt going from left to right fully its like half of it"; alerts "feel cheap")
+- THE HALF LINE: the 55% column start (20o) was the plate's home; once 21z.27 docked the
+  plates at the axis the column start read as a line cut in half - a bare end floating
+  mid-chart. The lines now start at the LEFT EDGE (markers.js: the 'same point' default is
+  x0 = 0, was columnX; dead COLUMN_AT/columnX removed). Live and future-pan both span the
+  pane; the 21i history PEEL is kept (left end slides right 1:1 with the sunk candle, zero
+  length at the frame); 'Where each period began' stays a pick away on the Markers page;
+  extendLeft per level still forces the edge. NOTE THE ROUND TRIP: full width was tried long
+  ago and sent back ("goes through my whole left side") - but that was when plates rode the
+  left end; with plates right-docked the objection's subject is gone.
+- _chk20x re-specified a THIRD time: live/future = full pane (min0 < 40, max1 >= W-2),
+  history = peel (40 < min0 < W-4), deep = retracted. CHK20X PASS; verify:markers/-mrktags/
+  -mrkseries/-labels/-dashes green. verify:dialogs fails 1/93 ("hub sheet: THREW
+  document.querySelector") - PRE-EXISTING harness flake, identical with the changes stashed.
+- ALERTS (the cheap tells, from a fresh _shot21z25-alerts.mjs run): (1) the channel
+  checkboxes were NATIVE browser chrome - now drawn in windows.css: appearance:none, 15px,
+  hairline var(--c-line) box, radius 3; checked = the ink inversion the primary button wears
+  (var(--ink) ground, var(--bg) tick via clip-path); hover/focus-visible states match the
+  field role. (2) the printed "Email, webhook and phone push... not built yet." line is the
+  Notifications label's tooltip now (row() gained a tip param; the old printed help param was
+  already dead). (3) dialog 420x470 -> 420x444. windows.css .al-help/.al-nobuilt rules
+  removed with their JS. List + pick menu left alone (measured fine).
+- GOTCHA x2: PowerShell git commit -m with INNER DOUBLE QUOTES gets split into pathspecs -
+  the commit silently failed and the deploy shipped the previous commit (build 488138a =
+  no-op); use -F a message file or quotes-free -m. Set-Content -Encoding utf8 adds a BOM that
+  lands in the commit message - amend with -m.
+- STAMPS: __REL + app.js?v -> 20260926m (chart.html); windows.css?v -> 20260926m BOTH pages;
+  app.js imports alert-dialog.js?v=20260926m. md5 local==served==VPS for markers.js,
+  alert-dialog.js, windows.css; served __REL 20260926m. Deploy f1529fa browser-only, no
+  restart, public 200. Prod verified: marker dashes x 0..1498 (was 855..1482), dialog
+  inventory h=444, drawn checkboxes on the shot, 0 page errors.
+
   public 200.
 
   200.
