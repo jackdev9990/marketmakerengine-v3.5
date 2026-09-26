@@ -817,8 +817,29 @@ const halfOf = (r, zone) => ({
 
 addEventListener('dragover', (e) => {
   if (![...e.dataTransfer.types].includes(TAB_MIME)) return;
+  /* THE STRIP WINS FIRST (21z.32). The strip band is the grid's top 28 pixels too, and the edge
+     split used to swallow every strip drop - which is the whole bug: a tab dragged anywhere near
+     the top always came out a half window. A point over a strip is a strip drop, full stop. */
+  let cell = cellAt(e.clientX, e.clientY);
+  if (!dragWhole && cell) {
+    const r = cell.getBoundingClientRect();
+    if (e.clientY - r.top <= dragStripH) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = cell.dataset.id === dragFrom ? 'copy' : 'move';
+      if (!dropHint) { dropHint = el('div', 'sh-drop'); document.body.appendChild(dropHint); }
+      const half = halfOf(r, 'strip');
+      Object.assign(dropHint.style, {
+        left: half.left + 'px', top: half.top + 'px',
+        width: half.width + 'px', height: half.height + 'px',
+      });
+      dropHint.classList.remove('edge');
+      dropHint.dataset.zone = 'strip';
+      dropHint.dataset.cell = cell.dataset.id;
+      return;
+    }
+  }
   const edge = edgeAt(e.clientX, e.clientY);
-  const cell = edge ? null : cellAt(e.clientX, e.clientY);
+  cell = edge ? null : cellAt(e.clientX, e.clientY);
   let zone = edge ? `edge:${edge}` : (cell && zoneAt(cell, e.clientX, e.clientY));
   /* A tab dropped into the middle of the panel it CAME FROM has nowhere to go, and the drop must
      be refused rather than accepted and ignored: an accepted drop tells the source its tab moved
