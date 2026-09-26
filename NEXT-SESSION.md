@@ -4161,6 +4161,28 @@ line "isnt going from left to right fully its like half of it"; alerts "feel che
   app.js imports alert-dialog.js?v=20260926m. md5 local==served==VPS for markers.js,
   alert-dialog.js, windows.css; served __REL 20260926m. Deploy f1529fa browser-only, no
   restart, public 200. Prod verified: marker dashes x 0..1498 (was 855..1482), dialog
+
+# 21z.29 - the toolbar flattened (owner: top, left and lower panels are "a bit ai looking...
+# maybe the details or icons... not simplified clean")
+- AUDIT FIRST (tools/_shot21z29-chrome.mjs, kept): top bar / left rail / bottom strip at 2x.
+  VERDICT: the rail and the bottom navbtns are already measured reference systems (rail.css
+  documents its own geometry; .navbtn is ink-dim transparent) - LEFT ALONE. The tell was the
+  TOP BAR's three filled pills: sym-group / tf-group / stepper each carried a var(--panel-2)
+  ground (the answer that replaced the older outlines), and three chips floating on the band
+  is its own kind of busy.
+- FIX (controls.css): the bar groups are TRANSPARENT at rest - text on the band like every
+  verb beside them; the pill returns under the pointer (hover -> panel-2) to name the cell.
+  The div rules carry the grouping. chart.html: the Tick cap lost its odd x suffix
+  ("Tick &times;" read as a close glyph). theme-tv needed nothing (its group rules set
+  heights/paddings, not grounds).
+- GATE FIX: verify:buttons failed 2/2 since the ?v= stamping (22d) - its regex demanded
+  literal href="/controls.css"; now tolerates a query. PASS.
+- STAMPS: controls.css?v -> 20260926n BOTH pages; __REL + app.js?v -> 20260926n (chart.html).
+  md5 local==served==VPS controls.css. Deploy 618954d browser-only, no restart, public 200.
+  After shot r21z29-top-after.png: one flat strip, no pills, 0 page errors.
+- NEXT CANDIDATES if he wants more: the mode trio (cluster/candles icons + the "123" glyph -
+  documented reference marks), pane headers (gear + name), statusbar density.
+
   inventory h=444, drawn checkboxes on the shot, 0 page errors.
 
   public 200.
