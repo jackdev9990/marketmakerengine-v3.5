@@ -122,7 +122,8 @@ for (const file of sheets) {
    and this one carries the face of every button in the product. */
 for (const doc of ['index.html', 'chart.html']) {
   const html = readFileSync(join(WEB, doc), 'utf8');
-  if (!/href="\/controls\.css"/.test(html)) fail(doc, 1, 'does not load controls.css - its buttons would fall back to the browser\'s own');
+  /* the href carries a ?v= stamp these days - the gate wants the SHEET loaded, query or not */
+  if (!/href="\/controls\.css(\?[^"]*)?"/.test(html)) fail(doc, 1, 'does not load controls.css - its buttons would fall back to the browser\'s own');
   const i = html.indexOf('/controls.css');
   const j = html.indexOf('/style.css');
   if (i >= 0 && j >= 0 && i < j) fail(doc, 1, 'loads controls.css before style.css - the system extends the base sheet, it does not precede it');

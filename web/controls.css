@@ -211,23 +211,25 @@ button.sb:hover,
  * frame is the quietest way to say "there is a control here" when there is room to be quiet.
  *
  * In a toolbar there is no room. Three outlined boxes in a row - instrument, period, tick - draw
- * six vertical hairlines across the densest 300 pixels in the window, and the eye reads six edges
- * before it reads three values. Every desktop terminal answers this the same way and it is the
- * opposite of the surface answer: the cell gets a GROUND one step off the band and no frame at
- * all. One edge each instead of two, and the value is what you see first.
+ * six vertical hairlines across the densest 300 pixels in the window. And the GROUND answer that
+ * replaced the outlines had its own failure by 21z.29: three filled pills in a row read as three
+ * chips floating on the band, which is its own kind of busy ("a bit ai looking... not simplified
+ * clean"). The flat answer is the flattest one: NO body at rest - the groups read as text on the
+ * band like every verb beside them, and the pill returns only under the pointer to name the cell
+ * you are in. The div rules carry the grouping.
  *
  * Scoped to the bands, deliberately. The same group in a dialog keeps its hairline, because there
  * it is being read. */
 .bar .sym-group,
 .bar .tf-group,
 .bar .stepper {
-  background: var(--panel-2);
+  background: transparent;
   border-color: transparent;
 }
 .bar .sym-group:hover,
 .bar .tf-group:hover,
 .bar .stepper:hover {
-  background: var(--panel-3);
+  background: var(--panel-2);
   border-color: transparent;
 }
 
