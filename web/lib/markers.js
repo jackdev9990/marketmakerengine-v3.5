@@ -23,6 +23,11 @@ import { withAlpha } from './tpo-render.js';
 /* The fallback pattern, for a config that predates the Line style control. */
 const DASH = [4, 4];
 
+/* How far across the plot the tag column stands when a line is not spanning the whole chart.
+ * Fifty-five per cent leaves the lines long enough to follow to the axis and short enough to
+ * keep the left half of the chart clear. */
+const COLUMN_AT = 0.55;
+
 /* HOW FAR A TAG MAY TRAVEL OFF ITS OWN LINE, in rows, before it is dropped instead.
  *
  * One. Two levels a few dollars apart is the common case and both names are worth having, so the
@@ -334,6 +339,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   /* One pattern for every period: six periods drawing six different dashes would read as six
      kinds of object rather than as one set of levels. Which pattern is the chart s to say. */
   const dash = (cfg.lineStyle && DASH_PATTERNS[cfg.lineStyle]) || DASH;
+  /* ONE COLUMN, and this is where it stands.
+   *
+   * Not a fact about any period - a place on the screen, which is the point: every tag lands on
+   * the same vertical whatever period it belongs to, and the lines stay short enough to read as
+   * furniture rather than as six rules drawn across the window. A share of the plot rather than a
+   * pixel count, so the look holds on a phone and on a wide monitor. */
+  const columnX = grid.snap((geom.plotW || geom.barsW) * COLUMN_AT);
   /* THE BARS' RIGHT EDGE (21k.13, 21y). lastX is the newest candle's canvas x and frameX is
      where the bars stop - the fold's own reference, loop-invariant, hoisted here. The 20x fold
      below keys the dash's tip on it; the 'Last candle' plate keys on the dash's tip (s.x0), so
@@ -414,32 +426,36 @@ export function drawMarkers(ctx, levels, geom, cfg) {
    * three floating pieces. Above and below now run the full width, and astride stops flush at the
    * box, which is the reference's own look. */
   for (const s of shown) {
-    /* WHERE A LEVEL'S LINE BEGINS. The owner has now seen all three answers, and changed his
-     * mind as the rest of the marker moved under it.
+    /* WHERE A LEVEL'S LINE BEGINS. Three answers, and the owner has now seen all three.
      *
-     * Where its period began is the truest and is not uniform: today starts at this morning's
-     * open and last month starts off the left of the window, so six periods draw six left edges.
+     * Where its period began is the truest and is not uniform: today starts at this morning s open
+     * and last month starts off the left of the window, so six periods draw six left edges and the
+     * tags step down the screen in a staircase - "the daily is one size and the previous day is
+     * further out to the left".
      *
-     * The whole chart was tried once and sent back - "a dash is a horizontal ray and it goes
-     * through my whole left side" - but that was when the name plate rode the line's LEFT end,
-     * so full width meant a label parked mid-chart on every level. 21z.27 docked the plates at
-     * the right edge beside the axis, and the old column start immediately read as a line cut
-     * in half - a bare end floating mid-chart with nothing on it ("isnt going from left to
-     * right fully its like half of it"). Full width ships again: nothing sits on the left for
-     * the line to cross but the price itself. 'Where each period began' stays one pick away on
-     * the Markers page, and a level's own extendLeft still forces the edge. */
+     * The whole chart is uniform and too much - "a dash is a horizontal ray and it goes through my
+     * whole left side". A level is furniture; it does not have to cross everything to be read.
+     *
+     * One column part of the way across is both: every line starts on the same vertical, and the
+     * left half of the chart stays clear. It is a place on the SCREEN rather than a fact about a
+     * period, which is the point - the tags line up whatever periods happen to be on. That is the
+     * shipped answer; the other two are one button away on the Markers page, and a period may
+     * still be given the whole width on its own. */
     s.x0 = s.P.extendLeft ? 0
       : (cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function'
         ? geom.startX(s.period)
-        : 0);
-    /* 20x: THE PEEL, KEPT. From the left edge the live line already spans the candle, so the
-     * future-pan tip-ride is moot there - but the HISTORY fold is not: the candle past the
-     * frame and the dash PEELS, its left end sliding right one pixel for every pixel the
-     * candle has sunk, arriving at zero length exactly as the candle's frame takes it - the
-     * smooth 21i fold he named, "the deextend effect... its not smooth" was the thing that
-     * replaced this once. geom.lastX is the newest candle's x, supplied by app.js (negative
-     * overshoot = future, positive = history), continuous at both ends so nothing jumps under
-     * the hand. */
+        : columnX);
+    /* 20x: THE TIP LEAVES THE COLUMN WHEN THE CANDLE DOES. The 20o column is the dash's HOME -
+     * pinned live it spans column -> axis, visible, name plate clear of the axis's own price
+     * chips. But the owner lived with the candle-anchored dash for a year and wants it back:
+     * pan into the FUTURE and the newest candle slides left of the column - the dash's left tip
+     * rides it, the line stretching from the candle to the axis the further he goes (his
+     * "deextend and extend", the plates riding the tip the whole way, never detached). Pan into
+     * HISTORY and the candle is past the frame - the dash folds flat at the frame, name and
+     * price landing together there, exactly as the pre-20o behaviour folded. Back at live it
+     * reopens to the column. geom.lastX is the newest candle's x, supplied by app.js (negative
+     * overshoot = future, positive = history), and the fold/blend below is continuous at both
+     * ends, so nothing jumps under the hand. */
     const plotRight = geom.plotW || geom.barsW;
     if (Number.isFinite(geom.lastX)) {
       /* THE FOLD KEYS ON THE BARS' RIGHT EDGE - where candles actually stop - not on the axis.
