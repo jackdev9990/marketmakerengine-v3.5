@@ -103,7 +103,9 @@ export function openAlertDialog(api) {
   const body = el('div', 'al-root');
 
   /* ---- condition: comparison and value, one row ---- */
-  const hint = el('div', 'al-help', CONDITIONS.find((c) => c.id === draft.mode).note);
+  /* The comparison's one-line description rides the pick as a tooltip, not as a printed row -
+     a form that explains every field in grey 10px prose is a form someone is reading instead of
+     using. The distance hint stays visible: it is live data, not documentation. */
   const dist = el('div', 'al-dist');
 
   /* A TEXT field with a decimal inputmode, not `type=number`.
@@ -122,13 +124,15 @@ export function openAlertDialog(api) {
 
   const condPick = picker(CONDITIONS, draft.mode, (v) => {
     draft.mode = v;
-    hint.textContent = CONDITIONS.find((c) => c.id === v).note;
+    condPick.title = CONDITIONS.find((c) => c.id === v).note;
     syncMessage();
   });
+  condPick.title = CONDITIONS.find((c) => c.id === draft.mode).note;
 
   const cond = el('div', 'al-cond');
   cond.append(condPick, price);
-  body.appendChild(row('Condition', cond));
+  const condCell = el('div', 'al-cell');
+  condCell.appendChild(cond);
 
 
   /* How far the level sits from where the market is, in the axis's own numbers - the reading that
@@ -156,8 +160,8 @@ export function openAlertDialog(api) {
     syncMessage();
     syncDist();
   });
-  body.appendChild(row('', hint));
-  body.appendChild(row('', dist));
+  condCell.appendChild(dist);
+  body.appendChild(row('Condition', condCell));
   syncDist();
 
   body.appendChild(el('div', 'al-sep'));
@@ -172,9 +176,9 @@ export function openAlertDialog(api) {
      the date field beside it. */
   const expWrap = el('div', 'al-cell');
   const customWrap = el('div', 'al-custom');
-  const expHelp = el('div', 'al-help');
+  /* what happens at the end rides the pick as a tooltip, like every other one-liner here */
   const paintExpHelp = () => {
-    expHelp.textContent =
+    expPick.title =
       draft.expiresAt == null ? 'Stays armed until deleted' : 'Dropped once it expires';
   };
   const expPick = picker(
@@ -204,7 +208,7 @@ export function openAlertDialog(api) {
     if (Number.isFinite(t)) draft.expiresAt = t;
   });
   customWrap.appendChild(custom);
-  expWrap.append(expPick, customWrap, expHelp);
+  expWrap.append(expPick, customWrap);
   paintExpHelp();
   body.appendChild(row('Expiration', expWrap));
 
@@ -212,12 +216,9 @@ export function openAlertDialog(api) {
 
 
   /* ---- message ---- */
-  const name = el('input', 'al-input');
-  name.placeholder = 'Optional';
-  name.value = draft.name;
-  name.addEventListener('input', () => { draft.name = name.value; });
-  body.appendChild(row('Alert name', name));
-
+  /* The separate "Alert name" field is gone. The message already writes itself from the alert
+     and the list shows the note first, so two fields for one sentence was bulk nobody needed.
+     An old alert's stored name rides along untouched - draft.name is never cleared here. */
   const msg = el('textarea', 'al-input al-msg');
   msg.rows = 2;
   /* An edited alert that already carries a note must SEE it: syncMessage early-returns for a
@@ -241,12 +242,13 @@ export function openAlertDialog(api) {
   /* ---- notification channels ---- */
   const chan = (label, help, checked, onChange) => {
     const wrap = el('label', 'al-chan');
+    wrap.title = help;
     const box = el('input');
     box.type = 'checkbox';
+    box.className = 'fld-input';
     box.checked = !!checked;
     box.addEventListener('change', () => onChange && onChange(box.checked));
     wrap.append(box, el('span', 'al-chan-label', label));
-    wrap.appendChild(el('div', 'al-help', help));
     return wrap;
   };
 
@@ -300,8 +302,8 @@ export function openAlertDialog(api) {
     title: (cur ? 'Edit alert on ' : 'Create alert on ') + api.symbol,
     body,
     foot,
-    w: 440,
-    h: 585,
+    w: 420,
+    h: 470,
   });
   requestAnimationFrame(() => softFocus(price));
 }

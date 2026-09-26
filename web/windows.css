@@ -1698,7 +1698,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    destructive verb alone at the far left of the foot where it cannot be hit by someone reaching
    for Save. */
 
-.al-root { padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; }
+.al-root { padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
 /* Labels align to the TOP of their cell, not its middle. Notifications is five stacked channels,
    and a label centred against that block sits beside the third one, pointing at the wrong row. */
 .al-row { display: grid; grid-template-columns: 104px 1fr; align-items: start; gap: 12px; }
@@ -1709,7 +1709,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .al-help { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-ui); }
 /* wraps the disabled add-condition button so its 'not built' tooltip stays raisable */
 .al-addwrap { display: inline-block; }
-.al-sep { height: 1px; background: var(--line); margin: 5px 0; }
+.al-sep { height: 1px; background: var(--line); margin: 4px 0; }
 
 /* Box, corner, ground and focus: the field role. Thirty was a fourth height in a product with
    three, and it set the label's line-height beside it, so both moved to the default rung. */
@@ -1743,6 +1743,9 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .al-custom-date { font-variant-numeric: tabular-nums; }
 
 .al-chans { display: flex; flex-direction: column; gap: 9px; }
+/* The channel checkboxes are the field role's own box (input.fld-input), not the browser's
+   accent-tinted native control: a native checkbox was the one OS surface in a dialog whose
+   buttons, fields and colours are all the product's own. */
 .al-chan {
   display: grid;
   grid-template-columns: 16px 1fr;
@@ -1750,9 +1753,6 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   align-items: center;
   cursor: pointer;
 }
-/* The OS checkbox wears the ink scale, not its default blue: a browser accent inside this dialog
-   is the same off-note the OS <select> was. */
-.al-chan input[type='checkbox'] { accent-color: var(--ink-dim); }
 .al-chan .al-help { grid-column: 2; }
 .al-chan-label { color: var(--ink); font-size: var(--t-md); }
 /* Channels that cannot work say why once, in one line, rather than as checkboxes that do nothing. */
