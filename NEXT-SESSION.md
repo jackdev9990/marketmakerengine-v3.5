@@ -4478,3 +4478,30 @@ move with me".
   pages -> ?v=20260926h (index.html windows.css too); __REL + app.js?v= 20260926g -> 20260926h.
 - GOTCHA re-hit: bash.exe resolves to the WSL stub on this box - Start-Process needs the explicit
   Git bash path ('C:\Program Files\Git\bin\bash.exe') for _deploy21z6.sh.
+
+# 21z.24 - the two bottom strips (owner: the bottom panel/strip on the software and the website feels cheap)
+- SURFACES: the software IS app.liquiditycharts.xyz (Setup.cs embeds it) - its bottom strip is the
+  shell statusbar (web/index.html footer.statusbar). The website bottom is deploy/site/index.html
+  footer. Diagnosed with tools/_shot21z24-bottoms.mjs (kept): computed inventory + alignment
+  measurement + shots.
+- STATUSBAR TELLS: all content died at x~906 of 1680 (spacer sat AFTER feedback+build, so the
+  right 733px was empty ground - a bar whose right end is simply empty is the cheapest tell a
+  chrome has); Send feedback + the raw build id sat mid-bar among the readouts; .sb.dim was
+  #39424e, an off-palette blue-slate (and at that darkness a feed message printed into sbSource
+  was effectively invisible).
+- FIX: index.html - spacer moved BEFORE the feedback/build cluster so the bar answers left
+  (facts+controls) and right (meta verbs anchored at the corner); style.css - .sb.dim #39424e ->
+  var(--ink-faint) with the why-comment. Readouts/toggles/clock untouched (their grammar is
+  already the house one: quiet text, hover lift, underline-on for toggles).
+- SITE FOOTER TELLS: three left-stacked lines (logo, nav, legal) under a rule the last FAQ row
+  had already drawn - double hairline + a column dying two-thirds across. FIX: footer recomposed
+  as .frow (brand left, links right, flex-wrap) + .flegal below in faint ink; #faq
+  details:last-of-type border-bottom:0 kills the double rule; mobile stacks the row. manual.html
+  footer left alone (one legal line, already composed).
+- VERIFIED: prod after-shots r21z24-{sb,site}-after.png - feedback+build anchored right (x~1618
+  of 1680), footer 169->145px brand-left/links-right single-rule; 0 page errors; app 200;
+  site frow live. Deploy 8110636 browser-only + scp deploy/site/index.html ->
+  /opt/liquiditycharts/site/ (site ships OUTSIDE deploy.sh - nginx root confirmed there).
+- STAMPS: style.css changed -> chart.html style.css?v=20260919q -> 20260926i + __REL/app.js
+  20260926h -> 20260926i; index.html style.css was UNVERSIONED -> ?v=20260926i (shell page had
+  the stale-CSS hole). windows/theme-tv stay 20260926h.
