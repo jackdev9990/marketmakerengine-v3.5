@@ -68,7 +68,7 @@ import { withAlpha } from './lib/tpo-render.js';
 import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js';
 import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907ar';
 import { openThemePanel } from './lib/theme-panel.js';
-import { openAlertDialog } from './lib/alert-dialog.js?v=20260926l';
+import { openAlertDialog } from './lib/alert-dialog.js?v=20260926m';
 import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, INDICATORS, RAIL, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {

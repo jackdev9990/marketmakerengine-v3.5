@@ -671,7 +671,7 @@ function markerGroups() {
         /* WHERE EVERY LINE STARTS, in one place. See the note on extendLeft. */
         lineStart: pick('Where the lines start', 'The same point on every line',
           ['The same point on every line', 'Where each period began'],
-          'The same point keeps the tags in one column, which is how a set of levels is read. Where each period began is truer to what a level IS and steps the tags down the screen, because today started this morning and last month did not.'),
+          'Every line runs the full width of the pane, left edge to axis, with the plates docked at the axis. Where each period began starts each line at its own period instead - truer to what a level is, and the left edges step down the screen.'),
         rendering: pick('Marker rendering', 'Above Chart', MARKER_RENDERING),
         /* THE DEFAULT EVERY LEVEL FOLLOWS until it is told otherwise. Fifty-four labels and
            fifty-four prices is the right amount of control and the wrong amount of work: almost

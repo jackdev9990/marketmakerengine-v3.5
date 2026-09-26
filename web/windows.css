@@ -1706,7 +1706,6 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 /* A label whose control is a checkbox list has no field beside it to line up with. */
 .al-row:has(.al-chans) .al-label { line-height: var(--lh-text); padding-top: 2px; }
 .al-cell { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.al-help { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-ui); }
 /* wraps the disabled add-condition button so its 'not built' tooltip stays raisable */
 .al-addwrap { display: inline-block; }
 .al-sep { height: 1px; background: var(--line); margin: 4px 0; }
@@ -1743,9 +1742,11 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 .al-custom-date { font-variant-numeric: tabular-nums; }
 
 .al-chans { display: flex; flex-direction: column; gap: 9px; }
-/* The channel checkboxes are the field role's own box (input.fld-input), not the browser's
-   accent-tinted native control: a native checkbox was the one OS surface in a dialog whose
-   buttons, fields and colours are all the product's own. */
+/* THE CHANNEL BOXES ARE DRAWN, NOT NATIVE (21z.28). 21z.25 gave them the field's hairline and
+   called it done, but a native checkbox still renders its own box and tick at the browser's
+   sizes - the one OS surface left in a dialog whose buttons, fields and colours are all the
+   product's own. Drawn here: the field hairline unchecked; checked is the ink inversion the
+   primary button wears - white ground, dark tick. */
 .al-chan {
   display: grid;
   grid-template-columns: 16px 1fr;
@@ -1753,10 +1754,37 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   align-items: center;
   cursor: pointer;
 }
-.al-chan .al-help { grid-column: 2; }
+.al-chan input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  justify-self: center;
+  border: 1px solid var(--c-line);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: background var(--t-tap) var(--ease), border-color var(--t-tap) var(--ease);
+}
+.al-chan input[type='checkbox']:hover { border-color: var(--c-line-hover); }
+.al-chan input[type='checkbox']:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 11%, transparent);
+}
+.al-chan input[type='checkbox']:checked { background: var(--ink); border-color: var(--ink); }
+.al-chan input[type='checkbox']:checked::before {
+  content: '';
+  width: 55%;
+  height: 55%;
+  background: var(--bg);
+  clip-path: polygon(14% 44%, 0 65%, 40% 100%, 100% 16%, 80% 0%, 38% 62%);
+}
 .al-chan-label { color: var(--ink); font-size: var(--t-md); }
-/* Channels that cannot work say why once, in one line, rather than as checkboxes that do nothing. */
-.al-nobuilt { color: var(--ink-faint); font-size: var(--t-xs); line-height: var(--lh-ui); padding-top: 2px; }
 
 .al-foot { display: flex; align-items: center; gap: 8px; width: 100%; }
 .al-spacer { flex: 1 1 auto; }

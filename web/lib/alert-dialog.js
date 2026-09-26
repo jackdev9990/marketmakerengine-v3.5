@@ -58,13 +58,16 @@ function expiryPreset(expiresAt) {
   return 'custom';
 }
 
-/** A labelled row: label column on the left, control on the right. */
-function row(label, control, help) {
+/** A labelled row: label column on the left, control on the right. The label carries a tooltip
+ *  rather than a printed help line - a form that explains every field in grey 10px prose is a
+ *  form someone is reading instead of using (21z.25; 21z.28 moved the last printed line here). */
+function row(label, control, tip) {
   const r = el('div', 'al-row');
-  r.appendChild(el('div', 'al-label', label));
+  const lab = el('div', 'al-label', label);
+  if (tip) lab.title = tip;
+  r.appendChild(lab);
   const cell = el('div', 'al-cell');
   cell.appendChild(control);
-  if (help) cell.appendChild(el('div', 'al-help', help));
   r.appendChild(cell);
   return r;
 }
@@ -257,11 +260,10 @@ export function openAlertDialog(api) {
     draft.browser, (v) => { draft.browser = v; }));
   chans.appendChild(chan('Play sound', 'An audio cue when it triggers',
     draft.sound, (v) => { draft.sound = v; }));
-  /* One line for what is not built, where three dead checkboxes used to promise email, webhooks
-     and phone push that this tab can never deliver. */
-  chans.appendChild(el('div', 'al-nobuilt',
+  /* The channels that need an account and a server say so once - on the row's label as a
+     tooltip, not as a third line of printed prose at the foot of the form. */
+  body.appendChild(row('Notifications', chans,
     'Email, webhook and phone push need an account on a server \u2014 not built yet.'));
-  body.appendChild(row('Notifications', chans));
 
 
   /* ---- foot: delete on the left when editing, as theirs is ---- */
@@ -303,7 +305,7 @@ export function openAlertDialog(api) {
     body,
     foot,
     w: 420,
-    h: 470,
+    h: 444,
   });
   requestAnimationFrame(() => softFocus(price));
 }
