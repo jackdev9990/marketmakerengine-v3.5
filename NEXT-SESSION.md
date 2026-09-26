@@ -4505,3 +4505,27 @@ move with me".
 - STAMPS: style.css changed -> chart.html style.css?v=20260919q -> 20260926i + __REL/app.js
   20260926h -> 20260926i; index.html style.css was UNVERSIONED -> ?v=20260926i (shell page had
   the stale-CSS hole). windows/theme-tv stay 20260926h.
+
+# 21z.25 - the alerts de-bulked (owner: alerts feel cheap/bulky/AI-made, their menus poop)
+- AUDIT: tools/_shot21z25-alerts.mjs (kept) drives the live UI through every surface - list
+  (empty/rows/hover), create dialog, pick menu open, edit dialog - and prints a computed
+  inventory. Seeding GOTCHAS: the store key is orderflow.alerts.<VENUE>:<SYMBOL> (app.js
+  loadFor) - do NOT guess it from #symBtn text; seed through the app's own module instance
+  instead (fetch /app.js, regex its alerts.js?v= version, import THAT URL = same instance,
+  A.add x2 then flip items()[1].firedAt/armed). LOCALCSS now routes /lib/ + /app.js from the
+  working copy too (by PATH so versioned URLs resolve) - MUST set the right MIME per extension:
+  JS served as text/css is refused and chart-ready never fires.
+- VERDICT: the LIST is fine (quiet rows, fired chip, corner verbs). The DIALOG was the bulk:
+  440x585 with a printed grey help line under nearly every row (condition note + dist, expiry
+  fate, per-channel captions), TWO fields for one sentence (Alert name + self-writing Message),
+  native accent-tinted checkboxes (the one OS surface in a dialog that is otherwise all ours).
+- FIX (alert-dialog.js): condition note + expiry fate + channel captions -> title tooltips;
+  dist folded into the condition cell; Alert name row DELETED (draft.name preserved for old
+  records; the list shows note first); channel boxes take input.fld-input; window 440x585 ->
+  420x470. windows.css: .al-root 14/16+9 -> 12/14+7, .al-sep 5 -> 4, accent-color rule gone.
+- PICK MENU measured fine (31px rows, shared ctxmenu) - left alone; the poop was the prose.
+- VERIFIED: before/after shots r21z25-*.png (dialog 585 -> 470, prose gone, product ticks);
+  node --check alert-dialog + app.js; 0 page errors; deploy ea35eb7 browser-only; served
+  alert-dialog.js?v=20260926j carries the change; public 200.
+- STAMPS: app.js imports alert-dialog.js?v=20260926j (was 20260905a); app.js?v + __REL ->
+  20260926j; windows.css?v -> 20260926j (both pages).
