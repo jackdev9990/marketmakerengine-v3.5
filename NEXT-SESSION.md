@@ -4080,6 +4080,35 @@ header explains why --omit=dev bricks the box). Stale tabs self-announce: /api/v
 - ONE pick control (makePick) - zero native <select>; then ZERO native prompt/confirm/alert:
   web/lib/ask.js (askText/askConfirm/notice) + inline tab rename (dblclick or menu). The
   indicator Template prompt-flow shared templates.js's localStorage KEY with a different shape
+
+# 21z.26 - automarker dashes stop short of the newest candle (owner: they are "covering the last candle")
+- OWNER: the automarkers sit "a bit too far to the left... make the dashed lines shorter so
+  its not right in or covering the last candle". A marker dash ran tip -> plotRight, so at
+  live it CROSSED the newest candle and trailed past it into the axis margin (r21z21-full.png:
+  the pdVAL dots ran over the candle to the axis chip).
+- FIX (web/lib/markers.js, one block after `s.x1 = plotRight`): the right end pulls back to
+  `geom.lastX - 12` WHENEVER the candle would actually be crossed (`stop >= s.x0`). The guard
+  keeps the 20x states honest: future pan (tip rides the candle, stop < tip) keeps its stretch
+  to the axis; history peel releases within a gutter's width (stop > plotRight) so the dash
+  still docks flat at the frame; both joins continuous - at overshoot zero the end sits at
+  lastX-12, exactly where live leaves it. PLATES untouched: they ride the tip (the line's LEFT
+  end, 21z.3), which never moved.
+- HARNESS SPEC CHANGE: _chk20x's live expectation was the OLD contract (dash reaches the
+  frame) - updated to `|max1 - (W-12)| <= 2`; future/history/deep assertions unchanged and
+  still green. CHK20X PASS + verify:markers/-mrktags/-dashes/-mrkseries all green.
+- VERIFIED on prod: tools/_shot21z26-gap.mjs (kept) hooks the canvas prototype (setLineDash/
+  moveTo/lineTo) and dumps long horizontal dashed runs by pattern + full-pane screenshot.
+  AFTER (r21z26-gap-after.png): dVAH/dPOC lines stop at the candle's left edge (~12px gap);
+  plates still at the column (0.55 * plot); grid lines [1,2] legitimately still full-width.
+  GOTCHA: the run dump aggregates across frames - the chart auto-fits after boot, so early
+  frames carry stale geometry (x1 from the pre-fit pan); judge the SCREENSHOT, or clear
+  window.__runs before sampling one frame.
+- STAMPS: __REL + app.js?v -> 20260926k (chart.html); app.js imports alert-dialog.js?v=
+  20260926k. markers.js has no stamp of its own - it loads through app.js opt() =
+  `?v=${__REL}`, so the __REL bump re-fetches it. md5 local==served==VPS for markers.js +
+  app.js; served chart.html says 20260926k. Deploy f4619bd browser-only, no restart, public
+  200.
+
   (mutual data corruption) - deleted, button now opens the real Templates window + Defaults.
 - Drag-out tabs -> shell grid splits; 2x2 preset; panel File menu carries layout verbs.
 - Alerts drag TV-style, bell tag at axis; live colour preview w/ cancel-revert; measure/brush/
