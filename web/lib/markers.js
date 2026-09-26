@@ -482,6 +482,19 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       }
     }
     s.x1 = plotRight;
+    /* 21z.26: AND IT STOPS SHORT OF THE NEWEST CANDLE (owner: the automarkers are "sitting a
+       bit too far to the left... covering the last candle"). The dash ran tip -> plot edge, so
+       at live it crossed the last candle and trailed into the margin past it. The right end
+       pulls back to a 12px stand-off from the candle's x - but ONLY where the candle would
+       actually be crossed: in the future pan the tip rides the candle (stop < tip) and the
+       stretch to the axis is left alone (20x), and in the peel the candle is behind the frame
+       so the cap releases within a gutter's width and the dash still docks flat. Continuous at
+       both joins - at overshoot zero the end sits at lastX-12, exactly where live left it. The
+       plates are untouched: they ride the tip (the line's LEFT end), which never moved. */
+    if (Number.isFinite(geom.lastX)) {
+      const stop = geom.lastX - 12;
+      if (stop >= s.x0) s.x1 = Math.min(s.x1, stop);
+    }
   }
 
   /* ------------------------------------------------------------------ layout

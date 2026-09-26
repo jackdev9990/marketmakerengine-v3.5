@@ -1,7 +1,8 @@
 /* _chk20x: the automarker dash follows the candle (20x), with the 21i SMOOTH PEEL in history:
  * the dash's left end slides right 1:1 with the candle's sunken depth (plates riding it, full
  * ink - no fade), reaching zero length exactly as its end touches the frame.
- *   live     (lastX = plotW)   -> dash starts at its column (0.55 * plotW), visible
+ *   live     (lastX = plotW)   -> dash starts at its column (0.55 * plotW), stops a 12px
+ *                               stand-off short of the newest candle (21z.26)
  *   future   (lastX < column)  -> dash's left tip rides the candle
  *   history  (lastX > plotW)   -> dash peeling: shorter than live, still reaching the frame
  *   deep     (candle far past) -> dash fully retracted at the frame
@@ -76,7 +77,9 @@ console.log('live   :', JSON.stringify(live));
 console.log('future :', JSON.stringify(future));
 console.log('history:', JSON.stringify(hist));
 console.log('deep   :', JSON.stringify(deep));
-const okLive = live.count > 0 && live.min0 > 640 && live.min0 < 800 && live.max1 >= W - 2;
+/* 21z.26: the live dash no longer reaches the frame - it stops a 12px stand-off short of the
+ * newest candle (snap may cost a pixel), and the future/history states are untouched. */
+const okLive = live.count > 0 && live.min0 > 640 && live.min0 < 800 && Math.abs(live.max1 - (W - 12)) <= 2;
 /* the tip carries a name plate, so the first visible dash segment starts one plate past the tip */
 const okFuture = future.count > 0 && future.min0 <= W * 0.3 + 100 && future.min0 < live.min0 - 100 && future.max1 >= W - 2;
 /* peeling: the dash is shorter than at live (its left end slid right with the sunken candle)
