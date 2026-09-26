@@ -755,7 +755,9 @@ function tabDragOut(i, e) {
     src: tabSrc(t),
   }));
   e.dataTransfer.effectAllowed = 'copyMove';
-  toShell({ t: 'tab-drag' });
+  /* The shell needs the strip's measured height: the strip is a drop target now (21z.32), and
+     its band has to match what the panel is actually drawing. */
+  toShell({ t: 'tab-drag', stripH: document.getElementById('tabs')?.offsetHeight ?? 28 });
 }
 /* THE SOURCE GIVES THE TAB UP ITSELF, on dragend, rather than waiting to be told.
  *
@@ -9694,6 +9696,33 @@ addEventListener('message', (e) => {
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
      here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
   if (m.t === 'tab-taken' && Number.isInteger(m.index)) { releaseDraggedTab(m.index); return; }
+  /* 21z.32: THE TAB DROPPED BACK ON ITS OWN STRIP goes home at the slot under the pointer. The
+     shell accepted that drop as 'copy' precisely so the dragend never released it - the tab is
+     still here, so this only ever REORDERS, by the same index rules as onReorder: the active
+     index follows the moved tab when it is the one running, and shifts a slot otherwise. */
+  if (m.t === 'tab-return' && Number.isInteger(m.index) && TABS.tabs[m.index]) {
+    const btns = [...document.querySelectorAll('#tabs .tab:not(.tab-add)')];
+    let slot = btns.length;
+    const x = Number(m.x);
+    if (Number.isFinite(x)) {
+      for (let b = 0; b < btns.length; b++) {
+        const r = btns[b].getBoundingClientRect();
+        if (x < r.left + r.width / 2) { slot = b; break; }
+      }
+    }
+    const from = m.index;
+    const [moved] = TABS.tabs.splice(from, 1);
+    if (slot > from) slot -= 1;
+    TABS.tabs.splice(slot, 0, moved);
+    if (TABS.active === from) TABS.active = slot;
+    else {
+      if (from < TABS.active) TABS.active -= 1;
+      if (slot <= TABS.active) TABS.active += 1;
+    }
+    saveTabs(TABS, PANEL);
+    paintTabs();
+    return;
+  }
   /* A TAB DROPPED INTO THIS PANEL rather than beside it. Dropping on an edge splits the grid;
      dropping in the MIDDLE hands the tab over, which is the only way two panels ever become one
      again - without it a split was a one-way door and the way back was to close things. The tab

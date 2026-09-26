@@ -741,10 +741,14 @@ function clearDrop() {
    cell is a target at all: a tab can be handed to a panel, a panel cannot. */
 let dragWhole = false;
 let dragFrom = null;
+/* The carried tab's own strip height, reported at dragstart (21z.32): the strip is a drop
+   target now, and its band has to be the strip's measured height, not a guess. */
+let dragStripH = 28;
 addEventListener('message', (e) => {
   if (e.data?.t === 'tab-drag') {
     dragWhole = !!e.data.whole;
     dragFrom = e.data.panel ?? null;
+    dragStripH = Math.max(20, Math.min(64, Number(e.data.stripH) || 28));
     grid().classList.add('tabdrag');
   } else if (e.data?.t === 'tab-drag-end') {
     dragWhole = false;
@@ -779,6 +783,11 @@ function zoneAt(cell, x, y) {
   const r = cell.getBoundingClientRect();
   const fx = (x - r.left) / r.width;
   const fy = (y - r.top) / r.height;
+  /* THE STRIP IS A TARGET (21z.32, owner: dragging a tab "only can make a half window with it
+     ... doesnt go back into its place"). The panel's own tab bar - its top band, at the height
+     the panel reported - takes a tab back: same panel puts it away, another panel's strip moves
+     it there. A whole-panel drag keeps the old top split. */
+  if (!dragWhole && y - r.top <= dragStripH) return 'strip';
   if (fx < 0.25) return 'left';
   if (fx > 0.75) return 'right';
   if (fy < 0.3) return 'top';
@@ -803,6 +812,7 @@ const halfOf = (r, zone) => ({
   top:    { left: r.left, top: r.top, width: r.width, height: r.height / 2 },
   bottom: { left: r.left, top: r.top + r.height / 2, width: r.width, height: r.height / 2 },
   center: { left: r.left, top: r.top, width: r.width, height: r.height },
+  strip:  { left: r.left, top: r.top, width: r.width, height: dragStripH },
 }[zone]);
 
 addEventListener('dragover', (e) => {
@@ -816,7 +826,10 @@ addEventListener('dragover', (e) => {
   if (zone === 'center' && cell && cell.dataset.id === dragFrom) zone = null;
   if (!zone) { if (dropHint) { dropHint.remove(); dropHint = null; } return; }
   e.preventDefault(); // this IS a drop target
-  e.dataTransfer.dropEffect = 'move';
+  /* Dropping a tab on its OWN strip is a put-back, not a move-out (21z.32): 'copy' tells the
+     source panel's dragend to keep the tab - it releases only on 'move' - so the tab is still
+     here when the panel answers the strip drop. No cross-document ordering to race. */
+  e.dataTransfer.dropEffect = zone === 'strip' && cell.dataset.id === dragFrom ? 'copy' : 'move';
   const r = (edge ? grid() : cell).getBoundingClientRect();
   if (!dropHint) { dropHint = el('div', 'sh-drop'); document.body.appendChild(dropHint); }
   const half = halfOf(r, edge || zone);
@@ -842,6 +855,26 @@ addEventListener('drop', (e) => {
   let m;
   try { m = JSON.parse(raw); } catch { return; }
   if (!m || !m.src) return;
+  /* THE STRIP (21z.32): the tab went home. Its OWN strip puts it away at the slot under the
+     pointer - the panel reorders, nothing else changes. Another panel's strip is the centre
+     handoff aimed at the strip: the tab moves there and lands in that strip. */
+  if (zone === 'strip') {
+    const win = frames.get(target)?.contentWindow;
+    if (!win) return;
+    if (target === m.panel) {
+      const cellEl = cellAt(e.clientX, e.clientY);
+      win.postMessage({ t: 'tab-return', index: m.index, x: e.clientX - (cellEl ? cellEl.getBoundingClientRect().left : 0) }, '*');
+      setFocus(target);
+    } else {
+      win.postMessage({ t: 'take-tab', src: m.src }, '*');
+      setFocus(target);
+      if (m.panel != null) {
+        if (m.single) removePane(m.panel);
+        else frames.get(m.panel)?.contentWindow?.postMessage({ t: 'tab-taken', index: m.index }, '*');
+      }
+    }
+    return;
+  }
   /* WHEN THE DRAG IS THE PANEL, IT MOVES rather than being reopened: the pane node is carried
      across the tree and its frame is left alone. That is a tab which was its panel's only one
      (`single`), the strip's own background (`whole`), or a bare view dragged by its header. It
