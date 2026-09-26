@@ -4185,6 +4185,45 @@ line "isnt going from left to right fully its like half of it"; alerts "feel che
 
   inventory h=444, drawn checkboxes on the shot, 0 page errors.
 
+
+# 21z.31 - the picked answer: the tip plate steps 18px along its dashed line
+- Owner PICKED from concrete options (after 21z.26/27/28 all missed): "a small step right of
+  where it was", lines unchanged (mid-chart to axis). markers.js: PLATE_STEP_X = 18 (module
+  const); the tip plate's left edge = dash tip + the step, so the plate rides ON its line -
+  the dash runs in under it and out the other side; claimed() rightRef matches
+  (min(x1In, x0In + 18)). Lines NOT touched (the 21z.30 revert stands).
+- RESTORE GOTCHA: the first "revert" checked out 488138a - which is the 21z.27 NOTES commit,
+  i.e. AFTER the axis-docking code. Always restore from the commit that PRECEDES the change
+  (ea35eb7 here), then grep the anchor lines (tipX:/rightRef =) to prove the era.
+- Gates: CHK20X PASS, markers/mrktags/mrkseries/labels green. Stamps 20260926p. Deploy
+  cda0123; prod shot r21z29-full-after31.png (plates a step along their lines, 0 errors);
+  md5 local==served==VPS.
+
+# 21z.32 - a dragged tab can be dropped back on any tab strip (owner: dragging "only can make
+# a half window with it... doesnt go back into its place")
+- ROOT CAUSE, two layers: (1) the strip is INSIDE the panel iframe, and during a drag the
+  frames give the pointer to the shell (.tabdrag) - so no drop could ever land on a strip; the
+  shell only offered cell edges/centres = splits. (2) WORSE: the strip band IS the grid's top
+  28px, and edgeAt() won every contest there - the top-edge SPLIT swallowed every near-top
+  drop. That is the "only half window" he kept getting.
+- FIX (shell.js): the strip band wins FIRST in dragover - a point within the panel-reported
+  strip height of a cell's top is a 'strip' zone (whole-panel drags keep the old top split).
+  Hint draws the band. Drop: OWN strip -> postMessage tab-return {index, x}; ANOTHER panel's
+  strip -> the existing take-tab handoff aimed at that strip (move, or removePane for single).
+  The own-strip dropEffect is 'copy' so the source panel's dragend (release only on 'move')
+  keeps the tab - no cross-document ordering race; the panel-side handler then only REORDERS.
+- FIX (app.js): tabDragOut reports the strip's measured offsetHeight; 'tab-return' splices the
+  tab to the slot under the pointer by the onReorder index rules (active follows the moved tab
+  when it is running, shifts otherwise). Probe: tools/_shot21z32-tabs.mjs (kept) synthesizes
+  the panel dragstart + the shell dragover/drop and reads the strip order - PASS
+  (before [A] +added B, drag A to the strip's right end -> [B, A], count kept, 0 errors).
+- GOTCHAS: index.html at liquiditycharts.xyz/ is the LANDING - the shell lives at
+  app.liquiditycharts.xyz/ (probe URL). Cross-origin iframes: never touch contentDocument
+  from the page context - use Playwright's frame handles. STAMPS: __REL + app.js?v ->
+  20260926q (chart.html); shell.js?v -> 20260926q (index.html - it WAS stamped, stale at d).
+  md5 local==served==VPS shell.js + app.js. Deploys cda0123 (21z.31) + d293ddb + a2b3351
+  (21z.32 + the edge-swallow fix), no restarts, public 200.
+
   public 200.
 
   200.
