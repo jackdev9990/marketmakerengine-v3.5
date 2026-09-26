@@ -875,7 +875,10 @@ input[type="number"] {
 .sb-toggle { color: var(--ink-faint); border-bottom: 1px solid transparent; padding-bottom: 1px; }
 .sb-toggle:hover { color: var(--ink-dim); }
 .sb-toggle.on { color: var(--ink); border-bottom-color: var(--line-2); }
-.sb.dim { color: #39424e; }
+/* #39424e was a blue-slate from the old palette: on the neutral ground it was the one colour in
+   the bar that belonged to no family, and at that darkness a feed message printed into it was
+   effectively invisible. The meta register is the faint ink, same as the build stamp beside it. */
+.sb.dim { color: var(--ink-faint); }
 /* The readouts are BUTTONS: same type and colour as the labels they replaced, plus a hover lift
    and a chevron on the two that open dropdowns - the reference's own status bar grammar. */
 button.sb {

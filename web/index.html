@@ -14,7 +14,7 @@
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=20260926i">
 <!-- The control system: one flat face, four roles, three heights. Loads directly after the base
      sheet because it IS the base sheet's button half - see the header in controls.css. -->
 <link rel="stylesheet" href="/controls.css?v=20260922d">
@@ -100,8 +100,12 @@
        same menu - two buttons, the same word twice, thirty pixels apart. See the note in app.js. -->
   <button class="sb" id="sbTz" type="button"
     title="Chart view timezone. This sets the visual time axis only - it does not affect candle start or session calculations."></button>
-  <!-- Feedback and the build stamp sit LEFT of the spacer: the bottom-right corner belongs to
-       the chart's navigation cluster now, and nothing else stands under it. -->
+  <!-- THE BAR ANSWERS LEFT AND RIGHT. The facts and the controls keep the left edge, where a
+       scan starts; the spacer hands the rest of the row to the meta cluster - feedback and the
+       build id - anchored at the right corner. They sat LEFT of the spacer before, so the bar's
+       content died a third of the way in and the right half read as a row that was never
+       finished; a bar whose right end is simply empty is the cheapest tell a chrome has. -->
+  <span class="spacer"></span>
   <!-- The glyph is filled in from the icon set - see shell.js. It was drawn INLINE here, at a
        2px stroke on a 24 box, which is a Feather-family bubble in a row of hairline outlines:
        the one icon in this product that came from nowhere. -->
@@ -109,7 +113,6 @@
     Send feedback
   </button>
   <span class="sb dim build" id="sbBuild" hidden></span>
-  <span class="spacer"></span>
   <!-- Frame rate, bar count and feed latency. Hidden unless asked for.
        A status bar reading "FPS 2" is the first thing a visitor sees and it reads as broken, not
        as instrumented - the number is only ever wanted when something is already wrong, and the
