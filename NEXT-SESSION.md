@@ -4447,3 +4447,34 @@ move with me".
 - VERIFIED: tools/_shot21z22-picker.mjs before/after (r21z22-ip-*.png) - blue gone, underline
   white, layout untouched; 0 page errors; public 200. Deploy f-stamp app.js?v=20260926g /
   __REL 20260926g.
+
+# 21z.23 - the settings dialog goes iOS-clean (owner: simplify the settings menu/buttons/pills/details, same brief as the picker)
+- ROOT: 21z.22 neutralized --accent but left theme-tv's OTHER two colour tokens TV blue:
+  --focus #2962ff (every focus ring in the appearance, the settings search focus, news hit
+  highlight, replay scrub ring, period/hex field focus) and --primary #2962ff/#1e53e5/#fff
+  (the OK button via the tv .btn.primary accent-fill override, cp-apply, pp-apply, the trade
+  ticket confirm). In the dialog this read as: a blue search ring, active-tab text+line in mid
+  grey (read as disabled), a DEAD accent border-left on the nav pill (painted onto a zero-width
+  border), a 2px accent edge on the data-source box, the Changed filter chip wearing the TAB's
+  top-only rounding (read as a seventh tab), and an OK button filled mid grey with white text.
+- FIX (theme-tv.css): --focus and the --primary family DELETED from the token block - the base
+  sheet already answers both in the product's neutral grammar (#9aa0a6 ring; primary = the ink
+  inversion #e8e8ec/#ffffff over #101013). tv .btn.primary accent-fill override deleted.
+  .set-tab.on accent restatement deleted (base carries it). .set-navitem.on lost the dead accent
+  border-left. .set-tab.set-filter gets a 999px capsule. windows.css: .set-source lost its 2px
+  accent edge; .set-tab.on border-bottom accent -> ink. EFFECT beyond settings (intended): one
+  grey focus ring and one primary grammar everywhere in the tv appearance.
+- CAUGHT in verify: the tab underline painted TWICE - my tv ink box-shadow sat over the base
+  border still in accent (a grey hairline under a white line). Fixed in base (.set-tab.on -> ink)
+  and the tv restatement deleted rather than layered again.
+- VERIFIED: tools/_shot21z23-settings.mjs (kept; args tag [base]; LOCALCSS=1 fulfils css from the
+  working copy over the LIVE app so a pass is judged before deploy). GOTCHAS: a glob css route in
+  Playwright matches the query string too (windows.css?v=...) - use a pathname predicate; a JS
+  comment containing glob chars terminates the comment. Inventory before/after: .set-search focus
+  #2962ff -> #9aa0a6; .btn.primary #6d6d75 fill/white text -> #e8e8ec fill/#101013 text;
+  .set-tab.on grey -> ink text+line single-paint; .set-filter radius 4/4/0/0 -> 999px; 0 page
+  errors; deploy ea4230a browser-only; public 200.
+- STAMPS: chart.html windows.css?v=20260925b -> 20260926h; theme-tv.css was UNVERSIONED on BOTH
+  pages -> ?v=20260926h (index.html windows.css too); __REL + app.js?v= 20260926g -> 20260926h.
+- GOTCHA re-hit: bash.exe resolves to the WSL stub on this box - Start-Process needs the explicit
+  Git bash path ('C:\Program Files\Git\bin\bash.exe') for _deploy21z6.sh.
