@@ -28,6 +28,12 @@ const DASH = [4, 4];
  * keep the left half of the chart clear. */
 const COLUMN_AT = 0.55;
 
+/* HOW FAR ALONG ITS LINE THE TIP PLATE SITS (21z.31, owner, picking from concrete options
+ * after the 21z.27/28 experiments missed: "a small step right of where it was" - the axis
+ * docking was "too far"). Eighteen pixels past the dash's left edge: the plate rides ON its
+ * line, the dash running in under it and out the other side. */
+const PLATE_STEP_X = 18;
+
 /* HOW FAR A TAG MAY TRAVEL OFF ITS OWN LINE, in rows, before it is dropped instead.
  *
  * One. Two levels a few dollars apart is the common case and both names are worth having, so the
@@ -258,18 +264,19 @@ export function labelBox(x0, x1, y, w, cfg) {
      the dash's left edge, whatever that edge is (wall, column, riding tip), clamped so it can
      never run past the frame. */
   const PLATE_NUDGE_X = 0;
-  /* LAST CANDLE, DOCKED RIGHT (21z.27, owner: the plates sit "too far to the left" - "just
-     move them more to the right"). The plate's RIGHT edge sits at the line's right end, a
-     12px stand-off short of the axis - the cfg.tipX the caller sends. History: 21y glued the
-     plate to the candle's x, 21z.3 moved it to the dash's left tip because the candle-anchor
-     detached on scroll (20x parks the tip at the column until the candle crosses it), and
-     21z.27 docks it at the line's RIGHT end - the one anchor that never moves, since the
-     dash's right end is plotRight in every pan state. A caller that sends no tip
-     (drawLastPrice) falls back to the line's end. */
+  /* LAST CANDLE (21y, owner: the labels "should stay glued to the last candle positions so they
+     don't move with me"), RE-ANCHORED (21z.3, owner: the labels "detach from the left end of
+     the dashlines when i scroll left"). The plate's RIGHT edge sits on the line's own left end -
+     cfg.tipX now carries the DASH's tip (s.x0), not the candle's x. 21y glued it to the candle,
+     but 20x parks the dash's tip at the column until the candle crosses it - so the moment the
+     chart scrolled, the plate floated off its line while the dash never moved. On the line's own
+     end the two move as one: parked at the column at live and in the column's home zone, riding
+     once the candle passes the column, riding the peel into history, docking at the frame when
+     the dash folds flat. A caller that sends no tip (drawLastPrice) falls back to the line's end. */
   const tip = cfg.labelSide === 'Last candle';
   const anchor = tip && Number.isFinite(cfg.tipX) ? Math.min(cfg.tipX, x1) : x1;
   const bx = left ? Math.min(x1 - bw, Math.max(0, Math.min(x0, x1 - bw)) + PLATE_NUDGE_X)
-    : tip ? Math.min(x1 - bw, Math.max(0, anchor - bw))
+    : tip ? Math.min(x1 - bw, Math.max(0, anchor + PLATE_STEP_X))
     : x1 - bw;
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
      rather than floating near it. Astride is centred on it. */
@@ -584,10 +591,9 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       if (!geom.reserved || !geom.reserved.length) return false;
       const top = yy - step / 2;
       const bottom = yy + step / 2;
-      /* 21z.27: the tip-side plate now anchors at the LINE'S RIGHT END, a 12px stand-off short
-         of the axis (owner: "just move them more to the right"). Its claimed strip anchors
-         there - the same constant the plate itself sits on, so the two can never disagree. */
-      const rightRef = g.side === 'tip' ? x1In - 12 : x1In;
+      /* A tip plate sits at the LINE's own left end (21z.3) - its claimed strip anchors there,
+         not at the candle: the dash's tip is the anchor the plate itself now rides. */
+      const rightRef = g.side === 'tip' ? Math.min(x1In, x0In + PLATE_STEP_X) : x1In;
       const bx1 = g.side === 'left' ? x0In + w + 12 : rightRef;
       const bx0 = g.side === 'left' ? x0In : rightRef - w - 12;
       return geom.reserved.some((b) => !(bx0 > b.x1 || bx1 < b.x0 || top > b.y1 || bottom < b.y0));
@@ -618,14 +624,12 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       grid,
       fontSize: cfg.fontSize,
       labelSide: g.side === 'left' ? 'Left end' : g.side === 'tip' ? 'Last candle' : 'Right end',
-      /* 21z.27: THE PLATE MOVES TO THE RIGHT END (owner: "revert" the 21z.26 short dashes -
-         "i just meant move them more to the right cause its blocking the last candle"). The
-         tip-side plate docks at the line's RIGHT end, a 12px stand-off short of the axis, next
-         to the price chips - instead of riding the dash's left tip out at the 55% column,
-         which read as sitting on the chart's middle. The right end is also the one anchor that
-         cannot detach (the 21z.3 bug): x1 is plotRight in every pan state, so plate and line
-         share a constant and nothing can slide out from under the plate. */
-      tipX: x1In - 12,
+      /* THE TIP IS THE LINE'S OWN LEFT END (21z.3). 21y passed min(lastX, frameX) here - the
+         candle - which let the plate sail off its line the instant the chart scrolled, because
+         the 20x dash parks at its column until the candle crosses it. s.x0 already IS the tip
+         after that fold: column at live, the candle once it passes the column, the peel into
+         history. Plate and line can now never disagree about where the start is. */
+      tipX: Math.min(x0In, x1In),
       labelAlign: g.align === 'on' ? 'On the line'
         : g.align === 'below' ? 'Below the line' : 'Above the line',
     });
