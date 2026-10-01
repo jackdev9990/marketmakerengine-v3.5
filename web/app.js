@@ -3520,6 +3520,11 @@ const paneChipLabel = (id) => (id === 'fpbs' ? (cfg('fpbs.label') || 'FPBS') : P
 let paneHits = [];
 /* The + on the crosshair's price tag - its hit box, in canvas coordinates, set while the tag is
    drawn and cleared with the frame. See the pointerdown handler for the other half. */
+/* THE ALERT SEED'S REVEAL BAND (21z.52), in pixels from the plot's right edge. Wide enough that
+ * drifting toward the axis surfaces the + before the hand arrives; bounded so a phone-width plot
+ * does not dedicate a third of itself to the zone. Outside the band the + is not drawn, and an
+ * undrawn + registers no hit box - cursorPlusHit is frame state, reset at draw start. */
+const SEED_ZONE_PX = 130;
 let cursorPlusHit = null;
 let paneDrag = null;
 /* How near the seam counts as ON it, for the grab and for the cursor alike. TWELVE now: the owner
@@ -6886,14 +6891,18 @@ function draw() {
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
         if (cfg('grid.showMouseCoordinate')) {
-          /* THE ALERT SEED LIVES WITH THE DATA, NOT ON THE SCALE (21z.43): with a right-side column
-             (CPR) parked on the wall the + stands against ITS left edge - next to the data, where
-             the eye already is, and away from the uttermost right corner where a hand heading for
-             the axis kept placing alerts nobody asked for. No column up: the readout tag keeps it,
-             as before. */
-          const cprX = S.colEdges && S.colEdges.cpr != null ? S.colEdges.cpr : null;
-          axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink, null, null, false, cprX == null);
-          if (cprX != null) alertSeed(ctx, cprX, y);
+          /* THE ALERT SEED LIVES ON THE CHART, AT THE RIGHT EDGE, AND ONLY WHEN THE HAND IS
+             THERE. 21z.43 parked it against the CPR wall's left edge and the owner came back:
+             with CPR up the pair read as "split", without it the + fell back to the price axis
+             itself - and either way a hand sweeping right to reach the axis furniture kept
+             planting alerts nobody asked for. His own answer is the grammar now: the + stands
+             "on the chart, not on the right side price axis", at one fixed spot just inside the
+             plot edge - the same with CPR up or not - and it EXISTS only while the cursor is in
+             the right-edge band (SEED_ZONE_PX): "that plus button appears... and disappears when
+             I move more left". Outside the band it is not drawn, and what is not drawn cannot
+             be pressed. The axis keeps the readout tag, plus-less. */
+          axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink, null, null, false, false);
+          if (x >= plotW - Math.min(SEED_ZONE_PX, plotW * 0.25)) alertSeed(ctx, plotW - 6, y);
         }
       }
       if (onBars) {
@@ -7434,12 +7443,13 @@ function axisTagPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/* THE ALERT SEED CHIP (21z.43): the + that drops an alert at the crosshair's price, drawn as its
- * own small tag against the CPR wall's left edge. Square side welded to the column, rounded side
- * facing the chart - the axis tag's own shape grammar - and the readout tag's colours, so the two
- * read as one piece of furniture with the + standing where the data is. Registers cursorPlusHit
- * with a finger-sized box centred on the chip: a deliberate press places the alert; everything
- * else, including the whole price axis to its right, stays chart. */
+/* THE ALERT SEED CHIP (21z.43, re-anchored 21z.52): the + that drops an alert at the crosshair's
+ * price, drawn as its own small tag at the anchor the caller names - now always the chart's own
+ * right edge, CPR up or not. Square side welded to that edge, rounded side facing the chart -
+ * the axis tag's own shape grammar - and the readout tag's colours, so the two read as one piece
+ * of furniture. Registers cursorPlusHit with a finger-sized box centred on the chip: a deliberate
+ * press places the alert; everything else stays chart. The caller draws it ONLY inside the
+ * right-edge reveal band, so the hit box exists exactly while the + is on screen. */
 function alertSeed(ctx, columnX, y) {
   const grid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round, hair: 1, dpr: 1 };
   const h = axisTagH();
@@ -8957,12 +8967,12 @@ cv.addEventListener('pointerdown', (e) => {
     if (tpoControlAt(e.clientX - r0.left, e.clientY - r0.top, e.shiftKey)) return;
   }
 
-  /* THE ALERT SEED ON THE CROSSHAIR. Held readout or pinned cross, a small + stands against the
-     CPR wall's left edge (or on the axis readout tag when no column is up): a press on it drops
-     an alert at exactly the tagged price - no dialog, no form. The line appears where the +
-     stands and from there it is the ordinary alert: draggable along the axis, editable through
-     its own dialog. Checked before the cross grab, or the tap that meant "alert here" would
-     first drag the cross to the +. */
+  /* THE ALERT SEED ON THE CROSSHAIR. Held readout or pinned cross, a small + stands at the
+     chart's own right edge while the hand is in the right-edge band (and only there - see the
+     draw site): a press on it drops an alert at exactly the tagged price - no dialog, no form.
+     The line appears where the + stands and from there it is the ordinary alert: draggable along
+     the axis, editable through its own dialog. Checked before the cross grab, or the tap that
+     meant "alert here" would first drag the cross to the +. */
   if (cursorPlusHit) {
     const rc = rectOf();
     const cx = e.clientX - rc.left;
