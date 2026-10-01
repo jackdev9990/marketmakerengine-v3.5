@@ -117,6 +117,41 @@ move left to right on the chart... I think OI and others may also do that."
 
 
 
+# 21z.53 - the chooser forgets, the fresh tab stops lying (owner, voice: "not sure why it says last used, you can remove that"; "when I hover on new tab it said it's a BTCUSD for some reason at the hover pop-up") (e12cd3d, LIVE, prod-verified)
+
+- LAST USED, GONE. The chooser's memory chip (.newtab-mlast, localStorage 'newtab.last' - the
+  21z.6 subtlety round) is deleted: the read at step1, the chip on the row, and the write on
+  click; the dead .newtab-mlast rules left panel.css with it. _menu21z6.mjs re-pointed: chip
+  checks INVERTED (none on a fresh profile, none after a choice, newtab.last stays unwritten) -
+  and its step 3 had been silently broken since 21z.51 (it "closed" the tab via .newtab-close,
+  a no-op since the page lost its own X); it closes by the strip's cross now.
+- THE BTCUSD TOOLTIP WAS A RECORD LEAK, not a label bug. stateToTab() stamps the panel's current
+  instrument onto whatever tab is active and runs on stream ticks, load tails and settings
+  applies - so with the chooser up it wrote the LAST chart (BTCUSD Bybit) onto the fresh tab's
+  record, and the strip's tooltip printed it: "BTCUSD · bybit · 15m · tick 100" under a tab
+  named "New Tab". Fixed in three layers: (1) stateToTab REFUSES a decision tab (fresh, no
+  view) - the stamp can never land again; (2) the tabs.js tooltip reads fresh-no-view as
+  'Empty tab - pick a chart or a view' no matter what a stale record carries; (3) tabToState's
+  adopt branch now requires t.view (the book's own case - "a view can have an instrument without
+  being a chart") and otherwise SCRUBS symbol/venue/market + saves, so records already in
+  people's browsers heal the first time the tab is opened. Along the way: the + button's hover
+  still said "New tab (duplicates the current one)", wrong since the blank-decision flow - it
+  says "New tab" now.
+- Stamps: __REL/app.js 20261001r -> 20261001s (app.js bytes changed); libs + panel.css ship by
+  etag, no stamps. Browser-only deploy: tar lib/newtab.js lib/tabs.js app.js panel.css
+  chart.html -> scp -> untar into /opt/liquiditycharts/web; md5 x5 local==VPS. GOTCHA paid: the
+  first untar "succeeded" with silent empty output and the md5 check caught a MISMATCH - always
+  end the remote chain with the md5sum and READ it (tar; echo exit=$? under single quotes, or
+  PowerShell eats the $).
+- VERIFY: tools/_shot51-newtab.mjs extended (kept) - 10 checks green on PROD, 0 pageerrors, the
+  two new ones being the round: no .newtab-mlast chip; fresh tab tooltip == 'Empty tab - pick a
+  chart or a view', read AFTER a 500ms wait so the stream tick that used to carry the stamp has
+  landed. Probe gotcha: intercepting chart.html in LOCALWEB must fulfill as text/html - the old
+  css/js MIME map served the frame's document as application/javascript and the app never
+  booted (90s timeout, looks like a broken build).
+
+
+
 # 21z.50b - the FPBS table's heat starts at WHITE (owner: "the table footprint should be blue to white and then red to white, green to white. So white meaning lowest... white green mix if it's like 10k, middle-ish green when it's like 100k, darker green when it's like 1.2 million") (4a8fe24, LIVE, prod-verified)
 
 - CHANGE (web/lib/panes.js, one line of effect): `fpbsHeat`'s cfg went `colorLow: high` ->
