@@ -40,6 +40,29 @@ move left to right on the chart... I think OI and others may also do that."
 
 
 
+# 21z.53b - the picker lists exactly what works, and the bottom clock drops its seconds (owner: "in instruments menu, why are we showing all the assets if they're not working? Because we only have like Bitcoin, ETH, and Sol, right? That's only supported. So why not remove the other ones? Like every single one"; and the bottom time "just said 20:00 and then show 00... even on 50 minute time frame it would show 20:00:00... 15:00:00 15:15:00") (22df98f, LIVE, prod-verified)
+
+- PICKER: instrument-picker.js scope is now ONE ALLOW-LIST - `SUPPORTED = new Set(['BTC','ETH','SOL'])`
+  by BASE, applied to the columns AND the search loop (the search used to reach the whole
+  catalogue past every filter). MAJORS (20 coins), DOLLARS, HL_MIN_NOTIONAL and even the
+  local-books escape are gone: an unsupported row is unreachable, not folded away. Result on prod:
+  exactly 9 rows - BTCUSD/ETHUSD/SOLUSD (Bybit inverse), BTCUSDT/ETHUSDT/SOLUSDT (Binance UM),
+  BTCPERP/ETHPERP/SOLPERP (Bybit USDC) - search XRP = 0 rows, search SOL = 3. Widening SUPPORTED
+  is the whole change when a new instrument starts working. NOTE: asset-class tabs (Stocks etc.)
+  now come up empty by design, with their dead-end message; venue pills unchanged.
+- CLOCK: the statusbar's sbTz chip printed the wall clock HH:MM:SS (toISOString slice(11,19)) -
+  the only bottom surface with a seconds field, and the one that reads as "time 20:00 then a
+  :00 like a millisecond". Now slice(11,16) = HH:MM (app.js statusFields). Verified NOT the
+  crosshair chip/axis: tools/_timedetect.mjs hooks canvas fillText on prod - axis labels are
+  hhmm ("22:45"), the crosshair chip is "Thu, Oct 1, 22:45"; NO seconds exist anywhere in the
+  web chart. If the owner still sees 15:00:00 after a hard refresh, he is on a stale kiosk cache
+  (the 21k.19 pattern: Repair or restart twice) - the current bytes cannot print it.
+- STAMPS: chart __REL -> 20261001t; instrument-picker?v=20260925a -> 20261001s (a week-old stamp,
+  kiosks held it). Probe: tools/_picker53.mjs (picker contents + XRP/SOL search + statusbar
+  clock; the clock chip is shell-only, null on the bare chart page - the shell's #sbTz gets it
+  via the status postMessage).
+
+
 # 21z.53 - the wheel zoom stops fighting the hand: zoom-in anchors at the cursor everywhere (owner: "the mouse zoom in should also act if I ... hold my mouse to the left side, it should go left and zoom in at the same time ... right now when I zoom in, it zooms in to the last candle for some reason ... I move to the right and then it locks into the last candle. But then when I move to the left a bit, it like I can move ... but also it's like zigzagging left to right when I zoom in ... it should be like a smooth zoom in")
 - THE MECHANISM: viewport.js zoom() had a pinned-live branch (vp.right == null) that IGNORED the anchor fraction for BOTH directions - pure magnification around the newest bar. grid.zoomToCursor defaults on and the wheel handler computed the cursor anchor, but at the live edge (the default state) it was thrown away: every zoom-in locked onto the last candle wherever the hand was. The cursor only steered after a pan into history ("when I move to the left a bit, it like I can move the way I wanted") - and crossing between the two regimes is the fight he felt as a zigzag.
 - THE FIX, split by direction: zoom-OUT at the live edge keeps the wall anchor (the 21z-era "I zoom out and it scrolls to the right" fix stands - anchoring a zoom-out at a mid-screen cursor walked the edge into future overscroll); zoom-IN anchors at the cursor pinned or not, and if the hand is inside the LAST BAR's column the anchored answer is the live edge, so the pin survives (re-pin by INTENT - anchorFrac >= 1 - 1/count - after a first attempt keyed on a half-bar result tolerance re-pinned EVERY zoom at a 4-bar view, where half a bar is an eighth of the screen). Also: zoom-in from parked-in-the-future (over > 0) now anchors at the cursor; the screens-measure of future blank stays a ZOOM-OUT rule. History paths untouched.
