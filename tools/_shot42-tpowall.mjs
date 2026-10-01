@@ -53,7 +53,9 @@ console.log('before:', JSON.stringify(before));
 /* Zoom out until the count wall (or 40 notches, whichever first). */
 let prev = before;
 let wallHits = 0;
+let notches = 0;
 for (let i = 0; i < 40; i++) {
+  notches = i + 1;
   await zoomOut();
   await page.waitForTimeout(90);
   const now = await vp();
@@ -63,7 +65,7 @@ for (let i = 0; i < 40; i++) {
   if (wallHits >= 1) break;
 }
 const atWall = { ...prev };
-console.log('at wall:', JSON.stringify(atWall), 'after', i + 1, 'notches');
+console.log('at wall:', JSON.stringify(atWall), 'after', notches, 'notches');
 /* Six more notches AT the wall: the span must not move a hair. */
 for (let k = 0; k < 6; k++) { await zoomOut(); await page.waitForTimeout(70); }
 const after = await vp();
@@ -82,9 +84,9 @@ const lit = await panel.evaluate(() => {
   }
   return n;
 });
-console.log('lit samples:', lit, '(want > 400 - the days are on screen)');
+console.log('lit samples:', lit, '(want > 6000 - the days are on screen)');
 await page.screenshot({ path: '_mrk/r21z41-tpo-wall.png' });
-const pass = frozen && lit > 400 && after.count >= prev.count - 1;
+const pass = frozen && lit > 6000 && after.count >= prev.count - 1;
 console.log(pass ? '21z.41 TPO WALL: PASS' : '21z.41 TPO WALL: FAIL');
 console.log('page errors:', errs.length ? errs : 'none');
 await browser.close();

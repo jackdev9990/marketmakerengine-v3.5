@@ -974,27 +974,35 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
     const fits = s.maxCount * want > room ? Math.max(0.35, room / s.maxCount) : want;
     if (!frameCellW || fits < frameCellW) frameCellW = fits;
   }
-  /* READABLE OR NOT AT ALL.
+  /* READABLE OR NOT AT ALL - DOWN TO A SILHOUETTE, THEN NOT AT ALL.
    *
    * The frame cell is a minimum over every session on screen, so on a narrow chart - a phone
    * with a dozen sessions in view - that minimum collapses to a fraction of a pixel, and every
    * profile becomes a sub-pixel sliver: drawn, technically, and indistinguishable from an empty
    * chart. Which is precisely the report that came back - "I can't scroll into history, no
-   * historical data" - over a field that was full of it. A floor fixes the arithmetic; the
-   * sessions that cannot honestly fit at that floor are skipped rather than smeared, because a
-   * profile drawn at half a pixel is not a smaller profile, it is no profile. Zoomed out that
-   * far, the newest session stays readable and the older ones return as the view gives them
-   * room - which is what every reference TPO board does at depth. */
+   * historical data" - over a field that was full of it.
+   *
+   * But the absolute skip this shipped with had a hole the desktop fell into: zoomed out to the
+   * whole loaded window, EVERY session failed the floor at once - no letters, no blocks, a dark
+   * screen where forty days used to be ("all of the days disappear"). A profile drawn at half a
+   * pixel is still not a readable profile, but at that depth the SHAPE is the reading: the cell
+   * collapses to whatever the slot honestly allows (never below half a pixel per letter) and the
+   * profile draws as the solid sliver it has become. Only below that does a session skip - the
+   * newest days are always among them, and the older ones return as the view gives them room. */
   frameCellW = Math.max(frameCellW || 0, 2);
-  const legible = (i) => {
+  const cellFor = (i) => {
     const { room } = slotOf(i);
-    return sessions[i].maxCount * frameCellW <= room + 6;
+    const mc = Math.max(1, sessions[i].maxCount || 1);
+    /* Fits at the readable floor? use it. Otherwise the honest squeeze - half a pixel deep. */
+    if (mc * frameCellW <= room + 6) return frameCellW;
+    return room / mc >= 0.5 ? Math.max(0.5, room / mc) : 0;
   };
 
   for (let i = 0; i < sessions.length; i++) {
     const s = sessions[i];
     if (!s.rows.length) continue;
-    if (!legible(i)) continue;
+    const cellW = cellFor(i);
+    if (!cellW) continue;
     const next = sessions[i + 1];
     const nextX = next ? geom.barX(next.firstIndex) - geom.barW / 2 : geom.barsW;
 
@@ -1012,7 +1020,7 @@ export function drawTpoSessions(ctx, model, geom, cfg) {
 
     const colX = geom.barX(s.firstIndex) - geom.barW / 2;
     const box = drawProfile(ctx, s, geom, scfg, {
-      x0: colX, nextX, sessionColor, font, marksCfg: cfg, cellW: frameCellW,
+      x0: colX, nextX, sessionColor, font, marksCfg: cfg, cellW,
     });
     /* A profile that has scrolled off does not get to keep its labels.
      *
