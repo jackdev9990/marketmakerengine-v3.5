@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.43: alert banner un-AI'd + alert seed moved off the price axis, LIVE 1d88ae6 + probe fix; 21z.42 iOS-clean tab strip before that)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.45: engineer-clean detail pass - legend config unit + alert CTA + the hub's orphaned site/ mirror, LIVE c38e13a; 21z.43 alert banner + seed before that)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -20,6 +20,42 @@ absolutely bad. I don't like it. Everything about it feels like AI made it, like
 generated content... the label, the plus icon is in the uttermost right side on the price
 thing... I accidentally click it and it plays an alert when I didn't want to place an alert.
 The label should be to like the left side of the CPR that I have enabled by default."
+
+# 21z.45 - the engineer-clean detail pass: what a fresh eye squints at (owner: "details a user would look at and say oh wow an engineer built this")
+- METHOD: screenshot-first magnifier, tools/_shot45-audit.mjs - six surfaces at dpr2 (full chart,
+  axis close-up at the last-price tag, status bar, toolbar/legend, alerts manager, settings) plus
+  the hub (tools/_shot45b-hub.mjs). Kept both. FINDINGS judged clean and left alone: axis
+  close-up (9:33 countdown chip, flush tags), settings dialog (sections, help circles, breadcrumb),
+  hub hero, status bar (Session/Tick grammar + the build stamp - owner's deploy-verify aid, left
+  on purpose), toolbar's cryptic-but-tooltipped 123, dHigh/pdVAH chip accents (semantic).
+- FIXED 1 - LEGEND CONFIG (app.js drawLegend stat row): "Delta Cluster" + "Text Delta" rode as two
+  free segments with the row's standard 5px gap - the SAME rhythm as every label-value pair - so
+  the config printed as a run-on statistic: "POC 84,690.0 Delta Cluster Text Delta". Now ONE
+  slashed faint unit "Delta Cluster / Text Delta" (the reference's own grammar, and what the hub's
+  app-shot always showed), and the pair stays home when the cluster is off (mode Void). Phone fold
+  untouched (config was never in the first four segments).
+- FIXED 2 - ALERTS EMPTY-STATE CTA (alert-list.js): "New alert" was btn ghost - the frameless verb
+  meant for the THIRD slot in a footer next to a primary and an outline. Standing alone in an
+  empty state it rendered as body text nobody would click. Plain outline btn now (.alw-empty .btn
+  margin rule already existed). Verified: class btn, border rgb(72,72,72) 1px, screenshot.
+- FIXED 3 - HUB META (deploy/site/index.html): "Bid x ask" -> multiplication sign, description +
+  og:description, matching the hero lead.
+- INFRA FIND (the big one): nginx's apex root is /opt/liquiditycharts/site - a mirror of
+  deploy/site/ that NOTHING copied. The two had only ever matched since the last hand sync
+  (09-26). The meta edit landed in deploy/site and the apex kept serving the old file. NOW:
+  deploy.sh's remote script overlays deploy/site/. onto site/ on every deploy (copy, never
+  delete - site/ carries old single-origin files deploy/site does not own), and the rollback tar
+  covers site/ + deploy/. Manual one-time sync done on the box (diff IDENTICAL).
+- STAMPS: app.js?v=20261001j (chart.html), alert-list.js?v=20261001j import in app.js; the
+  alerts.js store import stays 20261001h in BOTH files (dual-URL hazard). Commit c38e13a,
+  browser-only deploy, no restart, box build c38e13a.
+- VERIFIED: verify:legend/copy/dashes/buttons green, node --check x2, local boot smoke 0 JS
+  errors (static-server API 404s only), _shot45-verify.mjs ALL 9 PASS vs prod (stamps, sha256
+  served==disk for both modules, hub meta, CTA class+border, 0 page errors), kept _shot44
+  re-run: BANNER PASS + SEED PASS (hit 24px at the CPR wall, tap +1), errors none.
+- GOTCHAS: read_files on deploy.sh kept saying "[outdated - see latest]" - use Get-Content
+  ranges for that file. PS->bash key paths: use /c/Users/... form (backslashes get eaten);
+  remote one-liners via `tr -d '\r' < script | ssh 'bash -s'` (CRLF chokes the box).
 
 # 21z.43 - the alert banner loses the AI look; the alert seed moves off the price axis (owner: "100% AI generated content"; the + sat on the uttermost right of the axis where a hand heading for the scale kept arming alerts)
 - BANNER (alerts.js toast() + style.css .alert-toast): rebuilt in the house surface grammar -

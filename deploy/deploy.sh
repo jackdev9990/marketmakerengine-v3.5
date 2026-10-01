@@ -256,7 +256,7 @@ cat > "$T.sh" <<EOS
 #!/usr/bin/env bash
 set -e
 cd $DIR
-tar -cf /root/lc-backup-$STAMP-$$.tar web src package.json
+tar -cf /root/lc-backup-$STAMP-$$.tar web src package.json site deploy
 tar -xf $RT
 rm -f $RT
 # THE BOX KEEPS EIGHT ROLLBACKS, NOT FIVE HUNDRED.
@@ -266,6 +266,13 @@ rm -f $RT
 # it is disk. Eight covers a bad afternoon, which is the only window anyone has ever rolled back
 # inside. Newest-first, so the list survives a clock that is not monotonic across reboots.
 ls -1t /root/lc-backup-*.tar 2>/dev/null | tail -n +9 | xargs -r rm -f
+# THE APEX SERVES site/, NOT deploy/site/. nginx's root for liquiditycharts.xyz is
+# /opt/liquiditycharts/site - a mirror of deploy/site that NOTHING else copied (learned 21z.45,
+# 2026-10-01: a hub meta edit landed in deploy/site and the apex went on serving the 09-26 file,
+# because the two had only ever been in sync since the last hand sync). deploy/site is the source
+# of truth; overlay it onto site/ on every deploy. COPY, NEVER DELETE - site/ carries files
+# deploy/site does not own (the old single-origin app assets, dl/, favicons).
+if [ -d site ] && [ -d deploy/site ]; then cp -a deploy/site/. site/; fi
 # And the UPLOADS. This one is removed two lines up on a deploy that gets this far; a deploy that
 # aborts before it - a failed boot check, a module graph that does not resolve - leaves its
 # tarball behind forever. Ten of them, 93MB. An hour is far longer than any deploy takes, so this
