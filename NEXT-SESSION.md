@@ -40,6 +40,16 @@ move left to right on the chart... I think OI and others may also do that."
 
 
 
+# 21z.53b DIAGNOSIS - "added TPO onto the other chart, then removing it deleted my indicators" (no code written - app.js is dirty with the camera-per-tab fix for the same report; land this WITH that work)
+
+Owner repro: normal BTCUSD chart (tab A, indicators on) -> + -> TPO Flow -> BTC -> "it added the TPO onto the other chart as well" -> removed the TPO -> "it removed all other things that I had, all the indicators". TWO stacked defects, both in the TPO dress machinery (syncTpoMode, app.js ~2994):
+
+1. THE TPO STASH IS KEYED TO NOTHING (liqmap got this fix; TPO never did). Turning TPO on stashes the chart dress + an indicator snapshot in ONE localStorage record, TPO_STASH_KEY = 'orderflow.tpoMode.stash.v1' (3013). The OFF flip (3029-3043) restores it over WHICHEVER TAB IS ACTIVE. tabToState clears the liq stash when arriving on a non-liq tab (`if (t.liqMode !== true) localStorage.removeItem(LIQ_STASH_KEY)`, line ~528, memo: "his 'closed the heatmap and it transferred to my other tab'") - there is NO twin guard for TPO_STASH_KEY, so a tab switch into A can run the OFF flip with B's stash and paint B's dress story over A. THE FIX, mirroring liqmap: beside the LIQ_STASH_KEY removal in tabToState, add `if (t.tpoMode !== true) { try { localStorage.removeItem(TPO_STASH_KEY); } catch { } }` (clear BEFORE the mode setV at ~501, same reasoning as the liq comment).
+
+2. THE STASH'S INDICATOR SNAPSHOT IS CAPTURED AT THE WRONG MOMENT. The +/TPO Flow door makes a FRESH tab B; tabToState(B) applies SHOWN_DEFAULTS (line 534, B has no `shown`) and THEN the tpo dress runs - standDownIndicators(['tpo.show']) (3020) snapshots whatever is in the tree at that instant. If the defaults landed first, the stash holds mostly-false indicator values, and ANY later off flip (on any tab) restoreIndicators() writes those falses over the active tab: "removed the TPO, it removed all the indicators". The dress paths are DRESS_PATHS = INDICATORS + RAIL minus grid.showXGrid (2917) - the full toolbar strip, so a bad stash wipe is total. Guard 1 alone stops the cross-tab paint; making the stash per-tab (keyed by tab index/id like liq's fix intends) or capturing before the defaults loop is the deeper fix.
+
+Also note chart.clusterMode/candleMode/textMode are PANEL-WIDE (not in TAB_SHOWN) - they are only ever un-dressed by the off flip. So a skipped/raced off flip leaves tab A with candles structurally off even after its own `shown` restore: the "TPO onto the other chart" half. The camera half of this report (empty stage after closing TPO) is the in-flight restoreTabView work - same report, keep both halves together.
+
 # 21z.53b - the picker lists exactly what works, and the bottom clock drops its seconds (owner: "in instruments menu, why are we showing all the assets if they're not working? Because we only have like Bitcoin, ETH, and Sol, right? That's only supported. So why not remove the other ones? Like every single one"; and the bottom time "just said 20:00 and then show 00... even on 50 minute time frame it would show 20:00:00... 15:00:00 15:15:00") (22df98f, LIVE, prod-verified)
 
 - PICKER: instrument-picker.js scope is now ONE ALLOW-LIST - `SUPPORTED = new Set(['BTC','ETH','SOL'])`
