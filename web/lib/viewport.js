@@ -146,12 +146,36 @@ export function barWidth(vp, plotW, total) {
  *  vp.right stays FLOAT here - rounding per wheel event makes the anchor wobble under the
  *  cursor, which is exactly the cheap-feeling jitter a chart must not have. range() rounds. */
 export function zoom(vp, total, factor, anchorFrac = 1) {
-  /* FOLLOWING LIVE, zoom is pure magnification: the count changes and the wall stays the
-     newest bar. The general path below pins vp.right, which both silently ends the follow and
-     - anchored at the cursor - walks the right edge into future overscroll on every zoom-out,
-     so the bars slide left and the report reads "I zoom out and it scrolls to the right".
-     Anchoring at the cursor is for HISTORY, where position is a choice already made; at the
-     live edge the only honest anchor is the edge itself. */
+  /* THE LIVE EDGE AND THE WHEEL, split by direction.
+   *
+   * ZOOM-OUT at the live edge magnifies in place: the wall is the anchor. Anchoring a zoom-out
+   * at a mid-screen cursor walked the right edge into future overscroll on every notch - the
+   * bars slid left and the report read "I zoom out and it scrolls to the right" - so the wall
+   * kept that job.
+   *
+   * ZOOM-IN anchors at the CURSOR, pinned or not - owner, 2026-10-01: "the mouse zoom in should
+   * also act if I ... hold my mouse to the left side, it should go left and zoom in at the same
+   * time ... right now when I zoom in, it zooms in to the last candle for some reason ... it's
+   * like zigzagging left to right when I zoom in". The old pinned branch ignored the anchor for
+   * BOTH directions, so zooming in at the live edge magnified around the newest bar no matter
+   * where the hand was, and the wheel fought the pointer for the anchor. With the hand ON the
+   * newest bar the anchored answer IS the live edge (within half a bar) and the pin survives;
+   * anywhere left of it the view un-pins and the next notch steers from the cursor, the way
+   * every history zoom already does. */
+  if (vp.right == null && factor < 1) {
+    const before = range(vp, total);
+    const anchorIdx = before.from + anchorFrac * (before.count - 1);
+    vp.count = Math.max(ZOOM.min, Math.min(maxCount(vp), vp.count * factor));
+    const after = Math.max(1, Math.min(vp.count, total));
+    const newFrom = anchorIdx - anchorFrac * (after - 1);
+    vp.right = newFrom + after - 1;
+    /* Re-pin by INTENT, not by result distance: the hand is inside the LAST BAR's column.
+       A half-bar tolerance re-pinned every zoom at a 4-bar view, where half a bar is an eighth
+       of the screen - and the whole point of the un-pin is a cursor anywhere left of that. */
+    if (anchorFrac >= 1 - 1 / Math.max(1, before.count)) vp.right = null;
+    clamp(vp, total);
+    return;
+  }
   if (vp.right == null) {
     vp.count = Math.max(ZOOM.min, Math.min(maxCount(vp), vp.count * factor));
     clamp(vp, total);
@@ -175,7 +199,11 @@ export function zoom(vp, total, factor, anchorFrac = 1) {
   vp.count = Math.max(ZOOM.min, Math.min(maxCount(vp), vp.count * factor));
   const after = Math.max(1, Math.min(vp.count, total));
 
-  if (over > 0) {
+  /* The screens-measure of future blank space is a ZOOM-OUT rule: shrinking around the wall
+     keeps the blank a third of a screen or whatever it was. Zooming IN from parked-in-the-
+     future belongs to the cursor like every other zoom-in - the parked view steers with the
+     hand, it does not slide toward now on its own. */
+  if (over > 0 && factor > 1) {
     vp.right = total - 1 + over * after;
   } else {
     const newFrom = anchorIdx - anchorFrac * (after - 1);
