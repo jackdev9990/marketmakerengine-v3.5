@@ -74,6 +74,7 @@ addEventListener('message', (e) => {
 });
 
 const LS_KEY = 'orderflow.layout.v1';
+const LS_BACKUP = 'orderflow.workspace.backup.v1';
 const MIN_PANE = 180;
 
 const el = (tag, cls, text) => {
@@ -97,28 +98,65 @@ const panes = () => treePanes(layout.root);
 const firstPane = () => panes()[0];
 
 function loadLayout() {
+  const direct = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      /* Rebuilt from what is actually on disk rather than trusted: a stored tree with no panes in
+         it, or with a size that is not a number, opens a window with nothing in it. */
+      if (v && v.root) {
+        const root = sanitize(v.root);
+        if (root) return { root };
+      }
+      // the rows-of-columns layouts everybody already has on disk
+      if (v && Array.isArray(v.rows) && v.rows.length) {
+        const root = sanitize(fromRows(v));
+        if (root) return { root };
+      }
+    } catch {
+      /* fall through to the backup */
+    }
+    return null;
+  })();
+  if (direct) return direct;
+  /* THE DESK GETS ONE UNDO (owner: "when I restarted it didn't save any progress, now it's the
+     default template"). The live key losing a fight with a crash, a wipe or a half-write used to
+     mean the whole desk - every panel, every tab - came back as the factory page. The backup is
+     written beside every save, so a live key that will not read restores the last saved desk
+     complete with its tabs, and says so in the console. */
   try {
-    const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    /* Rebuilt from what is actually on disk rather than trusted: a stored tree with no panes in
-       it, or with a size that is not a number, opens a window with nothing in it. */
+    const b = JSON.parse(localStorage.getItem(LS_BACKUP) || 'null');
+    const v = b && typeof b.layout === 'string' ? JSON.parse(b.layout) : (b && b.layout) || null;
     if (v && v.root) {
       const root = sanitize(v.root);
-      if (root) return { root };
+      if (root) {
+        if (b.tabs && typeof b.tabs === 'object') {
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('orderflow.tabs.v2')) localStorage.removeItem(k);
+          }
+          for (const [k, val] of Object.entries(b.tabs)) localStorage.setItem(k, val);
+        }
+        console.warn('[shell] orderflow.layout.v1 was missing or unreadable - restored the last saved workspace from its backup');
+        return { root };
+      }
     }
-    // the rows-of-columns layouts everybody already has on disk
-    if (v && Array.isArray(v.rows) && v.rows.length) {
-      const root = sanitize(fromRows(v));
-      if (root) return { root };
-    }
-  } catch {
-    /* fall through to the default */
-  }
+  } catch { /* a backup that will not read is no worse than no backup */ }
   return defaultLayout();
 }
 
 function saveLayout(l) {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(l));
+    const s = JSON.stringify(l);
+    localStorage.setItem(LS_KEY, s);
+    /* The undo copy, written beside every save - see loadLayout. The tabs travel with it: a desk
+       is the shape AND the strips, and a backup that lost the strips would restore a shape of
+       empty panels. */
+    const tabs = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('orderflow.tabs.v2')) tabs[k] = localStorage.getItem(k);
+    }
+    localStorage.setItem(LS_BACKUP, JSON.stringify({ at: Date.now(), layout: s, tabs }));
   } catch {
     /* private mode: the layout lasts the session */
   }
