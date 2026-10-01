@@ -56,7 +56,7 @@ import { openPeriodSheet } from './lib/period-sheet.js';
 import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260918a';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907n';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260907m';
+import * as Alerts from './lib/alerts.js?v=20260907s';
 import { openAlertList } from './lib/alert-list.js?v=20260925a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';

@@ -296,10 +296,11 @@ export function render(ctx, g, palette, font, style = {}) {
     const hovered = a.id === style.hoverId || a.id === dragging;
     ctx.globalAlpha = a.id === dragging ? 1 : a.armed ? 0.9 : 0.45;
 
-    /* MARKER MODE, HOVERED: the line and the price come back for exactly this one alert -
-       the owner's spec verbatim: "hover on it and it shows the line and the price; if you
-       don't, it's just the triangle." Dragging counts as hovering, or the level being moved
-       would be invisible while it moves. */
+    /* MARKER MODE, HOVERED: the line comes back for exactly this one alert - the owner's
+       spec verbatim: "hover on it and it shows the line; if you don't, it's just the
+       triangle." (21z.34: the price plate shows whenever labels are on, so hover only owes
+       the line.) Dragging counts as hovering, or the level being moved would be invisible
+       while it moves. */
     if (mode === 'Line' || hovered) {
       ctx.strokeStyle = col;
       ctx.lineWidth = width;
@@ -331,24 +332,37 @@ export function render(ctx, g, palette, font, style = {}) {
       ctx.lineJoin = 'miter';
     }
 
-    if (showLabel && (mode === 'Line' || hovered)) {
+    if (showLabel) {
       /* The tag lives at the RIGHT edge, beside the axis, where a price belongs - the reference
          puts its bell tag there and the left-hand flag it replaces was a puzzle: a label on the
-         far side of the plot from the axis that gives it meaning. A solid chip in the alert
-         colour with the ground's ink, the same grammar as the last-price tag. */
+         far side of the plot from the axis that gives it meaning. Two grammars: in Line mode a
+         solid chip in the alert colour with the ground's ink - the last-price tag's own look;
+         in marker mode an outlined plate in the alert colour over the ground, the automarker
+         label grammar, sitting clear of the arrow. 21z.34, the owner's ask verbatim: alerts
+         "only a arrow on the right side liek an automarker label type without horizontal line" -
+         so the plate shows whenever labels are on, not just on hover. */
       const label = style.fmt ? style.fmt(a.price) : String(a.price);
       const tw = ctx.measureText(label).width;
       const w = tw + 26;
-      const lx = g.plotW - w - 4;
+      const plate = mode !== 'Line';
+      const lx = plate ? g.plotW - w - 14 : g.plotW - w - 4; /* clear of the arrow at the edge */
       ctx.setLineDash([]);
-      ctx.fillStyle = col;
       if (ctx.roundRect) {
         ctx.beginPath();
         ctx.roundRect(lx, y - 9, w, 17, 3);
+      } else ctx.rect(lx, y - 9, w, 17);
+      if (plate) {
+        ctx.fillStyle = palette.bg;
         ctx.fill();
-      } else ctx.fillRect(lx, y - 9, w, 17);
-      drawLucide(ctx, 'bell', lx + 11, y - 0.5, 10, palette.bg);
-      ctx.fillStyle = palette.bg;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
+      drawLucide(ctx, 'bell', lx + 11, y - 0.5, 10, plate ? col : palette.bg);
+      ctx.fillStyle = plate ? col : palette.bg;
       ctx.fillText(label, lx + 19, y + 3);
     }
   }

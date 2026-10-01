@@ -929,8 +929,9 @@ export function defaults() {
       title: 'Alerts',
       fields: {
         mode: pick('Alert style', 'Line', ['Line', 'Marker only'],
-          'A line states the level across the plot. A marker is a triangle at the price axis, for '
-          + 'when the chart already carries enough horizontal rules.'),
+          'A line states the level across the plot. Marker only is an arrow with its price '
+          + 'plate at the right edge - automarker style, no line until you hover that one '
+          + 'alert. For when the chart already carries enough horizontal rules.'),
         /* White and dashed, the reference's own grammar: an alert is a marker, not a drawing,
            and the last thing it should do is out-ink the levels the trader actually drew. */
         color: color('Alert colour', '#ffffff'),
