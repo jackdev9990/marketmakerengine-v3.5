@@ -35,9 +35,10 @@ const r = await page.evaluate(() => {
   const texts = window.__ops54.texts;
   /* axis decimals: grouped whole part + a decimal, sitting in the axis column */
   const axis = texts.filter((o) => /^\d{1,3}(,\d{3})*\.\d$/.test(o.t) && o.x > cw * 0.9);
-  /* the delta pair: two numeric texts on one baseline (within 2px), the second starting a small
-     gap right of the first's centre - the Exo layout - inside the plot */
-  const num = texts.filter((o) => /^[+-]?[\d.,]+[kMB]?$/.test(o.t) && o.x < cw * 0.95);
+  /* the delta pair: two COMPACT VOLUME texts ("221.4k" / "7.6k" - short()'s own format) on one
+     baseline (within 2px), the second starting a small gap right of the first's centre. Legend
+     OHLC values are full grouped numbers and the axis tags sit past cw*0.95 - neither matches. */
+  const num = texts.filter((o) => /^[+-]?\d+(\.\d+)?[kM]$/.test(o.t) && o.x < cw * 0.95);
   const byY = new Map();
   for (const o of num) {
     const k = Math.round(o.y / 2);
