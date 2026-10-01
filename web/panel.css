@@ -318,9 +318,8 @@ body.panel .statusbar { display: none; }
   font: var(--w-regular) var(--t-xs) var(--ui);
   white-space: nowrap;
 }
-/* The memory chip sits at the row's far edge - found by scan, read in passing. */
-.newtab-mlast { margin-left: auto; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
-.newtab-mrow:hover .newtab-mlast { color: var(--ink-dim); }
+/* The off rows carry their reason at the far edge. (The "Last used" memory chip that also sat
+   here is gone - owner 21z.53: "not sure why it says last used, remove that".) */
 .newtab-mwhy { margin-left: 8px; color: var(--ink-faint); font: var(--t-xs) var(--ui); }
 /* A group heading in the corner menu. Quiet: it is a signpost, not a row. */
 /* Same treatment as the widget drawer's section labels, deliberately: two surfaces that both

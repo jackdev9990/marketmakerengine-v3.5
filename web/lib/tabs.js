@@ -124,10 +124,15 @@ export function renderTabs(el, state, handlers) {
     const period = (i === state.active && handlers.activePeriod) ? handlers.activePeriod() : t.timeframe;
     /* A fresh tab has no instrument yet, and a tooltip reading "undefined · undefined · 15m" is
        worse than no tooltip: it is the tab telling you it is broken when it is simply empty. It
-       says what it IS until it is something. */
-    b.title = t.symbol && t.venue
-      ? `${t.symbol} · ${t.venue} · ${period} · tick ${t.tick}`
-      : 'Empty tab - pick a chart or a view';
+       says what it IS until it is something. THE DECISION TAB READS AS EMPTY even when a stale
+       record carries an instrument: stateToTab used to stamp the last chart onto it while the
+       chooser was up (his report - a brand-new tab whose hover said BTCUSD). fresh with no view
+       is the test; a view tab (the book) carries its instrument by design and reads normally. */
+    b.title = t.fresh && !t.view
+      ? 'Empty tab - pick a chart or a view'
+      : t.symbol && t.venue
+        ? `${t.symbol} · ${t.venue} · ${period} · tick ${t.tick}`
+        : 'Empty tab - pick a chart or a view';
     b.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -206,7 +211,9 @@ export function renderTabs(el, state, handlers) {
      optical size - what the reference's own strip carries. */
   add.appendChild(lucide('plus', 13));
   add.setAttribute('aria-label', 'New tab');
-  add.title = 'New tab (duplicates the current one)';
+  /* The + has opened the blank decision tab - a decision not yet made - since the reference flow
+     landed; "duplicates the current one" was the behaviour before that and reads wrong now. */
+  add.title = 'New tab';
   add.addEventListener('click', handlers.onAdd);
   el.appendChild(add);
 }

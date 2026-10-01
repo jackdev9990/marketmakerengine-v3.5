@@ -294,12 +294,6 @@ function step1(handlers) {
   /* ONE RUNNING COLUMN, groups stacked - the corner menu it was, at the owner's word. Laying the
    * groups out side by side gave the page a shape at desktop width, but it centred the block, and
    * a centred block of rows is a landing page. This is a panel waiting to be told what it is. */
-  /* WHAT THE LAST TAB BECAME, QUIETLY. Every choice is remembered, and the row it led to wears a
-     small "Last used" chip the next time this page opens - muscle memory that takes no decision
-     away: the page still opens blank, because a new tab is a decision not yet made. Storage can
-     refuse (private mode); then there is simply no memory and no chip, as before. */
-  let last = null;
-  try { last = localStorage.getItem('newtab.last'); } catch { /* no memory, no chip */ }
 
   for (const [title, views] of groups) {
     menu.appendChild(el('div', 'newtab-mgroup', title));
@@ -314,13 +308,8 @@ function step1(handlers) {
       text.appendChild(el('span', 'newtab-mlabel', viewLabel(v.view, v.label)));
       if (v.sub) text.appendChild(el('span', 'newtab-msub', v.sub));
       row.appendChild(text);
-      if (v.live && last === key) row.appendChild(el('span', 'newtab-mlast', 'Last used'));
       if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
-      if (v.live)
-        row.addEventListener('click', () => {
-          try { localStorage.setItem('newtab.last', key); } catch { /* no memory, no harm */ }
-          v.go();
-        });
+      if (v.live) row.addEventListener('click', () => v.go());
       else row.disabled = true;
       menu.appendChild(row);
     }

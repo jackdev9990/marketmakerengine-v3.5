@@ -23,14 +23,24 @@ mkdirSync(new URL('../_mrk/', import.meta.url), { recursive: true });
 const P = new URL('../_mrk/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
 
 if (process.env.LOCALWEB === '1') {
-  const served = { '/lib/newtab.js': join(WEB, 'lib', 'newtab.js'), '/shell.js': join(WEB, 'shell.js'), '/style.css': join(WEB, 'style.css') };
+  const served = {
+    '/chart.html': join(WEB, 'chart.html'),
+    '/app.js': join(WEB, 'app.js'),
+    '/lib/newtab.js': join(WEB, 'lib', 'newtab.js'),
+    '/lib/tabs.js': join(WEB, 'lib', 'tabs.js'),
+    '/shell.js': join(WEB, 'shell.js'),
+    '/style.css': join(WEB, 'style.css'),
+    '/panel.css': join(WEB, 'panel.css'),
+  };
   await page.route('**/*', (route) => {
     const u = new URL(route.request().url());
     const f = served[u.pathname];
     if (!f) return route.fallback();
-    route.fulfill({ path: f, contentType: u.pathname.endsWith('.css') ? 'text/css' : 'application/javascript' });
+    const type = u.pathname.endsWith('.css') ? 'text/css'
+      : u.pathname.endsWith('.html') ? 'text/html' : 'application/javascript';
+    route.fulfill({ path: f, contentType: type });
   });
-  console.log('LOCALWEB: serving newtab.js, shell.js, style.css from the working copy');
+  console.log('LOCALWEB: serving chart.html, app.js, newtab.js, tabs.js, shell.js, style.css, panel.css from the working copy');
 }
 
 const frame = () => page.frames().find((f) => /chart\.html/.test(f.url()));
@@ -54,6 +64,14 @@ await frame().locator('.newtab-menu').waitFor({ timeout: 15_000 });
 await sleep(750);
 check('chooser: status bar hidden', (await sbDisplay()) === 'none', `display=${await sbDisplay()}`);
 check('chooser: no page close icon', (await frame().locator('.newtab-close').count()) === 0);
+check('chooser: no Last used chip', (await frame().locator('.newtab-mlast').count()) === 0);
+/* The tooltip says what the tab IS. It used to read the tab's stored instrument - which
+   stateToTab stamped onto the fresh record while the chooser was up - so a brand-new tab
+   hovered as "BTCUSD · bybit · ...". Wait past a stream tick before reading: the stamp used
+   to land right there. */
+await sleep(500);
+const tip = await frame().evaluate(() => document.querySelector('.tab.on')?.title ?? '');
+check('chooser: tab tooltip says it is empty', tip === 'Empty tab - pick a chart or a view', JSON.stringify(tip));
 const xinfo = await frame().evaluate(() => {
   const x = document.querySelector('.tab.on .tab-x');
   return x ? { opacity: getComputedStyle(x).opacity } : null;

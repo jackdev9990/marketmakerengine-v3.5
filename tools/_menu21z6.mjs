@@ -56,24 +56,22 @@ check(rows.every((r) => r.sub.length > 5), `every row has a subtitle (${rows.fil
 console.log(rows.map((r) => `  ${r.label} - ${r.sub}`).join('\n'));
 await page.screenshot({ path: join(OUT, 'chooser-desktop.png') });
 
-/* 2. no chip before any choice */
+/* 2. the Last used chip is GONE (owner 21z.53: "not sure why it says last used, remove that") */
 check(await page.locator('.newtab-mlast').count() === 0, 'no Last used chip on a fresh profile');
 
-/* 3. choose News -> reopen -> chip on News and only News */
+/* 3. choose News -> close it by the strip's cross (the page has no close of its own since 21z.51)
+   -> reopen -> still no chip, and nothing written to the key that used to feed it */
 await page.locator('.newtab-mrow').filter({ hasText: 'News' }).first().click();
 await page.waitForTimeout(1500);
-await page.evaluate(() => document.querySelector('.newtab-close')?.click());
-await page.waitForTimeout(300);
+await page.evaluate(() => document.querySelector('.tab.on .tab-x')?.click());
+await page.waitForTimeout(500);
 await page.evaluate(() => document.querySelector('.tab-add')?.click());
 await page.waitForSelector('.newtab-menu', { timeout: 8000 });
 await page.waitForTimeout(400);
-const chips = await page.evaluate(() =>
-  [...document.querySelectorAll('.newtab-mlast')].map((c) => ({
-    on: c.closest('.newtab-mrow')?.querySelector('.newtab-mlabel')?.textContent ?? '',
-    txt: c.textContent,
-  })));
-check(chips.length === 1 && chips[0].on === 'News' && chips[0].txt === 'Last used',
-  `Last used chip sits on News alone (${JSON.stringify(chips)})`);
+check(await page.locator('.newtab-mlast').count() === 0,
+  'no Last used chip after a choice - the memory is gone (owner 21z.53)');
+const lastStore = await page.evaluate(() => localStorage.getItem('newtab.last'));
+check(lastStore === null, `newtab.last is no longer written (${JSON.stringify(lastStore)})`);
 await page.screenshot({ path: join(OUT, 'chooser-memory.png') });
 
 /* 4. phone: the two-line rows still fit their 48px lane */

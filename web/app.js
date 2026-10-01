@@ -434,11 +434,18 @@ function tabToState() {
     /* A view can have an INSTRUMENT without being a chart - the order book is one - so a fresh
        tab that already chose one adopts it here. Without this the tab remembered which market
        it was for and the view opened on whatever the last chart happened to be looking at:
-       the right title over the wrong book. */
-    if (t.symbol && t.venue) {
+       the right title over the wrong book. ONLY A VIEW: a decision tab that carries an
+       instrument is the record an old stateToTab stamp wrote under the chooser - the choice was
+       never its - and records already in people's browsers heal here, on the tab's first open. */
+    if (t.view && t.symbol && t.venue) {
       S.venue = t.venue;
       S.symbol = t.symbol;
       S.market = t.market;
+    } else {
+      delete t.symbol;
+      delete t.venue;
+      delete t.market;
+      saveTabs(TABS, PANEL);
     }
     openNewTabPage();
     return;
@@ -613,6 +620,13 @@ function reportToShell() {
 
 function stateToTab() {
   const t = activeTab();
+  /* THE DECISION TAB HAS NO CHART STATE TO STAMP. This runs wherever a stream tick, a load tail
+     or a settings apply happens to land - and while the chooser was up, that stamped the LAST
+     chart's instrument onto a tab that had chosen nothing. The record then said BTCUSD under a
+     tab named "New Tab", and the strip's tooltip said it out loud (his report, 21z.53). A tab
+     still deciding - fresh, no view - reads as no instrument, full stop; a view tab (the book)
+     keeps its instrument by design and goes on through. */
+  if (t.fresh && !t.view) return;
   t.venue = S.venue;
   t.symbol = S.symbol;
   t.market = S.market;
