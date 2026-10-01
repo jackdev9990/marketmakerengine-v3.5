@@ -3724,6 +3724,30 @@ function drawLegend(ctx, originX, plotW, plotH) {
   scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
   ctx.fillStyle = scrim;
   ctx.fillRect(originX, 0, plotW, 96);
+  /* THE LEGEND'S GROUND, WITHOUT THE BOX (21z.47, owner: "auto markers ... they're glitched").
+   *
+   * Each row also painted its own OPAQUE plate of ground - one fillRect per row, text-width
+   * wide - so the legend read as a stack of hard dark squares, and every chart line that
+   * passed under it STOPPED at the box edge: a marker dash visibly cut by the "CPR" row and
+   * resuming on its other side, a cluster number half-swallowed by the "Auto Markers" plate.
+   * On a quiet chart the plates were invisible (ground on ground); pan the columns under the
+   * legend and they popped in as gray rectangles - the thing he has been pointing at.
+   *
+   * The plate's job was real - a gridline through the glyphs reads as a strikethrough - so the
+   * ground stays, but as a fade: solid under the glyphs, then out to nothing over a short
+   * tail. Nothing has an edge to catch the eye, and a dash under the legend dims instead of
+   * breaking. One helper, because the head lines and the overlay rows need the same shape. */
+  const CHIP_FADE = 26;
+  function legendChip(x, y, h, solidW) {
+    const w = solidW + CHIP_FADE;
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    const plateau = solidW / w;
+    g.addColorStop(0, withAlpha(PALETTE.bg, 0.9));
+    g.addColorStop(plateau, withAlpha(PALETTE.bg, 0.9));
+    g.addColorStop(1, withAlpha(PALETTE.bg, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+  }
   let y = 26;
   const maxW = Math.max(120, plotW - originX - 16);
 
@@ -3769,11 +3793,9 @@ function drawLegend(ctx, originX, plotW, plotH) {
     for (const line of head) {
       const laid = fit(line);
       if (!laid) continue;
-      /* An opaque chip, for the reason the overlay rows have one: candles, gridlines and the VWAP
-         all pass through this corner, and a residual gridline through the glyphs reads as a
-         strikethrough. */
-      ctx.fillStyle = PALETTE.bg;
-      ctx.fillRect(originX + 2, y - size - 2, laid.w + 8, size + 8);
+      /* The fade chip keeps the strikethrough fix - gridlines vanish under the glyphs - while
+         letting the row melt into the chart instead of ending at a box edge. */
+      legendChip(originX + 2, y - size - 2, size + 8, laid.w + 8);
       let x = originX + 6;
       for (const seg of laid.segs) {
         ctx.font = `${seg.w || 500} ${crispFont(size)}px ${PALETTE.uiNum}`;
@@ -3796,8 +3818,7 @@ function drawLegend(ctx, originX, plotW, plotH) {
   if (PHONE && legendItems.length) {
     const label = `${legendItems.length} overlay${legendItems.length === 1 ? '' : 's'}`;
     const w = 6 + 14 + ctx.measureText(label).width + 8;
-    ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(originX + 2, y - 8, w, 20);
+    legendChip(originX + 2, y - 8, 20, w - 2);
     drawGear(originX + 12, y, 5, PALETTE.inkDim);
     ctx.fillStyle = PALETTE.inkDim;
     ctx.fillText(label, originX + 20, y + 4);
@@ -3822,8 +3843,7 @@ function drawLegend(ctx, originX, plotW, plotH) {
     const noteW = item.note ? ctx.measureText(item.note).width : 0;
     const eyeW = hot && item.flag ? 16 : 0;
     const w = 6 + 14 + labelW + noteW + eyeW + 8;
-    ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(originX + 2, y - 8, w, 18);
+    legendChip(originX + 2, y - 8, 18, 18 + labelW + noteW + eyeW);
     drawGear(originX + 12, y, 5, hot ? PALETTE.ink : PALETTE.inkDim);
     ctx.fillStyle = hot ? PALETTE.ink : PALETTE.inkDim;
     ctx.fillText(item.label, originX + 20, y + 4);
