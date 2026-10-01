@@ -1,0 +1,28 @@
+21z.45 detail pass: legend config reads as one unit; alert empty-state CTA wears the house outline
+
+A user should never catch the chart explaining itself in word salad. Screenshot-first audit
+(tools/_shot45-audit.mjs, six surfaces at dpr2) found two details that failed the "an engineer
+built this" squint, plus one typographic nit on the hub:
+
+1. LEGEND CONFIG SUFFIX (app.js drawLegend stat row): "Delta Cluster" + "Text Delta" rode as two
+   free segments with the row's standard 5px gap - the exact rhythm every label-value pair uses -
+   so the config printed as one run-on statistic: "POC 84,690.0 Delta Cluster Text Delta". Now one
+   slashed faint unit, "Delta Cluster / Text Delta", the way the reference prints the pair (and the
+   hub's own app-shot has always shown). The pair also stays home when the cluster is off (mode
+   Void): nothing to confess, nothing printed. Phone fold untouched - config was never in the
+   first four segments.
+
+2. ALERTS EMPTY-STATE CTA (alert-list.js): "New alert" was btn ghost - the frameless verb that is
+   the THIRD button in a footer, next to a primary and an outline. Standing alone in an empty
+   state it rendered as body text nobody would click. It wears the plain outline button now (the
+   .alw-empty .btn margin rule already existed for it).
+
+3. HUB META (deploy/site/index.html): "Bid x ask" -> "Bid times-ask" (multiplication sign) in
+   description + og:description, matching the hero lead's typography.
+
+Stamps: app.js?v=20261001j (chart.html), alert-list.js import 20261001j in app.js. The alerts.js
+store import stays 20261001h in both files - one store, the documented dual-URL hazard. Kept
+tools/_shot45-audit.mjs + _shot45b-hub.mjs (the magnifier, reusable next visual pass).
+
+Gates: node --check x2, verify:legend 6/0, verify:copy, verify:dashes, verify:buttons all green;
+local boot smoke shows zero JS evaluation errors (static-server API 404s only).

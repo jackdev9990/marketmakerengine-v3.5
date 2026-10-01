@@ -57,7 +57,7 @@ import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907n';
 import { PHONE, COARSE } from './lib/device.js';
 import * as Alerts from './lib/alerts.js?v=20261001h';
-import { openAlertList } from './lib/alert-list.js?v=20260925a';
+import { openAlertList } from './lib/alert-list.js?v=20261001j';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
 import { recenterWindows } from './lib/window.js';
@@ -3695,18 +3695,17 @@ function legendHeadLines() {
     { s: 'CVD', c: F, pri: 1 }, { s: n(cvd), c: sgn(cvd), pri: 1 },
     { s: 'POC', c: F, pri: 3 }, { s: full(b.poc, 1), c: I, pri: 3 },
   );
-  if (cfg('chart.showTopInfoClusterType')) {
-    /* P1#2: the aggregation pair is CONFIG, not a statistic - labelled the way the reference
-       prints it (CL: / TXT:), in the faintest ink, at the END of the row where config belongs.
-       The bar timestamp went with it: a time is read off the crosshair readout and the status
-       bar, not off a legend. 'T 319' went to the status bar's own Trades figure, spelled out. */
+  if (cfg('chart.showTopInfoClusterType') && cfg('chart.clusterMode') !== 'Void') {
+    /* P1#2: the aggregation pair is CONFIG, not a statistic - printed in the faintest ink at
+       the END of the row where config belongs, as ONE slashed unit the way the reference
+       prints it ("Delta Cluster / Delta"). Two free segments here carried the same 5px
+       rhythm as every label-value pair on the line, and "Delta Cluster Text Delta" read as
+       one run-on statistic. When the cluster is off (Void) there is no configuration to
+       confess and the pair stays home. The bar timestamp went with it: a time is read off
+       the crosshair readout and the status bar, not off a legend. 'T 319' went to the
+       status bar's own Trades figure, spelled out. */
     flow.push(
-      /* Spell the labels like the rest of the row speaks - bare word then value (Vol, Delta,
-         Buys). "CL: / TXT:" was the reference's own abbreviation, but to a fresh eye TXT reads
-         as a typo, and a legend is the worst place to make someone decode. The cluster value
-         already names itself ("Delta Cluster"), so it prints raw; only Text needs a label. */
-      { s: cfg('chart.clusterMode'), c: F, pri: 3 },
-      { s: `Text ${cfg('chart.textMode')}`, c: F, pri: 3 },
+      { s: `${cfg('chart.clusterMode')} / Text ${cfg('chart.textMode')}`, c: F, pri: 3 },
     );
   }
 

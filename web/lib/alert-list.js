@@ -61,7 +61,7 @@ export function openAlertList(api) {
       empty.appendChild(el('div', 'alw-empty-h', `No alerts on ${api.symbol}`));
       empty.appendChild(el('div', 'alw-help',
         'Watch a price level and get notified when the market trades through it.'));
-      const mk = el('button', 'btn ghost', 'New alert');
+      const mk = el('button', 'btn', 'New alert');
       mk.type = 'button';
       mk.addEventListener('click', () => api.create());
       empty.appendChild(mk);
