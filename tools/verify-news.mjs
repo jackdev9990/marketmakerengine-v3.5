@@ -202,6 +202,16 @@ const IMPACT = [
   { t: "China's Xi says the two councils will meet again soon", want: 'low' },
   { t: "Australia's ASX 200 slides 0.6% at the open", want: 'low' },
   { t: 'OPINION: Five books to read before earnings season', want: 'low' },
+  /* SPORT IS LOW, AND THE WORDS SPORT WEARS DO NOT RESCUE IT. 2026-09-30: Ronaldo's football
+     news was SPOKEN on the strict lane because the headline wore wire words. Each pair below
+     keeps the market spelling scoring as it always did. */
+  { t: 'BREAKING: RONALDO STRIKE SINKS AL-NASSR IN ADDED TIME', want: 'low' },
+  { t: 'URGENT: CHAMPIONS LEAGUE TIE HALTED AFTER FLOODLIGHT FAILURE', want: 'low' },
+  { t: 'MAN CITY TAKEOVER TALKS: RONALDO GROUP DENIES ANY DEAL', want: 'low' },
+  { t: 'NBA STAR MISSES GAME 5 WITH A SPRAIN', want: 'low' },
+  { t: 'PENALTY KICK AWARDED AFTER VAR CHECK, SCORED FROM THE SPOT', want: 'low' },
+  { t: 'PORT STRIKE ON THE WEST COAST HALTS CONTAINER TRADE', want: 'high' },
+  { t: 'US TO IMPOSE TARIFF PENALTY RATES ON STEEL IMPORTS', want: 'high' },
 ];
 for (const f of IMPACT) {
   const got = impactOf(f.t);

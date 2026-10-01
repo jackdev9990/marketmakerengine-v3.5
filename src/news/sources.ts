@@ -719,10 +719,26 @@ const HIGH_IMPACT = /(breaking|urgent|just in|emergency|state of emergency|halt(
 
 const MID_IMPACT = /(\bfed\b|powell|ecb|lagarde|boj|boe|pboc|\bcpi\b|inflation|\bnfp\b|nonfarm|payrolls|\bgdp\b|jobless claims|unemployment|ppi|retail sales|consumer confidence|\bism\b|\bpmi\b|earnings|beats?|miss(es|ed)?|revenue|guidance|outlook|dividend|offering|insider|13d|13f|stake|price target|initiates coverage|upgrade|downgrade|approved|clearance|trial|fda|launch(es|ed)?|partnership|contract|outage|data breach|resign|steps down|layoff|restructuring|export (controls?|ban)|chip ban|blackwell|ryzen|cerebras)/i;
 
+/* SPORT IS NOT THE DESK'S NEWS, and the scorer used to learn that the hard way. The tiers say
+ * sport is low - "never spoken, whatever lane the desk is on" - but impactOf only ever knew
+ * words, and sport WEARS the desk's words: a cup tie is "halted", a transfer saga is a
+ * "takeover", a match report "strikes" and "misses", and the squawk wires prefix celebrity
+ * sport with BREAKING and URGENT because that is how they prefix everything. That is how
+ * Cristiano Ronaldo's football news got a voice on the strictest lane (2026-09-30, the owner:
+ * "it said ronaldo football news yesterday and i had it on high settings"). So the desk names
+ * the domain: a headline that is about sport is low whatever else it shouts. The ticker keeps
+ * it; the voice never reads it. The word list is chosen so the market keeps its own spellings -
+ * a port "strike on" stays high, "penalty" alone is a tariff word and only the shootout/kick
+ * spellings are sport, and there is no bare "striker", which is a labour word before it is a
+ * football one. */
+const SPORT = /\b(football|soccer|premier league|la liga|serie a|bundesliga|ligue 1|champions league|europa league|world cup|goalkeeper|winger|midfielder|penalty (kick|shootout|spot)|own goal|free kick|corner kick|offside|var check|yellow card|red card|extra time|injury time|stoppage time|kick[- ]?off|nba|nfl|nhl|mlb|fifa|uefa|tennis|wimbledon|roland garros|grand slam|golf(er)?|boxing|heavyweight|olympics?|ronaldo|messi|mbappe|neymar|haaland)\b/i;
+
 export type Impact = 'high' | 'mid' | 'low';
 export const impactOf = (title: string): Impact => {
   /* The opinion desks are never the event, whatever the words inside say. */
   if (/^(opinion|analysis|commentary|breakingviews?|editorial)\b/i.test(title)) return 'low';
+  /* Sport never is either - see SPORT above for why the domain check runs before the words. */
+  if (SPORT.test(title)) return 'low';
   if (HIGH_IMPACT.test(title)) return 'high';
   if (MID_IMPACT.test(title)) return 'mid';
   return 'low';
