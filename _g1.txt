@@ -1,0 +1,5 @@
+﻿
+> liquiditycharts@0.0.2 verify:server
+> node tools/verify-server-graph.mjs
+
+server graph: 92 modules, 220 imports, 433 names, all resolve

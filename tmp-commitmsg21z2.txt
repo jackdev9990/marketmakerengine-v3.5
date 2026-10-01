@@ -1,0 +1,16 @@
+21z.2: the alert + rides the whole price strip - reachable at the axis (LIVE)
+
+The crosshair's price tag carries the + that seeds a silent alert, but it only
+drew while the hand was over the candles (x <= barsW) - walking toward the axis
+left the candles a few pixels before the pointer reached the tag, and the target
+vanished under the hand ("i move my mouse there and it disappears"). The
+readout now persists across the whole price strip (candles, profile columns,
+axis): the rule, the price tag and the + stay; the snapped vertical line and
+the time chip stay candle-only, they need a bar. Pointer handling gains the
+same strip bound so the + is hittable with the pointer parked on the axis.
+
+Deployed as app.js?v=20260921a (chart.html stamp sedded on the VPS - prod's
+chart.html carries the uncommitted squawk stamps, never upload over it).
+Verified on prod: tools/_plus21z.mjs walks the hand from a candle to the axis,
+asserts the tag in every frame, clicks the + -> alerts 0 -> 1, 0 page errors;
+verify-crosshair 7/7 via URL=.../chart.html?static=25.

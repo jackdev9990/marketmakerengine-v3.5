@@ -75,7 +75,7 @@ const EMIT_MS = 200;
  *
  * Both numbers are reported on the wire, because a view that quietly coarsens its own data owes
  * the reader that fact. */
-const BAND = 0.05;
+const BAND = 0.03;
 const BUCKET_FRAC = 0.0002;
 
 /** A round-ish bucket size near `frac` of price, so the rows land on readable numbers. */

@@ -1,0 +1,19 @@
+21z.5: the version heartbeat - a session that outlives its own code now heals itself
+
+Owner: "it wont let me scroll into the future, stops me at the last candle" and the automarker
+plates "move fast to the right, not smooth the whole way" when he scrolls. Prod probe says the
+wall is not there: _chk21m-pan overshoots +410 bars past the last candle and holds 10s with no
+snap-back (OVERSCROLL=Infinity, limits().hi = Infinity, drag seeds the float vp.right - all
+confirmed in the served bytes). Both symptoms are the finite-overscroll + release-spring feel of
+a STALE SESSION - his app stays open for days (kiosk window, home-screen tab) and never re-fetches
+(21k.13's diagnosis, recurring). So: the app now checks itself. On visibility-wake and every five
+minutes relBeat() fetches chart.html no-store, compares the server's __REL with the running one,
+and reloads once when they differ - never under an active hand (drag/pinch/timeDrag/scaleDrag/
+touchHold guard it), rate-limited against a flapping deploy, no-op when in sync. chart.html
+stamps app.js?v=20260923a so fresh loads take the heartbeat; every session ALREADY open still
+needs its one last restart - after that the class of "fixed but he doesn't have it" dies.
+
+Verified: node --check + eslint clean; NEW tools/_relbeat21z5.mjs (kept) - local static tree AND
+prod: boot, in-sync no-op, differing-stamp detection, no spurious reload, 0 page errors; prod
+_chk21m-pan +410 bars overshoot held 10s no snap-back; verify-trade + verify-paper ALL GREEN
+against prod origin. md5 app.js local==served; chart.html serving the new stamp.

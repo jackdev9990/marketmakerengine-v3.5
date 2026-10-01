@@ -1,0 +1,16 @@
+21k.22: CPR/CPL are true overlays - resizing never moves the chart
+
+- Owner: adjusting cpr/cpl should not move the chart; columns resize as overlays
+  ('it should be able to move cpr without it moving the chart').
+- Geometry: barsW = plotW - profW - edgePad (the columns take nothing from the bar
+  budget any more); barX drops the cplW offset - the candles span [0, barsW);
+  geomBase.left / S.plot.left = 0; flow lane flowLo = barsW + profW; liqmap ladder
+  spans to the profile; side profile parks at gutterX = barsW.
+- CPR stays wall-parked (gutterX = plotW - cprW, seam = drawn edge), CPL hugs the
+  left wall. Both are overlays with opaque gutter backgrounds: resizing slides the
+  column over the chart; the candles never rescale or shift.
+- Six 'cplW + barsW' boundary stragglers replaced with barsW; markers.js frameX
+  self-corrects via geom.left = 0.
+- Gates: node --check; _chkcols21k6 (cpr 1464->1514->1354, cpl 90->170, 0 errors);
+  _chk21m-pan (no snap-back); live overlay drag probe: CPR +120 -> seam -120 exactly
+  (r21q-overlay.png). Stamps __REL cy / app.js?v=20260919g.

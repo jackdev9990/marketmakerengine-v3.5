@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20260905b';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261001c';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -23,7 +23,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261001a';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261001c';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -56,7 +56,7 @@ import { openPeriodSheet } from './lib/period-sheet.js';
 import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260918a';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907n';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20260907s';
+import * as Alerts from './lib/alerts.js?v=20261001c';
 import { openAlertList } from './lib/alert-list.js?v=20260925a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -6332,6 +6332,7 @@ function draw() {
     if (pane.id === 'vol') {
       drawVol(ctx, pane, bars, pg, {
         showLastValue: cfg('vol.showLastValue'), shortNumbers: cfg('vol.shortNumbers'),
+        upColor: cfg('vol.upColor'), downColor: cfg('vol.downColor'), barWidthPct: cfg('vol.barWidth'),
       });
     } else if (pane.id === 'tc') {
       drawTrades(ctx, pane, bars, pg, {
@@ -8966,7 +8967,11 @@ cv.addEventListener('pointerdown', (e) => {
 
     const aid = Alerts.hitLine(x, yInPlot, S.toolGeom, cfg('alerts.mode'));
     if (aid) {
-      alertDrag = { id: aid, y0: e.clientY, moved: false };
+      const a0 = Alerts.items().find((it) => it.id === aid);
+      /* price0 is where the alert STOOD when the hand landed on it - a horizontal-first gesture
+         hands it back untouched (see the move handler) rather than leaving it wherever the
+         pointer happened to tow it before the gesture declared itself a scroll. */
+      alertDrag = { id: aid, y0: e.clientY, moved: false, x0: e.clientX, price0: a0 ? a0.price : null };
       Alerts.beginDrag(aid);
       cv.setPointerCapture(e.pointerId);
       cv.style.cursor = 'ns-resize';
@@ -9101,6 +9106,32 @@ cv.addEventListener('pointermove', (e) => {
 
   /* Carrying an alert: the line follows the pointer, clamped to the price pane. */
   if (alertDrag && S.toolGeom) {
+    /* A GRAB THAT TURNS OUT TO BE A SCROLL BECOMES A SCROLL (21z.37, owner: "when I scroll on
+       the right side, I accidentally click the alerts"). Marker mode makes the right ninety
+       pixels of the plot an alert target, so a pan that started there seized the line and went
+       nowhere - which on a chart whose future lies to the right reads exactly as "it stops me
+       at the last candle". Horizontal-first travel before any vertical intent is a pan: the
+       alert is put back where it stood, the gesture is re-seeded as a plain chart drag, and
+       this event counts as its first move. Vertical-first stays a line drag; a still release
+       still opens the dialog. */
+    const dx = e.clientX - alertDrag.x0;
+    const dy0 = e.clientY - alertDrag.y0;
+    if (!alertDrag.moved && alertDrag.price0 != null && Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(dy0) * 2) {
+      Alerts.dragTo(alertDrag.price0);
+      Alerts.cancelDrag();
+      drag = {
+        x: e.clientX,
+        y: e.clientY,
+        right: S.vp.right == null ? S.bars.length - 1 : S.vp.right,
+        lo: S.vp.priceLo,
+        hi: S.vp.priceHi,
+        touch: false,
+      };
+      alertDrag = null;
+      applyCursor();
+      schedule();
+      return;
+    }
     const r = rectOf();
     const py = Math.max(0, Math.min(S.toolGeom.priceH, e.clientY - r.top));
     if (Math.abs(e.clientY - alertDrag.y0) > 2) alertDrag.moved = true;

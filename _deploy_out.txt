@@ -1,0 +1,19 @@
+WARNING: uncommitted changes in src/, web/ or package.json - they will NOT be deployed.
+ M src/live/aggBook.ts
+ D "web/panel.css\r"
+?? web/lib/squawk-view.js.bak-20260923
+==> packing 50fa782
+==> boot-checking HEAD (not the tree)
+==> checking HEAD's server graph
+server graph: 93 modules, 223 imports, 442 names, all resolve
+==> checking the archive for CR
+36 executable and config files checked, none carry CR
+==> browser-only deploy: no restart (6 changed file(s), none in the server graph)
+    open streams stay up; the new build stamp is picked up on the next HTML request.
+==> shipping
+npm warn allow-scripts
+npm warn allow-scripts Run `npm approve-scripts --allow-scripts-pending` to review, or `npm approve-scripts <pkg>` to allow.
+no restart: nothing under this deploy is loaded into the running process
+  settled: build 50fa782, no restart, every stream kept
+==> public check
+https://liquiditycharts.xyz 200/n

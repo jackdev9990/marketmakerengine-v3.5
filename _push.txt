@@ -1,0 +1,30 @@
+﻿git : To github.co
+m:bigwinner01/liqu
+iditycharts.xyz.gi
+t
+At line:1 char:328
++ ... | Out-File 
+-Encoding utf8 
+_reb.txt; git 
+push origin main 
+2>&1 | Out-F ...
++                 
+                  
+      ~~~~~~~~~~~~
+~~~~~~~~~~~~~
+    + CategoryInf 
+   o          :   
+  NotSpecified:   
+  (To github.c    
+om:b...ychart    
+s.xyz.git:Str    
+ing) [], Remo    
+teException
+    + FullyQualif 
+   iedErrorId :   
+  NativeCommand   
+ Error
+ 
+   
+b1aad66..eecb930  
+main -> main

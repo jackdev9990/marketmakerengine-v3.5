@@ -466,17 +466,27 @@ function histPane(ctx, pane, bars, geom, cfg, label, valueOf, frameless) {
 
   const floor = paneSnap(inner.y + inner.h, pdpr);
   ctx.globalAlpha = 0.8;
+  /* THE PANE'S OWN COLOURS, not the buy/sell pair. The pane shipped painting PALETTE.buy/sell,
+     which made the settings tree's Volume colours row a promise the pane never kept - the owner
+     set nothing and watched his volume go whatever buy/sell were doing. volUp/volDown exist,
+     are themed, and are now the fallback; a pane-level colour (the Volume pane's own settings)
+     wins over both. */
+  const upCol = cfg.upColor || PALETTE.volUp || PALETTE.buy;
+  const downCol = cfg.downColor || PALETTE.volDown || PALETTE.sell;
+  /* Width as a share of the slot, centred: a thinner comb over a dense footprint. */
+  const wShare = Math.max(20, Math.min(100, Number(cfg.barWidthPct) || 100)) / 100;
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i];
     const h = ((valueOf(b) || 0) / max) * inner.h;
     if (h < 0.5) continue;
-    ctx.fillStyle = b.close >= b.open ? PALETTE.buy : PALETTE.sell;
+    ctx.fillStyle = b.close >= b.open ? upCol : downCol;
     /* A pane of volume bars is a comb of identical widths, which makes it the place a
        half-pixel edge is most obvious: unsnapped, neighbouring bars come out visibly fatter and
        thinner than each other for no reason in the data. Both edges, and the height too. */
     const one = pdpr > 0 ? 1 / pdpr : 1;
-    const hx = paneSnap(barX(i) - barW / 2, pdpr) + one;
-    const hx2 = paneSnap(barX(i) + barW / 2, pdpr) - one;
+    const w = barW * wShare;
+    const hx = paneSnap(barX(i) - w / 2, pdpr) + one;
+    const hx2 = paneSnap(barX(i) + w / 2, pdpr) - one;
     const hy = paneSnap(floor - h, pdpr);
     ctx.fillRect(hx, hy, Math.max(one, hx2 - hx), Math.max(one, floor - hy));
   }

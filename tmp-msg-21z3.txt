@@ -1,0 +1,21 @@
+21z.3: automarker plates glued to the dash's left tip, not the candle (markers.js)
+
+Owner: the labels like dPOC detach from the left end of the dashlines when he
+scrolls left. 21y glued 'Last candle' plates to min(lastX, frameX) - the
+candle - but 20x parks the dash's own tip at the 55% column until the candle
+crosses it. Every scroll left put the candle between column and frame: the
+plate rode, the line never moved, and the label floated mid-dash. Re-anchor
+the plate to the LINE's own left end (cfg.tipX now carries x0In): the column
+at live and in the column's home zone, the candle once it passes the column,
+the 21i peel into history, the frame when the dash folds flat. Plate and line
+share one anchor in every state, so they can never disagree. drawLastPrice
+sends no tipX and keeps its right-end answer.
+
+Also reverted this round's accidental edits to web/markers.js (the stale
+mirror) - an early scp of this round briefly pushed that mirror to prod;
+HEAD's lib file was re-shipped and md5-verified before this fix went out.
+
+Gates: node --check; verify-markers + verify-mrktags green; _diag21z3 harness
+(plate right edge == dash tip, dash flush at the plate's edge); prod probe
+_tips21z3.mjs 5/5 future-pan + 6/6 history-pan attached (fillText + dash-seg
+hooks, 0 page errors); md5 local==VPS==served (?v=20260907cy).

@@ -1,0 +1,56 @@
+﻿emitted 0 row(s); said-map now 0
+node.exe : <anonym
+ous_script>:1
+At line:1 char:1
++ & "C:\Program Fi
+les\nodejs/node.ex
+e" "C:\Users\elias
+\AppData\Roaming\ 
+...
++ ~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~
+    + CategoryInf 
+   o          :   
+  NotSpecified:   
+  (<anonymous_    
+script>:1:Str    
+ing) [], Remo    
+teException
+    + FullyQualif 
+   iedErrorId :   
+  NativeCommand   
+ Error
+ 
+<!DOCTYPE html>
+^
+
+SyntaxError: 
+Unexpected token 
+'<', "<!DOCTYPE 
+"... is not valid 
+JSON
+    at JSON.parse 
+(<anonymous>)
+    at parseJSONFr
+omBytes (node:inte
+rnal/deps/undici/u
+ndici:4255:19)
+    at 
+successSteps (node
+:internal/deps/und
+ici/undici:6902:27
+)
+    at 
+readAllBytes (node
+:internal/deps/und
+ici/undici:5825:13
+)
+    at process.pro
+cessTicksAndReject
+ions (node:interna
+l/process/task_que
+ues:104:5)
+
+Node.js v24.14.0

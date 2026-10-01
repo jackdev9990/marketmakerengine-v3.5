@@ -1,0 +1,4 @@
+﻿web\lib\newtab.js:320  "wtab-hint', 'Please select an instrument├óΓé¼┬ª');\\n    host.appendChild(hint);\\n    c"
+web\lib\newtab.js:355  "wtab-hint', 'Please select an instrument├óΓé¼┬ª');\\n  host.appendChild(hint);\\n  const"
+web\lib\newtab.js:473  "wtab-hint', 'Please select an instrument├óΓé¼┬ª');\\n  host.appendChild(hint);\\n  const"
+web\lib\newtab.js:502  "wtab-hint', 'Please select an instrument├óΓé¼┬ª');\\n  host.appendChild(hint);\\n  const"

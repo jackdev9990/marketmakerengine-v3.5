@@ -1,0 +1,24 @@
+﻿git : Everything 
+up-to-date
+At line:1 char:312
++ ... rts_ed25519 
+-o IdentitiesOnly=
+yes'; git push 
+origin main 2>&1 
+| Out-F ...
++                 
+                  
+      ~~~~~~~~~~~~
+~~~~~~~~~~~~~
+    + CategoryInf 
+   o          :   
+  NotSpecified:   
+  (Everything     
+up-to-date:St    
+ring) [], Rem    
+oteException
+    + FullyQualif 
+   iedErrorId :   
+  NativeCommand   
+ Error
+ 

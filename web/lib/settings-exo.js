@@ -685,15 +685,20 @@ function markerGroups() {
            of a level line is empty on every chart, which is why it is where the tag goes.
            THEN THE COLUMN (21i..21m: the tag rode the dash's left tip, which stands at a fixed
            share of the plot) - and panning slid the tags along the chart, because the tip is a
-           place on the SCREEN, not on the bars. Which is the one thing the owner never asked it
-           to be: "they should stay glued to the last candle positions so they don't move with
-           me". Last candle anchors the plate to the newest bar and ships. */
-        labelSide: pick('Name tags sit at the', 'Last candle', MARKER_LABEL_SIDES,
+           place on the SCREEN, not on the bars. Then LAST CANDLE (21y: "they should stay glued
+           to the last candle positions so they don't move with me") shipped, and 21z.3 anchored
+           it to the dash tip so it could not detach.
+           BACK TO THE LEFT END (21z.37, owner: the labels "like daily POC... don't sit on the
+           upper left edge of the dashed line... they got glitched again"). The reading he wants
+           is the classic one: the name at the level's OWN START, above the line - a table of
+           levels down the left edge, not plates glued to wherever the newest candle is. */
+        labelSide: pick('Name tags sit at the', 'Left end', MARKER_LABEL_SIDES,
           'Where on the chart the tag is attached to. The line stops where its tag starts either '
-          + 'way, so the two never overprint. Last candle glues the tag to the newest bar - it '
-          + 'pans with it and docks at the frame when the candle sinks under the axis. Left end '
-          + 'centres the tag on the line\'s start cap; right end docks it against the price axis.'),
-        labelAlign: pick('Name tags sit', 'On the line', MARKER_LABEL_ALIGNS,
+          + 'way, so the two never overprint. Left end puts the tag on the line\'s start cap, '
+          + 'above the dash. Last candle glues the tag to the newest bar - it pans with it and '
+          + 'docks at the frame when the candle sinks under the axis. Right end docks it against '
+          + 'the price axis.'),
+        labelAlign: pick('Name tags sit', 'Above the line', MARKER_LABEL_ALIGNS,
           'Above and below clear the line so it runs unbroken past the text; on the line puts the '
           + 'tag astride it, which is tighter and reads better when levels are far apart.'),
         /* THE MARKER VALUE AREA'S OWN PERCENTAGE.

@@ -527,6 +527,17 @@ export function defaults() {
         showLastValue: bool('Show last value', true),
         shortNumbers: bool('Short numbers', true),
         height: num('Pane height', 90, 40, 300, 10),
+        /* THE PANE'S OWN COLOURS, and the owner's report that decided them: his volume pane drew
+           black and white "when I didn't change the color in settings of it" - because the pane
+           painted the buy/sell pair and never read the volume colours the settings tree already
+           advertised. These are per-pane and win over the global Volume colours row, so a pane
+           can be repainted without moving every other green/red on the chart. */
+        upColor: color('Up colour', '#22c55e'),
+        downColor: color('Down colour', '#ef4444'),
+        /* Width as a share of the bar slot: 100 is the full comb the pane has always drawn;
+           thinner reads calmer over a dense footprint and is the one "size" control height
+           doesn't cover. */
+        barWidth: num('Bar width', 100, 20, 100, 5),
       },
     },
 

@@ -239,6 +239,9 @@ export function dragTo(price) {
   if (a && Number.isFinite(price)) a.price = price;
 }
 
+/** Release without the snap/re-arm - a gesture that turned out not to be a drag. */
+export function cancelDrag() { dragging = null; }
+
 /**
  * Release. Snaps through the caller's rounding, re-arms - a moved alert is a NEW intention, and
  * a fired one being carried somewhere else is being reused - and re-derives the side for alerts
@@ -343,14 +346,17 @@ export function render(ctx, g, palette, font, style = {}) {
          so the plate shows whenever labels are on, not just on hover. */
       const label = style.fmt ? style.fmt(a.price) : String(a.price);
       const tw = ctx.measureText(label).width;
-      const w = tw + 26;
+      /* SLIMMED (21z.37, owner: alerts "look a bit too bulky... tradingview, super clean, iOS
+         feel"): 15px tall against the old 17, tighter padding, the bell a hair smaller - a tag,
+         not a badge. */
+      const w = tw + 20;
       const plate = mode !== 'Line';
       const lx = plate ? g.plotW - w - 14 : g.plotW - w - 4; /* clear of the arrow at the edge */
       ctx.setLineDash([]);
       if (ctx.roundRect) {
         ctx.beginPath();
-        ctx.roundRect(lx, y - 9, w, 17, 3);
-      } else ctx.rect(lx, y - 9, w, 17);
+        ctx.roundRect(lx, y - 7.5, w, 15, 7);
+      } else ctx.rect(lx, y - 7.5, w, 15);
       if (plate) {
         ctx.fillStyle = palette.bg;
         ctx.fill();
@@ -361,9 +367,9 @@ export function render(ctx, g, palette, font, style = {}) {
         ctx.fillStyle = col;
         ctx.fill();
       }
-      drawLucide(ctx, 'bell', lx + 11, y - 0.5, 10, plate ? col : palette.bg);
+      drawLucide(ctx, 'bell', lx + 10, y, 8.5, plate ? col : palette.bg);
       ctx.fillStyle = plate ? col : palette.bg;
-      ctx.fillText(label, lx + 19, y + 3);
+      ctx.fillText(label, lx + 16.5, y + 3);
     }
   }
   ctx.globalAlpha = 1;

@@ -1,0 +1,66 @@
+﻿node.exe : C:\User
+s\elias\.cline\dat
+a\workspaces\chat\
+liquiditycharts.xy
+z\.lc-repo\src\new
+s\calendar.ts:70
+At line:1 char:1
++ & "C:\Program Fi
+les\nodejs/node.ex
+e" "C:\Users\elias
+\AppData\Roaming\ 
+...
++ ~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~
+    + CategoryInf 
+   o          :   
+  NotSpecified:   
+  (C:\Users\el    
+ias\...\calen    
+dar.ts:70:Str    
+ing) [], Remo    
+teException
+    + FullyQualif 
+   iedErrorId :   
+  NativeCommand   
+ Error
+ 
+  if (!res.ok) 
+throw new 
+Error(`HTTP 
+${res.status}`);
+                  
+   ^
+
+Error: HTTP 429
+    at 
+fetchEconCalendar 
+(C:\Users\elias\.c
+line\data\workspac
+es\chat\liquidityc
+harts.xyz\.lc-repo
+\src\news\calendar
+.ts:70:22)
+    at process.pro
+cessTicksAndReject
+ions (node:interna
+l/process/task_que
+ues:104:5)
+    at async 
+<anonymous> (C:\Us
+ers\elias\.cline\d
+ata\workspaces\cha
+t\liquiditycharts.
+xyz\.lc-repo\tools
+\_calprobe.mts:11:
+14)
+
+Node.js v24.14.0
+Assertion failed: 
+!(handle->flags & 
+UV_HANDLE_CLOSING)
+, file 
+src\win\async.c, 
+line 76

@@ -1,0 +1,5 @@
+﻿
+> liquiditycharts@0.0.2 verify:boot
+> node tools/boot-check.mjs
+
+app boots: module graph evaluated with no throw

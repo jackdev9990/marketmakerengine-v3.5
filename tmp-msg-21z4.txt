@@ -1,0 +1,24 @@
+21z.4: the trade surface talks back - sheet rides the house curve, taps carry the close-icon tick
+
+The deeper TV-iOS pass 21m recorded as NEXT. The sheet still used the generic
+--ease while every other slide-up here (hub 320ms in / 240ms out, watchlist
+slab) uses cubic-bezier(.32,.72,0,1) - the open now runs the house 320ms curve,
+the close the 240ms one. The pill doors, the mid chip and the sheet tabs are
+labels over armHapticClose's hidden switch (the mtab-x build - button[for] is
+inert and would swallow the click, so real buttons CANNOT carry it), so a tap
+ticks on an iPhone and pulses(18) on Android; drag-dismiss pulses on the latch.
+The sheet X is a label on the phone and stays a real button on the desktop
+column; the submit keeps its button and gains an Android press pulse - a
+disabled button must never tap anyway. The dim stays a plain silent click-away.
+paintPill now re-mounts the armed box its repaint would otherwise wipe.
+
+Gates: node --check x2, eslint clean; NEW tools/_feel21z4.mjs (kept) - 20
+checks on the feel + the flows (armed labels still drive open/preselect/close,
+curve resolved 320/240ms, mid keeps the side, submit stays an unarmed button)
+green against a local static tree AND prod; verify-trade + verify-paper all
+green on prod (real secp256k1 -> Hyperliquid TESTNET path intact); _mtrade21
+green on prod (drag-dismiss, SELL/BUY doors). md5 x3 local==VPS==served. Also:
+_serve21t honours PORT (a stale 8123 listener from an old session served one
+probe the pre-edit tree - IPv4 vs IPv6 split stack), and the 21m probe
+_mtrade21.mjs finally lands in the repo (21l/21m shipped it from the pre-repo
+workspace only).

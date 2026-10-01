@@ -1,0 +1,54 @@
+﻿git : unknown 
+option: 
+--rebase=merges
+At line:1 char:248
++ ...  utf8 
+_fetch.txt; git 
+--rebase=merges 
+rebase 
+origin/main 2>&1 
+| Out-F ...
++                 
+      ~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~
+    + CategoryInf 
+   o          :   
+  NotSpecified:   
+  (unknown opt    
+ion: --rebase    
+=merges:Strin    
+g) [], Remote    
+Exception
+    + FullyQualif 
+   iedErrorId :   
+  NativeCommand   
+ Error
+ 
+usage: git [-v | 
+--version] [-h | 
+--help] [-C 
+<path>] [-c 
+<name>=<value>]
+           [--exec
+-path[=<path>]] 
+[--html-path] 
+[--man-path] 
+[--info-path]
+           [-p | 
+--paginate | -P | 
+--no-pager] [--no-
+replace-objects] 
+[--no-lazy-fetch]
+           [--no-o
+ptional-locks] 
+[--no-advice] 
+[--bare] 
+[--git-dir=<path>]
+           [--work
+-tree=<path>] [--n
+amespace=<name>] [
+--config-env=<name
+>=<envvar>]
+           
+<command> [<args>]
