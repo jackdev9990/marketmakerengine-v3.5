@@ -397,6 +397,7 @@ export function setFocus(id) {
   [...document.querySelectorAll('.sh-cell')].forEach((c) => {
     c.classList.toggle('focused', c.dataset.id === id);
   });
+  syncStatusbar();
 }
 
 /**
@@ -598,6 +599,35 @@ function removePane(id) {
   saveLayout(layout);
   render();
 }
+
+/* ------------------------------------------------ the decision tab's clean bottom */
+
+/* THE NEW-TAB PAGE HIDES THE STATUS BAR (21z.51, owner: on a new tab "as clean as possible").
+ *
+ * The bar speaks for the focused CHART - connection, the day's numbers, the profile layer
+ * toggles - and the page a fresh tab opens on has no chart. What stood under the chooser was
+ * the PREVIOUS chart's readouts: the panel posts status only while it has something to say, so
+ * the bar went stale rather than empty - "Connected", the TPO toggles, the clock, Send feedback
+ * and the build id, all describing a chart that is no longer on screen.
+ *
+ * The shell reads the one fact it needs straight off the focused frame (same origin): the frame
+ * wears `view-page` AND the page carries no `.panel-head` - which is what separates the chooser
+ * and its instrument step from a real view like the news feed, whose own header stands on that
+ * class and which keeps the bar's clock and connection. Polled rather than messaged, because
+ * the page changes through half a dozen step functions and a poll cannot miss a transition. */
+let sbGone = null;
+function syncStatusbar() {
+  let gone = false;
+  try {
+    const doc = frames.get(focused)?.contentDocument;
+    gone = !!(doc && doc.body && doc.body.classList.contains('view-page')
+      && !doc.querySelector('.newtab .panel-head'));
+  } catch { /* a frame that will not say keeps the bar */ }
+  if (gone === sbGone) return;
+  sbGone = gone;
+  document.querySelector('.statusbar')?.classList.toggle('gone', gone);
+}
+setInterval(syncStatusbar, 400);
 
 /* ------------------------------------------------------------- messaging */
 

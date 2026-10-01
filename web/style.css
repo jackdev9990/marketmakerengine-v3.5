@@ -850,6 +850,10 @@ input[type="number"] {
   scrollbar-width: none;
 }
 .statusbar::-webkit-scrollbar { display: none; }
+/* THE DECISION TAB'S CLEAN SLATE (21z.51). The bar speaks for the focused chart, and the page a
+   fresh tab opens on has none - the shell toggles this class while that page is up, so a new tab
+   reads as exactly what it is: the choices, and nothing standing underneath them. */
+.statusbar.gone { display: none; }
 .sb { flex: 0 0 auto; }
 /* The status bar's one button: a quiet text control in the bar's own type, not a pill. */
 .sb-btn {

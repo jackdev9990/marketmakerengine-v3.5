@@ -12,7 +12,6 @@
  */
 
 import { renderWebLinks } from './weblinks.js';
-import { pulse } from './haptics.js';
 /* THE VIEWS ARRIVE WHEN THEY ARE OPENED.
  *
  * Seven static imports here put 433 KB of source - the map, the wire, the feed, the profile
@@ -35,7 +34,7 @@ const VIEW_MODULE = {
   wallet: () => import('./wallet-view.js?v=20260907m'),
   book: () => import('./book-view.js'),
   watchlist: () => import('./watchlist-view.js?v=20260907al'),
-  news: () => import('./news-view.js?v=20260924b'),
+  news: () => import('./news-view.js?v=20261001r'),
 };
 /* What each one is closed with. hideNewTab has to close whatever is open without importing
    anything to find out - a view that was never opened has nothing to close, and importing it in
@@ -107,16 +106,12 @@ export function showNewTab(handlers, initial) {
     host.style.bottom = `${Math.max(0, Math.round(innerHeight - r.bottom))}px`;
   }
 
-  /* A way out, on the first step as well as the second. Step one offered four view types and no
-     cancel, so a tab opened by a mis-click could only be left by choosing something. */
-  const close = el('button', 'newtab-close');
-  close.type = 'button';
-  close.title = 'Close this tab';
-  close.setAttribute('aria-label', 'Close this tab');
-  close.appendChild(lucide('x', 15));
-  close.addEventListener('pointerdown', () => pulse());
-  close.addEventListener('click', () => { if (handlers.onClose) handlers.onClose(); });
-  host.appendChild(close);
+  /* NO CLOSE OF ITS OWN (21z.51). The page used to draw an X at the top right while the tab
+     strip's own cross sat a row above it - two X-looking glyphs on one screen, both meaning
+     "lose this tab", which is the owner's report here and the exact verdict the phone reached
+     in session 17: one close per tab. The strip owns the close, as it does for every tab: the
+     active tab's cross is always showing, and closing the last tab hands back this page rather
+     than leaving nothing. */
 
   /* `wallet:<address>` is the whole page; `wallet:<address>:<room>` is one of its tables as a
      widget. Split rather than sliced, because the room is optional and an address never contains
@@ -224,9 +219,9 @@ export function hideNewTab() {
 
 export const newTabVisible = () => !!host;
 
-/** Empty the page WITHOUT removing the close button, which lives outside the step flow. */
+/** Empty the page for the next step. */
 function clearSteps() {
-  for (const n of [...host.children]) if (!n.classList.contains('newtab-close')) n.remove();
+  for (const n of [...host.children]) n.remove();
 }
 
 function step1(handlers) {
