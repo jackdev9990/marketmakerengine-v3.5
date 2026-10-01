@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.39: the tab strip swaps live while you drag - LIVE 4e2c642; 21z.38 picker de-AI'd before that)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.40: the wheel zoom is a MICROSCOPE - LIVE 633f6bc; 21z.39 live tab-swap strip before that)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -16,6 +16,37 @@ stops at last candle on the fram window on btcusd? i asked multiple times to fix
 2028?", then "cpl isnt adjusting same as cpr also cpr candels should be so tall because i cant
 tell how big they are, make them shorter so theyre not maxed... i want to see them like a
 mountain yk so i can kinda gauge what they are".
+
+# 21z.40 - the wheel zoom is a MICROSCOPE (owner: XO zooms "like an even field, like a microscope ... everything is even, not like it becomes taller or stretches"; ours read as "a linear or horizontal stretch")
+- WHAT WAS WRONG: the wheel default was literally grid.wheelMode 'Zoom time axis' - the 21u rule
+  froze the price scale after the time zoom (that killed the AUTO-FIT re-stretch, the real bug
+  back then, but froze price = bars widen while price never moves = his "linear horizontal
+  stretch"). XO's own settings dump in reference/ says mouseZoomToCursor: true - XO magnifies
+  the whole field around the cursor. His "stretchy/taller" XO toggle maps to OUR Auto chip
+  (re-fit to visible bars) - that stays.
+- THE FIX: the default wheel zoom now scales the price window by the SAME step as the bars
+  (1.15^(sens*mag), not the old hardcoded 1.12 - lockstep is what makes it EVEN), around the
+  price UNDER THE CURSOR (frac = 1 - y/plotH; S.plot now publishes h: L.price.h at 21z.39's
+  S.plot line). The window goes manual as it moves (auto-fit cannot re-stretch; Auto hands the
+  fit back - unchanged). 'Zoom time axis' remains a cycle option = the old frozen behaviour.
+  navAction zoomIn/zoomOut follow: zoomPrice(f) scales the window around plot-centre when
+  manualScale (autoscale-on keeps the refit). New one-shot orderflow.migrated.wheelMicroscope21z40
+  flips a STILL-SAVED 'Zoom time axis' -> 'Zoom both axis' once (saveSettings writes the whole
+  declared group, so the old default was on everyone's disk - the settings.js default change
+  alone would never have reached the owner); cycling the mode button afterwards sticks.
+- Stamp 20261001f: chart.html __REL + app.js?v AND app.js's lib/settings.js?v (it IS stamped -
+  20261001c -> 20261001f; check the import, not just the html, when a lib with a stamped import
+  changes). __vp probe hook extended: lo/hi/manual/h join right/count/total.
+- VERIFIED (tools/_shot41-microscope.mjs, kept, vs PROD after deploy, exit 0): span ratio
+  1.3985 == count ratio 1.3985 (EVEN), anchor drift 0.05pt on a 617pt span (ANCHORED), manual
+  unlatched, zoom-out mirrors, migration old-default -> both-axis + flag, time-only-by-choice
+  still freezes (span 617.22 -> 617.22); 0 page errors across 3 boots. Deploy gotchas repeated:
+  git push | Out-Null HID a failed push (origin stayed 39-notes) - push visible, verify
+  origin/main == HEAD; batched ssh untar skipped once more - explicit UNTAR_OK + public bytes
+  (stamp 20261001f, public app.js md5 == local, settings.js carries 'Zoom both axis').
+- NEXT: unchanged - owner specifics (CPL look / measure tool / alert dialog), Telegram go/no-go,
+  confirm the microscope feels like XO.
+
 
 # 21z.39 - the tab strip swaps LIVE while a tab is dragged over it (owner: "it should be like an effect ... other apps ... switch places while I'm holding left click")
 - HOW IT WORKS: during a native tab drag the frames are pointer-inert and the SHELL owns every
