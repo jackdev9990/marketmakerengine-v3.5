@@ -876,21 +876,25 @@ kbd {
    was. */
 .ip-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 
-.ip-searchwrap { margin: 12px 14px 8px; }
+.ip-searchwrap { margin: 10px 12px 8px; }
 
-/* THE SEARCH IS A PILL. The bare bordered box was the form-control shape, one more rectangle in
-   a window of them; the news feed's field made the house shape for "this surface's one search" -
-   filled with the panel ground, full radius, no edge until hover. The tv appearance's .search
-   reset outranks any bare class rule, so this carries the appearance attribute itself. */
+/* THE SEARCH TAKES THE WINDOW'S RADIUS. It shipped as a 999px capsule - the newsletter-signup
+   shape - floating in a panel whose every acting control takes the themed radius. Two corner
+   vocabularies in one window is half of what "generated" means in practice: nobody names it,
+   everybody sees it. The house keeps one capsule, on TAGS, and a field that filters nothing is
+   not a tag. One radius - the window's - on the raised ground, magnifier set into the field,
+   no edge until the cursor arrives. */
 .win .ip-searchwrap .im-search {
-  border-radius: 999px;
+  border-radius: var(--r);
   background: var(--panel-2);
   border-color: transparent;
+  padding-left: 34px;
 }
 :root[data-appearance] .win .ip-searchwrap .im-search {
   background: var(--panel-2);
   border-color: transparent;
 }
+.ip-searchwrap > svg { left: 12px; }
 .ip-searchwrap .im-search:hover { border-color: var(--c-line-hover); }
 
 /* Eleven venues in a seven-hundred-pixel window is more strip than there is room for, so it
@@ -901,8 +905,8 @@ kbd {
 .ip-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 14px 10px;
+  gap: 5px;
+  padding: 0 12px 8px;
   overflow-x: auto;
   scrollbar-width: none;
   flex: 0 0 auto;
@@ -910,12 +914,19 @@ kbd {
   mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
 }
 .ip-pills::-webkit-scrollbar { display: none; }
-/* The venue filters in the instrument search. They were capsules, which is the reference's own
-   shape for them - but they are FILTERS, the same job the chips in every dialog next door do, and
-   two shapes for one job across two windows is exactly the inconsistency this system exists to
-   end. They take the field, the latch and the radius every other filter takes. */
-.ip-pill { flex: 0 0 auto; border-radius: 999px; }
+/* The venue filters were capsules at the button-default height - a row of seven "Sign up"
+   buttons parked above the list, the loudest chrome in the window and none of it data. They are
+   FILTERS, the dense rung: the 24px height, the themed radius and the hairline every other
+   filter in the product takes. Quieter at rest, and the list gets the pixels back. */
+.ip-pill {
+  flex: 0 0 auto;
+  height: var(--c-sm);
+  padding: 0 10px;
+  border-radius: var(--r);
+  font-size: var(--t-sm);
+}
 .ip-pill.soon { color: var(--ink-faint); }
+.ip-fav { padding: 0 8px; }
 .ip-fav.on { color: #d0a05a; }
 .ip-fav.on svg { fill: currentColor; }
 
@@ -930,7 +941,7 @@ kbd {
 }
 .ip-tab {
   height: 30px;
-  padding: 0 13px;
+  padding: 0 12px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -950,9 +961,9 @@ kbd {
   display: flex;
   gap: 0;
   overflow: auto;
-  padding: 8px 4px 12px;
+  padding: 6px 8px 12px;
 }
-.ip-col { flex: 1 1 0; min-width: 168px; padding: 0 8px; }
+.ip-col { flex: 1 1 0; min-width: 168px; padding: 0 6px; }
 /* The venue named inside an empty class tab. It is a destination inside this window, not a link
    off the site, so it wears the in-app convention: the sentence's own colour, brightening and
    underlining under the pointer, rather than the blue that means "you are leaving". */
@@ -974,7 +985,7 @@ kbd {
  *
  * Small, tracked, uppercase, faint. It stops competing with the data and starts labelling it. */
 .ip-colhead {
-  padding: 4px 6px 9px;
+  padding: 4px 8px 8px;
 }
 /* The continuation of a column head, drawn for its height and not for its text: the label names
    the block once, and every column in the block starts on the same line. */
@@ -997,6 +1008,10 @@ kbd {
   border-radius: var(--r);
   cursor: pointer;
 }
+/* The list answers the cursor the way every other list of instruments here does: a faint ground,
+   not a lit band. Color alone on hover left the rows dead under the pointer - the eye had only
+   the name brightening to go by, four hundred rows of nothing until you were exactly on one. */
+.ip-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .ip-row:hover .ip-sym { color: var(--ink); }
 .ip-row.on { background: var(--sel); }
 .ip-row.on .ip-sym { color: var(--ink); }
@@ -1016,6 +1031,15 @@ kbd {
   flex: 0 0 auto;
 }
 .ip-star:hover { color: var(--ink); }
+/* A star is an EDIT CONTROL, not content: at rest it does not exist, so four hundred rows do not
+   open with a permanent column of four hundred dim glyphs - wallpaper that never means anything.
+   It appears when the cursor takes the row, when the row is the one you are on, when the star
+   itself is lit, or when focus lands there by keyboard. Same grammar as a desktop file list. */
+.ip-star { opacity: 0; }
+.ip-row:hover .ip-star,
+.ip-row.on .ip-star,
+.ip-row:focus-within .ip-star,
+.ip-star.on { opacity: 1; }
 .ip-star.on { color: #d0a05a; }
 /* A star just tapped pops - scale up, settle - the same tactile beat the watchlist's price
    flash keeps. Keyed to the .pop class the picker puts on the fresh node after its repaint. */
@@ -1083,8 +1107,11 @@ kbd {
 .ip-row:hover .tk-quote,
 .ip-row.on .tk-quote { color: var(--ink-dim); }
 /* Row states, wordlessly: fetchable rows carry the download glyph, live-only rows dim. */
-.ip-dl { color: var(--ink-faint); display: inline-flex; }
-.ip-row:hover .ip-dl { color: var(--ink-dim); }
+.ip-dl { color: var(--ink-dim); display: inline-flex; opacity: 0; }
+/* The download glyph is a PROMISE ABOUT THE CLICK, not content: at rest it repeated on every row
+   of a venue whose books all need a first download, a column of identical icons saying nothing
+   four hundred times. It answers the cursor, exactly as the star does. */
+.ip-row:hover .ip-dl { opacity: 1; }
 .ip-liveonly { opacity: .45; }
 
 @media (max-width: 640px) {
