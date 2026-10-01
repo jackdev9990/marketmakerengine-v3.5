@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.52: the squawk voice STANDS DOWN when the news tab closes - it was page-lifetime module state the feed destroy loop could not reach, LIVE 08f500a; 21z.51: the FRVP row grid speaks TradingView's units - Ticks Per Row counts the VENUE's ticks now (0.1 on Bybit BTCUSD), so his "Row Size 500" is the same $50 row on both charts, and TPR 500 is the shipped default, pushed defa1fb..feea00e, deployed feea00e bytes (redeployed once after the 21z.50b deploy raced it back); 21z.50b before that: the FPBS table's heat ramps from WHITE at the quiet end to the deep row colour - "white meaning lowest", LIVE 4a8fe24; 21z.50 before that: marker dashes and their plates HOLD STILL when scrolling back in time - the 20x history peel is deleted, the label can never glide off its line again, verify-levels re-anchored to the shipped contracts, LIVE 8bd9d98; 21z.49 before that: the soft palette - candles/volume/indicators/CPR one step lighter and a third blander by default (#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.52b: the alert seed + moves ONTO THE CHART at the plot's right edge and only exists while the cursor is in a right-edge reveal band - no more accidental alerts sweeping to the axis, CPR-coupling gone, LIVE f8dfcae; 21z.52: the squawk voice STANDS DOWN when the news tab closes - it was page-lifetime module state the feed destroy loop could not reach, LIVE 08f500a; 21z.51: the FRVP row grid speaks TradingView's units - Ticks Per Row counts the VENUE's ticks now (0.1 on Bybit BTCUSD), so his "Row Size 500" is the same $50 row on both charts, and TPR 500 is the shipped default, pushed defa1fb..feea00e, deployed feea00e bytes (redeployed once after the 21z.50b deploy raced it back); 21z.50b before that: the FPBS table's heat ramps from WHITE at the quiet end to the deep row colour - "white meaning lowest", LIVE 4a8fe24; 21z.50 before that: marker dashes and their plates HOLD STILL when scrolling back in time - the 20x history peel is deleted, the label can never glide off its line again, verify-levels re-anchored to the shipped contracts, LIVE 8bd9d98; 21z.49 before that: the soft palette - candles/volume/indicators/CPR one step lighter and a third blander by default (#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -36,6 +36,32 @@ and then, after 21z.46 shipped: "Auto markers are still the same, they're glitch
 (2026-10-01, voice) "when I left click hold down on the chart and then move for example left or
 right or up and down the CVD yellow line is disappearing... it's going dark like black when I
 move left to right on the chart... I think OI and others may also do that."
+
+
+# 21z.52b - the alert seed + moves onto the chart and only shows when the hand is there (owner: "when I have CPR enabled... the plus icon is on the left side of the CPR... if I remove the CPR the label is still on the right side price axis... move the plus icon out to the chart, not on the right side price axis... only when I move my cursor right, closer to the right side of the screen, that plus button appears. And it disappears when I move more left... I go to the right with my mouse... but then I accidentally place an alert") (f8dfcae, LIVE, prod-verified)
+
+- CHANGE (web/app.js, the crosshair block + SEED_ZONE_PX const): 21z.43's CPR-wall anchor is gone.
+  The + is ONE FIXED SPOT just inside the plot's right edge (alertSeed(ctx, plotW - 6, y)) - the
+  same with CPR up or not, never on the axis itself (the axis tag keeps the price readout,
+  plus=false now). It is drawn ONLY while the cursor is inside the reveal band:
+  `x >= plotW - min(SEED_ZONE_PX=130, plotW * 0.25)` (onStrip counts too - the walk to the wall
+  keeps it visible). Outside the band it is not drawn, and cursorPlusHit is frame state reset at
+  draw start, so an undrawn + cannot be pressed - the accidental-alert sweeps are dead by
+  construction, not by discipline.
+- SHARED-TREE GOTCHA, the sharpest yet: the other session's uncommitted hunks (tabToState/
+  reportToShell area) landed in web/app.js WHILE this round was editing it. Staging the file
+  wholesale would have shipped half their round. Route that worked: `git diff` -> keep only the
+  hunks whose body matches this round's markers (tools/_mk52.mjs writes the filtered patch) ->
+  `git apply --cached patch` -> commit. NOTE: reconstructing the whole file from `git show
+  HEAD:web/app.js` + string replace does NOT work here - the blob is CRLF and the round-trip
+  normalized it to LF, which staged a whole-file EOL diff (caught by `diff --cached --stat`
+  showing 26k lines; reset and used the patch route instead).
+- VERIFY: node --check; deployed f8dfcae (browser-only, settled) stamp 20261001s; prod probe
+  tools/_plusseed.mjs: REL 20261001s; in band -> hit box {x:1446,w:24} with right edge 1470 <<
+  canvas 1548 (ON the chart, clear of the axis strip); 400px left -> null; hovering the axis
+  strip -> + still there (the band covers the walk); click its centre -> alerts 0 -> 1; move
+  away -> gone; 0 pageerrors.
+
 
 
 # 21z.52 - the squawk voice stands down when the news tab closes (owner: "why is the squawk box playing when I closed the news tab? Shouldn't be playing. When I only had the chart open") (08f500a, LIVE, prod-verified)
