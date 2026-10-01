@@ -13,7 +13,7 @@ import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
 import { acquireStream } from './lib/live-streams.js';
-import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20261001b';
+import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20261001k';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260925a';
@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt } from './lib/frvp.js?v=20261001b';
+import { optOf as frvpOpt } from './lib/frvp.js?v=20261001k';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -4798,6 +4798,11 @@ function draw() {
    * the reference does it, so it needs the tick and the precision to print prices at - deriving
    * either from pixels is what turns a profile into a sawtooth that redraws itself at every zoom. */
   toolGeom.tickSize = cfg('chart.tickSize');
+  /* ...and the exchange's RAW tick, which on an overridden grid is finer than the display one.
+     The profile's Ticks-Per-Row layout counts THESE - TradingView's "Row Size 500 ticks" is 500
+     of these - while Automatic buckets on the display tick, Exocharts' rule. frvp.js
+     rowStepFor picks between them by layout. */
+  toolGeom.finestTick = S.finestTick;
   toolGeom.priceDecimals = S.finestTick > 0
     ? Math.max(0, Math.min(8, -Math.floor(Math.log10(S.finestTick)))) : 1;
   /* Which asset a quantity is counted in. The position tool prints sizes in it, and the name has
@@ -4812,8 +4817,9 @@ function draw() {
    * thousand-point series every frame to prove it would cost more than it protects. */
   toolGeom.oiSeries = S.oi;
   toolGeom.rekt = S.rekt;
-  /* ...and where the pointer is, so a drawing can answer a question about the exact place it is
-   * being asked about. The fixed-range profile uses it to name the row under the cursor. */
+  /* ...and where the pointer is. The profile's row readout that read it is gone (owner,
+   * 2026-10-01: the hover highlight was an effect he did not want), but the pointer stays for
+   * the next drawing that needs to answer a question about the exact place it is asked about. */
   toolGeom.cursor = S.cursor;
   /* THE DRAWINGS SIT ON THE SAME LATTICE THE FOOTPRINT DOES.
    *

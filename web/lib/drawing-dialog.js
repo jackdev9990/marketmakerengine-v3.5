@@ -473,9 +473,14 @@ function openFrvpDialog(id, onChange) {
     for (const c of controls) wrap.appendChild(c);
     return row(label, wrap);
   };
-  /* A level: its switch, its colour and its dash, on one line, the way the reference draws it. */
-  const levelRow = (label, onKey, colKey, styleKey) => multi(
+  /* A level: its switch, its colour, its width and its dash, on one line, the way the reference
+     draws it. The width pick rides only the rows that have a width setting (VAH / VAL / POC) -
+     the developing pair keeps its thin line, which is the point of a developing line. */
+  const widthPick = (k) => makePick([1, 2, 3, 4].map((n) => ({ id: n, label: String(n) })),
+    get(k), (v) => set(k, v), 'dd-dashpick');
+  const levelRow = (label, onKey, colKey, styleKey, widthKey) => multi(
     label, flag(onKey), swatch(colKey),
+    ...(widthKey ? [widthPick(widthKey)] : []),
     makePick(LINE_STYLES.map((o) => ({ id: o, label: o, dashPreview: Tools.DASH_PATTERNS[o] })),
       get(styleKey), (v) => set(styleKey, v), 'dd-dashpick'),
   );
@@ -503,6 +508,12 @@ function openFrvpDialog(id, onChange) {
       const note = el('div', 'dd-note dd-sub',
         'One row per tick of the chart’s grid. For TradingView’s “Row Size” (500 ticks and up), switch Rows Layout to Ticks Per Row.');
       page.appendChild(note);
+    }
+    if (get('rowsLayout') === 'Ticks Per Row') {
+      /* The number counts the exchange's own ticks now, not the display tick - the owner's "500"
+         drew slabs until this was true, so say it where the number is typed. */
+      page.appendChild(el('div', 'dd-note dd-sub',
+        "Ticks are the exchange's own raw grid - the same ticks TradingView counts - not the chart's display tick."));
     }
     page.appendChild(row('Volume', pick('volume', VOLUME_MODES)));
     page.appendChild(row('Value Area Volume', num('vaPct', 5, 99)));
@@ -538,9 +549,12 @@ function openFrvpDialog(id, onChange) {
          where the cluster boxes are opaque and a profile behind them cannot be seen at all. */
       page.appendChild(sub('Behind price', flag('behindPrice')));
     }
-    page.appendChild(levelRow('VAH', 'showVah', 'vahColor', 'vahStyle'));
-    page.appendChild(levelRow('VAL', 'showVal', 'valColor', 'valStyle'));
-    page.appendChild(levelRow('POC', 'showPoc', 'pocColor', 'pocStyle'));
+    page.appendChild(levelRow('VAH', 'showVah', 'vahColor', 'vahStyle', 'vahWidth'));
+    page.appendChild(levelRow('VAL', 'showVal', 'valColor', 'valStyle', 'valWidth'));
+    page.appendChild(levelRow('POC', 'showPoc', 'pocColor', 'pocStyle', 'pocWidth'));
+    /* The VAH/VAL/POC words at the lines' right ends - off by default, owner, 2026-10-01: "it
+       should just be lines." */
+    page.appendChild(row('Level names', flag('levelNames')));
     page.appendChild(levelRow('Developing POC', 'showDevPoc', 'devPocColor', 'devPocStyle'));
     page.appendChild(levelRow('Developing VA', 'showDevVa', 'devVaColor', 'devVaStyle'));
 

@@ -138,11 +138,13 @@ const frvpBlock = dialogSrc.slice(
 if (!frvpBlock) bad('dialog', 'openFrvpDialog is missing');
 /* Anything the dialog names through its writers counts as wired; they all route through set(). */
 /* levelRow is deliberately NOT in this list: its first argument is the row's LABEL, and reading
-   that as a setting name is how a gate ends up failing on the word "VAH". Its three real keys are
-   picked up by the pattern below. */
+   that as a setting name is how a gate ends up failing on the word "VAH". Its real keys are
+   picked up by the pattern below - three for the developing pair, four for VAH/VAL/POC, whose
+   width setting arrived 2026-10-01. */
 const wired = new Set([...frvpBlock.matchAll(/\b(?:set|get|flag|pick|num|swatch)\(\s*'([a-zA-Z]+)'/g)].map((m) => m[1]));
-for (const m of frvpBlock.matchAll(/levelRow\('[^']*',\s*'([a-zA-Z]+)',\s*'([a-zA-Z]+)',\s*'([a-zA-Z]+)'/g)) {
+for (const m of frvpBlock.matchAll(/levelRow\('[^']*',\s*'([a-zA-Z]+)',\s*'([a-zA-Z]+)',\s*'([a-zA-Z]+)'(?:,\s*'([a-zA-Z]+)')?\)/g)) {
   wired.add(m[1]); wired.add(m[2]); wired.add(m[3]);
+  if (m[4]) wired.add(m[4]);
 }
 let missing = 0;
 for (const k of Object.keys(DEFAULTS)) {
@@ -554,32 +556,33 @@ for (const [label, extra] of combos) {
   else bad('a different question builds a new profile', 'the cache answered a different question');
 }
 
-/* THE ROW UNDER THE CURSOR.
- *
- * The readout has to appear when the pointer is over the histogram and cost nothing when it is
- * not - a hover that paints while the cursor is elsewhere is chrome, and chrome is what this tool
- * had too much of. Checked by op count and by the text that reaches the canvas, because "it drew
- * something" and "it named the row" are different claims. */
+/* THE ROW UNDER THE CURSOR - GONE. Owner, 2026-10-01: the hover highlight and the number that
+ * followed it read as a hover effect the profile should not have, and he asked for both by
+ * name. The contract flips from "it names the row" to "the pointer is not a third voice": a
+ * cursor anywhere - outside, on the histogram, above the profile - costs exactly nothing, and
+ * no bare number reaches the canvas from a hover. Values (the switch) is still how a row gets
+ * its number; the label (showInfo) is still how the range does. */
 {
   const geom = geomFor(0.4, { oiSeries, rekt, priceOfY: (y) => 63900 + (800 - y) / 0.4 });
   const rowY = (price) => geom.yOf(price);
   const vpx = buildProfile(bars, rowStepFor(geom, drawing(), 64000, 64500), 68);
 
-  const away = stubCtx();
-  drawFrvp(away, drawing(), pts, { ...geom, cursor: { x: 1100, y: 400 } }, {});
   const none = stubCtx();
   drawFrvp(none, drawing(), pts, geom, {});
+
+  const away = stubCtx();
+  drawFrvp(away, drawing(), pts, { ...geom, cursor: { x: 1100, y: 400 } }, {});
   if (away.ops === none.ops) ok('a cursor outside the histogram costs nothing');
   else bad('a cursor outside the histogram costs nothing', `${away.ops} vs ${none.ops}`);
 
   const on = stubCtx();
   drawFrvp(on, drawing(), pts, { ...geom, cursor: { x: 320, y: rowY(vpx.poc) } }, {});
-  if (on.ops > none.ops) ok('a cursor on the histogram marks the row');
-  else bad('a cursor on the histogram marks the row', `${on.ops} vs ${none.ops}`);
-  if (on.texts.some((t) => /^[\d.,]+[kMB]?$/.test(t))) ok('the hovered row says its own number');
-  else bad('the hovered row says its own number', on.texts.join('|'));
+  if (on.ops === none.ops) ok('a cursor on the histogram costs nothing - the hover readout is gone');
+  else bad('a cursor on the histogram costs nothing - the hover readout is gone', `${on.ops} vs ${none.ops}`);
+  if (on.texts.join('|') === none.texts.join('|')) ok('no row number follows the cursor');
+  else bad('no row number follows the cursor', on.texts.join('|'));
 
-  /* A price outside the profile is not a row, however close the pointer is horizontally. */
+  /* A price outside the profile was never a row, however close the pointer is horizontally. */
   const above = stubCtx();
   drawFrvp(above, drawing(), pts, { ...geom, cursor: { x: 320, y: rowY(vpx.hi + 500) } }, {});
   if (above.ops === none.ops) ok('a cursor above the profile marks nothing');
@@ -635,16 +638,20 @@ for (const [label, extra] of combos) {
   if (tags && tags.length === 3) ok('three shown levels leave three axis tags');
   else bad('three shown levels leave three axis tags', JSON.stringify(tags));
 
-  /* ...and the default itself: the POC and only the POC. It is the one level that ships on, so
-     the busiest price is named on the axis and the value area is still two switches away. The
-     colour is read from DEFAULTS rather than written out here: what this is checking is that the
-     tag wears the POC's own colour, and a hex copied into the gate turns a palette decision into
-     a second place that has to be edited to change it. */
+  /* ...and the default itself: all three levels ship on (since 21z.36), so the axis names the
+     POC and both value-area edges, each in its own line's colour - pushed in vah, poc, val
+     order. The colours are read from DEFAULTS rather than written out here: what this is
+     checking is that each tag wears its own level's colour, and a hex copied into the gate
+     turns a palette decision into a second place that has to be edited to change it. */
   const bareD = drawing();
   drawFrvp(stubCtx(), bareD, pts, geom, { layer: 'under' });
   const bareTags = axisLevelsOf(bareD) || [];
-  if (bareTags.length === 1 && bareTags[0].color === DEFAULTS.pocColor) ok('a default profile tags the POC and nothing else');
-  else bad('a default profile tags the POC and nothing else', JSON.stringify(bareTags));
+  const bareOk = bareTags.length === 3
+    && bareTags[0].color === DEFAULTS.vahColor
+    && bareTags[1].color === DEFAULTS.pocColor
+    && bareTags[2].color === DEFAULTS.valColor;
+  if (bareOk) ok('a default profile tags all three levels, each in its own colour');
+  else bad('a default profile tags all three levels, each in its own colour', JSON.stringify(bareTags));
 
   /* Checked against what the PAINTER computed, not against a second computation with a second
      row grid - a test that rebuilds the profile its own way is testing its own arithmetic. */

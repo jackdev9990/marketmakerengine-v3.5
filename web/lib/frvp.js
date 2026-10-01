@@ -127,20 +127,13 @@ export const DEFAULTS = {
      answer. Under Ticks Per Row the same one field is read as ticks, where anyone who has
      switched is setting it themselves. */
   rowSize: 24,
-  /* TOTAL, one length per row, not the up/down split.
-   *
-   * The split ships on in the drawing reference, where up volume is green and down volume is red
-   * and the two are unmistakable. Ours cannot use that pair: green and red are the candles and
-   * the cluster cells on this chart, and a green-and-red profile behind a green-and-red footprint
-   * is a second chart fighting the first. What went in instead was two shades of one blue - and
-   * two shades of one blue, three steps apart, do not read as two quantities. They read as a
-   * SEAM down the middle of every bar, which is the exact look of a rendering fault.
-   *
-   * So the shipped picture is one length per row, and the only division of hue is the one that
-   * carries the reading: inside the value area or outside it. The aggressor split is still here
-   * as Bid-Ask, and it is better than the reference's up/down because there is a footprint under
-   * it - but it is a second question, and the first one is the shape. */
-  volume: 'Total',
+  /* UP/DOWN, the reference's own split - owner, 2026-10-01: his TradingView profile reads as a
+   * red-and-orange mix ("50-50, red on the top one and the bottom one is orange"), and that mix
+   * is THIS mode speaking - each row carries its up volume and its down volume, and the balance
+   * flips row by row. Total shipped on the argument that a green/red pair would fight the
+   * candles; in amber and brick (see the palette below) it does not, and the mix is the picture
+   * he asked to match. Total stays one click away. */
+  volume: 'Up/Down',
   vaPct: 70,
   /* THE OWNER RUNS THE LEVELS OUT PAST THE RANGE, and asked for it by name: TradingView's
      "Extend POI Right", his words "lines at vah and val and poc that like stick out to their
@@ -188,42 +181,40 @@ export const DEFAULTS = {
    * chart the old argument was never true anyway: the profile draws under the price, the
    * footprint's cluster boxes are opaque, and a band edge they cross is simply not visible.
    * The line is the only carrier the level has. */
-  /* THE PAIR STILL HAS TO BE A PAIR.
-   *
-   * Total, the shipped mode, paints a whole row in the UP colour and never reaches the down one -
-   * so it is tempting to set both ends of the ramp to one value and be done. That silently breaks
-   * every other mode: switch to Up/Down or Bid-Ask and the split is drawn in one colour, which is
-   * a control that appears to do nothing. The two must stay far enough apart to read as two
-   * quantities in the modes that use them, and the up end is the one Total shows. */
-  upColor: '#39445a',
-  downColor: '#2b3448',
-  vaUpColor: '#5c82b0',
-  vaDownColor: '#33547e',
-  /* THE LEVEL LINES BELONG TO THE PROFILE'S OWN PALETTE.
-     They shipped as a neutral grey pair and an amber developing POC, chosen one at a time, and a
-     tool whose parts were each coloured on their own reads as a pile of decisions rather than as
-     one instrument. Amber is the worse of the two: on this chart it is already the footprint's
-     stacked-imbalance marker, so a developing POC drawn in it is a second meaning wearing a
-     colour that is taken. Everything here is now a step on the profile's own ramp. */
+  /* THE PAIR IS NOW HIS PAIR. Owner, 2026-10-01: the default palette "is kind of not nice" and
+   * his reference runs red and orange - so the split ships AMBER for up volume and BRICK for
+   * down volume, muted outside the value area and full inside it. The old slate/steel ramp goes
+   * with the argument that carried it: a green/red pair would have fought the candles, but
+   * nothing else on this chart speaks amber, and the up/down mix was the one thing he asked the
+   * profile to say. The two ends stay far enough apart to read as two quantities in every mode
+   * that uses them. */
+  upColor: '#7a5226',
+  downColor: '#75302b',
+  vaUpColor: '#c8862f',
+  vaDownColor: '#c0463e',
+  /* THE LEVEL LINES: plain blue for the value-area edges, red for the POC - owner's words,
+   * "value area low, value area high, plain blue; POC line color, red, by default". The blue is
+   * a hue the profile owns outright on this chart; the red sits brighter than the brick
+   * down-colour, so the line and the rows read as two weights of one family. The lines carry a
+   * WIDTH setting now (the horizontal line tool's own affordance, asked for here by name), and
+   * the VAH/VAL/POC names that shipped with them in 21z.36 default OFF - "it should just be
+   * lines", with the Style switch beside these rows for anyone who wants the words back. */
   showVah: true,
-  vahColor: '#7f9dc0',
+  vahColor: '#4d82d6',
   vahStyle: 'Dashed',
+  vahWidth: 1,
   showVal: true,
-  valColor: '#7f9dc0',
+  valColor: '#4d82d6',
   valStyle: 'Dashed',
-  /* THE POC IS THE ONE LEVEL THAT SHIPS ON, and it ships as the busiest ROW painted in its own
-     colour with a thin line at the exact price - not, as it did, as a hollow amber rectangle.
-     Two things were wrong with the rectangle. It was drawn to the histogram's full width rather
-     than to the row's own length, so a bright open box ran out past the end of the bar it was
-     marking and read as a selection artifact left behind by something. And it was AMBER, which
-     on this chart is already the footprint's stacked-imbalance marker: the same colour in the
-     same shape a few pixels away, meaning something else entirely.
-     The light end of the profile's own ramp says the same thing with nothing added to the chart.
-     VAH and VAL now ride with it: on the owner's reference all three run right past the range,
-     and behind the footprint's opaque cells the eye cannot find a band edge at all. */
+  valWidth: 1,
+  levelNames: false,
+  /* The POC still ships as the busiest ROW painted in its own colour with the line at the exact
+     price. The row takes the red mixed toward the ground (the line keeps the full strength), so
+     the line pops and the row reads as lifted rather than as a fifth palette slot. */
   showPoc: true,
-  pocColor: '#a8c8ea',
+  pocColor: '#f25c55',
   pocStyle: 'Solid',
+  pocWidth: 1,
   showDevPoc: false,
   devPocColor: '#7ea3c9',
   devPocStyle: 'Solid',
@@ -312,14 +303,14 @@ export const DEFAULTS = {
  * is that it follows the chart, and the point of a set one is that it does not.
  */
 const LIGHT_DEFAULTS = {
-  /* The same three-step ramp, run the other way: on white the tails have to be LIGHTER than the
-     value area, or the quiet rows are the loudest thing on the chart. Opaque here too, for the
-     same reason - a light-ground chart has opaque cluster cells on it as well. */
-  upColor: '#c3cbd8',
-  downColor: '#a7b2c4',
-  vaUpColor: '#5c82b0',
-  vaDownColor: '#3d618f',
-  pocColor: '#2f5580',
+  /* The same four-step red/orange idea, run the other way: on white the tails have to be LIGHTER
+     than the value area, or the quiet rows are the loudest thing on the chart. Opaque here too,
+     for the same reason - a light-ground chart has opaque cluster cells on it as well. */
+  upColor: '#e0b183',
+  downColor: '#dda49e',
+  vaUpColor: '#c8862f',
+  vaDownColor: '#c0463e',
+  pocColor: '#8f2f2f',
 };
 
 /* Two of them are not a light/dark pair at all - they are FURNITURE, and the product already
@@ -548,19 +539,29 @@ export function rowStepFor(g, d, lo, hi) {
      no reason in the market.
      Automatic asks for ONE of them and lets the two governors below decide whether it can have
      it. Nothing here reads the range's length in bars any more - see ROW_LAYOUTS. */
+  /* TICKS PER ROW COUNTS THE EXCHANGE'S OWN TICKS, not the chart's display tick - owner,
+     2026-10-01: his "500" drew three slab rows, because the display tick he runs is ten times
+     the venue's raw grid, so 500 display ticks was five thousand real ones. TradingView counts
+     raw ticks; now this field does too, and his TV "Row Size" number lands on the same picture
+     here. Automatic keeps the display tick - that layout IS the chart's own grid, which is
+     Exocharts' rule. Where no raw tick is on record the two are the same number and the field
+     means what it always meant. */
+  const raw = Number(d.frvpTick) > 0 ? Number(d.frvpTick)
+    : Number(g.finestTick) > 0 ? g.finestTick : tick;
+  const q = layout === 'Ticks Per Row' ? raw : tick;
   const want = layout === 'Ticks Per Row'
-    ? tick * size
+    ? q * size
     : layout === 'Automatic'
       ? tick
       : span / Math.max(4, Math.min(2000, size));
-  let step = Math.max(tick, Math.round(want / tick) * tick);
+  let step = Math.max(q, Math.round(want / q) * q);
 
   const pxPerPrice = Math.abs(g.yOf(lo) - g.yOf(hi)) / span;
   if (pxPerPrice > 0) {
     const minStep = MIN_ROW_PX / pxPerPrice;
-    if (step < minStep) step = tick * Math.ceil(minStep / tick);
+    if (step < minStep) step = q * Math.ceil(minStep / q);
   }
-  if (span / step > MAX_ROWS) step = tick * Math.ceil(span / MAX_ROWS / tick);
+  if (span / step > MAX_ROWS) step = q * Math.ceil(span / MAX_ROWS / q);
   return step;
 }
 
@@ -1268,18 +1269,16 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
    * So at rest they bracket the range's own price extent and nothing more - which is the whole
    * statement, because the profile has never been about any price outside it. The moment the
    * drawing is being worked on they run the full height, where knowing the span against the rest
-   * of the chart is the thing you actually want. Quiet object, loud tool, in that order. */
+   * of the chart is the thing you actually want. Quiet object, loud tool, in that order.
+   * The WASH that used to fill the span top-to-bottom while it was worked on is gone - owner,
+   * 2026-10-01: "a weird gray field going to the top of my chart and the bottom; it should only
+   * be like the rectangle." The lines carry the affordance; nothing paints over the chart. */
   if (over && x1 >= 0 && x0 <= g.plotW) {
     const active = hovered || selected;
     /* A margin, so the rules read as a bracket around the shape rather than as a box drawn
        exactly on it - and enough of one that the top and bottom rows are inside, not on, it. */
     const yA = active ? 0 : Math.max(0, Math.min(g.yOf(phi), g.yOf(plo)) - 10);
     const yB = active ? g.priceH : Math.min(g.priceH, Math.max(g.yOf(phi), g.yOf(plo)) + 10);
-    if (active) {
-      ctx.globalAlpha = dim * 0.05;
-      ctx.fillStyle = d.color || PALETTE.inkDim;
-      ctx.fillRect(sn(x0), sn(yA), sn(x0 + boxW) - sn(x0), sn(yB) - sn(yA));
-    }
     ctx.globalAlpha = dim * (active ? 0.7 : 0.26);
     ctx.strokeStyle = d.color || PALETTE.inkDim;
     /* On the device grid, both of them: a one-pixel dashed rule at a half-pixel offset is a
@@ -1337,23 +1336,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   const baseX = right ? vx1 : vx0;
   const dir = right ? -1 : 1;
 
-  /* WHICH ROW IS UNDER THE CURSOR, if any.
-   *
-   * A profile answers "where did volume trade" at a glance and "how much traded HERE" not at all -
-   * the shape is comparative, and the moment anyone wants the number they are counting pixels
-   * against the widest bar. Pointing at a row should say. It costs no chrome when the cursor is
-   * elsewhere, which is the whole reason it can be on by default: an instrument that responds to
-   * the hand is the difference between a picture of a profile and a profile. */
-  let hoverPrice = null;
-  if (g.cursor && Number.isFinite(g.cursor.x) && Number.isFinite(g.cursor.y)) {
-    const cx = g.cursor.x;
-    const lo2 = Math.min(baseX, baseX + dir * maxW);
-    const hi2 = Math.max(baseX, baseX + dir * maxW);
-    if (cx >= lo2 && cx <= hi2 && g.priceOfY) {
-      const p2 = g.priceOfY(g.cursor.y);
-      if (p2 >= vp.lo && p2 < vp.hi) hoverPrice = p2;
-    }
-  }
+  /* THE HOVER READOUT IS GONE - owner, 2026-10-01: the hairline that lit the row under the
+     cursor and the number that followed it ("4.63 million") read as a hover effect the profile
+     should not have, and he asked for both by name. A row's number has its own switch (Values);
+     the cursor does not need a third voice. */
   /* Extend Right runs the levels to the plot edge; without it they stop at the range, which is
      what makes a fixed-range profile a statement about a window rather than about the future. */
   const lineEnd = o.extendRight ? g.plotW : vx1;
@@ -1550,62 +1536,6 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         }
       }
 
-      /* THE ROW UNDER THE CURSOR says its own number, whether or not Values is on, and wears a
-         hairline so the number and the bar are unmistakably the same row. */
-      if (hoverPrice !== null && hoverPrice >= r.price && hoverPrice < r.price + step) {
-        const wRow = (r.total / vp.maxTotal) * maxW;
-        ctx.globalAlpha = dim;
-        ctx.strokeStyle = rgba(PALETTE.ink, 0.75);
-        ctx.lineWidth = 1;
-        /* The hairline round the row under the cursor, on the grid: it is drawn every frame the
-           pointer moves and a one-pixel stroke at a fractional offset is two rows of half-tone,
-           which reads as the outline breathing rather than as an outline. */
-        const hs = crispStroke(baseX, dpr, 1);
-        const he = crispStroke(baseX + dir * wRow, dpr, 1);
-        const ht = crispStroke(yT, dpr, 1);
-        const hb = crispStroke(yT + rh, dpr, 1);
-        ctx.lineWidth = hs.width;
-        ctx.strokeRect(Math.min(hs.pos, he.pos), ht.pos,
-          Math.max(hs.width, Math.abs(he.pos - hs.pos)), Math.max(hs.width, hb.pos - ht.pos));
-        /* NO HEIGHT TEST HERE, unlike the per-row values above. That gate exists because a column
-           of labels on 4px rows is a smear; this is ONE label, at the cursor, and the finer the
-           rows are the more it is the only way to read the number off them. */
-        if (!o.showValues) {
-          ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
-          ctx.textBaseline = 'middle';
-          ctx.textAlign = right ? 'right' : 'left';
-          const txt = rowText(r, o.textType);
-          /* A knockout, because this number lands wherever the cursor is and that is as often on
-             a candle as on empty chart. Sized to the glyphs rather than to a guess, and it is a
-             knockout rather than a panel: one more bordered box on the plot is the thing this
-             whole pass has been removing. */
-          const tw = ctx.measureText(txt).width;
-          /* On the grid for the same reason, and it matters more here: this one lands wherever
-             the cursor is, so it is redrawn at a new fractional offset every frame the hand
-             moves and shimmers as it goes. */
-          const ty = sn(yT + rh / 2);
-          /* AT THE ROW'S OWN TIP, not in the Values column.
-             The column exists so that a whole SET of labels can be scanned as a table beside the
-             shape; that argument does not reach this one, which is a single readout answering
-             "how much traded here" about one row. Parked in the column it sat as much as two
-             hundred pixels past the end of a short bar, with nothing between the number and the
-             row it belonged to - a reading that looks like it is about something else. Following
-             the tip costs the label a fixed x, and buys it the only thing it needs: being
-             visibly attached to the bar under the cursor. Clamped so a full-length row does not
-             push its own number off the plot. */
-          const tipX = baseX + dir * (wRow + 5);
-          const limit = right ? tw + 4 : g.plotW - tw - 4;
-          const tx = right ? Math.max(tipX, limit) : Math.min(tipX, limit);
-          /* Opaque, for the same reason as the Values column above: a veil is not a knockout. */
-          ctx.globalAlpha = dim;
-          ctx.fillStyle = PALETTE.bg;
-          ctx.fillRect(sn(right ? tx - tw - 3 : tx - 3), sn(ty - 7), Math.ceil(tw + 6), sn(14));
-          ctx.globalAlpha = dim;
-          ctx.fillStyle = PALETTE.ink;
-          ctx.fillText(txt, sn(tx), ty);
-        }
-      }
-
       /* THE POC ROW IS MARKED, not just crossed.
        *
        * The POC price is a row's LOW EDGE - a real tick, which is what the axis tag has to say -
@@ -1615,14 +1545,14 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
        * is lifted towards the POC colour instead: the line still marks the exact price, and the
        * wash says which bucket earned it. */
       if (isPoc && o.showPoc && !o.pocBorder) {
-        /* PAINTED, not washed. A fifth of the POC colour laid over the row it already had made
-           the busiest bar the PALEST thing in the profile - a bar that looked faded rather than
-           picked out, which is the opposite of what marking it is for. The row takes the colour
-           outright, so the profile reads as one ramp: slate for the tails, steel for the value
-           area, and the light end for the price that did the work. */
+        /* PAINTED, not washed, and MIXED TOWARD THE GROUND: the POC red at full strength would
+           make the busiest row the loudest thing in the profile, one more saturated block beside
+           the rows it sums. The mix keeps the row in the line's family - visibly the price that
+           did the work, quiet enough that the line at full strength is the loudest mark the
+           level makes. */
         ctx.globalAlpha = dim;
         const wPoc = (r.total / vp.maxTotal) * maxW;
-        ctx.fillStyle = barPaint(ctx, o.pocColor, baseX, baseX + dir * wPoc, yT, yT + rh, o);
+        ctx.fillStyle = barPaint(ctx, mixHex(o.pocColor, 0.4), baseX, baseX + dir * wPoc, yT, yT + rh, o);
         bar(baseX, dir * wPoc, yT, rh);
         /* The POC row is repainted after its mode drew it, so its rule is repainted with it. */
         rule(baseX, 'main');
@@ -1655,7 +1585,9 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
        levels VAH / VAL / POC on the chart, and when the line runs out to the plot edge the name
        sits in the empty future space where nothing can collide with it. Saved and restored, so
        the label's text state cannot leak into the developing pair drawn after it. */
-    if (name) {
+    /* The names shipped ON with the lines (21z.36); the owner wants bare lines by default, so
+       the words answer to a Style switch ("Level names") instead. */
+    if (name && o.levelNames) {
       ctx.save();
       ctx.font = `9px ${PALETTE.uiNum || PALETTE.ui}`;
       ctx.textAlign = 'right';
@@ -1665,8 +1597,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
       ctx.restore();
     }
   };
-  if (o.showVah) level(vp.vah, o.vahColor, o.vahStyle, 1, 'VAH');
-  if (o.showVal) level(vp.val, o.valColor, o.valStyle, 1, 'VAL');
+  if (o.showVah) level(vp.vah, o.vahColor, o.vahStyle, o.vahWidth, 'VAH');
+  if (o.showVal) level(vp.val, o.valColor, o.valStyle, o.valWidth, 'VAL');
   if (o.showPoc) {
     if (o.pocBorder && pocRow) {
       /* Exocharts' POC BORDER: the row outlined rather than a line through it, optionally run
@@ -1700,7 +1632,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
       }
       ctx.stroke();
     } else {
-      level(poc, o.pocColor, o.pocStyle, 1, 'POC');
+      level(poc, o.pocColor, o.pocStyle, o.pocWidth, 'POC');
     }
   }
 
@@ -1833,6 +1765,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
       /* Where the histogram actually IS, not just how wide: a right-placed profile lives at the
          far end of its range, and anything cropping to the drawing needs the origin as well. */
       maxW, baseX, dir, x0: Math.min(baseX, baseX + dir * maxW),
+      /* The visible span: a probe finds the two boundaries here without re-deriving the rail. */
+      vx0, vx1,
       /* ...and its vertical extent, so anything measuring the shape can bound itself to the shape
          instead of to the pane and end up measuring the candles behind it. */
       y0: Math.min(g.yOf(vp.hi), g.yOf(vp.lo)), y1: Math.max(g.yOf(vp.hi), g.yOf(vp.lo)),
@@ -1853,7 +1787,12 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
        the same object rather than two things that happen to share a range. */
     const box = drawInfo(ctx, cols, right ? vx1 - 2 : vx0 + 2, right,
       g.yOf(vp.hi), g.yOf(vp.lo), g.plotW, g.priceH, o, dim, dpr, crisp);
-    if (typeof window !== 'undefined' && window.__frvpDiag) window.__frvpDiag.label = box;
+    if (typeof window !== 'undefined' && window.__frvpDiag) {
+      window.__frvpDiag.label = box;
+      /* The ten fields as they PRINT, dashes included - the only way a probe can answer "is the
+         OI row a number or a dash" without reading pixels off the canvas. */
+      window.__frvpDiag.labelRows = cols.flat().map((r2) => `${r2[0]}=${r2[1]}`);
+    }
     ctx.globalAlpha = dim;
   }
 
