@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.41: TPO zoom-out fixed - microscope walls + silhouette profiles, LIVE 54258dd; 21z.40 wheel microscope before that)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.42: iOS-clean tab strip - one plain label + grabbable width, LIVE 64edd19; 21z.41 TPO zoom-out fix before that)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -16,6 +16,26 @@ stops at last candle on the fram window on btcusd? i asked multiple times to fix
 2028?", then "cpl isnt adjusting same as cpr also cpr candels should be so tall because i cant
 tell how big they are, make them shorter so theyre not maxed... i want to see them like a
 mountain yk so i can kinda gauge what they are".
+
+# 21z.42 - the tab strip is iOS-clean (owner: "make it plain clean, like as little elements as possible ... like that iOS, Apple"; the two-tone tab read as three designs and a renamed "15" tab went "a bit acting weird" tiny)
+- ONE LABEL, ONE COLOUR: the period chip (.tab-tf, dim ink beside the name's ink) is GONE from
+  the desktop strip - tabs.js renders a single plain span: unnamed reads "15m BTCUSD Bybit"
+  (full tabLabel, the old .replace(period+' ','') strip is gone with the chip), renamed reads
+  EXACTLY the name. Dead rules removed from style.css + theme-tv.css (phone .mtab-tf untouched -
+  its strip is its own drawing). Same ink on every tab, so the hover is one hover.
+- GRABBABLE WIDTH: .tab gained min-width 72px + justify-content center - a tab renamed to "15"
+  used to collapse to a sliver ("a bit acting weird ... easy to grab and hold and move around");
+  now every tab is a uniform target and long labels grow past it (190px ellipsis unchanged).
+- Rename flow itself audited and fine: dblclick -> in-tab input, prefill = current label with
+  select-all, Enter/blur commits, Escape keeps, name wins over the composed label everywhere.
+- VERIFIED (tools/_shot43-tabclean.mjs, kept, vs PROD, exit 0): 0 .tab-tf chips; unnamed label
+  "15m BTCUSD Bybit"; named label "15"; minWidth 72px honoured (named tab width exactly 72);
+  identical label ink rgb(152,152,152) on both; 0 page errors. Screenshot _mrk/r21z42-tabs.png.
+  Stamps: style.css + theme-tv.css -> 20261001h in BOTH htmls (app.js untouched this round;
+  tabs.js unstamped lib). Commit 64edd19.
+- NEXT: unchanged - owner specifics (CPL look / measure tool / alert dialog), Telegram go/no-go,
+  confirm the strip feels right.
+
 
 # 21z.41 - TPO zoom-out: days no longer vanish (owner: "when I zoom out, all of the days disappear ... this screen goes dark")
 - TWO BUGS STACKED. (1) 21z.40's microscope price zoom used the FULL requested factor per notch,
