@@ -251,6 +251,11 @@ const extent = (vals) => {
   return [lo, hi];
 };
 
+/* Same read-once rule as PANE_FONT: a device does not grow a mouse halfway through a session.
+   The voice lanes of this pane set - the CVD line, the OI ribbon - get a fatter stroke on a
+   phone, where the default width on a 200px strip reads as a hairline. */
+const PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 /* ------------------------------------------------------- delta bars + CVD */
 
 export function drawDBars(ctx, pane, bars, geom, cfg, series) {
@@ -347,7 +352,7 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     /* THE LINE LANDS ON THE DEVICE GRID. A 2 CSS-px request at a fractional ratio smeared
        across two device rows read as a soft grey ribbon - the exact softness he named in the
        reference comparison. Whole device pixels, floored at one. */
-    ctx.lineWidth = Math.max(1, Math.round((cfg.cvdLineWidth || 2) * pdpr)) / pdpr;
+    ctx.lineWidth = Math.max(1, Math.round((cfg.cvdLineWidth || (PHONE ? 3 : 2)) * pdpr)) / pdpr;
     /* Round joins and caps, on every indicator line in this file.
      *
      * The default is a MITER join, which on a series that reverses sharply - and CVD reverses
@@ -613,6 +618,53 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
      it is a decision someone made, not a caption to decode. */
   const headerEnd = paneFrame(ctx, pane, geom, 'Open Interest',
     readOi ? short(readOi.close) : '');
+
+  /* WHO IS ENTERING, said in one word. Open interest alone only answers "more positions" or
+     "fewer"; the price says WHICH side opened them. Both rising: longs are entering. OI rising
+     while price falls: shorts are entering. OI falling while price rises: shorts are covering.
+     Both falling: longs are leaving. The verdict is the newest sampled reading against the same
+     stretch a few bars back - one flat carry-forward cannot flip the word - and it sits in the
+     header strip right of the value, where "hard to read on mobile" is answered by a word
+     instead of a squint. Grey says positions LEFT the room; green and red say who came in. */
+  {
+    const sampled = series.filter((o) => o && !o.carried);
+    if (sampled.length >= 3 && bars.length >= 3) {
+      const back = Math.min(4, sampled.length - 1, bars.length - 1);
+      const oiNow = sampled[sampled.length - 1].close;
+      const oiThen = sampled[sampled.length - 1 - back].close;
+      const pxNow = bars[bars.length - 1].close;
+      const pxThen = bars[bars.length - 1 - back].close;
+      if (Number.isFinite(oiNow) && Number.isFinite(oiThen) && Number.isFinite(pxNow)) {
+        const oiUp = oiNow > oiThen;
+        const pxUp = pxNow >= pxThen;
+        const verdict = oiUp && pxUp ? ['LONGS IN', PALETTE.buy]
+          : oiUp ? ['SHORTS IN', PALETTE.sell]
+          : pxUp ? ['SHORTS OUT', PALETTE.inkDim]
+          : ['LONGS OUT', PALETTE.inkDim];
+        ctx.font = `600 ${crispFont(PANE_FONT, pdpr)}px ${PALETTE.ui}`;
+        const w = ctx.measureText(verdict[0]).width + 12;
+        const x0 = paneSnap((headerEnd || 21) + 6, pdpr);
+        const y0 = paneSnap(pane.y + 2, pdpr);
+        ctx.fillStyle = PALETTE.bg;
+        if (ctx.roundRect) {
+          ctx.beginPath();
+          ctx.roundRect(x0, y0, w, 13, 3);
+          ctx.fill();
+          ctx.strokeStyle = verdict[1];
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        } else {
+          ctx.fillRect(x0, y0, w, 13);
+          ctx.strokeStyle = verdict[1];
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x0, y0, w, 13);
+        }
+        ctx.fillStyle = verdict[1];
+        ctx.textAlign = 'left';
+        ctx.fillText(verdict[0], x0 + 6, y0 + 10);
+      }
+    }
+  }
 
   if (!oiBars || !oiBars.some(Boolean)) {
     // an array of nulls used to fall through and print a garbage 0..1 axis

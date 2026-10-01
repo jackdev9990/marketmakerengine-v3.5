@@ -23,7 +23,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20260907z';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261001a';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -8238,6 +8238,35 @@ function startLive() {
   S.live = true;
   chrome();
 }
+
+/* iOS SAFARI KILLS THE STREAM YOU ARE NOT LOOKING AT.
+ *
+ * Background the tab - or lock the phone - and Safari suspends the page: timers stop, the
+ * EventSource dies quietly, and under memory pressure iOS evicts the canvas surface, so the
+ * chart comes back BLANK. Nothing fires on the way back that would repaint it, and a dead
+ * stream never delivers the data a redraw would wait for - which was the owner's iPhone: "i
+ * have to refresh to see the live cvd and oi and the line and candles disappear if i dont
+ * refresh".
+ *
+ * So COMING BACK is itself an event. If the stream is not open, reopen it - the server seeds a
+ * fresh room on connect, which backfills everything that happened while the phone slept - and
+ * repaint whether or not anything arrived, because an evicted canvas cannot wait for data that
+ * may never come. pageshow covers coming back through Safari's page cache, online covers the
+ * radio waking, and the watchdog covers the half-dead case Safari does not report: a stream
+ * that is OPEN and silent for a minute and a half while the page is visible is a stream that
+ * is never coming back on its own. */
+function wakeLive() {
+  if (document.hidden) return;
+  if (!liveSrc || liveSrc.readyState === EventSource.CLOSED) startLive();
+  draw();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeLive(); });
+addEventListener('pageshow', () => wakeLive());
+addEventListener('online', () => wakeLive());
+setInterval(() => {
+  if (document.hidden || !liveSrc || liveSrc.readyState !== EventSource.OPEN) return;
+  if (feedAt.trades && Date.now() - feedAt.trades > 90_000) startLive();
+}, 20_000);
 
 /* --------------------------------------------------------------------- tape
  * Individual prints rather than aggregates. Same SSE transport as the bar feed, batched at the
