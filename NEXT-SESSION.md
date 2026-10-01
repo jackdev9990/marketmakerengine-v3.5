@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.50: marker dashes and their plates HOLD STILL when scrolling back in time - the 20x history peel is deleted, the label can never glide off its line again, verify-levels re-anchored to the shipped contracts, LIVE 8bd9d98; 21z.49 before that: the soft palette - candles/volume/indicators/CPR one step lighter and a third blander by default (#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.50b: the FPBS table's heat ramps from WHITE at the quiet end to the deep row colour - "white meaning lowest", LIVE 4a8fe24; 21z.50 before that: marker dashes and their plates HOLD STILL when scrolling back in time - the 20x history peel is deleted, the label can never glide off its line again, verify-levels re-anchored to the shipped contracts, LIVE 8bd9d98; 21z.49 before that: the soft palette - candles/volume/indicators/CPR one step lighter and a third blander by default (#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -37,7 +37,37 @@ and then, after 21z.46 shipped: "Auto markers are still the same, they're glitch
 right or up and down the CVD yellow line is disappearing... it's going dark like black when I
 move left to right on the chart... I think OI and others may also do that."
 
+# 21z.50b - the FPBS table's heat starts at WHITE (owner: "the table footprint should be blue to white and then red to white, green to white. So white meaning lowest... white green mix if it's like 10k, middle-ish green when it's like 100k, darker green when it's like 1.2 million") (4a8fe24, LIVE, prod-verified)
+
+- CHANGE (web/lib/panes.js, one line of effect): `fpbsHeat`'s cfg went `colorLow: high` ->
+  `colorLow: '#ffffff'`. The ramp each FPBS row runs is now WHITE -> the row colour taken down 40%
+  (deepen(high, 0.6) unchanged), through rampColor's OKLab mix with the chroma lag - so 10k is a
+  white-green mix, 100k mid, 1.2M the deep end, per row hue (Volume blue, Delta +/- green/red, CVD
+  same pair). This is the cluster grid's documented intensity model ("the lower the volume, the
+  more the cluster colour tends towards a white") on the table. The old band-0 colours (the light
+  row colours) are UNREACHABLE by the new ramp - verified numerically in tools/_ramp50b.mjs, which
+  prints all 20 composited bands per row (band0 = 220,220,220 = white @ alpha .85 over #141414).
+- INK went back to PER-CELL: `textInk = inkFor(cellFill)` after the filterBg nulling (a ramp that
+  starts white cannot carry the always-white CELL_INK; dark digits on pale cells, white on deep,
+  interface ink if the filter takes the ground away). Dead code deleted: `fpbsTint` (the washed
+  quiet end) and `CELL_INK`; `washed` dropped from the draw.js import.
+- GOTCHA x1: rampColor's stopPct is a PERCENT (90), not a fraction - my first band-table script
+  passed 0.9 and every band came back pure white (t * 0.9/100 = nothing). Prod code passes
+  row.stopPct ?? 90 straight through, so only the probe was wrong.
+- VERIFY: node --check + verify:fpbsgrid green post-edit; deployed 4a8fe24 (browser-only, no
+  restart, build settled) stamp 20261001q; prod probe tools/_shot50b-fpbswhite.mjs: REL 20261001q,
+  0 pageerrors, screenshot _mrk/r21z50b-fpbs.png shows the strip - quiet cells white mixes, 1.37M
+  deep slate blue, 417k deep green, digits dark-on-pale / white-on-deep. NOTE for pixel buckets:
+  the volume PANE's histogram bars composite to the OLD FPBS band-0 colours, so naive global
+  "old colour must be gone" buckets false-positive on the vol pane - use the band table.
+- SHARED-TREE NOTE: another session had uncommitted work in the tree (frvp.js, drawing-dialog.js,
+  app.js, their own stamp bump to 20261001p, already deployed by them); this session committed
+  ONLY web/lib/panes.js + web/chart.html (stamp o -> q, skipping their p) and left their files
+  untouched. deploy.sh's archive-HEAD rule is what made that safe.
+
+
 # 21z.50 - the markers stop moving when you scroll back (owner, FIFTH time: "the label is in the wrong place... when I move them to the left, back in time... the label and the horizontal line is moving with me") (8bd9d98, LIVE, prod-verified)
+
 - THE BUG WAS THE 20x HISTORY PEEL. markers.js draw, the `overshoot > 0` branch:
   `s.x0 = s.x0 + overshoot` - the dash's left end slid RIGHT one pixel per pixel the live
   candle had sunk past the right frame, and labelBox anchors every plate at x0In, so line AND
