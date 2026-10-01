@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.49: the soft palette - candles/volume/indicators/CPR one step lighter and a third blander by default (#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.50: marker dashes and their plates HOLD STILL when scrolling back in time - the 20x history peel is deleted, the label can never glide off its line again, verify-levels re-anchored to the shipped contracts, LIVE 8bd9d98; 21z.49 before that: the soft palette - candles/volume/indicators/CPR one step lighter and a third blander by default (#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -36,6 +36,58 @@ and then, after 21z.46 shipped: "Auto markers are still the same, they're glitch
 (2026-10-01, voice) "when I left click hold down on the chart and then move for example left or
 right or up and down the CVD yellow line is disappearing... it's going dark like black when I
 move left to right on the chart... I think OI and others may also do that."
+
+# 21z.50 - the markers stop moving when you scroll back (owner, FIFTH time: "the label is in the wrong place... when I move them to the left, back in time... the label and the horizontal line is moving with me") (8bd9d98, LIVE, prod-verified)
+- THE BUG WAS THE 20x HISTORY PEEL. markers.js draw, the `overshoot > 0` branch:
+  `s.x0 = s.x0 + overshoot` - the dash's left end slid RIGHT one pixel per pixel the live
+  candle had sunk past the right frame, and labelBox anchors every plate at x0In, so line AND
+  name glided right under a still hand until both folded away at the frame. A plate halfway
+  along a retracting dash is at neither end - his "wrong place" and "moving with me" were one
+  mechanism. The peel was added 20x for the FUTURE direction (pan right, the tip rides the
+  candle - HIS ask, kept); the history direction borrowed the same fold and it is what kept
+  re-glitching the labels every era.
+- THE FIX: delete the `overshoot > 0` branch. Into history the dash keeps its column start
+  and runs off the right edge with the bars - a level is a fact about a PRICE, not about the
+  live edge. The label sits at the dash's start (flush, 21m), above the line (21z.37), and
+  nothing in the history direction can move it. Future ride untouched.
+- PROOF (tools/_shot50-markers.mjs, kept): zoom out via navbtn tooltip locator, 'Scroll back
+  in time' clicks, per-row ink spans + screenshots. On 20261001o prod the dHigh 85,197 dash
+  holds its column start, plate ON the dash's left end after scrolling back
+  (_mrk/live-{before,after}.png); 0 pageerrors. Pixel-band metric is noisy (heatmap fills
+  pollute rows) - read the screenshots, trust the deleted branch.
+- STALE GATES: verify-levels.mjs carried six 21y/21k.5-era assertions that made it fail at
+  HEAD (LAST CANDLE defaults, centred left tags, glue-to-candle tip, "nine levels", null
+  coverage). Re-anchored to the shipped contracts: flush left-end plate (21m/21z.50), tip
+  plate rides the line's own left end +18px clamped at the frame (21z.3, PLATE_STEP_X=18),
+  defaults Left end / Above the line (21z.37), ELEVEN shipped levels (day open/high/low/poc/
+  vah/val + pd open/high/low/vah/val; weeks/months off), and the "cannot say" fixture is now
+  tapeMs-stripped - cells ARE the distribution (levels.js recorder-restart fix), so a
+  cells-carrying series is believed; the null path is unreachable in-contract
+  (aggregateCells iterates b.cells unconditionally). verify:levels exit 0.
+- PRE-EXISTING DEBT AT HEAD af326d0 (NOT touched, identical with and without this branch):
+  typecheck fails on src/ (liqmap/worker.ts call args x5, squawk.ts `.seen`, index.ts
+  `venueId` typo + null + arity x3); 19 verify:* fail - verify:liqmap on the ORPHANED
+  liqmap-view.js/liqheat.js/liqmap.css ("is back - the map is a second chart again"), and
+  browser-launch `Error`s in cursors/crosshair/watchlist/logospeed/wallet/rail/mobile/grid/
+  tpoflow/tpomenu/render/imports/css/type/fields/refs/dialogs/liqsizes. tools/_run-gates.mjs
+  runs the whole check chain minus typecheck/deploypace and lists failures (deploypace needs
+  WSL bash, which is broken on this box). Sweep these before they rot the gate's meaning.
+- Stamps: __REL + app.js?v = 20261001o ONLY. Commit 8bd9d98, browser-only deploy (no server
+  restart), prod-verified.
+
+# OPEN - the liquidation tab (diagnosed this session, NOT shipped)
+- Owner asks: fix the liq heat map showing NO CANDLES, and prune the instruments panel to
+  Hyperliquid BTC/ETH/SOL only ("just run like three because we have limited space").
+- Diagnostics: /api/bars?symbol=BTC&venue=hyperliquid&tf=60&tick=10 returns a full payload
+  (data layer healthy). /api/hl/candles 400s on interval=15 but works with 15m (client
+  TF_OPTS already sends correct tokens). /api/liqmap?coin=BTC OK; app.js never calls
+  /api/liqmap - liqmap.js does (maps BTCUSD->BTC). LIQ_MODE_TF='1h' is the forced liq-tab
+  timeframe, HL serves it. KEY: nothing imports liqmap-view.js (renderLiqmap) - a restored
+  tab with view:'liqmap' renders NOTHING. Leading suspect for "no candles".
+- Architecture: liqmap.js (model) + orphaned liqmap-view.js (renderLiqmap) + liqmap-panel.js;
+  picker in instrument-picker.js; routes in src/server/index.ts, src/venues/hyperliquid.ts.
+  app.js onInstrument (~2570-2610) opens the chart-dressed map via the full instrument picker
+  and calls loadBars for any venue - decide: re-wire liqmap-view OR repair liqMode/loadBars.
 
 # 21z.49 - the soft palette, FPBS short numbers, the bottom note is gone (ae7da56, LIVE, prod-verified)
 - FOUR asks, one commit. (1) FPBS full -> short numbers; (2) delete the "Clusters hidden -
