@@ -4140,9 +4140,11 @@ function plotGeom() {
 
 /* The nav buttons zoom the price window WITH the bars when the scale is manual - the same
    microscope lockstep the wheel follows, centred so the middle of the view stays in the
-   middle. With the auto-fit latched the refit owns the vertical and there is nothing to do. */
+   middle. With the auto-fit latched the refit owns the vertical and there is nothing to do.
+   `f` arrives as the EFFECTIVE time factor (countAfter/countBefore), so a press that landed
+   on the zoom ceiling moves the price by exactly nothing - same rule as the wheel. */
 function zoomPrice(f, frac = 0.5) {
-  if (!S.vp.manualScale) return;
+  if (!S.vp.manualScale || !Number.isFinite(f) || Math.abs(f - 1) < 1e-9) return;
   const span = S.vp.priceHi - S.vp.priceLo;
   if (span <= 0) return;
   const anchorPrice = S.vp.priceLo + frac * span;
@@ -4209,8 +4211,8 @@ function navAction(id) {
     S.vp.deepZoom = on;
     if (on) { S.vp.manualScale = false; S.autofit = true; }
     else S.vp.count = Math.min(S.vp.count, maxCount(S.vp));
-  } else if (id === 'zoomIn') { navGlide(S.bars.length, () => { zoom(S.vp, S.bars.length, 1 / 1.35, 1); zoomPrice(1 / 1.35); }); }
-  else if (id === 'zoomOut') { navGlide(S.bars.length, () => { zoom(S.vp, S.bars.length, 1.35, 1); zoomPrice(1.35); }); }
+  } else if (id === 'zoomIn') { navGlide(S.bars.length, () => { const c0 = S.vp.count; zoom(S.vp, S.bars.length, 1 / 1.35, 1); zoomPrice(S.vp.count / c0); }); }
+  else if (id === 'zoomOut') { navGlide(S.bars.length, () => { const c0 = S.vp.count; zoom(S.vp, S.bars.length, 1.35, 1); zoomPrice(S.vp.count / c0); }); }
   chrome(); // the latches just changed state, and a toggle that does not repaint reads as stuck
   draw();
 }
@@ -9609,10 +9611,20 @@ cv.addEventListener('wheel', (e) => {
      ~15% per notch, not the 28% this used to jump. */
   const mag = Math.min(3, Math.max(0.2, Math.abs(e.deltaMode === 1 ? e.deltaY / 3 : e.deltaY / 100)));
   const step = 1.15 ** (sens * mag);
+  /* THE AXES MOVE TOGETHER OR NOT AT ALL (21z.41). zoom() clamps the count - the TPO session
+     ceiling, ZOOM.min, the deep-zoom wall - and a factor that lands on a clamp moves the count
+     LESS than asked, or not at all. Scaling the price by the full requested factor there
+     decouples the axes: the time axis sits at its wall while the price window keeps exploding.
+     On a TPO chart - no candles, the profiles ARE the chart - the profiles shrank to nothing
+     and the screen went dark: "all of the days disappear". So the price moves by the EFFECTIVE
+     factor, countAfter/countBefore: exactly `step` in the open, a fraction at a soft wall, and
+     zero at a hard one. The microscope stays a microscope to the very edge of every limit. */
+  const countBefore = S.vp.count;
   zoom(S.vp, S.bars.length, out ? step : 1 / step, anchor);
+  const fEff = countBefore > 0 ? S.vp.count / countBefore : 1;
   /* THE MICROSCOPE (21z.40, owner: XO's wheel zoom is "an even field, like a microscope ...
      everything is even, not like it becomes taller or stretches"). The default wheel zoom now
-     moves the price window by the SAME step as the bars, around the price UNDER THE CURSOR:
+     moves the price window in LOCKSTEP with the bars, around the price UNDER THE CURSOR:
      the point under the hand stays under the hand and the whole field magnifies evenly -
      no re-fit, no stretch, no frozen axis. The window goes manual as it moves, so the
      auto-fit cannot re-stretch it afterwards (the complaint the 21u rule answered); the Auto
@@ -9621,12 +9633,11 @@ cv.addEventListener('wheel', (e) => {
      wants the wheel to widen bars only. */
   if (wheelMode !== 'Zoom time axis') {
     const span = S.vp.priceHi - S.vp.priceLo;
-    if (span > 0) {
-      const f = out ? step : 1 / step;
+    if (span > 0 && Math.abs(fEff - 1) > 1e-9) {
       const frac = Math.max(0, Math.min(1, 1 - y / Math.max(1, S.plot?.h || cv.clientHeight)));
       const anchorPrice = S.vp.priceLo + frac * span;
-      S.vp.priceLo = anchorPrice - (anchorPrice - S.vp.priceLo) * f;
-      S.vp.priceHi = anchorPrice + (S.vp.priceHi - anchorPrice) * f;
+      S.vp.priceLo = anchorPrice - (anchorPrice - S.vp.priceLo) * fEff;
+      S.vp.priceHi = anchorPrice + (S.vp.priceHi - anchorPrice) * fEff;
       S.vp.manualScale = true;
     }
   } else {
