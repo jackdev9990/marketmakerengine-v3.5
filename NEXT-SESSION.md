@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.40: the wheel zoom is a MICROSCOPE - LIVE 633f6bc; 21z.39 live tab-swap strip before that)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.41: TPO zoom-out fixed - microscope walls + silhouette profiles, LIVE 54258dd; 21z.40 wheel microscope before that)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -16,6 +16,30 @@ stops at last candle on the fram window on btcusd? i asked multiple times to fix
 2028?", then "cpl isnt adjusting same as cpr also cpr candels should be so tall because i cant
 tell how big they are, make them shorter so theyre not maxed... i want to see them like a
 mountain yk so i can kinda gauge what they are".
+
+# 21z.41 - TPO zoom-out: days no longer vanish (owner: "when I zoom out, all of the days disappear ... this screen goes dark")
+- TWO BUGS STACKED. (1) 21z.40's microscope price zoom used the FULL requested factor per notch,
+  but zoom() CLAMPS the count - in TPO chart mode the count wall is perSession*120 (576 bars at
+  30m; TPO_MODE_MAX_PROFILES=120 is deliberate: "deeper than the window ever loads"), so past
+  ~20 notches the time axis sat at its wall while the price window kept exploding x1.18 a notch:
+  profiles shrank to nothing on a chart with no candles = "all of the days disappear", dark
+  screen. FIX: the price moves by the EFFECTIVE factor (countAfter/countBefore) - full step in
+  the open, a fraction at a soft wall, ZERO at a hard wall. Same guard in navAction zoomIn/Out
+  (zoomPrice(fEff)) + zoomPrice refuses f~1. (2) Even bounded, the TPO layer itself then drew
+  NOTHING at whole-history zoom: tpo-render's "READABLE OR NOT AT ALL" gate (frame cell floor
+  2px; a session whose maxCount letters don't fit its slot is SKIPPED) rejected every session at
+  once - 45 days, nothing drawn, the exact dark screen. FIX: tiered cells - readable floor when
+  the slot allows it, otherwise a SILHOUETTE (cell = room/maxCount, floor 0.5px/letter; the
+  shape is the reading at that depth); skip only below half a pixel. drawProfile gets the
+  per-session cellW, not the frame one.
+- VERIFIED (tools/_shot42-tpowall.mjs, kept, vs PROD, exit 0): 20 notches to the wall, 6 dead
+  notches leave span EXACTLY frozen (81134.78 both sides), lit-pixel samples 2260 (dark) ->
+  7465 (profiles drawn) with the threshold at 6000 so a dark screen FAILS; screenshot
+  _mrk/r21z41-tpo-wall.png shows every day's profile across two months; verify:tpo green;
+  0 page errors. Deploys: a44864b (app.js 20261001g) + 54258dd (tpo-render, unstamped lib).
+- NEXT: unchanged - owner specifics (CPL look / measure tool / alert dialog), Telegram go/no-go,
+  confirm TPO zoom-out holds on his machine.
+
 
 # 21z.40 - the wheel zoom is a MICROSCOPE (owner: XO zooms "like an even field, like a microscope ... everything is even, not like it becomes taller or stretches"; ours read as "a linear or horizontal stretch")
 - WHAT WAS WRONG: the wheel default was literally grid.wheelMode 'Zoom time axis' - the 21u rule
