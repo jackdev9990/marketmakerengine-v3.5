@@ -1466,7 +1466,17 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         if (c.bidVol) n = Math.max(n, short(c.bidVol).length);
         if (c.askVol) n = Math.max(n, short(c.askVol).length);
       } else if (cfg.textMode === 'Delta') {
-        if (c.delta) n = Math.max(n, short(Math.abs(c.delta)).length + (withSign ? 1 : 0));
+        /* The reference's delta cluster prints the PAIR - dominant volume + the other side - so
+           on the filled cluster cells the budget is the combined string, gap glyph included,
+           not the lone delta. The ladders and profiles keep the single signed figure. */
+        if (cfg.clusterMode === 'Delta Cluster' || cfg.clusterMode === 'Volume Cluster'
+          || cfg.clusterMode === 'Boxed Cluster') {
+          const big = Math.max(c.bidVol, c.askVol);
+          const small = Math.min(c.bidVol, c.askVol);
+          if (big) n = Math.max(n, short(big).length + (small ? short(small).length + 1 : 0));
+        } else if (c.delta) {
+          n = Math.max(n, short(Math.abs(c.delta)).length + (withSign ? 1 : 0));
+        }
       } else {
         const v = c.bidVol + c.askVol;
         if (v) n = Math.max(n, short(v).length);
@@ -1620,9 +1630,8 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         break;
       }
       case 'Delta': {
-        if (!c.delta && cfg.hideZeroCells !== false) break;
-        const raw = fitText(short(Math.abs(c.delta)), fitsFull);
-        if (!raw) break;
+        const total = c.bidVol + c.askVol;
+        if (!total && cfg.hideZeroCells !== false) break;
         /* On a FILLED cell the fill already carries the side, and green digits on a green cell
            is the "cannot read the values" report verbatim. There the number takes the contrast
            ink for the cell it sits on - the reference's black-on-cream. Side colour returns on
@@ -1630,12 +1639,48 @@ export function drawClusterText(ctx, bar, geom, cfg, marks, basis) {
         const filledCell = cfg.clusterMode === 'Delta Cluster'
           || cfg.clusterMode === 'Volume Cluster'
           || cfg.clusterMode === 'Boxed Cluster';
-        const total = c.bidVol + c.askVol;
+        /* EXO'S DELTA CLUSTER PRINTS THE PAIR - owner, 2026-10-01, row for row against the
+           reference: "they show in the center of the tick $221K and then a little bit to the
+           right of that, still in the center of the tick, $7.6K. And the tick is red. Which
+           means there was more selling. Delta sell. $221K is more than 7.6k. But they're still
+           on the same $1 tick. Ours only says $221K. No 7.6K to the right side of that."
+           So on the filled cluster cells the DOMINANT side's volume keeps the centre where the
+           single figure sat, and the OTHER side's figure seats a gap right of it on the same
+           baseline - both unsigned, because the cell's colour already says which side won. An
+           equal-volume cell prints the pair too: two equal figures IS that cell's reading. The
+           ladders and the profiles keep their one signed delta below - a ladder's job is
+           magnitude down a column, and its owner pinned that voice. */
+        if (filledCell) {
+          const big = Math.max(c.bidVol, c.askVol);
+          const small = Math.min(c.bidVol, c.askVol);
+          const bigTxt = fitText(short(big), fitsFull);
+          if (!bigTxt) break;
+          /* P1#4: no more '+' - colour already carries the side, the minus keeps its sign. */
+          ctx.fillStyle = inkAt(c, total, null, dim, PALETTE.ink);
+          ctx.textAlign = 'center';
+          ctx.fillText(bigTxt, atX(x + w / 2), baseline);
+          drawn++;
+          const smallTxt = small ? fitText(short(small), fitsFull) : '';
+          if (smallTxt) {
+            const wBig = ctx.measureText(bigTxt).width;
+            /* The small figure exists to be read BESIDE the big one; when the pair no longer
+               fits the cell, the dominant figure alone is the honest fallback - the cell's
+               colour still says which side won. */
+            if (smallTxt.length * charW <= w - padFull - wBig / 2 - 6) {
+              ctx.textAlign = 'left';
+              ctx.fillText(smallTxt, atX(x + w / 2 + wBig / 2 + 6), baseline);
+              drawn++;
+            }
+          }
+          break;
+        }
+        const raw = fitText(short(Math.abs(c.delta)), fitsFull);
+        if (!raw) break;
         /* P1#4: no more '+' - colour already carries the side, the minus keeps its sign, and a
            quarter of the column of ink goes back to the figure. */
         const sign = c.delta < 0 ? '-' : '';
         ctx.fillStyle = inkAt(c, total, null, dim,
-          filledCell ? PALETTE.ink : c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
+          c.delta >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
         /* P1#3: seat the figure at the bar's base - split +/- 8px on the ladders, left edge + 8px
            on the profiles - so the eye gets one constant vertical axis and magnitude scans down
            the column. A cell's bar covers its own base whenever it drew at all (the profiles do

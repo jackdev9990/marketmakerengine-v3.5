@@ -656,6 +656,21 @@ function stateToTab() {
     t.shown = {};
     for (const path of TAB_SHOWN) t.shown[path] = cfg(path) === true;
   }
+  /* The camera travels with the tab - see restoreTabView. It is only SAVED when it is actually
+     this tab's: S.vpFor is set when a load finishes, so the stamp that runs mid-transition (while
+     the outgoing tab's camera is still on screen) writes nothing - otherwise the switch itself
+     overwrote the tab's own zoom with the neighbours' and the restore dutifully brought that
+     back. followNow tabs keep their right edge on the live bar, so only the zoom and a manual
+     price window, if one was set, are saved. */
+  if (!t.view && S.vpFor === t) {
+    t.vp = {
+      count: S.vp.count,
+      right: S.followNow ? null : (Number.isFinite(S.vp.right) ? S.vp.right : null),
+      priceLo: S.vp.priceLo,
+      priceHi: S.vp.priceHi,
+      manualScale: !!S.vp.manualScale,
+    };
+  }
   /* Saved beside the tick it qualifies, because a tick and "who chose it" are one fact. */
   t.userTick = S.userTick === true;
   saveTabs(TABS, PANEL);
@@ -2559,6 +2574,36 @@ async function loadBigTrades() {
      that never ends. */
 }
 
+/* THE VIEW BELONGS TO THE TAB, not to the panel.
+ *
+ * The viewport - zoom, price window, right edge - was one shared state per panel, so a
+ * market-profile tab's session-wide fit stayed behind on every other tab the panel holds: close a
+ * TPO chart and the footprint came back squatted to a fortnight of 30-minute bars, and a fresh
+ * tab's first fit landed wherever the last mode had left the camera - which at the wrong moment
+ * reads as "no chart at all" (his report: TPO closed, a new BTCUSD tab picked, nothing on the
+ * stage; and "it syncs and then deletes stuff when I delete it and add it back").
+ *
+ * Every chart tab therefore saves its own camera on every commit (see stateToTab), and a load that
+ * would autofit restores that camera instead. TPO and liquidation tabs keep their own opening
+ * spans, and a tab with no saved camera - its first open - fits the way it always has. */
+function restoreTabView() {
+  const t = activeTab();
+  const v = t && t.vp;
+  if (!v || !Number.isFinite(v.count)) return false;
+  if (cfg('tpo.chartMode') || cfg('liqmap.chartMode')) return false;
+  S.vp.count = Math.max(ZOOM.min, v.count);
+  if (v.manualScale && Number.isFinite(v.priceLo) && Number.isFinite(v.priceHi)) {
+    S.vp.priceLo = v.priceLo;
+    S.vp.priceHi = v.priceHi;
+    S.vp.manualScale = true;
+  } else {
+    S.vp.manualScale = false;   // the price range refits to what is on screen
+  }
+  if (!S.followNow && Number.isFinite(v.right)) S.vp.right = v.right;
+  else setRight(null, 'restore');
+  return true;
+}
+
 async function loadBars(extraDaysBack = 0) {
   if (S.freshTab) return;   // a tab without an instrument has nothing to load
   if (!S.date) return;
@@ -2706,7 +2751,9 @@ async function loadBars(extraDaysBack = 0) {
     : '';
   if (cfg('data.syntheticVolume')) applySyntheticVolume(S.bars);
   applyCandleOpens(S.bars);
-  if (S.autofit && !S.loadingMore) {
+  if (S.autofit && !S.loadingMore && restoreTabView()) {
+    S.autofit = false;   // the tab's own camera is back; the generic fit stands down
+  } else if (S.autofit && !S.loadingMore) {
     const H = cv.clientHeight || 700;
     const priceH = Math.max(140, H - TIME_H - paneHeight());
     /* A phone needs FEWER, FATTER bars. Not a preference: the numbers inside a cluster need width
@@ -2819,6 +2866,8 @@ async function loadBars(extraDaysBack = 0) {
     S.vp.manualScale = false; // a new dataset at a different price range must not stay off-screen
     S.autofit = false;
   }
+  /* From here the camera on screen is THIS tab's - the stamp in stateToTab waits for this. */
+  S.vpFor = activeTab();
   clampTraced('app');
   await loadOi();
   if (seq !== loadSeq) return;
@@ -4998,8 +5047,13 @@ function draw() {
      not 80,955.5 - so Auto drops to whole numbers at 10k+. Lower-priced symbols keep the
      venue tick's decimals exactly as the floor above was built to do (SOL 103.53, ETH
      3,123.45, stocks 2dp), and an explicit number in the pick overrides both. */
-  const livePx = bars.length ? bars[bars.length - 1].close : 0;
-  if (tickDp <= 1 && livePx >= 10000) priceDp = 0;
+  /* THE 10k WHOLE-NUMBER COLLAPSE IS RETIRED - owner, 2026-10-01, comparing row for row with
+     Exocharts: "they show decimals like in 193.4 to 192.4 for one tick on USD. Ours does not
+     show the decimals." The venue tick's own precision IS the axis precision, at every price:
+     BTCUSD (0.1) reads 84,580.0 and a $1-tick 193 market reads 193.4 -> 192.4, which is the
+     whole point of a tick - you can see the size of one on the scale. (21k.23 shipped the
+     collapse on the same "like Exo" authority; the newer comparison wins.) The owner's own
+     pick still overrides both. */
   const userDp = cfg('mrk.lastPriceDecimals');
   if (userDp && userDp !== 'Auto') priceDp = Math.max(0, Math.min(8, parseInt(userDp, 10) || 0));
   S.priceDp = priceDp;
