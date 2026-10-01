@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261001c';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261001f';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -1498,6 +1498,19 @@ try {
   if (!localStorage.getItem('orderflow.migrated.watermarkOn')) {
     if (v(S.settings, 'chart.showWatermark') === false) setV(S.settings, 'chart.showWatermark', true);
     localStorage.setItem('orderflow.migrated.watermarkOn', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: the wheel becomes the microscope. The wheel mode shipped defaulting to
+   'Zoom time axis', which freezes the price scale and reads as a linear horizontal stretch -
+   the owner went to XO and back to name the difference ("an even field, like a microscope").
+   Anyone still holding the old default moves to 'Zoom both axis' exactly once; cycling the
+   wheel-mode button afterwards sticks, in either direction. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.wheelMicroscope21z40')) {
+    if (v(S.settings, 'grid.wheelMode') === 'Zoom time axis') setV(S.settings, 'grid.wheelMode', 'Zoom both axis');
+    localStorage.setItem('orderflow.migrated.wheelMicroscope21z40', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the default simply stays */ }
@@ -4125,6 +4138,18 @@ function plotGeom() {
 }
 
 
+/* The nav buttons zoom the price window WITH the bars when the scale is manual - the same
+   microscope lockstep the wheel follows, centred so the middle of the view stays in the
+   middle. With the auto-fit latched the refit owns the vertical and there is nothing to do. */
+function zoomPrice(f, frac = 0.5) {
+  if (!S.vp.manualScale) return;
+  const span = S.vp.priceHi - S.vp.priceLo;
+  if (span <= 0) return;
+  const anchorPrice = S.vp.priceLo + frac * span;
+  S.vp.priceLo = anchorPrice - (anchorPrice - S.vp.priceLo) * f;
+  S.vp.priceHi = anchorPrice + (S.vp.priceHi - anchorPrice) * f;
+}
+
 function navAction(id) {
   if (id === 'rPlay') return api.action('replayPlay');
   if (id === 'rStep') return api.action('replayStep');
@@ -4184,8 +4209,8 @@ function navAction(id) {
     S.vp.deepZoom = on;
     if (on) { S.vp.manualScale = false; S.autofit = true; }
     else S.vp.count = Math.min(S.vp.count, maxCount(S.vp));
-  } else if (id === 'zoomIn') { navGlide(S.bars.length, () => zoom(S.vp, S.bars.length, 1 / 1.35, 1)); }
-  else if (id === 'zoomOut') { navGlide(S.bars.length, () => zoom(S.vp, S.bars.length, 1.35, 1)); }
+  } else if (id === 'zoomIn') { navGlide(S.bars.length, () => { zoom(S.vp, S.bars.length, 1 / 1.35, 1); zoomPrice(1 / 1.35); }); }
+  else if (id === 'zoomOut') { navGlide(S.bars.length, () => { zoom(S.vp, S.bars.length, 1.35, 1); zoomPrice(1.35); }); }
   chrome(); // the latches just changed state, and a toggle that does not repaint reads as stuck
   draw();
 }
@@ -4548,7 +4573,7 @@ function draw() {
   /* The bars occupy [0, barsW): the columns are overlays on top of them now, so every hit
      test, drag and zoom measures the full bar area. Published here rather than recomputed
      there, so the two can never drift again. */
-  S.plot = { left: 0, width: barsW };
+  S.plot = { left: 0, width: barsW, h: L.price.h };
   S.colEdges = {
     cpl: cplW > 0 ? cplW : null,
     cpr: cprW > 0 ? plotW - cprW : null,
@@ -7583,7 +7608,7 @@ globalThis.__tpoRung = () => S.tpoAutoMult || 0;
  * camera whose feel is asserted and one whose feel is asserted about. Carries `total` too:
  * "how far past the last bar am I" is the first question about any future position, and the
  * probe that needed it had to ask twice while a second definition shadowed this one. */
-globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count, total: S.bars.length });
+globalThis.__vp = () => ({ right: S.vp.right, count: S.vp.count, total: S.bars.length, lo: S.vp.priceLo, hi: S.vp.priceHi, manual: !!S.vp.manualScale, h: S.plot?.h || 0 });
 
 function setRight(value, why) {
   const from = S.vp.right;
@@ -9585,27 +9610,27 @@ cv.addEventListener('wheel', (e) => {
   const mag = Math.min(3, Math.max(0.2, Math.abs(e.deltaMode === 1 ? e.deltaY / 3 : e.deltaY / 100)));
   const step = 1.15 ** (sens * mag);
   zoom(S.vp, S.bars.length, out ? step : 1 / step, anchor);
-  if (wheelMode === 'Zoom both axis') {
+  /* THE MICROSCOPE (21z.40, owner: XO's wheel zoom is "an even field, like a microscope ...
+     everything is even, not like it becomes taller or stretches"). The default wheel zoom now
+     moves the price window by the SAME step as the bars, around the price UNDER THE CURSOR:
+     the point under the hand stays under the hand and the whole field magnifies evenly -
+     no re-fit, no stretch, no frozen axis. The window goes manual as it moves, so the
+     auto-fit cannot re-stretch it afterwards (the complaint the 21u rule answered); the Auto
+     chip still hands the fit back, and Auto ON remains the sticky re-fit-to-visible-bars mode.
+     'Zoom time axis' - the old default - keeps that frozen-price behaviour for anyone who
+     wants the wheel to widen bars only. */
+  if (wheelMode !== 'Zoom time axis') {
     const span = S.vp.priceHi - S.vp.priceLo;
     if (span > 0) {
-      const f = out ? 1.12 : 1 / 1.12;
-      const frac = Math.max(0, Math.min(1, y / Math.max(1, cv.clientHeight * 0.66)));
-      const anchorPrice = S.vp.priceHi - frac * span;
+      const f = out ? step : 1 / step;
+      const frac = Math.max(0, Math.min(1, 1 - y / Math.max(1, S.plot?.h || cv.clientHeight)));
+      const anchorPrice = S.vp.priceLo + frac * span;
       S.vp.priceLo = anchorPrice - (anchorPrice - S.vp.priceLo) * f;
       S.vp.priceHi = anchorPrice + (S.vp.priceHi - anchorPrice) * f;
       S.vp.manualScale = true;
     }
   } else {
-    /* THE MICROSCOPE RULE (21u): the wheel's zoom is HORIZONTAL ONLY, the way the reference's
-     * is. Nothing here ever touched the price span, yet zooming in still made the candles
-     * TALLER - because the auto-fit re-fits the axis to whichever bars are visible on every
-     * frame, and zooming in means fewer bars, which means a smaller range, which means the same
-     * candles drawn taller. That vertical stretch is the whole "zoom stretches the chart" report.
-     * The reference behaves like a microscope instead: bars widen, the price scale stays where
-     * it is, a candle is the same height before and after. The span after zoom() is EXACTLY what
-     * it was before - zoom() only moves the bar count - so taking the axis off auto-fit here is
-     * the whole fix: the next frame no longer re-stretches it. The Auto chip unlatches, and a
-     * double-click on the price axis or the axis right-click hands the fit back. */
+    /* Time-only: the price scale freezes where it is (the 21u rule). */
     S.vp.manualScale = true;
   }
   schedule();

@@ -1132,10 +1132,11 @@ export function defaults() {
          * Grid page. */
         snapCrosshair: bool('Snap CrossHair', false),
         zoomToCursor: bool('Zoom to cursor', true),
-        /* The reference's [C] cycle, stated as a setting: what one wheel notch means. Time-axis
-           zoom is the default because the price axis is auto-fitted here by default, and a
-           both-axis zoom takes the price scale manual on the first notch. */
-        wheelMode: pick('Mouse wheel', 'Zoom time axis',
+        /* The reference's [C] cycle, stated as a setting: what one wheel notch means. Both-axis
+           is the default (21z.40, owner: XO's wheel zoom is "an even field, like a microscope")
+           - the price window moves in lockstep with the bars, around the cursor. Time-axis
+           keeps the price scale frozen; pan turns the notch into travel. */
+        wheelMode: pick('Mouse wheel', 'Zoom both axis',
           ['Zoom both axis', 'Zoom time axis', 'Pan chart left-right']),
         inverseScrollZoom: bool('Inverse scroll zoom', false),
         mouseZoomSensitivity: num('Mouse zoom sensitivity', 12, 1, 50, 1),
