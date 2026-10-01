@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-09-25 (21z.18: the mountain cap on CPR/CPL + the columns resize by the same rules - LIVE 3886ec7; 21z.17 settings keys + before)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.38: the select-instrument menu de-AI'd - LIVE 90b973b; 21z.36/37 volume profile + UX batch before)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -16,6 +16,40 @@ stops at last candle on the fram window on btcusd? i asked multiple times to fix
 2028?", then "cpl isnt adjusting same as cpr also cpr candels should be so tall because i cant
 tell how big they are, make them shorter so theyre not maxed... i want to see them like a
 mountain yk so i can kinda gauge what they are".
+
+# 21z.38 - the instrument picker, de-AI'd (owner: "make it cleaner ... it's something in there")
+- SCREENSHOT-FIRST (tools/_shot39-picker.mjs: opens the picker on prod, shoots rest/search/hover,
+  dumps real getComputedStyle boxes + a live :hover probe). MEASURED tells, not vibes:
+  1. TWO CORNER VOCABULARIES: the search was a 999px capsule and the venue pills 999px capsules
+     while every acting control in the window takes var(--r) - against the house's own "one
+     radius; the capsule survives on TAGS only" law. Search now var(--r) on the panel-2 ground
+     (still the 36px headline rung, still no edge until hover); pills var(--r).
+  2. PILLS SHOUTED: venue filters at button-default height read as a row of sign-up buttons
+     above the list. Now the dense rung: height 24 (--c-sm), 11px, pad 0 10px, hairline kept.
+  3. WALLPAPER GLYPHS: a dim star on EVERY row and a download arrow on EVERY row said nothing
+     four hundred times. Both are hover state now (opacity 0 at rest; row hover / .on /
+     focus-within reveals) - the desktop file-list grammar. Live probe: star 0 -> 1 under a
+     real mouse; instant rows carry no glyph at all.
+  4. DEAD HOVER: rows answered the cursor with ink alone; now the house 4% ink ground
+     (color-mix), and the current row keeps --sel and nothing louder.
+  5. Spacing retune: searchwrap 10/12/8, pills gap 5 + pad 0 12 8, cols 6 8 12, col 0 6,
+     colhead 4 8 8, tabs pad 0 12. Phone picker untouched (its .iprow classes are separate).
+- windows.css ?v=20260926m -> 20261001d (chart.html). Commit 90b973b, GitHub main = 90b973b.
+  Deploy BROWSER-ONLY (tar windows.css+chart.html -> scp -> untar; no restart, streams kept).
+  VERIFIED: public chart.html carries 20261001d; public windows.css md5 == local (8c157311);
+  prod probe: metrics landed, hover probe green, 0 page errors; shots _mrk/r21z38-*.png.
+- GOTCHA: git-bash ssh HANGS when driven from the Cline shell (no tty) - use Windows OpenSSH
+  (ssh.exe) with -o BatchMode=yes and the key at ~/.ssh/liquiditycharts_ed25519. PS eats
+  backslashes in GIT_SSH_COMMAND: use forward slashes (C:/Users/...).
+- DRIFT SCAN (the session rule): caught the SAME SIX files as 21z.37 (mobile.css, panel.css,
+  newtab.js, views.js, watchlist-view.js, wheel-picker.js) STALE ON THE BOX - 21z.37's fixes
+  never fully reached it. Re-shipped from HEAD (lc21z38b.tgz), re-scan: 132/132 identical;
+  public mobile.css md5 69604f06 == HEAD. When diffing, normalize md5sum's '*' (Windows) vs
+  ' ' (box) marker or every line reads drifted.
+- NEXT: unchanged - (1) owner specifics on CPL look / measure tool / alert dialog; (2) go/no-go
+  on Telegram MTProto push + X cookies; (3) confirm he sees the cleaner picker; (4) pub24 via
+  sed 's/lc21z23/lc21z24/g' /tmp/pub23.sh when a JS batch needs publishing.
+
 
 # 21z.18 - the mountain cap + symmetric column resize
 - MOUNTAIN CAP (cpr.js): the profile row's width was (row/maxTotal) * barSpan - the longest row
