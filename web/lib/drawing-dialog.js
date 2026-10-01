@@ -514,21 +514,24 @@ function openFrvpDialog(id, onChange) {
     page.appendChild(row('Row Size', sizeField));
     if (auto) {
       const note = el('div', 'dd-note dd-sub',
-        'One row per tick of the chart’s grid. For TradingView’s “Row Size” (500 ticks and up), switch Rows Layout to Ticks Per Row.');
+        'One row per tick of the chart\'s own grid - Exocharts\' model, the finest honest answer. The shipped layout is Ticks Per Row (TradingView\'s "Row Size"); switch back here to read the profile one tick at a time.');
       page.appendChild(note);
     }
     if (get('rowsLayout') === 'Ticks Per Row') {
-      /* The number counts THIS chart's own grid steps. The owner's TradingView "500" is 500
-         venue ticks - 0.10 on Bybit BTCUSD, a $50 row - while this stack records $1 steps, so
-         the same picture is 50 HERE and his 500 drew two slabs. Say it where the number is
-         typed, with the live grid; setChartTick pushes it in from app.js beside the decimals. */
-      const grid = chartTick > 0 ? chartTick : 0;
+      /* The number counts the VENUE'S OWN TICKS now - TradingView's unit - so his number means
+         the same row height on both charts, and the note says so where it is typed. chartTick
+         is the venue tick when the venue answers it and the recorded grid when it does not
+         (setChartTick pushes it in from app.js beside the decimals). */
+      const q = chartTick > 0 ? chartTick : 0;
+      const at500 = q > 0 ? String(+((q * 500).toFixed(6))) : '';
       page.appendChild(el('div', 'dd-note dd-sub',
-        grid === 1
-          ? 'One row per N steps of this chart\'s $1 price grid. TradingView counts the venue\'s raw ticks, which are usually finer - its "500 ticks" on a 0.10-tick chart is a $50 row, so 50 here.'
-          : grid > 0
-            ? 'One row per N steps of this chart\'s ' + grid + ' price grid. TradingView counts the venue\'s raw ticks, which can be finer - scale its "Row Size" by (TV tick / ' + grid + ').'
-            : 'One row per N steps of this chart\'s price grid.'));
+        q > 0 && q < 1
+          ? 'Counts the venue\'s ticks (' + q + ' on this market) - the same unit TradingView counts, so its Row Size 500 is the same ' + at500 + ' row here.'
+          : q === 1
+            ? 'Counts steps of this market\'s $1 data grid (the venue\'s tick size was not answered). TradingView counts raw venue ticks, which may be finer - scale its Row Size by (TV tick / 1).'
+            : q > 1
+              ? 'Counts steps of this chart\'s ' + q + ' price grid. TradingView counts the venue\'s raw ticks, which can be finer - scale its Row Size by (TV tick / ' + q + ').'
+              : 'One row per N steps of this chart\'s price grid.'));
     }
     page.appendChild(row('Volume', pick('volume', VOLUME_MODES)));
     page.appendChild(row('Value Area Volume', num('vaPct', 5, 99)));

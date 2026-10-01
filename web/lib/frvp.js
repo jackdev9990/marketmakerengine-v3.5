@@ -108,25 +108,22 @@ const LEGEND_H = 50;
 
 export const DEFAULTS = {
   /* ---- Inputs ---- */
-  rowsLayout: 'Automatic',
-  /* BOTH REFERENCES SHIP 24, and this shipped 200 on the reasoning that 24 rows over a fixed
-     range is a bar chart rather than a profile. Drawn side by side that reasoning is simply
-     wrong, and it is the single thing that made this tool look cheap: 200 rows over a day's
-     range puts four or five pixels between price levels, each row is fed by a handful of prints,
-     and the silhouette that comes out alternates long and short - a COMB, not a shape. The
-     pixel governor was supposed to prevent that and could not, because it is a legibility floor
-     and the fault is a resolution one: the rows were readable and what they said was noise.
-     24 is the reference's number and it is the reference's number for this reason. A profile is
-     read as a SHAPE - where volume piled up, where it did not, where the edges are - and a shape
-     needs rows wide enough that each one is a fact. Anyone who wants a finer grid has the field,
-     and the governor still stops the finest settings from combing.
-     It is NOT the shipped layout's number any more - Automatic is, and Automatic does not read
-     this field at all; the dialog disables it and says why rather than leaving something that
-     looks live and is not. This is what you get the moment you pick Number Of Rows, which is the
-     reference's own default, so switching to the reference's layout gives you the reference's
-     answer. Under Ticks Per Row the same one field is read as ticks, where anyone who has
-     switched is setting it themselves. */
-  rowSize: 24,
+  /* TICKS PER ROW IS THE SHIPPED LAYOUT, and the number under it is HIS number. Owner,
+     2026-10-01, on the default picture: "the candles of the fixed range volume profile feel
+     like weird ... it doesn't look like the trading view". His TradingView Inputs are Row Size
+     500 ticks, and a profile drawn here should come out the same shape with no settings visit
+     at all. TradingView counts the VENUE's ticks (0.1 on Bybit BTCUSD, a $50 row at 500) and
+     rowStepFor below now counts the same unit, so his number means the same row height on both
+     charts. The Exocharts model - one row per tick of the chart's own grid - is the Automatic
+     layout, one click away, and its dialog note says when to prefer it. */
+  rowsLayout: 'Ticks Per Row',
+  /* ONE FIELD, and it means whatever the layout above says it means - ticks under Ticks Per
+     Row, a count under Number Of Rows. 500 is TradingView's ticks default AND the owner's own
+     number ("on tradingview i run row size 500 ticks", 21z.36), so it is the shipped number;
+     anyone switching to Number Of Rows types their count and the field means that instead.
+     Both references ship 24 for a row COUNT, and this shipped 200 there once - the comb that
+     came out is the record of why a number nobody chose has no business being a default. */
+  rowSize: 500,
   /* UP/DOWN, the reference's own split - owner, 2026-10-01: his TradingView profile reads as a
    * red-and-orange mix ("50-50, red on the top one and the bottom one is orange"), and that mix
    * is THIS mode speaking - each row carries its up volume and its down volume, and the balance
@@ -520,7 +517,8 @@ function dashFor(style) {
  * TradingView cuts the range into a fixed NUMBER OF ROWS, Exocharts takes the row height straight
  * from the chart's tick and the manual's own advice for matching the two is "make sure that the
  * rows layout setting is set on 'ticks per row'". Both are here and both are honest, and the
- * shipped one - Automatic - is Exocharts' with the tick count fixed at one.
+ * shipped one is Ticks Per Row - the owner's TradingView Inputs, which is the chart he reads
+ * (2026-10-01); Automatic is Exocharts' model with the tick count fixed at one.
  *
  * Whichever layout is chosen, ONE governor sits after it: a row is never drawn thinner than it
  * can be read. It can only ever make rows COARSER, so it cannot turn a legible profile into the
@@ -539,16 +537,20 @@ export function rowStepFor(g, d, lo, hi) {
      no reason in the market.
      Automatic asks for ONE of them and lets the two governors below decide whether it can have
      it. Nothing here reads the range's length in bars any more - see ROW_LAYOUTS. */
-  /* TICKS PER ROW COUNTS THIS CHART'S OWN FINEST GRID, not the display tick and not the venue's
-     raw one - owner, 2026-10-01: his TradingView "500 ticks" is 500 x 0.10 = a $50 row on Bybit
-     BTCUSD, while THIS stack records $1 steps, so typing his 500 here drew a $500 row and he
-     called it what it was. The same picture is 50 on this grid; the dialog note under this field
-     says so where the number is typed. g.finestTick is the server's answer for the data's own
-     finest grid - today it equals the display tick, and the day the recorder stores finer cells
-     this layout follows it without a code change. Where no grid is on record the field means
-     what it always meant. */
+  /* TICKS PER ROW COUNTS THE VENUE'S OWN TICKS - the unit TradingView counts - and only
+     falls down the grids when the venue has not answered. Owner, 2026-10-01, reporting it a
+     second time: "when I have 500 on trading view ticks per row the chart isn't big squares
+     it's like super small candles but here it's like big squares for some reason I wonder if
+     it's like reverted". Nothing was reverted: 21z.46 counted the RECORDED grid ($1 on BTCUSD),
+     so his 500 drew a $500 row where his TV draws 500 x 0.10 = $50. g.exchangeTick is the
+     venue's own quoting step - the same number the price decimals and the cluster grid already
+     follow - so his number now means the same row height on both charts. The volume still SUMS
+     the recorded $1 cells, so nothing claims a resolution the data does not have; frvpTick
+     stays the per-drawing override; g.finestTick covers a venue with no tick table; the
+     display tick is the last resort. */
   const raw = Number(d.frvpTick) > 0 ? Number(d.frvpTick)
-    : Number(g.finestTick) > 0 ? g.finestTick : tick;
+    : Number(g.exchangeTick) > 0 ? g.exchangeTick
+      : Number(g.finestTick) > 0 ? g.finestTick : tick;
   const q = layout === 'Ticks Per Row' ? raw : tick;
   const want = layout === 'Ticks Per Row'
     ? q * size
@@ -563,7 +565,11 @@ export function rowStepFor(g, d, lo, hi) {
     if (step < minStep) step = q * Math.ceil(minStep / q);
   }
   if (span / step > MAX_ROWS) step = q * Math.ceil(span / MAX_ROWS / q);
-  return step;
+  /* A venue tick of 0.1 lands q * size on float dust (500 * 0.1 = 50.00000000000001), and a row
+     edge a hair off the grid is a bucket that comes and goes with the range. One decimal
+     clean-up - the same trick the chart's own tick setter uses; eight decimals covers any tick
+     a venue quotes. */
+  return +step.toFixed(8);
 }
 
 /* --------------------------------------------------------------- the maths */

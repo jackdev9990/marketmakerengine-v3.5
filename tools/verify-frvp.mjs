@@ -261,6 +261,16 @@ if (!unread) ok('the painter consults every setting it declares');
   const byTicks = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 5 }), lo, hi);
   if (byTicks === 50) ok('"Ticks Per Row" is exactly that many ticks');
   else bad('"Ticks Per Row" is exactly that many ticks', `got ${byTicks}, wanted 50`);
+
+  /* THE OWNER'S NUMBER, IN THE OWNER'S UNIT. TradingView counts the venue's ticks, and since
+     21z.50 so does Ticks Per Row here: his "Row Size 500" on a 0.1-tick venue is the same $50
+     row on both charts, which is the whole of his "here it's like big squares" complaint.
+     geomFor carries no exchangeTick unless the test gives it one - the no-table path is what
+     the two asserts above already walk. */
+  const tvTicks = rowStepFor(geomFor(4, { exchangeTick: 0.1 }),
+    drawing({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 500 }), lo, hi);
+  if (tvTicks === 50) ok('a TV "Row Size 500" counts venue ticks (0.1 -> a $50 row)');
+  else bad('a TV "Row Size 500" counts venue ticks', `got ${tvTicks}, wanted 50`);
 }
 
 /* -------------------------------------------------- the profile it builds */
@@ -565,7 +575,11 @@ for (const [label, extra] of combos) {
 {
   const geom = geomFor(0.4, { oiSeries, rekt, priceOfY: (y) => 63900 + (800 - y) / 0.4 });
   const rowY = (price) => geom.yOf(price);
-  const vpx = buildProfile(bars, rowStepFor(geom, drawing(), 64000, 64500), 68);
+  /* An explicit layout: the shipped default became Ticks Per Row (21z.50), and this bench's
+     10-tick geom would turn the default 500 into one giant row over the fixture's $500 range.
+     The contract under test is the paint, not the grid, so it names the grid it was written
+     against. */
+  const vpx = buildProfile(bars, rowStepFor(geom, drawing({ frvpRowsLayout: 'Automatic' }), 64000, 64500), 68);
 
   const none = stubCtx();
   drawFrvp(none, drawing(), pts, geom, {});
@@ -1030,7 +1044,8 @@ for (const [label, extra] of combos) {
 
 /* ------------- 9. a stored row count survives the default changing --------
  *
- * The shipped layout is Automatic, which does not read Row Size at all. A profile drawn in the
+ * The shipped layout changed twice (Automatic, then Ticks Per Row - the owner's TradingView
+ * Inputs, 21z.50). A profile drawn in the
  * first build stored only a NUMBER - no layout, because there was only one - so without a
  * migration it would come back reading its rows off the range and quietly ignoring the number
  * somebody typed. A migration that drops the setting it is migrating is not a migration.
@@ -1040,7 +1055,7 @@ for (const [label, extra] of combos) {
     ['a first-build row count', { frvpRows: 90 }, 'Number Of Rows', 90],
     ['a first-build ticks-per-row', { frvpTicksPerRow: 4, frvpRowsLayout: 'Ticks per row' }, 'Ticks Per Row', 4],
     ['a profile that named its layout', { frvpRowsLayout: 'Number Of Rows', frvpRowSize: 40 }, 'Number Of Rows', 40],
-    ['a profile with nothing stored', {}, 'Automatic', DEFAULTS.rowSize],
+    ['a profile with nothing stored', {}, DEFAULTS.rowsLayout, DEFAULTS.rowSize],
   ];
   let wrong = 0;
   for (const [label, extra, wantLayout, wantSize] of MIG) {
@@ -1051,7 +1066,7 @@ for (const [label, extra] of combos) {
     bad(`${label} keeps what it stored`, `layout ${gotL} size ${gotS}, wanted ${wantLayout} ${wantSize}`);
     wrong++;
   }
-  if (!wrong) ok(`all ${MIG.length} stored row settings survive Automatic becoming the default`);
+  if (!wrong) ok(`all ${MIG.length} stored row settings survive the shipped layout changing`);
 }
 
 /* ------------------- 10. every mark lands on the device grid ---------------

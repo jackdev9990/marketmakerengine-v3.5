@@ -13,7 +13,7 @@ import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
 import { acquireStream } from './lib/live-streams.js';
-import { openDrawingDialog, setPriceDecimals, setChartTick } from './lib/drawing-dialog.js?v=20261001k';
+import { openDrawingDialog, setPriceDecimals, setChartTick } from './lib/drawing-dialog.js?v=20261001p';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260925a';
@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt } from './lib/frvp.js?v=20261001k';
+import { optOf as frvpOpt } from './lib/frvp.js?v=20261001p';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -2632,7 +2632,10 @@ async function loadBars(extraDaysBack = 0) {
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   if (S.finestTick > 0) setPriceDecimals(Math.max(0, -Math.floor(Math.log10(S.finestTick))));
-  setChartTick(S.finestTick > 0 ? S.finestTick : cfg('chart.tickSize'));
+  /* The Row Size note names the unit Ticks Per Row actually counts - the venue's tick when
+     the venue answers, the recorded grid when it does not. The same chain rowStepFor walks. */
+  setChartTick(S.exchangeTick > 0 ? S.exchangeTick
+    : S.finestTick > 0 ? S.finestTick : cfg('chart.tickSize'));
   /* A FRESH TAB ASKED FOR A MULTIPLE, and this is the first moment it can be turned into one.
      AFTER finestTick is read, not beside exchangeTick: the multiple is counted in stored grid
      rows, and reading gridMult() before this response has named the grid counts in the venue's
@@ -4893,6 +4896,10 @@ function draw() {
      Ticks-Per-Row layout counts these, and the dialog's Row Size note names the grid so a
      TradingView "Row Size" can be translated - see frvp.js rowStepFor. */
   toolGeom.finestTick = S.finestTick;
+  /* ...and the VENUE's own quoting step (0.1 on Bybit BTCUSD), which is what a Ticks-Per-Row
+     profile counts - TradingView's unit, the owner's "Row Size 500 ticks". Falls to finestTick
+     where the venue answers no tick table. See frvp.js rowStepFor. */
+  toolGeom.exchangeTick = S.exchangeTick;
   toolGeom.priceDecimals = S.finestTick > 0
     ? Math.max(0, Math.min(8, -Math.floor(Math.log10(S.finestTick)))) : 1;
   /* Which asset a quantity is counted in. The position tool prints sizes in it, and the name has

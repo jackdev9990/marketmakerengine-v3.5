@@ -1,10 +1,9 @@
-/* 21z.46: the volume-profile pass, checked against PROD in a throwaway browser.
-   Pass A seeds a default profile: the new palette (amber/brick rows, blue VAH/VAL, red POC), no
-   level names, no hover readout, and no full-height wash while its boundary is dragged. Pass B
-   seeds Ticks Per Row = 500 and reads __frvpDiag.step: the row grid must count the exchange's
-   RAW ticks now (0.1 on bybit BTCUSD -> a $50 row), not the chart's display tick. Both passes
-   read __frvpDiag.labelRows - the ten fields as they print - to answer the owner's "LRekt /
-   SRekt / OI aren't showing" against the live feeds. */
+/* 21z.50: the volume profile speaks TradingView's units, checked against PROD in a throwaway
+   browser. Pass A seeds a DEFAULT profile - which now ships Ticks Per Row 500 counted in the
+   venue's own ticks (0.1 on bybit BTCUSD) - and reads __frvpDiag step/rows plus the ten label
+   fields as they print (dOI/rekt included, dashes honest). Pass B seeds his TV number again
+   (TPR 500): the step must be 50 now, not the 500 the recorded grid drew on 21z.46. Pass C
+   keeps 50 as the cross-check that was TV's picture back when the unit was wrong. */
 import { chromium } from 'playwright-core';
 import { readdirSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
