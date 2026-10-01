@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.45: engineer-clean detail pass - legend config unit + alert CTA + the hub's orphaned site/ mirror, LIVE c38e13a; 21z.43 alert banner + seed before that)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.46: the volume profile speaks his TradingView - amber/brick rows, blue VAH/VAL + red POC with width settings, Ticks-Per-Row counts this chart's own grid and the note teaches the translation, hover readout + full-height drag wash dead, LIVE 38fbd19; 21z.45 detail pass before that)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -19,7 +19,67 @@ mountain yk so i can kinda gauge what they are", then (2026-10-01) "The alerts n
 absolutely bad. I don't like it. Everything about it feels like AI made it, like 100% AI
 generated content... the label, the plus icon is in the uttermost right side on the price
 thing... I accidentally click it and it plays an alert when I didn't want to place an alert.
-The label should be to like the left side of the CPR that I have enabled by default."
+The label should be to like the left side of the CPR that I have enabled by default.", then
+"make any details on the website you think a user would look at and say oh wow an engineer built
+this cause its clean", then the voice-note FRVP batch (2026-10-01): ticks per row 500 "like big
+bulky candles it should be super small ones so it's wrong"; hovering the profile "highlights like
+the hover effect... a label 4.63 million... remove that"; adjusting the range drags "a weird gray
+field that's going to the top of my chart and the bottom. It should only be like a square, like
+the rectangle"; "so I can make the value area, low value area, high, POC lines thicker or smaller
+we need settings for that... we have it on horizontal line already, just add it to the volume
+profile"; "it shouldn't show text via edge POC value area low, should just be lines and maybe in
+settings you can add the text if you want"; rows: "my tradingview profile has a mix 50-50, red on
+the top and orange on the bottom... maybe we can do red and orange"; lines: "value area low, value
+area high, plain blue. POC line color, red. By default"; and "Long stretch, short stretch, it's
+not showing on the label on the profile. OI isn't showing. But CVD is showing. So fix those."
+
+# 21z.46 - the profile speaks his TradingView: palette, sizes, and the two artifacts he named (owner voice-note batch above)
+- PALETTE (frvp.js DEFAULTS, owner's verdicts taken in order): rows now UP/DOWN split - volume:
+  'Up/Down' (was Total) - in AMBER #c8862f up / BRICK #c0463e down inside the value area, muted
+  #7a5226 / #75302b outside, light-ground variants in LIGHT_DEFAULTS; POC row takes pocColor mixed
+  0.4 toward the ground (line keeps full strength). VAH/VAL lines plain blue #4d82d6 (Dashed kept),
+  POC line red #f25c55 (Solid). The old slate/steel ramp and its "a default is nobody's opinion"
+  argument are replaced - HIS opinion is the default now; Total/Bid-Ask etc. all still in the dropdown.
+- LEVEL WIDTHS: vahWidth/valWidth/pocWidth (1-4, default 1) wired through level() -> crispStroke;
+  dialog levelRow grew a 4th control (widthPick) for the three main levels only (developing pair
+  stays thin on purpose). verify-frvp's door regex extended to the optional 4th key.
+- LEVEL NAMES OFF: levelNames: false - the 9px VAH/VAL/POC words from 21z.36 answer to a new
+  "Level names" Style switch (row between POC and Developing POC). level() gates the text on it.
+- HOVER READOUT DEAD: the row hairline + the rowText tip label (his "4.63 million") removed -
+  hoverPrice computation and the whole 55-line hover block deleted; g.cursor still flows for
+  future drawings. Info label (showInfo) untouched - it is the reading, not a hover effect.
+- DRAG WASH DEAD: drawFrvp's boundary block dropped the `if (active) fillRect` 5% wash that filled
+  the span top-to-bottom while hovered/selected (his "gray field to the top and bottom"); the
+  dashed boundary lines keep the full-height active affordance, nothing paints over the chart.
+- TICKS PER ROW TRUTH (the real find): his TV "Row Size 500 ticks" = 500 x Bybit's 0.1 = a $50 row;
+  THIS stack records $1 steps (/api/bars source.finest = 1 = the recorder's grid; the venue's 0.1
+  exists nowhere in our pipeline), so 500 here meant a $500 row = the two slabs he shot. PROOF
+  (tools/_shot46-frvp.mjs vs prod): TPR 500 -> step 500 / 2 rows; TPR 50 -> step 50 / 13 rows =
+  his TV picture. Plumbing kept honest: rowStepFor's quantum is g.finestTick (server's finest
+  grid; today = display tick, follows the recorder if it ever stores finer), Automatic still one
+  display tick (Exo rule). NEW dialog note under Row Size (Ticks Per Row selected) states the grid
+  and the translation - setChartTick(S.finestTick||cfg tick) pushed from app.js into
+  drawing-dialog beside setPriceDecimals. DO NOT "fix" this by hardcoding venue ticks.
+- LABEL FIELDS (his "LRekt/SRekt/OI aren't showing"): wired and LIVE - the probe read real numbers
+  off prod (Delta OI -676k, SRekt 1.4k (2)); LRekt prints "-" only because ZERO long liquidations
+  fired in the probed window (an honest dash, per the standing gate). The feeds load for any
+  labelled profile since the frvpLabelOn wiring (oiKey/rektWanted). __frvpDiag gained labelRows
+  (the ten fields as printed) + vx0/vx1 so probes can assert without reading pixels.
+- GATES: node --check x4, verify:frvp green after updating two STALE asserts (the hover test
+  asserted the readout exists - flipped to "cursor anywhere costs nothing, texts identical"; the
+  bare-tags test still expected POC-only tags from BEFORE 21z.36 flipped showVah/showVal on -
+  now asserts 3 tags in vah/poc/val colors; NEITHER was caught because 21z.36/.45 never ran
+  verify:frvp - run it on any frvp lane), verify:copy, verify:colors, verify:tpo, verify:opacity,
+  verify:templates, verify:tools green. verify-dialogs FAILS PRE-EXISTING: package.json names
+  tools/verify-dialogs.mjs and the file does not exist - separate cleanup, untouched.
+- PROBE: tools/_shot46-frvp.mjs (3 passes, throwaway profile, prod-safe): A default palette
+  (r21z46-default.png), hover (r21z46-hover.png), boundary drag mid-stroke (r21z46-drag.png - no
+  wash), B TPR 500 (r21z46-tpr500.png), C TPR 50 (r21z46-tpr50.png - the TV picture); 0 page
+  errors. GOTCHA repeated: page.evaluate closures lose outer variables - pass args explicitly.
+- STAMPS: app.js?v + __REL 20261001k; frvp.js/drawing-dialog.js imports 20261001b -> 20261001k.
+  Commits cc1f984 + 38fbd19, browser-only deploys, no restart, pushed origin. His stored profiles
+  pick the new defaults up only where he never overrode the old values (set() deletes defaults,
+  optOf reads stored first - by design).
 
 # 21z.45 - the engineer-clean detail pass: what a fresh eye squints at (owner: "details a user would look at and say oh wow an engineer built this")
 - METHOD: screenshot-first magnifier, tools/_shot45-audit.mjs - six surfaces at dpr2 (full chart,
