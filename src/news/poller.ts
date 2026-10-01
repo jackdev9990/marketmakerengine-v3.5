@@ -50,7 +50,12 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
    spacing comes from x.ts instead, off X's own published limit. */
 const X_PAUSE_ON_429_MS = 1_200_000;
 const MAX_BACKOFF_MS = 900_000;
-const RSS_CONCURRENCY = 4;
+const RSS_CONCURRENCY = 8;
+/* 21z.35, the owner: "i need instant no delay". A source that just produced a row drops to
+   BURST_MS for BURST_WINDOW_MS - news arrives in clusters, and the follow-ups (the second wire,
+   the denial, the confirmation) should land in seconds, not on the next registry tick. */
+const BURST_MS = 8_000;
+const BURST_WINDOW_MS = 4 * 60_000;
 /* How far back a source's own page may reach before this stops believing it is news. Wider than
    any feed's page, narrower than a dead channel's archive. */
 const MAX_AGE_MS = 3 * 86_400_000;
@@ -68,13 +73,14 @@ interface State {
   count: number;
   lags: number[];
   running: boolean;
+  lastNew: number | null;
 }
 
 const state = new Map<string, State>();
 for (const src of SOURCES) {
   state.set(src.id, {
     src, etag: null, modified: null, nextAt: 0, fails: 0, ok: null, err: null, errAt: null,
-    newest: null, count: 0, lags: [], running: false,
+    newest: null, count: 0, lags: [], running: false, lastNew: null,
   });
 }
 
@@ -395,6 +401,7 @@ async function poll(st: State): Promise<void> {
         });
       const fresh = add(items);
       st.count += fresh.length;
+      if (fresh.length) st.lastNew = Date.now();
       const newest = items.reduce((a, i) => Math.max(a, i.ts), 0);
       if (newest) st.newest = Math.max(st.newest ?? 0, newest);
       for (const f of fresh) {
@@ -427,7 +434,14 @@ async function poll(st: State): Promise<void> {
   } finally {
     st.running = false;
     const base = st.src.every * 1000;
-    const backoff = st.fails ? Math.min(MAX_BACKOFF_MS, base * 2 ** st.fails) : base;
+    /* THE BURST. The registry interval is the quiet-day cadence; a source that just produced a
+       row is, by that fact, in a story - so it re-polls at BURST_MS for BURST_WINDOW_MS and
+       relaxes back on its own. The first headline still waits for the registry tick; everything
+       after it lands in seconds. X is excluded: its reads are budgeted by the account's own
+       quota through the chain, not by this clock. */
+    const burst = st.src.kind !== 'x' && st.lastNew != null && Date.now() - st.lastNew < BURST_WINDOW_MS;
+    const floor = burst ? Math.min(base, BURST_MS) : base;
+    const backoff = st.fails ? Math.min(MAX_BACKOFF_MS, base * 2 ** st.fails) : floor;
     /* Jitter, so twenty sources that started together do not stay in lockstep and hit the network
        in one spike every forty-five seconds. */
     st.nextAt = Date.now() + backoff * (0.85 + Math.random() * 0.3);

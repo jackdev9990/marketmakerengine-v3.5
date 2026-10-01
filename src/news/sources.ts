@@ -51,23 +51,23 @@ export const SEC_UA = 'liquiditycharts.xyz market wire - contact@liquiditycharts
 export const SOURCES: Source[] = [
   /* ------------------------------------------------------------------ wires */
   { id: 'bloomberg', name: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/markets/news.rss',
-    home: 'https://www.bloomberg.com', cats: ['stocks'], every: 45 },
+    home: 'https://www.bloomberg.com', cats: ['stocks'], every: 30 },
   { id: 'bloomberg-econ', name: 'Bloomberg Economics', display: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/economics/news.rss',
-    home: 'https://www.bloomberg.com', cats: ['macro'], every: 60 },
+    home: 'https://www.bloomberg.com', cats: ['macro'], every: 30 },
   { id: 'bloomberg-tech', name: 'Bloomberg Technology', display: 'Bloomberg', kind: 'rss', url: 'https://feeds.bloomberg.com/technology/news.rss',
-    home: 'https://www.bloomberg.com', cats: ['stocks'], every: 120 },
+    home: 'https://www.bloomberg.com', cats: ['stocks'], every: 60 },
   /* CNBC's own feed answers 403 from this box and 200 from a home connection, with any user agent -
      an IP block on the range, not a rejection of us. It served the old box for months; that one was
      at Vultr and this one is at Hetzner, whose ranges Akamai blocks widely. Nothing about the feed
      changed, so this takes the route Reuters and AP already take for the same class of refusal. */
   { id: 'cnbc', name: 'CNBC', kind: 'gnews', url: gnews('cnbc.com'),
-    home: 'https://www.cnbc.com', cats: ['stocks'], every: 45,
+    home: 'https://www.cnbc.com', cats: ['stocks'], every: 30,
     note: 'The CNBC feed refuses this server address. This is their copy through Google News.' },
   { id: 'reuters', name: 'Reuters', kind: 'gnews', url: gnews('reuters.com'),
-    home: 'https://www.reuters.com', cats: ['world'], every: 60,
+    home: 'https://www.reuters.com', cats: ['world'], every: 30,
     note: 'Reuters retired its public RSS. This is their copy through Google News, which is the only free route that answers.' },
   { id: 'ap', name: 'Associated Press', kind: 'gnews', url: gnews('apnews.com'),
-    home: 'https://apnews.com', cats: ['world'], every: 90,
+    home: 'https://apnews.com', cats: ['world'], every: 30,
     note: 'AP\'s own feed answers 401. This is their copy through Google News.', marketsOnly: true },
   /* THE PRESS-RELEASE WIRES, added 2026-09-24 at the owner's ask: his friend's terminal carries
    * a live corporate-wire tab (Business Wire, PR Newswire, GlobeNewswire, ACCESS Newswire - the
@@ -79,16 +79,16 @@ export const SOURCES: Source[] = [
    * gated, so its exact vendor cannot be read - but the four wires in the screenshots are the
    * giveaway. Each row is noVoice: a release every half minute is a ticker, not a script. */
   { id: 'prnewswire', name: 'PR Newswire', kind: 'rss', url: 'https://www.prnewswire.com/rss/news-releases-list.rss',
-    home: 'https://www.prnewswire.com', cats: ['stocks'], every: 60, noVoice: true, gate: 'market',
+    home: 'https://www.prnewswire.com', cats: ['stocks'], every: 45, noVoice: true, gate: 'market',
     note: "Their public RSS, answering fresh. The corporate-release wire the friend's terminal runs on - gated to releases a trader acts on; ticker rows, never read aloud." },
   { id: 'globenewswire', name: 'GlobeNewswire', kind: 'rss', url: 'https://www.globenewswire.com/RssFeed/1352/rss',
-    home: 'https://www.globenewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true, gate: 'market',
+    home: 'https://www.globenewswire.com', cats: ['stocks'], every: 60, off: true, noVoice: true, gate: 'market',
     note: 'Their RSS answers 000 from this box today, IPv4 and v6. On the day it answers.' },
   { id: 'accessnewswire', name: 'ACCESS Newswire', kind: 'rss', url: 'https://www.accessnewswire.com/rss',
-    home: 'https://www.accessnewswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true, gate: 'market',
+    home: 'https://www.accessnewswire.com', cats: ['stocks'], every: 60, off: true, noVoice: true, gate: 'market',
     note: 'No RSS route answers (404 on every known path). On the day one appears.' },
   { id: 'businesswire', name: 'Business Wire', kind: 'rss', url: 'https://www.businesswire.com/rss/home.rss',
-    home: 'https://www.businesswire.com', cats: ['stocks'], every: 120, off: true, noVoice: true, gate: 'market',
+    home: 'https://www.businesswire.com', cats: ['stocks'], every: 60, off: true, noVoice: true, gate: 'market',
     note: 'Business Wire retired its public RSS (403). The terminals that carry it read a paid vendor.' },
 
   /* THE INSTITUTIONAL WIRES, added 2026-09-24 at the owner's ask ("i need the actual source"):
@@ -110,16 +110,16 @@ export const SOURCES: Source[] = [
     note: 'Ticker-tagged wire aggregation, real-time on their paid tier. On the moment POLYGON_API_KEY is set on the service.' },
 
   { id: 'benzinga', name: 'Benzinga', kind: 'rss', url: 'https://www.benzinga.com/feed',
-    home: 'https://www.benzinga.com', cats: ['stocks'], every: 60,
+    home: 'https://www.benzinga.com', cats: ['stocks'], every: 30,
     note: 'Benzinga Lightning is a paid squawk with no public endpoint; this is their open newsroom feed.', off: true },
   { id: 'yahoo-finance', name: 'Yahoo Finance', kind: 'rss', url: 'https://finance.yahoo.com/news/rssindex',
-    home: 'https://finance.yahoo.com', cats: ['stocks'], every: 90, off: true,
+    home: 'https://finance.yahoo.com', cats: ['stocks'], every: 45, off: true,
     note: 'Off by default: Shopping copy and listicles down the same pipe as market news. Turn it on here if you want it.' },
   { id: 'investing', name: 'Investing.com', kind: 'rss', url: 'https://www.investing.com/rss/news.rss',
-    home: 'https://www.investing.com', cats: ['stocks'], every: 90, off: true,
+    home: 'https://www.investing.com', cats: ['stocks'], every: 45, off: true,
     note: 'Off by default: Aggregated wire copy that arrives here through better sources first. Turn it on here if you want it.' },
   { id: 'forexlive', beat: true, name: 'ForexLive', kind: 'rss', url: 'https://www.forexlive.com/feed/news',
-    home: 'https://www.forexlive.com', cats: ['macro'], every: 60,
+    home: 'https://www.forexlive.com', cats: ['macro'], every: 30,
     off: true, note: 'Off: not on the source list he settled on.' },
   /* Two he asked for by name, both reachable without a vendor and neither carried by the tool we
      are measured against: "if we could add Axios and Jim Cramer, that would also be good - they
@@ -127,20 +127,20 @@ export const SOURCES: Source[] = [
      self-reliant and the same copy: the show publishes daily on weekdays, so a Sunday reading of
      forty hours old is Friday's episode rather than a dead feed. */
   { id: 'axios', name: 'Axios', kind: 'rss', url: 'https://api.axios.com/feed/',
-    home: 'https://www.axios.com', cats: ['macro', 'world'], every: 120, marketsOnly: true },
+    home: 'https://www.axios.com', cats: ['macro', 'world'], every: 45, marketsOnly: true },
   { id: 'cramer', name: 'Jim Cramer', kind: 'rss', url: 'https://www.cnbc.com/id/15838459/device/rss/rss.html',
-    home: 'https://www.cnbc.com/mad-money', cats: ['stocks'], every: 300,
+    home: 'https://www.cnbc.com/mad-money', cats: ['stocks'], every: 120,
     off: true,
     note: 'Off: not on the source list he settled on. CNBC Mad Money - the show carries the same calls.' },
   { id: 'wsj', name: 'Wall Street Journal', kind: 'rss', url: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
-    home: 'https://www.wsj.com', cats: ['macro'], every: 120,
+    home: 'https://www.wsj.com', cats: ['macro'], every: 45,
     note: 'Their markets feed answers with items days old; this is the world desk, which is current.', marketsOnly: true },
   { id: 'fortune', name: 'Fortune', kind: 'rss', url: 'https://fortune.com/feed/fortune-feeds/?id=3230629',
-    home: 'https://fortune.com', cats: ['stocks'], every: 180, marketsOnly: true },
+    home: 'https://fortune.com', cats: ['stocks'], every: 120, marketsOnly: true },
   { id: 'ft', name: 'Financial Times', kind: 'rss', url: 'https://www.ft.com/rss/home',
-    home: 'https://www.ft.com', cats: ['macro'], every: 180 },
+    home: 'https://www.ft.com', cats: ['macro'], every: 120 },
   { id: 'seekingalpha', name: 'Seeking Alpha', kind: 'rss', url: 'https://seekingalpha.com/market_currents.xml',
-    home: 'https://seekingalpha.com', cats: ['stocks'], every: 90, off: true,
+    home: 'https://seekingalpha.com', cats: ['stocks'], every: 45, off: true,
     note: 'Off by default: Analysis and screens rather than headlines.' },
   /* TWO ZEROHEDGES, AND THE FEED IS THE WRONG ONE.
    *
@@ -183,15 +183,15 @@ export const SOURCES: Source[] = [
    * the publisher wrote it. The link goes through Google's redirect, which is what that feed
    * publishes and what the Reuters and AP rows have always done. */
   { id: 'barrons', name: "Barron's", kind: 'gnews', url: gnews('barrons.com'),
-    home: 'https://www.barrons.com', cats: ['stocks'], every: 180, marketsOnly: true,
+    home: 'https://www.barrons.com', cats: ['stocks'], every: 120, marketsOnly: true,
     note: "Barron's own feed answers 403. This is their copy through Google News, which is the only free route that answers." },
   { id: 'businessinsider', name: 'Business Insider', kind: 'gnews', url: gnews('businessinsider.com'),
-    home: 'https://www.businessinsider.com', cats: ['stocks'], every: 180, marketsOnly: true,
+    home: 'https://www.businessinsider.com', cats: ['stocks'], every: 120, marketsOnly: true,
     note: 'Their own markets feed is a press-release wire and runs a day behind. This is their newsroom copy through Google News.' },
   { id: 'semafor', name: 'Semafor', kind: 'rss', url: 'https://www.semafor.com/rss.xml',
-    home: 'https://www.semafor.com', cats: ['world'], every: 120, marketsOnly: true },
+    home: 'https://www.semafor.com', cats: ['world'], every: 60, marketsOnly: true },
   { id: 'forbes', name: 'Forbes', kind: 'rss', url: 'https://www.forbes.com/business/feed/',
-    home: 'https://www.forbes.com', cats: ['stocks'], every: 180, marketsOnly: true,
+    home: 'https://www.forbes.com', cats: ['stocks'], every: 120, marketsOnly: true,
     note: 'Their business feed carries sport and lifestyle down the same pipe, so this one is kept to the stories that reach a market.' },
   /* THE SEMIS-AND-AI LANE, added 2026-09-24: the owner scalps Intel, AMD, Nvidia, Broadcom,
      Cerebras and the rest of the complex, and the general wires only carry the biggest
@@ -199,7 +199,7 @@ export const SOURCES: Source[] = [
      Tom's Hardware is the volume row (20+ posts a day) and is noVoice - a gadget launch every
      hour would own the desk; the rest are low volume and read normally. */
   { id: 'tomshardware', name: "Tom's Hardware", kind: 'rss', url: 'https://www.tomshardware.com/feeds.xml',
-    home: 'https://www.tomshardware.com', cats: ['stocks'], every: 120, noVoice: true, gate: 'news',
+    home: 'https://www.tomshardware.com', cats: ['stocks'], every: 60, noVoice: true, gate: 'news',
     note: 'Chips, GPUs, AI hardware - the highest-volume semis feed there is. Consumer noise (reviews, deals, builds) drops at the door; the voice stays off it.' },
   { id: 'hpcwire', name: 'HPCwire', kind: 'rss', url: 'https://www.hpcwire.com/feed/',
     home: 'https://www.hpcwire.com', cats: ['stocks'], every: 300,
@@ -222,40 +222,40 @@ export const SOURCES: Source[] = [
     note: 'A research letter, not a wire - it publishes a few times a month.' },
 
   { id: 'zerohedge', name: 'ZeroHedge Blog', display: 'ZeroHedge', kind: 'rss', url: 'https://feeds.feedburner.com/zerohedge/feed',
-    home: 'https://www.zerohedge.com', cats: ['macro'], every: 120, marketsOnly: true, off: true,
+    home: 'https://www.zerohedge.com', cats: ['macro'], every: 45, marketsOnly: true, off: true,
     note: 'Off by default: this is their long-form blog. Their X account carries the one-line market headlines and is on instead.' },
 
   /* ------------------------------------------------------------------ world */
   { id: 'bbc-world', beat: true, name: 'BBC World', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
-    home: 'https://www.bbc.com/news', cats: ['world'], every: 180, off: true,
+    home: 'https://www.bbc.com/news', cats: ['world'], every: 60, off: true,
     note: 'Off by default: General news; the wires above carry the market-moving half. Turn it on here if you want it.' },
   { id: 'bbc-business', beat: true, name: 'BBC Business', kind: 'rss', url: 'https://feeds.bbci.co.uk/news/business/rss.xml',
-    home: 'https://www.bbc.com/news/business', cats: ['macro'], every: 180, off: true },
+    home: 'https://www.bbc.com/news/business', cats: ['macro'], every: 60, off: true },
   { id: 'aljazeera', beat: true, name: 'Al Jazeera', kind: 'rss', url: 'https://www.aljazeera.com/xml/rss/all.xml',
-    home: 'https://www.aljazeera.com', cats: ['world'], every: 180,
+    home: 'https://www.aljazeera.com', cats: ['world'], every: 120,
     note: 'The geo wire: sanctions, strikes, summits. On at the owner ask for more geopolitics.' },
   { id: 'sec', beat: true, name: 'SEC Press', kind: 'rss', url: 'https://www.sec.gov/news/pressreleases.rss',
-    home: 'https://www.sec.gov/news/pressreleases', cats: ['macro'], every: 300,
+    home: 'https://www.sec.gov/news/pressreleases', cats: ['macro'], every: 120,
     off: true, note: 'Off: not on the source list he settled on.' },
 
   /* ----------------------------------------------------------------- crypto */
   { id: 'coindesk', beat: true, name: 'CoinDesk', kind: 'rss', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml',
-    home: 'https://www.coindesk.com', cats: ['crypto'], every: 90, off: true,
+    home: 'https://www.coindesk.com', cats: ['crypto'], every: 30, off: true,
     note: 'Off by default: Overlaps The Block and Cointelegraph almost item for item. Turn it on here if you want it.' },
   { id: 'theblock', beat: true, name: 'The Block', kind: 'rss', url: 'https://www.theblock.co/rss.xml',
-    home: 'https://www.theblock.co', cats: ['crypto'], every: 90,
+    home: 'https://www.theblock.co', cats: ['crypto'], every: 30,
     off: true, note: 'Off: not on the source list he settled on - see the note above about crypto coverage.' },
   { id: 'decrypt', beat: true, name: 'Decrypt', kind: 'rss', url: 'https://decrypt.co/feed',
-    home: 'https://decrypt.co', cats: ['crypto'], every: 120, off: true,
+    home: 'https://decrypt.co', cats: ['crypto'], every: 45, off: true,
     note: 'Off by default: Overlaps The Block and Cointelegraph on nearly every story.' },
   { id: 'cryptoslate', beat: true, name: 'CryptoSlate', kind: 'rss', url: 'https://cryptoslate.com/feed/',
-    home: 'https://cryptoslate.com', cats: ['crypto'], every: 120, off: true },
+    home: 'https://cryptoslate.com', cats: ['crypto'], every: 45, off: true },
   { id: 'beincrypto', beat: true, name: 'BeInCrypto', kind: 'rss', url: 'https://beincrypto.com/feed/',
-    home: 'https://beincrypto.com', cats: ['crypto'], every: 120, off: true },
+    home: 'https://beincrypto.com', cats: ['crypto'], every: 45, off: true },
   { id: 'cryptopotato', beat: true, name: 'CryptoPotato', kind: 'rss', url: 'https://cryptopotato.com/feed/',
-    home: 'https://cryptopotato.com', cats: ['crypto'], every: 120, off: true },
+    home: 'https://cryptopotato.com', cats: ['crypto'], every: 45, off: true },
   { id: 'blockworks', beat: true, name: 'Blockworks', kind: 'rss', url: 'https://blockworks.co/feed',
-    home: 'https://blockworks.co', cats: ['crypto'], every: 300, off: true,
+    home: 'https://blockworks.co', cats: ['crypto'], every: 60, off: true,
     note: 'Answered on 2026-08-23 with a newest item 228 days old. Left here, off, in case they restart it.' },
 
   /* -------------------------------------------------------------- the squawk
@@ -270,20 +270,20 @@ export const SOURCES: Source[] = [
    * The three that do not are still here on the X adapter, polled slowly, with their health
    * printed in the settings panel. A source that is being refused says so. */
   { id: 'watcherguru', name: 'Watcher Guru', kind: 'tg', url: 'WatcherGuru',
-    home: 'https://t.me/WatcherGuru', cats: ['crypto'], every: 60 },
+    home: 'https://t.me/WatcherGuru', cats: ['crypto'], every: 10 },
   { id: 'walterbloomberg', name: 'Walter Bloomberg', kind: 'tg', url: 'walterbloomberg',
-    home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 30 },
+    home: 'https://t.me/walterbloomberg', cats: ['stocks'], every: 10 },
   /* Asked for by name. It overlaps First Squawk on the macro beat, which was the reason it was off
      - but the overlap is the point of a squawk lane: whichever files first is the row, and the
      title key in store.ts drops the other. It reads from Telegram, so it costs no X quota. */
   { id: 'financialjuice', name: 'FinancialJuice', kind: 'tg', url: 'financialjuice',
-    home: 'https://t.me/financialjuice', cats: ['macro'], every: 30 },
+    home: 'https://t.me/financialjuice', cats: ['macro'], every: 10 },
   /* THE GEO LANE OFF THE QUOTA. OSINT's Telegram channel is a faithful mirror of the X account
      (verified live 2026-09-23: public, posting the same day), and geopolitics is exactly the beat
      where minutes matter and the X lane's budget-cycling costs the most. Read here every ninety
      seconds; the X row stays for the archive but comes off the default X budget. */
   { id: 'osint', beat: true, name: 'Open Source Intel (Telegram)', display: 'Open Source Intel', kind: 'tg', url: 'OSINT613',
-    home: 'https://t.me/OSINT613', cats: ['world'], every: 30 },
+    home: 'https://t.me/OSINT613', cats: ['world'], every: 10 },
   /* THE GROUND LANE, added 2026-09-25 at the owner's ask. Four OSINT channels he already reads for
      the Iran-US beat - war escalation, tanker movements, strikes, "small things that could be big
      later" - because that beat is an oil-and-inflation trade before it is anything else, and for
@@ -292,26 +292,26 @@ export const SOURCES: Source[] = [
      publishing it. The voice takes them only above the desk's impact floor, so the tracking
      chatter rides the tape and the strikes speak. */
   { id: 'mideastspectator', beat: true, name: 'Middle East Spectator (Telegram)', display: 'Middle East Spectator', kind: 'tg', url: 'Middle_East_Spectator',
-    home: 'https://t.me/Middle_East_Spectator', cats: ['world'], every: 30 },
+    home: 'https://t.me/Middle_East_Spectator', cats: ['world'], every: 10 },
   { id: 'alibk3', beat: true, name: 'Alibk3 (Telegram)', display: 'Alibk3', kind: 'tg', url: 'Alibk3',
-    home: 'https://t.me/Alibk3', cats: ['world'], every: 30 },
+    home: 'https://t.me/Alibk3', cats: ['world'], every: 10 },
   { id: 'alfaqaar', beat: true, name: 'Alfaqaar (Telegram)', display: 'Alfaqaar', kind: 'tg', url: 'Alfaqaar313',
-    home: 'https://t.me/Alfaqaar313', cats: ['world'], every: 30 },
+    home: 'https://t.me/Alfaqaar313', cats: ['world'], every: 10 },
   /* Files in Arabic: translated to English at ingest (translate.ts), so its rows tag, score and
      speak like any wire - and the voice reads them. A translation that fails keeps the original,
      which scores low and stays on the tape. */
   { id: 'iraninarabic', beat: true, name: 'Iran in Arabic (Telegram)', display: 'Iran in Arabic', kind: 'tg', url: 'IraninArabic',
-    home: 'https://t.me/IraninArabic', cats: ['world'], every: 30 },
+    home: 'https://t.me/IraninArabic', cats: ['world'], every: 10 },
   /* TWO CHANNELS, ONE NAME, AND ONLY ONE OF THEM IS ALIVE. `KobeissiLetter` - the X handle, which
      is the obvious guess - is a Telegram channel that exists, parses cleanly and stopped posting
      in May 2024 after sixty-three messages. `thekobeissiletter` is the live one, posting through
      today. A dead channel is indistinguishable from a quiet one without looking at the newest
      timestamp, which is why the poller measures it and the settings panel prints it. */
   { id: 'kobeissi', name: 'The Kobeissi Letter (Telegram)', display: 'The Kobeissi Letter', kind: 'tg', url: 'thekobeissiletter',
-    home: 'https://t.me/thekobeissiletter', cats: ['macro'], every: 120, off: true,
+    home: 'https://t.me/thekobeissiletter', cats: ['macro'], every: 30, off: true,
     note: 'Off: the X account is on instead, which is where these posts originate. This mirror costs no X quota if that ever needs turning around.' },
   { id: 'wublockchain', beat: true, name: 'Wu Blockchain', kind: 'tg', url: 'WuBlockchainEnglish',
-    home: 'https://t.me/WuBlockchainEnglish', cats: ['crypto'], every: 120,
+    home: 'https://t.me/WuBlockchainEnglish', cats: ['crypto'], every: 45,
     off: true, note: 'Off: not on the source list he settled on - see the note above about crypto coverage.' },
   /* ---------------------------------------------------------- the odds
    *
@@ -414,7 +414,7 @@ export const SOURCES: Source[] = [
      see truth.ts - because thirty posts in a hundred have no title and twenty-two are nothing but a
      repost of a link. Measured 2026-08-24: a hundred items in, sixty-four rows out. */
   { id: 'trumptruth', name: 'Trump Truth', kind: 'truth', url: 'https://trumpstruth.org/feed',
-    home: 'https://trumpstruth.org', cats: ['world'], every: 120, marketsOnly: true,
+    home: 'https://trumpstruth.org', cats: ['world'], every: 60, marketsOnly: true,
     note: 'His Truth Social posts through trumpstruth.org, the only free mirror with a feed. Kept to the posts that reach a market.' },
   { id: 'x-solidintel', name: 'Solid Intel', kind: 'x', url: 'solidintel_x',
     home: 'https://x.com/solidintel_x', cats: ['stocks'], every: 360, off: true,

@@ -177,8 +177,11 @@ for (const s of SOURCES) {
   /* THE 30-SECOND FLOOR applies to anonymous scrapes of free endpoints. EDGAR's feed is published
      for exactly this polling (SEC's fair-access rules ask for a declared User-Agent, which the
      registry carries on the row), and Polygon is a paid, keyed API - a 15-second poll of either is
-     the design, not a hammer. */
-  if (s.every < 30 && !['edgar', 'polygon'].includes(s.kind)) bad(`sources: ${s.id} polls every ${s.every}s, which is hammering a free endpoint`);
+     the design, not a hammer. Telegram's public channel pages are static CDN HTML with no
+     published quota, asked with a conditional GET, and they carry the desk's VOICE - 21z.35 puts
+     them on ten seconds because "delayed by 30 sec" was the squawk lane itself. */
+  if (s.every < 30 && !['edgar', 'polygon', 'tg'].includes(s.kind)) bad(`sources: ${s.id} polls every ${s.every}s, which is hammering a free endpoint`);
+  if (s.kind === 'tg' && s.every < 10) bad(`sources: ${s.id} polls Telegram every ${s.every}s - the voice lane's floor is ten`);
   if (s.kind === 'edgar' && !s.ua) bad(`sources: ${s.id} polls sec.gov without the User-Agent SEC requires`);
   /* Ten minutes is the ceiling for anything that can be polled properly. The X accounts sit
      exactly on it because their endpoint's quota does not allow more, which is a limit of the
