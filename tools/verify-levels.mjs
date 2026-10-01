@@ -288,20 +288,24 @@ check('while the periods that are whole are not flagged',
      what turned one level into three floating pieces. */
   check('a right-hand tag ends exactly on the line’s right end',
     right.bx + right.bw === 500, `${right.bx}..${right.bx + right.bw}, wanted ..500`);
-  /* CENTRED (21k.5, owner: "the label isnt centered and its sticking out the dash line"): a
-     left-hand plate takes the middle of the dash's visible run, not its start cap. */
-  check('a left-hand tag is centred on its dash',
-    left.bx === 100 + (400 - left.bw) / 2, `bx ${left.bx}, dash 100..500`);
+  /* FLUSH AT THE START (21m, owner: the label "isnt on the utter left edge of the dashed
+     line... it looks glitched"; re-confirmed 21z.37, re-confirmed 21z.50). The 21k.5 centring
+     put the plate halfway along the dash - neither one end nor the other - which is exactly the
+     not-quite-attached look he described. The plate's left edge IS the dash's left edge. */
+  check('a left-hand tag sits on the dash’s left end, flush',
+    left.bx === 100, `bx ${left.bx}, dash 100..500`);
   const short = labelBox(460, 500, 200, 40, { ...F, labelSide: 'Left end', labelAlign: 'Above the line' });
   check('a dash barely the plate width docks the plate flush at the frame',
     short.bx === 450, `bx ${short.bx} on a dash that clamps to 450..500`);
   check('the two are the same size', left.bw === right.bw && left.bh === right.bh);
 
-  /* LAST CANDLE (21y): the plate's RIGHT edge glues to the candle's x, and past the frame it
-     docks there - x1 is still the plot's right edge, so the clamp holds. */
-  const tip = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Last candle', tipX: 470, labelAlign: 'Above the line' });
-  check('a last-candle plate glues its right edge to the candle',
-    tip.bx + tip.bw === 470, `bx ${tip.bx}..${tip.bx + tip.bw}, candle at 470`);
+  /* LAST CANDLE (21y), RE-ANCHORED (21z.3): cfg.tipX carries the DASH's own left end - the tip
+     the 20x fold parks at the column and the plate rides - and the plate steps 18px ALONG the
+     line from it, clamped so it never crosses the frame. 21z.50 took the riding out of the
+     history direction (the dash no longer peels), so the plate can never drift off its start. */
+  const tip = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Last candle', tipX: 200, labelAlign: 'Above the line' });
+  check('a last-candle plate rides the line’s own left end, one step along',
+    tip.bx === 218 && tip.bx + tip.bw === 268, `bx ${tip.bx}..${tip.bx + tip.bw}, tip at 200`);
   const tipDocked = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Last candle', tipX: 900, labelAlign: 'Above the line' });
   check('a last-candle plate past the frame docks at it',
     tipDocked.bx + tipDocked.bw === 500, `bx ${tipDocked.bx}..${tipDocked.bx + tipDocked.bw} on x1 500`);
@@ -324,12 +328,11 @@ check('while the periods that are whole are not flagged',
     `${posFields.length} position fields on mrkDay`);
   check('they ship following the chart-wide default',
     posFields.every((k) => t.mrkDay.fields[k].value === 'Default'));
-  /* THE LAST CANDLE (21y), astride the line, rounded, 13px. Tried at the right, against the
-     scale, and rejected on sight; the dash's left end carried it for a while - until panning
-     showed the tip is a place on the SCREEN, not on the bars, and the owner asked for the plates
-     glued to the last candle. */
-  check('name tags ship at the last candle, astride the line',
-    t.mrk.fields.labelSide.value === 'Last candle' && t.mrk.fields.labelAlign.value === 'On the line',
+  /* THE LEFT END, above the line (21z.37, owner: the tags "like daily POC... don't sit on the
+     [line] the way they used to, before when it was correct" - back where they were). The whole
+     round-the-houses history sits beside the pick in settings-exo. */
+  check('name tags ship at the left end, above the line',
+    t.mrk.fields.labelSide.value === 'Left end' && t.mrk.fields.labelAlign.value === 'Above the line',
     `${t.mrk.fields.labelSide.value} / ${t.mrk.fields.labelAlign.value}`);
   check('and a price tag, when shown, does not land on top of the name',
     t.mrk.fields.priceSide.value !== t.mrk.fields.labelSide.value
@@ -437,9 +440,15 @@ check('while the periods that are whole are not flagged',
   /* A series that says nothing about its tape must not raise an alarm it has no evidence for:
      every install running against a server older than this field would otherwise lose its value
      areas overnight. */
-  const silent = periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, now: NOW });
+  /* A series that cannot SAY what its tape did is still believed: an old server publishes no
+     tapeMs, but its bars carry cells, and since "cells ARE the distribution" (levels.js,
+     recorder-restart fix) the cells answer for the whole span - so the value areas survive the
+     upgrade intact instead of reading "0% recorded" and being withheld overnight. */
+  const silent = periodLevels(
+    bars.map((b) => ({ ...b, tapeMs: undefined })),
+    { valueAreaPct: 0.68, tickSize: 10, now: NOW });
   check('a series that cannot say is believed rather than doubted',
-    silent.every((l) => l.profileCoverage === null) && withheldPeriods(silent).size === 0,
+    silent.every((l) => l.profileCoverage !== null) && withheldPeriods(silent).size === 0,
     `${withheldPeriods(silent).size} periods withheld from a series with no tape figure`);
 }
 
@@ -499,15 +508,15 @@ check('while the periods that are whole are not flagged',
 {
   const t = defaults();
   check('auto-markers ship ON', t.markers.fields.show.value === true);
-  check('nine levels, today and yesterday only', (() => {
+  check('eleven levels, today and yesterday only', (() => {
     const LV = ['open', 'high', 'low', 'close', 'vwap', 'eq', 'poc', 'vah', 'val'];
     const on = ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']
       .filter((g) => t[g].fields.enable.value)
       .reduce((n, g) => n + LV.filter((k) => t[g].fields[k].value).length, 0);
-    return on === 9;
-  })(), 'the shipped set is day open/high/low/poc/vah/val plus pd open/vah/val');
-  check('the tags sit at the last candle, astride the line',
-    t.mrk.fields.labelSide.value === 'Last candle' && t.mrk.fields.labelAlign.value === 'On the line');
+    return on === 11;
+  })(), 'the shipped set is day open/high/low/poc/vah/val plus pd open/high/low/vah/val; weeks and months ship off');
+  check('the tags sit at the left end, above the line',
+    t.mrk.fields.labelSide.value === 'Left end' && t.mrk.fields.labelAlign.value === 'Above the line');
   check('every line starts at the same point, part way across',
     t.mrk.fields.lineStart.value === 'The same point on every line'
       && ['mrkDay', 'mrkPrevDay', 'mrkWeek', 'mrkPrevWeek', 'mrkMonth', 'mrkPrevMonth']

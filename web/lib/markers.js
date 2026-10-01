@@ -475,17 +475,16 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       if (overshoot < 0) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
-      } else if (overshoot > 0) {
-        /* into history: the candle is past the frame and the dash PEELS - its left end slides
-           right one pixel for every pixel the candle has sunk, from the column towards the
-           frame, arriving at zero length exactly as its end touches it. THE SMOOTH ONE, BACK
-           (21i): the og fold this briefly replaced is what he then named - "the deextend effect
-           isnt like the old one its not smooth" - and this time the plates keep their full ink
-           and simply ride the retracting tip (labelBox clamps them at the frame), so nothing
-           fades: the 21c fade is what read as the dash falling apart. Continuous at zero
-           overshoot (the column) and at the frame (gone). */
-        s.x0 = Math.min(plotRight, s.x0 + overshoot);
       }
+      /* INTO HISTORY, THE DASH DOES NOT MOVE (21z.50, owner: "the label and the horizontal line
+         is moving with me"). The 20x peel slid the dash's left end right one pixel per pixel the
+         candle had sunk past the frame, plates riding the retracting tip - so every scroll back
+         in time dragged line and name across the chart until both folded away at the frame. That
+         was the fifth round of "the label is in the wrong place / it moves when I scroll": a
+         plate halfway along a retracting line is at neither end, and a line that glides under a
+         still hand reads broken. A level is a fact about a PRICE, not about the live edge -
+         scrolled into history the dash keeps its column start and simply runs off the right
+         edge with the bars it spans, exactly as it looked at live. */
     }
     s.x1 = plotRight;
   }
