@@ -34,7 +34,7 @@ import { showMenuAt } from './menu.js';
 import { ago, clock, exact, pillPrice, pct, monogram, CATS, KIND_GROUP } from './news-format.js';
 import { openWindow, focusWindow, isOpen } from './window.js';
 import { openDayPicker } from './day-picker.js';
-import * as squawk from './squawk-view.js?v=20260925c';
+import * as squawk from './squawk-view.js?v=20261001r';
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -134,6 +134,10 @@ const live = new Set();
 /** Close every mounted feed. The per-mount destroy() is the precise one; this is the sweep. */
 export function closeNews() {
   for (const inst of [...live]) inst.destroy();
+  /* The squawk's voice is MODULE state, not instance state - the destroy() loop above cannot
+     reach it, and a news tab that was closed used to leave it talking over the chart with no
+     desk anywhere to stop it. The tab takes the desk away, so it takes the voice with it. */
+  squawk.standDown();
 }
 
 /**
@@ -144,6 +148,10 @@ export function closeNews() {
 export function renderNews(host, handlers = {}) {
   let inst = null;
   const root = el('div', 'nw-root');
+
+  /* Every visit is armed (v3.1): a news tab reopened in the same page session comes back with
+     the voice on, exactly like a fresh boot - closing the last one stood it down. */
+  squawk.rearm();
 
   /* ------------------------------------------------------------------ state */
   const state = {

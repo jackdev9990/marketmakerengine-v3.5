@@ -268,6 +268,33 @@ function catchUp() {
 /* ------------------------------------------------------------------ controls */
 export function isArmed() { return s.armed; }
 
+/* STAND-DOWN. The voice belongs to the news view: every control it has lives in that tab, so a
+ * page that keeps talking after the tab is gone is a voice nobody can reach - the report that
+ * opened this ("why is the squawk box playing when I closed the news tab?"). Closing the DESK
+ * window still never stops the voice (its own ruling stands - the desk is a control panel, the
+ * voice is not bound to it); closing the news TAB does, because that takes the desk away with
+ * it. Not a Stop press: nothing is stored, and the next mount re-arms, because armed-every-
+ * visit (v3.1) is about visits a reader actually makes to the news. */
+export function standDown() {
+  queue.length = 0;
+  if (currentSrc) {
+    const src = currentSrc;
+    currentSrc = null;             /* its onended still runs; the armed gate below holds the pump */
+    try { src.stop(); } catch { /* already ended */ }
+  }
+  playing = false;
+  if (s.armed) setArmed(false);
+  emitChange();
+}
+
+/* The mount-side half: opening the news view IS a visit, and every visit is armed (v3.1). The
+ * click that opened the tab is the gesture the browser wants for sound; if activation did not
+ * survive the module load, the first-click fallback listeners below finish the job. */
+export function rearm() {
+  if (!s.armed) setArmed(true);
+  unlockAudio();
+}
+
 export function setArmed(on) {
   s.armed = !!on;
   save();
