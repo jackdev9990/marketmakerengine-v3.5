@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.46: the volume profile speaks his TradingView - amber/brick rows, blue VAH/VAL + red POC with width settings, Ticks-Per-Row counts this chart's own grid and the note teaches the translation, hover readout + full-height drag wash dead, LIVE 38fbd19; 21z.45 detail pass before that)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.47: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474; 21z.46 before that: the volume profile speaks his TradingView - amber/brick rows, blue VAH/VAL + red POC with width settings, Ticks-Per-Row counts this chart's own grid and the note teaches the translation, hover readout + full-height drag wash dead)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -31,7 +31,33 @@ profile"; "it shouldn't show text via edge POC value area low, should just be li
 settings you can add the text if you want"; rows: "my tradingview profile has a mix 50-50, red on
 the top and orange on the bottom... maybe we can do red and orange"; lines: "value area low, value
 area high, plain blue. POC line color, red. By default"; and "Long stretch, short stretch, it's
-not showing on the label on the profile. OI isn't showing. But CVD is showing. So fix those."
+not showing on the label on the profile. OI isn't showing. But CVD is showing. So fix those.";
+and then, after 21z.46 shipped: "Auto markers are still the same, they're glitched."
+
+# 21z.47 - the legend's gray squares, found and dead (owner line above - the 21b artifact, re-reported)
+- THE HUNT (tools/_shot47-mrk.mjs, kept): the chart render itself is CLEAN - dHigh plate + dash +
+  85,197 axis chip all draw attached at rest, pan states clean, out-of-view levels drop cleanly
+  (the y-out-of-clip check). The real squares were the LEGEND ROWS: app.js drawLegend painted an
+  OPAQUE PALETTE.bg fillRect chip behind EVERY row (head lines, overlay rows, phone summary).
+  Invisible on a quiet chart (ground on ground), but the moment a cluster column or marker dash
+  slides under the legend, each row shows as a hard dark square: the "Auto Markers" plate
+  half-swallowed the 37k cluster number, the "CPR" plate CUT the dHigh dash at its right edge
+  (line resuming on the other side), the plates had ragged text-width edges, and they popped
+  in/out while panning - gray squares at the top, on the row literally named Auto Markers,
+  glitching as the chart moves. The 21b "toolbar plates" confirmation was a near miss; this is
+  what he has been pointing at since 21b.
+- THE FIX: legendChip() in drawLegend - the same ground as a horizontal fade: 0.9-alpha solid
+  under the glyphs (the gridline-strikethrough fix these chips existed for is KEPT), then out to
+  zero over a 26px tail. Head lines, overlay rows and the phone summary row share it. Nothing has
+  a hard edge; a dash under the legend dims instead of breaking; cluster numbers stay readable.
+- VERIFY vs prod: _mrk/r21z47f-*.png (dpr3, cluster columns forced under the legend by a drag):
+  numbers readable, no boxes, no cut lines, 0 page errors, __REL 20261001l live. GATES:
+  node --check; verify:legend/markers/mrktags/copy/colors/tdz green. PRE-EXISTING red (proven
+  identical on a HEAD~1 worktree, NOT mine): verify:levels "6 failed" (stale tag-geometry asserts,
+  the verify-frvp pattern again), verify:imports "19 broken" (verifier does not strip ?v= stamps),
+  verify:eol (old deploy/*.service + tools/_*.sh CRs). BACKLOG: refresh those three verifiers.
+- Stamps: app.js?v + __REL = 20261001l (lib import stamps untouched). Commit cf6b474, browser-only
+  deploy (no restart), pushed.
 
 # 21z.46 - the profile speaks his TradingView: palette, sizes, and the two artifacts he named (owner voice-note batch above)
 - PALETTE (frvp.js DEFAULTS, owner's verdicts taken in order): rows now UP/DOWN split - volume:
