@@ -142,7 +142,13 @@ export const DEFAULTS = {
    * it - but it is a second question, and the first one is the shape. */
   volume: 'Total',
   vaPct: 70,
-  extendRight: false,
+  /* THE OWNER RUNS THE LEVELS OUT PAST THE RANGE, and asked for it by name: TradingView's
+     "Extend POI Right", his words "lines at vah and val and poc that like stick out to their
+     right side so i can see vah and val for standard deviation easier". Shipped false on the
+     argument that a fixed-range profile is a statement about a window rather than about the
+     future - but the statement is the profile's own, and the levels are how it is CARRIED
+     forward; a level that stops dead at the range edge cannot be read against later price. */
+  extendRight: true,
 
   /* ---- Style ---- */
   showProfile: true,
@@ -175,10 +181,13 @@ export const DEFAULTS = {
    * and the tails - which are half of what a profile says - were simply missing. Every one of
    * these is a control, and anyone who wants their own palette is one dialog away from it.
    *
-   * THE LEVEL LINES ARE OFF except the POC. A profile drawn straight onto a chart should be a
-   * profile, not a profile plus three lines across the range and three tags on the axis that
-   * nobody asked for. VAH and VAL are the edge of the steel band, which the eye finds without a
-   * line drawn on it. */
+   * THE LEVEL LINES SHIP ON - all three, running right past the range. They shipped off except
+   * the POC on the argument that a profile should be a profile and the value area's edges are
+   * findable by eye. The owner's reference draws VAH, VAL and POC out to the right so the
+   * standard-deviation read survives zooming, and he asked for ours to match - and on THIS
+   * chart the old argument was never true anyway: the profile draws under the price, the
+   * footprint's cluster boxes are opaque, and a band edge they cross is simply not visible.
+   * The line is the only carrier the level has. */
   /* THE PAIR STILL HAS TO BE A PAIR.
    *
    * Total, the shipped mode, paints a whole row in the UP colour and never reaches the down one -
@@ -196,10 +205,10 @@ export const DEFAULTS = {
      one instrument. Amber is the worse of the two: on this chart it is already the footprint's
      stacked-imbalance marker, so a developing POC drawn in it is a second meaning wearing a
      colour that is taken. Everything here is now a step on the profile's own ramp. */
-  showVah: false,
+  showVah: true,
   vahColor: '#7f9dc0',
   vahStyle: 'Dashed',
-  showVal: false,
+  showVal: true,
   valColor: '#7f9dc0',
   valStyle: 'Dashed',
   /* THE POC IS THE ONE LEVEL THAT SHIPS ON, and it ships as the busiest ROW painted in its own
@@ -210,7 +219,8 @@ export const DEFAULTS = {
      on this chart is already the footprint's stacked-imbalance marker: the same colour in the
      same shape a few pixels away, meaning something else entirely.
      The light end of the profile's own ramp says the same thing with nothing added to the chart.
-     VAH and VAL stay off: they are the edge of the steel band, which the eye finds on its own. */
+     VAH and VAL now ride with it: on the owner's reference all three run right past the range,
+     and behind the footprint's opaque cells the eye cannot find a band edge at all. */
   showPoc: true,
   pocColor: '#a8c8ea',
   pocStyle: 'Solid',
@@ -1626,7 +1636,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   if (!over) return;
 
   /* ---- the levels ---- */
-  const level = (price, col, style, width = 1) => {
+  const level = (price, col, style, width = 1, name = '') => {
     if (!Number.isFinite(price)) return;
     /* The POC is the single most important price on the profile and it was drawn as a one-pixel
        line at a half-pixel offset - which on a scaled display is two rows of half-strength grey
@@ -1641,9 +1651,22 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.lineWidth = 1;
+    /* THE NAME RIDES THE LINE'S RIGHT END, in the line's own colour - the reference labels its
+       levels VAH / VAL / POC on the chart, and when the line runs out to the plot edge the name
+       sits in the empty future space where nothing can collide with it. Saved and restored, so
+       the label's text state cannot leak into the developing pair drawn after it. */
+    if (name) {
+      ctx.save();
+      ctx.font = `9px ${PALETTE.uiNum || PALETTE.ui}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = rgba(col);
+      ctx.fillText(name, lineEnd - 4, ln.pos - 2);
+      ctx.restore();
+    }
   };
-  if (o.showVah) level(vp.vah, o.vahColor, o.vahStyle);
-  if (o.showVal) level(vp.val, o.valColor, o.valStyle);
+  if (o.showVah) level(vp.vah, o.vahColor, o.vahStyle, 1, 'VAH');
+  if (o.showVal) level(vp.val, o.valColor, o.valStyle, 1, 'VAL');
   if (o.showPoc) {
     if (o.pocBorder && pocRow) {
       /* Exocharts' POC BORDER: the row outlined rather than a line through it, optionally run
@@ -1677,7 +1700,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
       }
       ctx.stroke();
     } else {
-      level(poc, o.pocColor, o.pocStyle);
+      level(poc, o.pocColor, o.pocStyle, 1, 'POC');
     }
   }
 

@@ -166,6 +166,22 @@ export function loadFor(symbol) {
   } catch {
     state.items = [];
   }
+  /* THE LEVELS CAME ON AFTER MOST PROFILES WERE DRAWN. VAH, VAL and Extend Right shipped off,
+     and the owner's ask was to see exactly those on every profile: his reference runs the three
+     levels out past the range for the standard-deviation read, and behind this chart's opaque
+     cluster boxes the value-area edges are not findable by eye at all. So every stored profile
+     meets the new shipped picture once: the sentinel goes on and later choices - including
+     turning a level back off - are its own from then on. */
+  let upgraded = false;
+  for (const d of state.items) {
+    if (d.type !== 'frvp' || d.frvpLvlUp) continue;
+    d.frvpLvlUp = 1;
+    d.frvpShowVah = true;
+    d.frvpShowVal = true;
+    d.frvpExtendRight = true;
+    upgraded = true;
+  }
+  if (upgraded) persist();
 }
 
 /* The words a line carries: centred on the line's own middle, above it by default, on it with

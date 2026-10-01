@@ -500,7 +500,8 @@ function openFrvpDialog(id, onChange) {
     if (auto) sizeField.disabled = true;
     page.appendChild(row('Row Size', sizeField));
     if (auto) {
-      const note = el('div', 'dd-note dd-sub', 'One row per tick of the chart’s grid.');
+      const note = el('div', 'dd-note dd-sub',
+        'One row per tick of the chart’s grid. For TradingView’s “Row Size” (500 ticks and up), switch Rows Layout to Ticks Per Row.');
       page.appendChild(note);
     }
     page.appendChild(row('Volume', pick('volume', VOLUME_MODES)));
