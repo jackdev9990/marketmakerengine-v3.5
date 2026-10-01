@@ -270,13 +270,7 @@
   height: calc(var(--h-tabs) - 4px);
 }
 :root[data-appearance='tv'] .tab:hover { color: var(--ink); }
-/* NO WELL INSIDE A WELL - see the note on .tab-tf in style.css. The period qualifies the tab's
-   name; it is not a second object sitting on the first one. */
-:root[data-appearance='tv'] .tab-tf {
-  background: transparent;
-  color: var(--ink-faint);
-}
-:root[data-appearance='tv'] .tab.on .tab-tf { color: var(--ink); }
+/* The period chip is gone with the two-tone tab (21z.42) - one plain label in every theme. */
 
 /* The viewport controls at the strip's end: flat, latched-quiet, seated flush to the corner
    behind a hairline - the reference's own arrangement, in this grammar. */

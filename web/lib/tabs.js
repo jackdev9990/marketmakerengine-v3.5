@@ -134,21 +134,15 @@ export function renderTabs(el, state, handlers) {
       if (handlers.onMenu) handlers.onMenu(i, ev);
     });
 
-    /* The PERIOD leads, in its own chip, the way the reference terminal leads its tab with one.
-       It is the thing that differs between two tabs on the same instrument, which is the common
-       case - and reading "15m" out of the middle of "15m BTCUSD Bybit" takes a beat that a chip
-       does not. A renamed tab keeps its own name and drops the chip: someone who typed a name
-       meant that name to be the whole label. */
-    if (!t.name) {
-      const tf = document.createElement('span');
-      tf.className = 'tab-tf';
-      tf.textContent = period;
-      b.appendChild(tf);
-    }
-
+    /* ONE LABEL, ONE COLOUR (21z.42, owner: iOS-clean - "as little elements as possible"). The
+       period used to lead in its own dim chip beside the name's ink, so an unnamed tab was two
+       elements in two colours and a renamed tab was a third thing again, with a hover to match.
+       Now every tab is one plain span: an unnamed tab reads "15m BTCUSD Bybit", a renamed tab
+       reads exactly the name and nothing else, and the only other thing on the tab is the close
+       cross on hover. Same ink, same hover, same grab target at every tab. */
     const label = document.createElement('span');
     label.className = 'tab-label';
-    label.textContent = t.name || tabLabel({ ...t, timeframe: period }).replace(period + ' ', '');
+    label.textContent = t.name || tabLabel({ ...t, timeframe: period });
     b.appendChild(label);
 
     /* The x shows on a lone tab too - closing it hands the tab back to the view-choice page. */

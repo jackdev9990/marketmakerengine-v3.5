@@ -960,6 +960,12 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 .tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  /* A TAB KEEPS A GRABBABLE WIDTH (21z.42, owner: rename a tab to "15" and the tab went tiny -
+     "a bit acting weird ... easy to grab and hold and move around"). The strip is a row of
+     uniform targets, not a row of fitted text: short names get the same minimum body as long
+     ones, centred, and the label grows past it only when it has to. */
+  min-width: 72px;
   gap: 7px;
   flex: 0 0 auto;
   font: inherit;
@@ -994,27 +1000,8 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
    controls.css. A tab is a latch, and it latches the same way every other latch in the product
    does: the quiet ground, full-strength ink, no frame. */
 
-/* The period leads, as a chip, the way the reference terminal leads its own tab with one. It is
-   the thing that differs between two tabs on the same instrument, which is the common case. */
-.tab-tf {
-  flex: 0 0 auto;
-  padding: 0 4px;
-  /* NO WELL. This was a filled, rounded chip sitting inside a filled, rounded tab - a pill inside
-     a pill, which is two statements of "this is an object" about one object, and the single
-     loudest thing in the strip. The period is a QUALIFIER on the tab's name; it reads as one in
-     weight and ink, the way the venue does inside the instrument cell. */
-  border-radius: 2px;
-  background: transparent;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  /* Semibold and micro-tracked, which is the chip treatment rather than the value one: at 10px
-     on a wash a period has to survive being read from across a desk, and medium does not. The
-     shipping appearance already set it this way and the base did not, so the same chip wore two
-     weights depending on the theme. */
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-micro);
-}
-.tab.on .tab-tf { color: var(--ink); }
+/* The period used to lead as its own dim chip (the two-tone tab); 21z.42 collapsed the tab to
+   one plain label in the tab's own ink - the chip and its rules are gone with it. */
 
 .tab-label { overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
 /* The drag image: a chip, positioned off-screen for the one frame the browser snapshots it. */
