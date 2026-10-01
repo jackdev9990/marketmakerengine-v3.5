@@ -1245,50 +1245,32 @@ const fpbsLow = () => lowColor({});
  * one carries the full colour. Same function, same quantised bands, same behaviour on a light
  * theme - the strip stops being its own little colour system.
  */
-/* THE QUIET END IS A LIGHT TINT OF THE ROW'S OWN COLOUR.
+/* THE QUIET END IS WHITE - THE OWNER'S RULING, IN THOSE WORDS.
  *
- * "The colours are too dark. They should be more to the white side - light red if it's less,
- * deeper red if it's more, but not the dark side red if it's less." Same for green.
- *
- * That is the reference's own recipe and it is NOT the near-white constant this file rejected
- * earlier: #f2f3f5 is a grey, so a quiet cell said nothing about which side it was on and a pane
- * of them was one white band. A TINT carries the hue all the way down - a quiet sell cell is pale
- * red, a quiet buy cell pale green, a quiet volume cell pale blue - so the row reads as one
- * instrument at every weight and magnitude is the only thing lightness encodes.
- *
- * The ramp still runs through rampColor(), so the bands, the stop and the chroma lag are the
- * product's, and the cells' ink still comes from inkFor() against the fill actually painted:
- * dark digits on the pale end, white on the deep one. */
-const fpbsTint = (high) => (typeof high === 'string' && high[0] === '#'
-  ? washed(high, 0.74)
-  : lowColor({}));
-/* THE RAMP IS ONE COLOUR AT TWO DEPTHS, AND THE INK IS ALWAYS WHITE.
- *
- * The tint version of this - pale red through to full red - obeyed "more to the white side" and
- * broke the next rule with it: a cell pale enough to be pastel can only carry DARK digits, and
- * "make the text white" is not a request the pale end can answer. Contrast decides it: white on
- * the base red is 3.5:1, on the base green 3.0, on the volume blue 6.3 - all of them readable -
- * and every step deeper only improves. White on a pastel is 1.9, which is not text.
- *
- * So the light end of a row is the colour ITSELF and the deep end is that colour taken down
- * nearly half. Less is light red, more is deep red, nothing is dark at the quiet end, and one ink
- * serves every cell in the strip - which is also what stops a row reading as two different rows
- * where the fills happen to cross a contrast threshold. */
+ * "White meaning lowest - a white green mix if it's like 10k, middle-ish green when it's like
+ * 100k, darker green when it's like 1.2 million." That is the reference's documented intensity
+ * model ("the lower the volume, the more the cluster colour tends towards a white") asked for on
+ * the table the way it already ships on the cluster grid. The ramp starts at WHITE - so 10k is a
+ * white-green mix, 100k is mid green, 1.2M lands on the row's colour taken down 40% ("darker
+ * green") - and the chroma lag inside rampColor keeps the hue readable on every rung above the
+ * quiet end. The two earlier shapes this ramp wore are both answered by this: the near-white
+ * constant (a grey says nothing about which side a cell is on) and the tinted quiet end (built
+ * when the figures were forced white) - a ramp that starts white cannot carry one ink all the
+ * way up, so the ink goes back to being CHOSEN per cell through inkFor(): white digits on the
+ * deep end, dark on the pale middle, the interface ink if the filter takes a ground away. */
 const deepen = (hex, amt) => {
   if (typeof hex !== 'string' || hex[0] !== '#' || hex.length !== 7) return hex;
   const n = parseInt(hex.slice(1), 16);
   const d = (c) => Math.round(c * (1 - amt));
   return `rgb(${d((n >> 16) & 255)}, ${d((n >> 8) & 255)}, ${d(n & 255)})`;
 };
-/* Every figure on a heat cell, at every depth. */
-const CELL_INK = '#ffffff';
 const fpbsHeat = (t, high, steps, stopPct) => rampColor(
   Math.max(0, Math.min(1, t)),
   steps,
   stopPct,
   {
     colorHighPos: deepen(high, 0.6), colorHighNeg: deepen(high, 0.6),
-    autoLowColor: false, colorLow: high,
+    autoLowColor: false, colorLow: '#ffffff',
   },
   1,
 );
@@ -1754,11 +1736,13 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       } else {
         const high = signed ? (v >= 0 ? upCol : downCol) : upCol;
         cellFill = fpbsHeat(inverse ? 1 - q : q, high, steps, (row.stopPct ?? cfg.colorGradeStopPct ?? 90));
-        textInk = CELL_INK;
       }
       /* The cluster filter, the reference's: a reading under the threshold can lose its ground,
          wear a border, or change its ink - each a separate switch on the row. */
       if (!pass && row.filterBg) cellFill = null;
+      /* The ink is chosen against the fill actually painted: white on the deep end, dark on the
+         pale middle, quiet interface ink if the filter took the ground away. */
+      if (cellFill) textInk = inkFor(cellFill);
       /* The cell's own rectangle, taken off the shared lattice: its right edge is the snapped
          start of the NEXT bar, so two neighbours can never overlap by a pixel or leave a seam,
          and the inset that lets the grid rule through is one device pixel rather than one CSS
