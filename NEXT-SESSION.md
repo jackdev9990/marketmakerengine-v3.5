@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.38: the select-instrument menu de-AI'd - LIVE 90b973b; 21z.36/37 volume profile + UX batch before)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.39: the tab strip swaps live while you drag - LIVE 4e2c642; 21z.38 picker de-AI'd before that)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -16,6 +16,54 @@ stops at last candle on the fram window on btcusd? i asked multiple times to fix
 2028?", then "cpl isnt adjusting same as cpr also cpr candels should be so tall because i cant
 tell how big they are, make them shorter so theyre not maxed... i want to see them like a
 mountain yk so i can kinda gauge what they are".
+
+# 21z.39 - the tab strip swaps LIVE while a tab is dragged over it (owner: "it should be like an effect ... other apps ... switch places while I'm holding left click")
+- HOW IT WORKS: during a native tab drag the frames are pointer-inert and the SHELL owns every
+  dragover. The shell's own-strip branch (cell.dataset.id === dragFrom) now posts
+  {t:'tab-hover', x} to the source frame and NO LONGER draws the translucent band - the parting
+  tabs ARE the feedback (another panel's strip keeps the band; whole-panel drags keep the old
+  top split). The panel answers: stripSlotAt(x) -> carryTo(slot) -> FLIP: record each tab's
+  STATIC left (gBCR minus the transform being applied, so mid-glide reads are honest), splice
+  through the existing onReorder (save+repaint), transform every moved tab back to where it
+  was, then release - .tabs.reord arms the transform transition (160ms var(--ease)). The
+  carried tab wears .tab.carry (opacity .45, cross hidden) = the slot the ghost is filling.
+- TWO FRAMES, NOT ONE: the repaint rebuilds every button, and a transform released one frame
+  later has no committed before-change style - Chromium SNAPS it. double-rAF before clearing.
+- SLOT ARITHMETIC: slots count the strip AS DRAWN, carried tab included. No-ops are
+  slot-shaped (slot===from || slot===from+1: own first half, or the next tab's first half);
+  conversion to = slot>from ? slot-1 : slot. Bug #1 (caught by probe): the adjacency guard was
+  on the converted `to`, which refused REAL moves (from 0, slot 2 -> to 1 = News to middle).
+- STALE INDEX FIX: the carried tab is carried as an OBJECT (app.js carryTab, tabs.js carryRef -
+  indexes shift under a live reorder, the object does not). releaseDraggedTab and the tab-taken
+  path resolve TABS.tabs.indexOf(carryTab) first, so a drag reordered live then taken out can
+  never splice a neighbour (probe: armed index and payload both say 0, tab actually at 2 - the
+  right one leaves). Bug #2 (probe hook caught it): the tab-hover handler passed the RAW x as
+  the slot; slot 200 -> flipReorder(0,199) -> length guard ate it silently.
+- OWN-STRIP DROP: tab-return is now vestigial - the hover always did the work, and own-strip
+  drops leave no dropHint so the shell's drop handler early-returns (dragend reads 'copy' from
+  the real dataTransfer and keeps the tab). Kept as a fallback, sharing flipReorder.
+  tabDragOut: setData now runs BEFORE setDragImage, and setDragImage is try/caught (a
+  synthetic dragstart throws; the payload is what everything reads).
+- Stamps 20261001e: chart.html __REL + app.js?v, chart.html+index.html style.css?v,
+  index.html shell.js?v. lib/tabs.js carries no stamp (house rule). Commit 4e2c642, GitHub
+  main = 4e2c642. Deploy BROWSER-ONLY: tar web -> scp -> untar /opt/liquiditycharts. GOTCHA
+  REPEAT: the batched ssh untar silently didn't run once (empty output) - re-ran explicitly
+  and saw UNTAR_OK; verify disk md5 AND public bytes for EVERY shipped file.
+- VERIFIED: 6/6 md5 box == HEAD (chart.html, index.html, style.css, app.js, shell.js,
+  lib/tabs.js); public chart.html carries 20261001e, public shell.js?v=20261001e, public
+  tabs/style/app md5 == local, 200s. Prod probe ALL PASS: live swap + glide (rAF trace shows
+  real matrices at 10ms), return, drop, abandon-cleanup, identity release; 0 page errors.
+  Full web/ drift scan: every file matched (one phantom panel.css diff disproven - 95a987c8
+  both sides; git-bash md5sum writes the `*` marker, normalize before diffing - AGAIN).
+- Probe tools/_shot40-tabswap.mjs (kept): full synthetic lifecycle against the REAL shell.
+  GOTCHA: a synthetic DataTransfer's dropEffect never sticks (reads 'none') - test the move
+  release through the shell's real tab-taken message, not dragend. Old _shot21z32 probe: its
+  before/after length invariant breaks when its fresh profile starts at 1 tab (it clicks +,
+  then compares 1 vs 2) - the observed reorder [New Tab, BTCUSD Bybit] was correct; NOT a
+  regression.
+- NEXT: unchanged - owner specifics (CPL look / measure tool / alert dialog), Telegram
+  MTProto + X cookies go/no-go, confirm he feels the swap live.
+
 
 # 21z.38 - the instrument picker, de-AI'd (owner: "make it cleaner ... it's something in there")
 - SCREENSHOT-FIRST (tools/_shot39-picker.mjs: opens the picker on prod, shoots rest/search/hover,
