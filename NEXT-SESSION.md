@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.48: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474; 21z.46 before that: the volume profile speaks his TradingView - amber/brick rows, blue VAH/VAL + red POC with width settings, Ticks-Per-Row counts this chart's own grid and the note teaches the translation, hover readout + full-height drag wash dead)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.49: the soft palette - candles/volume/indicators/CPR one step lighter and a third blander by default (#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -36,6 +36,52 @@ and then, after 21z.46 shipped: "Auto markers are still the same, they're glitch
 (2026-10-01, voice) "when I left click hold down on the chart and then move for example left or
 right or up and down the CVD yellow line is disappearing... it's going dark like black when I
 move left to right on the chart... I think OI and others may also do that."
+
+# 21z.49 - the soft palette, FPBS short numbers, the bottom note is gone (ae7da56, LIVE, prod-verified)
+- FOUR asks, one commit. (1) FPBS full -> short numbers; (2) delete the "Clusters hidden -
+  bars/rows are ...px, zoom in" canvas note; (3) volume "too blue" -> lighter blue; (4) candles
+  lighter red/green and "all, all colors" blander - indicators, CPR, everything.
+- THE SOFT PAIR (one hue pair, +lightness, −saturation): green #22c55e -> **#4fc08d**, red
+  #ef4444 -> **#e2857f**; signed-text steps #4ade80/#f87171 -> **#8fdcb4/#f0b3ae**; OI
+  #5b8ff9 -> **#8aa9ef**, oiUp #3f7fd4 -> **#7ba3e0** (oiDown joins the pair red); VWAP
+  #7c9cf5 -> **#9db1f0**; CVD #e3b341 -> **#e8c76f**; csVolume -> #d4b45f. **POC #fff978 KEPT** -
+  the one colour he has named with affection twice. Muted settings-side variants moved in step
+  (vwap #93a4ba, cvd #d9b56a, oi #7f95a8). Volume blues: FPBS Volume row bgUp **#3452d8 ->
+  #7d9bf0** (fpbsRowDefaults + the FPBS_VOL_HIGH fallback in panes.js) AND the volume-cluster
+  pair #3f74ee -> #7d9bf0 (cluster.volumeColor + filterColorVolume). Oscillator lines one step
+  lighter: stoch #7fb9e8/#e6a468, rsi #93b1f2, macd #7fb9e8/#e6a468/#4fba96/#dd7a74. Cluster
+  ramp highs -> the pair (appearance.js CHART_SETTINGS TradingView AND TradingView Light,
+  settings-exo defaults).
+- IT LIVED IN SIX FILES (the 21u/21v lesson, again): draw.js PALETTE (canvas fallback),
+  settings.js (colors group + oscillators + fpbsRowDefaults), settings-exo.js (cluster
+  defaults), appearance.js (PALETTES + CHART_SETTINGS; **TradingView Light wears the soft pair
+  too** so the flip between the two TV themes changes nothing but the lights), app.js
+  (migration). CPR inherits for free - drawCpr paints PALETTE.candleUp/Down.
+- SELF-HEAL (orderflow.migrated.softPair21z49): the MOVE map covers colors.* fields AND
+  path-keyed fields (cluster.colorHighPos/Neg, cluster.volumeColor, cluster.filterColorVolume,
+  rsi.lineColor, stoch.kColor/dColor, macd.*) AND the fpbs rowSpec LIST (per-row bgUp #3452d8 ->
+  #7d9bf0, bgDown #f08080 -> #eb9a94). The untouched-rule finishes: **Familiar and Own identity
+  tables deliberately still state the 21u #22c55e/#ef4444** so his stored TradingView defaults
+  match "another theme's value" and rewrite at boot - the anchors are documented in
+  appearance.js comments; do not "clean them up".
+- FPBS SHORT NUMBERS: the "full numbers or none" ruling is REVERSED at the owner's word.
+  row.shortNumbers rules again in drawFpbs's fmtTiers: short(v) by default, full(v,0) if the
+  row's own dialog toggle (which never stopped existing) asks. ONE form per row still - the
+  abbreviation ladder from 21e stays dead. POC stays a price (full), Time stays a clock.
+  Widest-string fit gate unchanged; short strings only make more rows print.
+- NO "CLUSTERS HIDDEN" NOTE: the branch in app.js (~5338) is deleted; the merged-ticks note
+  stays ("N ticks per cluster row" describes what IS on screen). clusCellH/bw/clusterOn all
+  still used elsewhere - eslint clean.
+- VERIFY: gates green - themeboot, cfgkeys, panescope, colors, **clusters 18/0 (worst contrast
+  3.81:1 still clears 3:1 with the new pair)**, legend, dashes, divergence, markers, mrktags,
+  copy, eslint (undef), boot. Deployed ae7da56 (deploy/deploy.sh - it lives under deploy/,
+  run from repo root via Git-Bash). tools/_shot49-colors.mjs on PROD: REL 20261001n; new-pair
+  pixels 34.8k green / 32.2k red and **0 pixels of the old pair**; __fpbsDbg strings
+  "1.98M / -2.10M / -2.46M" (SHORT-NUMBERS PASS); no clusters-hidden note through two
+  zoom-out regimes; 0 pageerrors; shots _mrk/r21z49-{fpbs,colors}.png - pastel ladder, light
+  volume bars, short FPBS numbers, no bottom text.
+- Stamps: app.js?v + __REL = 20261001n ONLY; libs unstamped (ETag), per convention.
+
 
 # 21z.48 - the CVD line that vanished while the hand moved, two causes, both dead
 - THE HUNT (tools/_shot48-cvd.mjs kept): five probe variants (rest vs held-drag shots, pixel-band
