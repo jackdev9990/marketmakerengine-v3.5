@@ -539,13 +539,14 @@ export function rowStepFor(g, d, lo, hi) {
      no reason in the market.
      Automatic asks for ONE of them and lets the two governors below decide whether it can have
      it. Nothing here reads the range's length in bars any more - see ROW_LAYOUTS. */
-  /* TICKS PER ROW COUNTS THE EXCHANGE'S OWN TICKS, not the chart's display tick - owner,
-     2026-10-01: his "500" drew three slab rows, because the display tick he runs is ten times
-     the venue's raw grid, so 500 display ticks was five thousand real ones. TradingView counts
-     raw ticks; now this field does too, and his TV "Row Size" number lands on the same picture
-     here. Automatic keeps the display tick - that layout IS the chart's own grid, which is
-     Exocharts' rule. Where no raw tick is on record the two are the same number and the field
-     means what it always meant. */
+  /* TICKS PER ROW COUNTS THIS CHART'S OWN FINEST GRID, not the display tick and not the venue's
+     raw one - owner, 2026-10-01: his TradingView "500 ticks" is 500 x 0.10 = a $50 row on Bybit
+     BTCUSD, while THIS stack records $1 steps, so typing his 500 here drew a $500 row and he
+     called it what it was. The same picture is 50 on this grid; the dialog note under this field
+     says so where the number is typed. g.finestTick is the server's answer for the data's own
+     finest grid - today it equals the display tick, and the day the recorder stores finer cells
+     this layout follows it without a code change. Where no grid is on record the field means
+     what it always meant. */
   const raw = Number(d.frvpTick) > 0 ? Number(d.frvpTick)
     : Number(g.finestTick) > 0 ? g.finestTick : tick;
   const q = layout === 'Ticks Per Row' ? raw : tick;

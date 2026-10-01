@@ -20,24 +20,22 @@ page.on('pageerror', (e) => errs.push(String(e).slice(0, 140)));
 mkdirSync(new URL('../_mrk/', import.meta.url), { recursive: true });
 const P = new URL('../_mrk/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
 
-async function boot(seed) {
+async function boot(extra) {
   await page.goto(`${BASE}/chart.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
-  await page.evaluate(seed);
+  await page.evaluate((x) => {
+    const now = Date.now(), M = 60_000;
+    const d = { id: 'probe46', type: 'frvp', points: [
+      { t: now - 42 * M, price: 0 }, { t: now - 12 * M, price: 0 }], ...x };
+    localStorage.setItem('orderflow.drawings.bybit:BTCUSD', JSON.stringify([d]));
+  }, extra);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
   await page.waitForTimeout(6000); // the label's feeds (OI / rekt) load when a labelled profile exists
 }
 
-const seedWith = (extra) => () => {
-  const now = Date.now(), M = 60_000;
-  const d = { id: 'probe46', type: 'frvp', points: [
-    { t: now - 42 * M, price: 0 }, { t: now - 12 * M, price: 0 }], ...extra };
-  localStorage.setItem('orderflow.drawings.bybit:BTCUSD', JSON.stringify([d]));
-};
-
 /* ---- pass A: the default picture ---- */
-await boot(seedWith({}));
+await boot({});
 const diagA = await page.evaluate(() => JSON.parse(JSON.stringify(window.__frvpDiag || null)));
 await page.screenshot({ path: join(P, 'r21z46-default.png') });
 console.log('A step/rows/tick:', diagA && `${diagA.step}/${diagA.rows}/${diagA.tick}`,
@@ -63,13 +61,21 @@ for (let i = 1; i <= 6; i++) {
 await page.screenshot({ path: join(P, 'r21z46-drag.png') });
 await page.mouse.up();
 
-/* ---- pass B: Ticks Per Row = 500 ---- */
-await boot(seedWith({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 500 }));
+/* ---- pass B: Ticks Per Row = 500 - the number he typed, and what it means on this grid ---- */
+await boot({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 500 });
 const diagB = await page.evaluate(() => window.__frvpDiag
   ? { step: window.__frvpDiag.step, rows: window.__frvpDiag.rows, tick: window.__frvpDiag.tick }
   : null);
 await page.screenshot({ path: join(P, 'r21z46-tpr500.png') });
 console.log('B tpr500 step/rows/tick:', diagB && `${diagB.step}/${diagB.rows}/${diagB.tick}`);
+
+/* ---- pass C: Ticks Per Row = 50 - the translation of his TV 500 onto this grid ---- */
+await boot({ frvpRowsLayout: 'Ticks Per Row', frvpRowSize: 50 });
+const diagC = await page.evaluate(() => window.__frvpDiag
+  ? { step: window.__frvpDiag.step, rows: window.__frvpDiag.rows }
+  : null);
+await page.screenshot({ path: join(P, 'r21z46-tpr50.png') });
+console.log('C tpr50 step/rows:', diagC && `${diagC.step}/${diagC.rows}`);
 
 console.log('pageerrors:', errs.length ? errs.join(' | ') : 'none');
 await browser.close();

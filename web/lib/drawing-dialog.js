@@ -35,6 +35,14 @@ export function setPriceDecimals(n) {
   priceDecimals = Number.isFinite(n) ? Math.max(1, Math.min(8, n)) : 2;
 }
 
+/* The chart's own finest price grid, pushed in from app.js beside the decimals. The FRVP Row
+   Size note names it, so a TradingView "Row Size" - counted on the venue's raw ticks - can be
+   translated to the number that means the same picture here. */
+let chartTick = 0;
+export function setChartTick(t) {
+  chartTick = Number(t) > 0 ? Number(t) : 0;
+}
+
 const LINE_FAMILY = new Set(['hline', 'hray', 'trend', 'arrow', 'ray', 'extline']);
 
 /* The full vocabulary, shared with the VWAP settings - the stored value IS the name, and the list
@@ -510,10 +518,17 @@ function openFrvpDialog(id, onChange) {
       page.appendChild(note);
     }
     if (get('rowsLayout') === 'Ticks Per Row') {
-      /* The number counts the exchange's own ticks now, not the display tick - the owner's "500"
-         drew slabs until this was true, so say it where the number is typed. */
+      /* The number counts THIS chart's own grid steps. The owner's TradingView "500" is 500
+         venue ticks - 0.10 on Bybit BTCUSD, a $50 row - while this stack records $1 steps, so
+         the same picture is 50 HERE and his 500 drew two slabs. Say it where the number is
+         typed, with the live grid; setChartTick pushes it in from app.js beside the decimals. */
+      const grid = chartTick > 0 ? chartTick : 0;
       page.appendChild(el('div', 'dd-note dd-sub',
-        "Ticks are the exchange's own raw grid - the same ticks TradingView counts - not the chart's display tick."));
+        grid === 1
+          ? 'One row per N steps of this chart\'s $1 price grid. TradingView counts the venue\'s raw ticks, which are usually finer - its "500 ticks" on a 0.10-tick chart is a $50 row, so 50 here.'
+          : grid > 0
+            ? 'One row per N steps of this chart\'s ' + grid + ' price grid. TradingView counts the venue\'s raw ticks, which can be finer - scale its "Row Size" by (TV tick / ' + grid + ').'
+            : 'One row per N steps of this chart\'s price grid.'));
     }
     page.appendChild(row('Volume', pick('volume', VOLUME_MODES)));
     page.appendChild(row('Value Area Volume', num('vaPct', 5, 99)));

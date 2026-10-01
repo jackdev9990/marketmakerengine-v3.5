@@ -13,7 +13,7 @@ import { openShortcuts, handleKey } from './lib/shortcuts.js';
 import { openWindow, closeWindow } from './lib/window.js';
 import { installTips } from './lib/tip.js';
 import { acquireStream } from './lib/live-streams.js';
-import { openDrawingDialog, setPriceDecimals } from './lib/drawing-dialog.js?v=20261001k';
+import { openDrawingDialog, setPriceDecimals, setChartTick } from './lib/drawing-dialog.js?v=20261001k';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
 import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260925a';
@@ -2562,6 +2562,7 @@ async function loadBars(extraDaysBack = 0) {
   // the ladder is built from the finest grid AVAILABLE, not the one that answered
   if (r.source && r.source.tick > 0) S.finestTick = r.source.finest || r.source.tick;
   if (S.finestTick > 0) setPriceDecimals(Math.max(0, -Math.floor(Math.log10(S.finestTick))));
+  setChartTick(S.finestTick > 0 ? S.finestTick : cfg('chart.tickSize'));
   /* A FRESH TAB ASKED FOR A MULTIPLE, and this is the first moment it can be turned into one.
      AFTER finestTick is read, not beside exchangeTick: the multiple is counted in stored grid
      rows, and reading gridMult() before this response has named the grid counts in the venue's
@@ -4798,10 +4799,9 @@ function draw() {
    * the reference does it, so it needs the tick and the precision to print prices at - deriving
    * either from pixels is what turns a profile into a sawtooth that redraws itself at every zoom. */
   toolGeom.tickSize = cfg('chart.tickSize');
-  /* ...and the exchange's RAW tick, which on an overridden grid is finer than the display one.
-     The profile's Ticks-Per-Row layout counts THESE - TradingView's "Row Size 500 ticks" is 500
-     of these - while Automatic buckets on the display tick, Exocharts' rule. frvp.js
-     rowStepFor picks between them by layout. */
+  /* ...and the data's own finest grid, straight from the load response. The profile's
+     Ticks-Per-Row layout counts these, and the dialog's Row Size note names the grid so a
+     TradingView "Row Size" can be translated - see frvp.js rowStepFor. */
   toolGeom.finestTick = S.finestTick;
   toolGeom.priceDecimals = S.finestTick > 0
     ? Math.max(0, Math.min(8, -Math.floor(Math.log10(S.finestTick)))) : 1;
