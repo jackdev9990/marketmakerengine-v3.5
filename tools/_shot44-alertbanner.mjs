@@ -48,6 +48,12 @@ const boot = async () => {
     else await page.waitForTimeout(1500);
   }
   if (!panel) { console.log('NO PANEL FRAME'); process.exit(1); }
+  const bars = await panel.waitForFunction(() => (globalThis.__vp ? globalThis.__vp().total : 0) > 60, null, { timeout: 60000 })
+    .then(() => true).catch(() => false);
+  if (!bars) { console.log('NO BARS (need the real API for a price window)'); await browser.close(); process.exit(1); }
+  await page.waitForTimeout(1200);
+  return { browser, page, panel, errs };
+};
 
 /* ---- part 1: the fired banner is a quiet house chip ---- */
 let bannerPass = false;
@@ -161,9 +167,3 @@ let seedPass = false;
 }
 console.log('21z.43 alert banner probe done');
 process.exit(bannerPass && seedPass ? 0 : 1);
-  const bars = await panel.waitForFunction(() => (globalThis.__vp ? globalThis.__vp().total : 0) > 60, null, { timeout: 60000 })
-    .then(() => true).catch(() => false);
-  if (!bars) { console.log('NO BARS (need the real API for a price window)'); await browser.close(); process.exit(1); }
-  await page.waitForTimeout(1200);
-  return { browser, page, panel, errs };
-};

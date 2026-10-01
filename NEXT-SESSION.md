@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.42: iOS-clean tab strip - one plain label + grabbable width, LIVE 64edd19; 21z.41 TPO zoom-out fix before that)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.43: alert banner un-AI'd + alert seed moved off the price axis, LIVE 1d88ae6 + probe fix; 21z.42 iOS-clean tab strip before that)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -15,7 +15,54 @@ work properly and not glitched", then THIRD TIME: "chart still wont leme go into
 stops at last candle on the fram window on btcusd? i asked multiple times to fix so i can go to
 2028?", then "cpl isnt adjusting same as cpr also cpr candels should be so tall because i cant
 tell how big they are, make them shorter so theyre not maxed... i want to see them like a
-mountain yk so i can kinda gauge what they are".
+mountain yk so i can kinda gauge what they are", then (2026-10-01) "The alerts notification is
+absolutely bad. I don't like it. Everything about it feels like AI made it, like 100% AI
+generated content... the label, the plus icon is in the uttermost right side on the price
+thing... I accidentally click it and it plays an alert when I didn't want to place an alert.
+The label should be to like the left side of the CPR that I have enabled by default."
+
+# 21z.43 - the alert banner loses the AI look; the alert seed moves off the price axis (owner: "100% AI generated content"; the + sat on the uttermost right of the axis where a hand heading for the scale kept arming alerts)
+- BANNER (alerts.js toast() + style.css .alert-toast): rebuilt in the house surface grammar -
+  flat --panel ground, 1px --line hairline, --r-surface radius (6px on tv), --t-sm/--lh-ui/--ui
+  type, the toolbar's OWN bell (lucide('bell', 14) - icons.js export, matches the manager's
+  empty-state bell) in --ink-dim, market name BOLD (600) like an OS banner names its app. DEAD:
+  the glowing #ffd60a dot (box-shadow 0 0 10px!), hard #1c1c1e, 999px pill, 11/18px padding,
+  34px shadow, 500 13px. A .alert-toast-host flex column (fixed top-centre, gap 8, pointer-events
+  none; chips auto) replaces the `marginTop = below * 52` stack hack. Entry/exit 160/120ms on
+  --ease; notify() passes sym for the <b>; behaviour kept (top centre, 6s, tap dismiss,
+  role=status, browser shelf + title flash untouched).
+- SEED (app.js): with a right-side column up (S.colEdges.cpr - CPR is his default), the + is its
+  own 20px chip AGAINST THE CPR WALL'S LEFT EDGE: alertSeed() (next to axisTagPath, which it
+  reuses - square side welded to the column, rounded side chart-side, readout-tag colours), hit
+  box 24px (cursorPlusHit; probe hook globalThis.__plusHit added in draw). The axis readout tag
+  drops its + entirely (axisTag's plus arg now false when a column is up); NO column -> tag keeps
+  the + exactly as before (fallback untouched). Pointerdown handler unchanged - it only reads the
+  hit box, so the move was draw-side only.
+- LATENT BUG FIXED EN ROUTE: app.js imported alerts.js?v=20261001c while alert-list.js imported
+  ?v=20260907m - TWO module records = TWO stores (the split-store failure MEMORY warns about).
+  Both now ?v=20261001h. If dialog-created alerts ever "don't show on chart" or + alerts miss
+  the list, THAT was why.
+- STAMPS: app.js 20261001g->20261001h (chart.html; __REL stays 20261001g - it is a separate
+  token and 21z.42 didn't bump it either); style.css + theme-tv.css 20261001h->20261001i in both
+  htmls. Commit 1d88ae6 (probe shipped scrambled in it - see PROBE GOTCHA - fixed in the next
+  commit).
+- PROBE GOTCHA (new): editor insert_line at a guessed line number SLICES THE FILE mid-structure
+  - part 2 landed inside boot(), leaving its tail after process.exit; node --check still PASSED
+  (the scramble happened to stay balanced) and the module evaluated silently to exit 0 with no
+  output. Anchor inserts on exact TEXT (unique tail lines of the block you're appending after),
+  never on line numbers; verify with Get-Content head/tail, not --check alone.
+- VERIFIED (tools/_shot44-alertbanner.mjs, kept, vs PROD, exit 0): banner - dot gone, bell svg
+  present, bold BTCUSD, exact text, radius 6px (not 999px), ground == --panel token rgb(29,29,29)
+  (not hard rgb(28,28,30)), border == --line rgb(42,42,42), no 34px shadow; seed - hit
+  {x:1262,w:24} against cpr 1284 (welded, ~162px off the axis on a 1448 canvas), pointerdown on
+  the chip places exactly one alert (LS 1->2); 0 page errors both parts. Screenshots
+  _mrk/r21z43-banner.png (chip under the tab strip), r21z43-seed.png (+ at the wall, clean
+  84,652 readout on the axis). Byte-verify: app/alerts/alert-list/style md5 == local; the two
+  htmls match on disk - served md5 differs ONLY by the server's build-hash injection
+  (?v=1d88ae6) onto unstamped assets - diff served vs /opt file on the BOX to see it.
+- NEXT: unchanged - owner specifics (CPL look / measure tool / alert dialog), Telegram go/no-go,
+  confirm the new banner + seed spot feel right. If the + chip reads too subtle against the
+  wall, one-line tweaks live in alertSeed() (hairline border / brighter glyph).
 
 # 21z.42 - the tab strip is iOS-clean (owner: "make it plain clean, like as little elements as possible ... like that iOS, Apple"; the two-tone tab read as three designs and a renamed "15" tab went "a bit acting weird" tiny)
 - ONE LABEL, ONE COLOUR: the period chip (.tab-tf, dim ink beside the name's ink) is GONE from
