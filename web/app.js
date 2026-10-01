@@ -56,7 +56,7 @@ import { openPeriodSheet } from './lib/period-sheet.js';
 import { openWheelPicker, closeWheelPicker, isWheelOpen, wheelForward } from './lib/wheel-picker.js?v=20260918a';
 import { renderMobileTabs, renderDock, openViewSheet, openListSheet } from './lib/mobile-chrome.js?v=20260907n';
 import { PHONE, COARSE } from './lib/device.js';
-import * as Alerts from './lib/alerts.js?v=20261001c';
+import * as Alerts from './lib/alerts.js?v=20261001h';
 import { openAlertList } from './lib/alert-list.js?v=20260925a';
 import { openPeriodPicker } from './lib/period-picker.js';
 import { openWorkspaces, activeName as workspaceName } from './lib/workspaces.js';
@@ -4296,6 +4296,7 @@ function draw() {
   globalThis.__hit = (x, y) => paneHitAt(x, y);
   /* The + hit box belongs to this frame's crosshair tag; the tag sets it if it draws. */
   cursorPlusHit = null;
+  globalThis.__plusHit = () => cursorPlusHit; // probe read: where the alert seed listens
 
   /* Replay withholds the future rather than dimming it: a dimmed bar still shows where price
    * went, which defeats the exercise. Applied once, HERE, upstream of the viewport - so the price
@@ -6786,7 +6787,14 @@ function draw() {
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
         if (cfg('grid.showMouseCoordinate')) {
-          axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink, null, null, false, true);
+          /* THE ALERT SEED LIVES WITH THE DATA, NOT ON THE SCALE (21z.43): with a right-side column
+             (CPR) parked on the wall the + stands against ITS left edge - next to the data, where
+             the eye already is, and away from the uttermost right corner where a hand heading for
+             the axis kept placing alerts nobody asked for. No column up: the readout tag keeps it,
+             as before. */
+          const cprX = S.colEdges && S.colEdges.cpr != null ? S.colEdges.cpr : null;
+          axisTag(ctx, plotW, y, full(price, S.priceDp ?? 1), PALETTE.panel2 || '#1b1b1e', PALETTE.ink, null, null, false, cprX == null);
+          if (cprX != null) alertSeed(ctx, cprX, y);
         }
       }
       if (onBars) {
@@ -7325,6 +7333,37 @@ function axisTagPath(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + r);
   ctx.arcTo(x, y, x + r, y, r);
   ctx.closePath();
+}
+
+/* THE ALERT SEED CHIP (21z.43): the + that drops an alert at the crosshair's price, drawn as its
+ * own small tag against the CPR wall's left edge. Square side welded to the column, rounded side
+ * facing the chart - the axis tag's own shape grammar - and the readout tag's colours, so the two
+ * read as one piece of furniture with the + standing where the data is. Registers cursorPlusHit
+ * with a finger-sized box centred on the chip: a deliberate press places the alert; everything
+ * else, including the whole price axis to its right, stays chart. */
+function alertSeed(ctx, columnX, y) {
+  const grid = MRK.pixelGrid ? MRK.pixelGrid() : { snap: Math.round, hair: 1, dpr: 1 };
+  const h = axisTagH();
+  const w = grid.snap(20);
+  const right = grid.snap(columnX);
+  const top = grid.snap(y - h / 2);
+  const r = MRK.TAG_RADIUS ? grid.snap(MRK.TAG_RADIUS) : 0;
+  ctx.fillStyle = PALETTE.panel2 || '#1b1b1e';
+  axisTagPath(ctx, right - w, top, w, h, r);
+  ctx.fill();
+  const cx = right - w / 2;
+  const cy = top + h / 2;
+  ctx.strokeStyle = PALETTE.ink;
+  ctx.lineWidth = Math.max(1, grid.hair * 1.5);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - 3.5, cy);
+  ctx.lineTo(cx + 3.5, cy);
+  ctx.moveTo(cx, cy - 3.5);
+  ctx.lineTo(cx, cy + 3.5);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+  cursorPlusHit = { x: right - w - 2, y: cy - 12, w: w + 4, h: 24 };
 }
 
 function fallbackImbalance(bar, o) {
@@ -8819,11 +8858,12 @@ cv.addEventListener('pointerdown', (e) => {
     if (tpoControlAt(e.clientX - r0.left, e.clientY - r0.top, e.shiftKey)) return;
   }
 
-  /* THE PLUS ON THE CROSSHAIR'S PRICE TAG. Held readout or pinned cross, the price label on the
-     axis carries a small + on its left edge: a press on it drops an alert at exactly the tagged
-     price - no dialog, no form. The line appears where the + stands and from there it is the
-     ordinary alert: draggable along the axis, editable through its own dialog. Checked before
-     the cross grab, or the tap that meant "alert here" would first drag the cross to the +. */
+  /* THE ALERT SEED ON THE CROSSHAIR. Held readout or pinned cross, a small + stands against the
+     CPR wall's left edge (or on the axis readout tag when no column is up): a press on it drops
+     an alert at exactly the tagged price - no dialog, no form. The line appears where the +
+     stands and from there it is the ordinary alert: draggable along the axis, editable through
+     its own dialog. Checked before the cross grab, or the tap that meant "alert here" would
+     first drag the cross to the +. */
   if (cursorPlusHit) {
     const rc = rectOf();
     const cx = e.clientX - rc.left;

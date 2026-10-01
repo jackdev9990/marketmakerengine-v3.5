@@ -1,0 +1,29 @@
+21z.43 - alert banner un-AI'd; the alert seed moves off the price axis (app ah, style ai)
+
+Owner: the alert notification is "absolutely bad... 100% AI generated content"; and the
++ that places an alert sits on the uttermost right of the price axis, where a hand
+heading for the scale keeps placing alerts nobody asked for. "The label should be to
+the left side of the CPR that I have enabled by default."
+
+BANNER (alerts.js toast() + style.css .alert-toast): rebuilt in the house surface
+grammar - flat --panel ground, 1px --line hairline, --r-surface radius, --t-sm/--ui
+type, the toolbar's own bell (lucide('bell')) in --ink-dim, the market name bold the
+way an OS banner names its app. The glowing #ffd60a dot, the hard #1c1c1e ground, the
+999px pill and the 34px shadow are gone. A .alert-toast-host flex column replaces the
+margin-multiplication stack hack; entry/exit tighten to 160/120ms on --ease. notify()
+passes the symbol for the bold span. Behaviour kept: top centre under the safe area,
+6s life, tap to dismiss, role=status, browser shelf + title flash untouched.
+
+SEED (app.js): with a right-side column parked on the wall (S.colEdges.cpr), the +
+draws as its own 20px chip AGAINST THE CPR COLUMN'S LEFT EDGE - axisTagPath grammar,
+square side welded to the column, readout-tag colours - with a finger-sized 24px hit
+box (cursorPlusHit; probe hook __plusHit). The axis readout tag goes back to a clean
+number. No column up: the tag keeps the + exactly as before.
+
+ALSO FIXED, LATENT: app.js imported alerts.js?v=20261001c while alert-list.js imported
+?v=20260907m - two module records, two stores (the split-store failure MEMORY warns
+about). Both now ?v=20261001h.
+
+STAMPS: app.js 20261001g -> 20261001h; style.css + theme-tv.css 20261001h -> 20261001i
+(both htmls); alerts.js imports unified 20261001h. Probe: tools/_shot44-alertbanner.mjs
+(banner grammar + seed placement + tap places one alert; screenshots r21z43-*.png).

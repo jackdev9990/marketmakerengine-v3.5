@@ -10,7 +10,7 @@
  * themselves: "did it fire while I was gone" is exactly the question the list must answer.
  */
 
-import { drawLucide } from './icons.js';
+import { drawLucide, lucide } from './icons.js';
 import { DASH_PATTERNS } from './draw.js';
 
 const LS_PREFIX = 'orderflow.alerts.';
@@ -125,26 +125,40 @@ function beep() {
 }
 
 /* THE IN-APP BANNER. A browser notification only reaches a locked phone; while the app is OPEN
- * the owner is looking at the chart, and the alert lands as an iOS-style banner at the top - one
- * clean pill, the symbol and the crossing, gone on its own after six seconds, tap to send it
- * away sooner. Top centre rather than a corner label: on a phone a corner is under the thumb. */
-function toast(text) {
+ * the owner is looking at the chart, and the alert lands as a quiet chip at the top: the same
+ * surface grammar as every floating thing in the product - flat panel, hairline, the toolbar's
+ * own bell - with the market named bold the way an OS banner names its app. Gone on its own
+ * after six seconds, tap to send it away sooner. Top centre rather than a corner label: on a
+ * phone a corner is under the thumb. A host element collects them, so a stack is a flex column
+ * with a real gap rather than hand-multiplied margins. */
+function toast(text, sym) {
+  let host = document.querySelector('.alert-toast-host');
+  if (!host) {
+    host = document.createElement('div');
+    host.className = 'alert-toast-host';
+    document.body.appendChild(host);
+  }
   const n = document.createElement('div');
   n.className = 'alert-toast';
   n.setAttribute('role', 'status');
-  const dot = document.createElement('span');
-  dot.className = 'alert-toast-dot';
-  n.appendChild(dot);
+  const ic = document.createElement('span');
+  ic.className = 'alert-toast-ic';
+  ic.appendChild(lucide('bell', 14));
+  n.appendChild(ic);
   const body = document.createElement('span');
   body.className = 'alert-toast-text';
-  body.textContent = text;
+  if (sym && text.startsWith(sym)) {
+    const b = document.createElement('b');
+    b.textContent = sym;
+    body.append(b, document.createTextNode(text.slice(sym.length)));
+  } else {
+    body.textContent = text;
+  }
   n.appendChild(body);
-  /* Stacked alerts read top-down, one pill per row. */
-  const below = document.querySelectorAll('.alert-toast').length;
-  if (below > 0) n.style.marginTop = `${below * 52}px`;
-  const kill = () => { n.classList.add('out'); setTimeout(() => n.remove(), 280); };
+  const kill = () => { n.classList.add('out'); setTimeout(() => n.remove(), 160); };
   n.addEventListener('click', kill, { once: true });
-  document.body.appendChild(n);
+  /* Newest at the BOTTOM of the stack - the end nearest the chart it is about. */
+  host.appendChild(n);
   /* One frame in, so the entry transition always plays rather than snapping to rest. */
   requestAnimationFrame(() => n.classList.add('in'));
   setTimeout(() => { if (n.isConnected) kill(); }, 6000);
@@ -154,7 +168,7 @@ function notify(a, symbol) {
   /* The stored key is venue:symbol; the banner names the market the way the chip does. */
   const sym = String(symbol || '').includes(':') ? symbol.split(':').pop() : symbol;
   const text = `${sym} crossed ${a.dir} ${a.price}`;
-  toast(text);
+  toast(text, sym);
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
       new Notification('Price alert', { body: text, tag: a.id });
