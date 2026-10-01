@@ -819,10 +819,13 @@ export function openDrawingDialog(id, onChange = () => {}) {
       )));
     }
     if (props.type === 'hline' || props.type === 'hray') {
+      /* The price chip ships HIDDEN - owner, 2026-10-01: "it should be only a plain horizontal
+         line." Keys: true = shown, null = hidden, and the old false also reads hidden, so every
+         drawing already on a chart lands on the plain line until Show is picked. */
       page.appendChild(row('Price label', seg([
         { value: true, label: 'Show' },
         { value: false, label: 'Hide' },
-      ], cur.priceLabel, (v) => apply({ priceLabel: v ? null : false }))));
+      ], cur.priceLabel === true, (v) => apply({ priceLabel: v ? true : null }))));
     }
   };
 

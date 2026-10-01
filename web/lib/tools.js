@@ -1900,12 +1900,28 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
       const y = snapPx(pts[0].y, ctx.lineWidth, DPR);
       const x0 = d.type === 'hray' && !d.extendLeft ? pts[0].x : 0;
       applyDash(ctx, d);
+      /* THE ENDS OF A LEVEL ARE EDGES, AND EDGES ARE FLAT. render() caps every drawing round,
+         which is right for diagonals and for joins - but a horizontal level is read against the
+         frame it runs to, and the round cap curls the ink at each end. Owner, 2026-10-01: "the
+         edges seem rounded which is weird". Flat for this stroke, back to the pass's round after,
+         so no other drawing feels it. */
+      ctx.lineCap = 'butt';
       ctx.beginPath();
       ctx.moveTo(x0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (d.priceLabel !== false) pill(ctx, W - 2, y, priceText(d.points[0].price, g), col, null, 'r', null, DPR);
+      ctx.lineCap = 'round';
+      /* THE PRICE CHIP IS OPT-IN. It shipped on the argument that a level without its number is
+         decoration - but the box sat ON the line's right end, a filled rounded square of digits
+         floating just short of the edge, and it read as exactly the furniture the owner kept
+         calling cheap, three complaints in one breath: "there's a price label on the right side
+         of it, like a square and then text numbers which is weird ... it should be only a plain
+         horizontal line ... it doesn't extend all the way to the right side which it should."
+         The chip covered the line's tip, so the line looked like it stopped short. The reading
+         lives in the dialog (Price label -> Show) for anyone who wants it; the default is the
+         line, edge to edge, and nothing else. */
+      if (d.priceLabel === true) pill(ctx, W - 2, y, priceText(d.points[0].price, g), col, null, 'r', null, DPR);
       lineLabel(ctx, d, (x0 + W) / 2, y, col, DPR);
       break;
     }
