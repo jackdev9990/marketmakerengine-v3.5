@@ -2,7 +2,7 @@
  * statistics strip. Each is a self-contained draw over a { y, h } band so panes can be reordered,
  * resized, collapsed or hidden without touching the others. */
 
-import { PALETTE, short, full, PANE_FONT, inkFor, textW, lowColor, rampColor, washed, crispFont } from './draw.js';
+import { PALETTE, short, full, PANE_FONT, inkFor, textW, lowColor, rampColor, washed, crispFont, strokeLonePoint } from './draw.js';
 
 /* THE DEVICE GRID.
  *
@@ -352,7 +352,14 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
     /* THE LINE LANDS ON THE DEVICE GRID. A 2 CSS-px request at a fractional ratio smeared
        across two device rows read as a soft grey ribbon - the exact softness he named in the
        reference comparison. Whole device pixels, floored at one. */
-    ctx.lineWidth = Math.max(1, Math.round((cfg.cvdLineWidth || (PHONE ? 3 : 2)) * pdpr)) / pdpr;
+    /* THE LINE LANDS ON THE DEVICE GRID — but only on a still frame. `crisp` is false while a
+       drag is moving, paneDpr hands back 0, and an unguarded division here made EVERY vertex
+       NaN: canvas dropped the entire stroke and the owner's yellow CVD line vanished for as
+       long as the hand was moving, then snapped back on release (21z.48). paneSnap's rule is
+       the honest one: snap when there is a grid, pass through when there is not. */
+    ctx.lineWidth = pdpr > 0
+      ? Math.max(1, Math.round((cfg.cvdLineWidth || (PHONE ? 3 : 2)) * pdpr)) / pdpr
+      : (cfg.cvdLineWidth || (PHONE ? 3 : 2));
     /* Round joins and caps, on every indicator line in this file.
      *
      * The default is a MITER join, which on a series that reverses sharply - and CVD reverses
@@ -372,18 +379,37 @@ export function drawDBars(ctx, pane, bars, geom, cfg, series) {
        scaled display. Snapping quantises the path to the pixel lattice - the staircase this
        could put on a shallow slope is invisible at three device pixels of thickness, and the
        crispness is exactly what was missing. */
-    const dSnap = (t) => Math.round(t * pdpr) / pdpr + (pdpr > 0 ? 0.5 / pdpr : 0.5);
+    /* Same still-frame rule as lineWidth above: with no device grid (crisp false mid-drag,
+       harness geom without dpr) the vertices pass through UNSNAPPED rather than NaN - the
+       line stays on screen and smooth, and snaps the moment the hand stops (21z.48). */
+    const dSnap = (t) => (pdpr > 0 ? Math.round(t * pdpr) / pdpr : t) + (pdpr > 0 ? 0.5 / pdpr : 0.5);
     ctx.beginPath();
     let pen = false;
+    let lx = 0;
+    let ly = 0;
     for (let i = 0; i < vals.length; i++) {
+      /* A NON-FINITE VERTEX POISONS THE WHOLE PATH. cvdClose is a running sum, so one bar
+         without a delta (a freshly re-aggregated bar mid-drag, a partial live tail) turns it
+         NaN and every later bar with it - and canvas drops the entire stroke, not just the
+         bad vertex: the whole yellow line vanished for a frame, which is the pan flicker the
+         owner reported. Lift the pen across the hole, exactly as the oscillator lines do;
+         the panescope verifier's canvas mock throws on the same NaN the real canvas ate. */
+      if (!Number.isFinite(vals[i])) { pen = false; continue; }
       const gap = i > 0 && step > 0 && bars[i].timeStart - bars[i - 1].timeStart > step * 1.5;
       const x = dSnap(barX(i));
       const yv = dSnap(y(vals[i]));
       if (!pen || gap) ctx.moveTo(x, yv);
       else ctx.lineTo(x, yv);
       pen = true;
+      lx = x;
+      ly = yv;
     }
     ctx.stroke();
+    /* ONE BAR IN THE WINDOW, NO LINE: a single-vertex path is a lone moveTo and strokes
+       nothing - at the owner's coarse ticks a drag that leaves one giant bar in view made
+       this pane read as a black rectangle where the yellow line was (21z.48). The value is
+       real, so a short dash of the line stands at it. */
+    if (vals.length === 1) strokeLonePoint(ctx, lx, ly, Math.max(24, Math.min(barW * 0.6, 90)));
 
     /* Diagnostic: cheap, read-only, and the only way to see from outside the page what the line
        was actually asked to draw - where it lifted the pen, and whether any point was not a
@@ -833,7 +859,8 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
   if ((!cfg.candles && !cfg.histogram) || ((cfg.candles || cfg.histogram) && !roomForCandles)) {
     const pts = [];
     for (let i = 0; i < series.length; i++) {
-      if (series[i]) pts.push([barX(i), y(series[i].close)]);
+      /* a non-finite close poisons the polyline the same way a NaN does in the CVD pane */
+      if (series[i] && Number.isFinite(series[i].close)) pts.push([barX(i), y(series[i].close)]);
     }
     if (pts.length > 1) {
       /* No fill here any more: the per-day session field above is drawn for BOTH modes, so a
@@ -847,6 +874,13 @@ export function drawOi(ctx, pane, bars, geom, cfg, oiBars, fullOi) {
       ctx.beginPath();
       pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
       ctx.stroke();
+    } else if (pts.length === 1) {
+      /* One sample in the window is the coarse-tick routine (21z.48): without this the OI
+         line vanished the same way the CVD line did - "OI may also do that", it does. */
+      ctx.strokeStyle = PALETTE.oi;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      strokeLonePoint(ctx, pts[0][0], pts[0][1], Math.max(24, Math.min(barW * 0.6, 90)));
     }
   }
 
@@ -1031,6 +1065,8 @@ export function drawNetSide(ctx, pane, bars, geom, cfg, oiBars, side) {
     ctx.beginPath();
     net.forEach((v, i) => (i ? ctx.lineTo(barX(i), y(v)) : ctx.moveTo(barX(i), y(v))));
     ctx.stroke();
+    /* Coarse ticks, one bar, no line - same lone-moveTo vanish as CVD and OI (21z.48). */
+    if (net.length === 1) strokeLonePoint(ctx, barX(0), y(net[0]), Math.max(24, Math.min(barW * 0.6, 90)));
     if (cfg.showLastValue !== false) {
       ctx.fillStyle = PALETTE.inkFaint;
       ctx.font = `${PANE_FONT}px ${PALETTE.mono}`;

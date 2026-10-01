@@ -11,7 +11,7 @@
  * different values for the same bar depending on where you happen to be looking.
  */
 
-import { PALETTE, short } from './draw.js';
+import { PALETTE, short, strokeLonePoint } from './draw.js';
 import { paneFrame } from './panes.js';
 
 const closes = (bars) => bars.map((b) => b.close);
@@ -184,13 +184,16 @@ export function stochSeries(bars, kLen, kSmooth, dLen) {
 /* ------------------------------------------------------------------ panes */
 
 function line(ctx, series, geom, inner, lo, hi, color, width) {
-  const { barX } = geom;
+  const { barX, barW } = geom;
   const span = hi - lo || 1;
   const yOf = (v) => inner.y + inner.h - ((v - lo) / span) * inner.h;
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.beginPath();
   let pen = false;
+  let pts = 0;
+  let lx = 0;
+  let ly = 0;
   for (let i = 0; i < series.length; i++) {
     const v = series[i];
     if (v == null || !Number.isFinite(v)) { pen = false; continue; }
@@ -198,8 +201,14 @@ function line(ctx, series, geom, inner, lo, hi, color, width) {
     if (pen) ctx.lineTo(x, yOf(v));
     else ctx.moveTo(x, yOf(v));
     pen = true;
+    pts++;
+    lx = x;
+    ly = yOf(v);
   }
   ctx.stroke();
+  /* One finite value in the window strokes nothing (lone moveTo) - the RSI/MACD/Stoch
+     flavour of the coarse-tick vanish the owner caught on CVD and OI (21z.48). */
+  if (pts === 1) strokeLonePoint(ctx, lx, ly, Math.max(24, Math.min(barW * 0.6, 90)));
   return yOf;
 }
 

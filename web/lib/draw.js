@@ -550,6 +550,22 @@ export function crispFont(px, dpr) {
   return Math.max(7, Math.round(px * d) / d);
 }
 
+/* A LINE OF ONE POINT IS NO LINE. A polyline whose series holds a single value is a lone
+ * moveTo, and canvas strokes nothing at it - the pane renders as an empty black rectangle
+ * where the line should be. At the coarse ticks this chart runs (x80 and up, one bar can fill
+ * the whole window) that state is ROUTINE, and a drag that lands the view on one bar made the
+ * CVD line "disappear / go dark like black" mid-pan, with the OI and oscillator lines the same
+ * (owner, 21z.48). The value exists, so the line exists: a short horizontal dash at it, in the
+ * caller's stroke style, reads as the line arriving from off-scale until a second bar joins
+ * the window. runPx is the dash length; callers size it off the bar slot. */
+export function strokeLonePoint(ctx, x, y, runPx) {
+  const run = Math.max(8, runPx) / 2;
+  ctx.beginPath();
+  ctx.moveTo(x - run, y);
+  ctx.lineTo(x + run, y);
+  ctx.stroke();
+}
+
 const rampCache = new Map();
 
 /* ------------------------------------------------------------------ OKLab
