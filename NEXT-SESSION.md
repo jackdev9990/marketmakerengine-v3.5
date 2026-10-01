@@ -1,4 +1,4 @@
-# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.47: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474; 21z.46 before that: the volume profile speaks his TradingView - amber/brick rows, blue VAH/VAL + red POC with width settings, Ticks-Per-Row counts this chart's own grid and the note teaches the translation, hover readout + full-height drag wash dead)
+# liquiditycharts.xyz - where things stand, 2026-10-01 (21z.48: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474; 21z.46 before that: the volume profile speaks his TradingView - amber/brick rows, blue VAH/VAL + red POC with width settings, Ticks-Per-Row counts this chart's own grid and the note teaches the translation, hover readout + full-height drag wash dead)
 
 Owner, 2026-09-25: "i need the actual source" (institutional wires), then "very strict quality or
 emergency type news filters, or medium to high impact, but no low impact - if it can turn into
@@ -32,7 +32,50 @@ settings you can add the text if you want"; rows: "my tradingview profile has a 
 the top and orange on the bottom... maybe we can do red and orange"; lines: "value area low, value
 area high, plain blue. POC line color, red. By default"; and "Long stretch, short stretch, it's
 not showing on the label on the profile. OI isn't showing. But CVD is showing. So fix those.";
-and then, after 21z.46 shipped: "Auto markers are still the same, they're glitched."
+and then, after 21z.46 shipped: "Auto markers are still the same, they're glitched."; and then
+(2026-10-01, voice) "when I left click hold down on the chart and then move for example left or
+right or up and down the CVD yellow line is disappearing... it's going dark like black when I
+move left to right on the chart... I think OI and others may also do that."
+
+# 21z.48 - the CVD line that vanished while the hand moved, two causes, both dead
+- THE HUNT (tools/_shot48-cvd.mjs kept): five probe variants (rest vs held-drag shots, pixel-band
+  yellow counts) showed NOTHING - because screenshots taken between move bursts render STILL
+  frames, and the bug lives only in MOTION frames. The repro came from the owner's regime: deep
+  history drags + coarse tick left the window at ONE bar, and CVD yellow pixels collapsed
+  1960 -> 20 (gone) while candles stayed at 43k. window.__cvdDiag stayed finite throughout - the
+  data was fine, the STROKE wasn't.
+- CAUSE 1 (the reported flicker): geomBase.crisp = still (app.js 4594) is FALSE while a drag
+  moves; paneDpr() then returns 0; and the CVD line's dSnap + lineWidth divided by pdpr
+  UNGUARDED - Math.round(t*0)/0 = NaN at every vertex, lineWidth 1/0 = Infinity - and canvas
+  drops the whole stroke, not just the bad vertex. The yellow line vanished for exactly as long
+  as the hand moved, back on release. Only the CVD line used the unguarded snap (OI and the
+  oscillator lines sit on guarded paneSnap/og.snap) - which is why he was sure only about CVD.
+- CAUSE 2 (the black pane at his zooms): a polyline of ONE vertex is a lone moveTo and canvas
+  strokes nothing. He runs ticks x80-x250 (giant bars), so any drag that leaves one bar in the
+  window blanked the pane. The OI line had the same hole twice: `pts.length > 1` skipped its
+  single sample, and one non-finite close would poison its path - same class as the CVD running
+  sum, where a single NaN cvdClose (freshly re-aggregated bar mid-drag, partial live tail) NaNs
+  every later bar and kills the whole line.
+- THE FIX: dSnap/lineWidth follow paneSnap's rule (snap when there is a grid, pass through when
+  not); strokeLonePoint() in draw.js draws a short round-capped dash of the line's own style at
+  a lone value, wired into CVD, the OI line, NetSide's running total and the oscillators'
+  shared line() (RSI/Stoch/MACD); the CVD path and the OI point collection now skip non-finite
+  vertices (pen lifts across the hole, same as the oscillators always did).
+- VERIFY vs prod (tools/_shot48b-verify.mjs kept, the mid-MOTION sampler): n=1 state, CVD yellow
+  113 px at rest AND in all 9 mid-motion samples (pre-fix this state measured 20 = nothing);
+  _mrk/r21z48b-midmotion.png shows the dash mid-chain; candles untouched; 0 page errors;
+  __REL 20261001m live. GATES: legend/markers/mrktags/copy/colors/tdz/panescope/divergence/dashes
+  green - panescope's 2 FAILs were PRE-EXISTING at HEAD (its canvas mock throws on the same NaN
+  the real canvas ate; the fix turned it green). verify:render RED also proven pre-existing at
+  HEAD (stale oi: fillRect ceilings - BACKLOG, 4th stale verifier alongside levels/imports/eol);
+  verify:oialign needs a local :8080 server, not run (env, not code).
+- Stamps: __REL + app.js?v = 20261001m ONLY. Do NOT stamp lib imports for this chart: 30 files
+  import draw.js unstamped and a stamped/unstamped mix loads TWO module instances (split-brain
+  PALETTE); lib bytes ship by ETag revalidation. Commit c702718, browser-only deploy, pushed.
+- Probe gotchas paid for: enabling panes from a fresh profile = click the Indicators menu rows
+  (localStorage writes lose to the app's autosave, and orderflow.tabs.v2 `shown` owns pane
+  visibility on boot); the toolbar `[title*=Zoom]` locator OPENS WINDOWS - wheel-zoom instead;
+  sample DURING move chains or you test the wrong frames.
 
 # 21z.47 - the legend's gray squares, found and dead (owner line above - the 21b artifact, re-reported)
 - THE HUNT (tools/_shot47-mrk.mjs, kept): the chart render itself is CLEAN - dHigh plate + dash +
