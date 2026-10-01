@@ -97,12 +97,19 @@ for (const rn of r.runs) {
   if (rn.max >= r.cw * 0.85) ok(`line at y=${Math.round(rn.y)} reaches the right edge (${Math.round(rn.max)}/${r.cw})`);
   else no('line reaches the right edge', `y=${Math.round(rn.y)} stops at ${Math.round(rn.max)}/${r.cw}`);
 }
-const labelled = r.boxes.filter((b) => r.runs.some((rn) => Math.abs(b.y + b.h / 2 - rn.y) <= 9));
-if (labelled.length === 1) ok('exactly one price chip - the priceLabel:true drawing');
-else no('exactly one price chip', `got ${labelled.length} (boxes: ${JSON.stringify(r.boxes)})`);
-const naked = r.runs.filter((rn) => !r.boxes.some((b) => Math.abs(b.y + b.h / 2 - rn.y) <= 9));
-if (naked.length === r.runs.length - 1) ok(`${naked.length} of ${r.runs.length} lines are plain - no chip`);
-else no('the unlabelled lines are plain', `${r.runs.length - naked.length} carry a chip`);
+/* sub-pixel redraws put the same visual line 1-2px apart and the same pill in two records -
+   bucket both by 8px before matching, then the counts are drawings, not frames */
+const bucket = (y) => Math.round(y / 8);
+const lineBuckets = [...new Set(r.runs.map((rn) => bucket(rn.y)))];
+const chipBuckets = [...new Set(r.boxes.map((b) => bucket(b.y + b.h / 2)))];
+const labelledBuckets = chipBuckets.filter((cb) => lineBuckets.includes(cb));
+if (lineBuckets.length >= 3) ok(`${lineBuckets.length} distinct levels drawn`);
+else no('three distinct levels', `got ${lineBuckets.length}`);
+if (labelledBuckets.length === 1) ok('exactly one price chip - the priceLabel:true drawing');
+else no('exactly one price chip', `got ${labelledBuckets.length} (boxes: ${JSON.stringify(r.boxes)})`);
+if (lineBuckets.length - labelledBuckets.length === lineBuckets.length - 1 && labelledBuckets.length === 1) {
+  ok(`${lineBuckets.length - 1} of ${lineBuckets.length} levels are plain - no chip`);
+} else no('the unlabelled levels are plain', `${lineBuckets.length - labelledBuckets.length} carry a chip`);
 
 console.log('pageerrors:', errs.length ? errs.join(' | ') : 'none');
 await browser.close();
