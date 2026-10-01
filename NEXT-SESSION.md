@@ -47,6 +47,46 @@ move left to right on the chart... I think OI and others may also do that."
 - STAMPS/DEPLOY: deployed BEFORE the commit (browser-only, no restart): web/lib/frvp.js, web/lib/drawing-dialog.js, web/app.js, web/chart.html - all four md5 local==VPS==served; served chart.html carries __REL + app.js?v 20261001p and the served app.js imports frvp/drawing-dialog ?v=20261001p. DEPLOY TRAP CONFIRMED: nginx serves /chart.html through the node app, which stamps UNSTAMPED refs per request (?v=8bd9d98 on css/mobile-boot) - served chart.html md5 NEVER matches the file; verify the stamp STRINGS in the served bytes. /opt/liquiditycharts/site/ still holds a stale Sep-19 chart.html+app.js mirror (only =/ and /manual.html read site/; /chart.html goes through the node app) - a loaded gun for anything that ever routes site-ward.
 - RACE (gotcha for the next session): a concurrent session shipped 21z.50/21z.50b (markers, FPBS ramp) into THIS working tree mid-flight. My scp of chart.html (stamps 20261001p) landed over their stamped chart.html - COSMETIC ONLY (nginx revalidates bytes; markers.js/panes.js were never overwritten, their fixes stayed live); repo chart.html carries their newer stamps and wins on the next deploy. My commit rebased clean: defa1fb sits on 5db4aa7.
 
+# 21z.51 - the new tab goes clean (owner, voice: "on new tab ... at the lower panel it says connected, single P, initial B, volume P, the time, send feedback, the build code - remove that, as clean as possible. Also there's two close icons, one at the top one at the top right corner - only one close icon on new tab") (91a0a4e, LIVE, prod-verified)
+
+- THE BAR WAS STALE, NOT WRONG. The shell's status bar speaks for the focused chart (conn, session,
+  volume/trades, the TPO layer toggles, the clock, Send feedback, the build id) and the panel only
+  POSTS `status` while it has something to say - so when the chooser replaced the chart, the
+  PREVIOUS chart's readouts just stood there (statusFields' `onChart` nulling never got to run; the
+  owner's list is verbatim sbSingle/sbIb/sbVp's labels). FIX (web/shell.js): `syncStatusbar()` - a
+  400ms poll plus a call from setFocus reads the focused frame DIRECTLY (same origin): the frame
+  wears `view-page` AND `.newtab` carries no `.panel-head` => decision flow (chooser, instrument
+  ask, the map/TPO/DOM asks, the Web directory) => `footer.statusbar` gains `.gone`
+  (`display:none`, web/style.css beside the .statusbar rule). Every real view stands its header on
+  `.panel-head` (the seven heads law, 07i), so news/watchlist/wallet/flows/book/tpf KEEP the bar's
+  clock+conn - the 21z.24 minimal-bar design is untouched. Polled rather than messaged because the
+  page changes through a dozen step functions (step1/2/liqmap/tpoflow/book/news/watchlist/wallet/
+  flows/web and every Back) and a poll cannot miss a transition; the panel->shell message shape
+  would have needed a tell in each.
+- ONE CLOSE PER TAB. The decision page drew its own `.newtab-close` at top right BESIDE the strip's
+  cross - and the ACTIVE tab's cross is always showing on desktop (`.tab.on .tab-x` opacity 1), so
+  the chooser screen had two X's meaning the same thing. Deleted the button from newtab.js
+  (showNewTab); clearSteps lost its special case; the now-unused `pulse` import went with it. The
+  strip's cross is the one close - the same law the phone keeps (mobile.css session 17:
+  `[data-mobile] .newtab-close` display:none) and bare cells keep (style.css bare-chart rule) -
+  and closing the LAST tab hands back the decision page (onClose -> tabToState fresh branch), so
+  there is always exactly one way out. app.js's `onClose` wiring for showNewTab is now dead but
+  LEFT: app.js carries another session's uncommitted frvp round and was not touched or shipped.
+- STEMS/DEPLOY: no stamps - libs and CSS ship by nginx no-cache/etag (21z.48 law). Browser-only:
+  tar lib/newtab.js+shell.js+style.css -> scp -> untar into /opt/liquiditycharts/web; md5 x3
+  local==VPS; no restart, both hosts 200.
+- VERIFY: tools/_shot51-newtab.mjs (KEPT) - 8 checks green against PROD: baseline bar flex; chooser
+  bar `none` + zero `.newtab-close` + strip cross opacity 1; Chart row -> picker over the hint page
+  bar `none`; close via the strip cross -> bar `flex` again; second chooser `none`; News view ->
+  bar `flex` (views keep it); 0 pageerrors. Shots _mrk/r21z51-1-chooser.png (the clean page: menu
+  rows, one cross on the tab, no bar), -2-back-on-chart, -3-news-keeps-bar. Probe gotchas paid:
+  the SHELL is at app.liquiditycharts.xyz - liquiditycharts.xyz/ is the marketing site (no grid,
+  empty body) - and the chooser is `.newtab-menu`/`.newtab-mrow` rows (labels scoped via
+  `.newtab-mlabel` exact match; loose hasText also hits the subtitles, "Chart" matches the map's
+  "...on the chart").
+
+
+
 # 21z.50b - the FPBS table's heat starts at WHITE (owner: "the table footprint should be blue to white and then red to white, green to white. So white meaning lowest... white green mix if it's like 10k, middle-ish green when it's like 100k, darker green when it's like 1.2 million") (4a8fe24, LIVE, prod-verified)
 
 - CHANGE (web/lib/panes.js, one line of effect): `fpbsHeat`'s cfg went `colorLow: high` ->
