@@ -3,11 +3,13 @@
  * Laid out like the reference: search and a venue list down the left, asset-class tabs across the
  * top, and the instruments in columns by quote type, grouped by sector.
  *
- * CURATED, not exhaustive. The catalogue has discovered thousands of symbols, but a picker that
- * lists everything a venue has ever traded is a worse tool than one that lists what this project
- * actually carries data for: you scroll past nine hundred things you cannot chart to reach the
- * three you can. The allow-list below is the current scope - BTC and the spot pairs - and the
- * search box still reaches everything else, so nothing is lost, only kept out of the way.
+ * CURATED, not exhaustive - and since 21z.53, curated to ONE allow-list. The catalogue has
+ * discovered thousands of symbols, but every one past the three the engine actually carries data
+ * for is a row that opens broken or not at all: "why are we showing all the assets if they're
+ * not working? We only have Bitcoin, ETH and Sol." So the scope is exactly those three, on every
+ * venue that carries them - in the columns AND in the search box, which used to reach the whole
+ * catalogue past the filter. A row that is not on the list is not reachable; widening the
+ * SUPPORTED set below is the whole change.
  */
 
 import { openWindow, closeWindow } from './window.js';
@@ -112,54 +114,22 @@ function columnOf(v, pair) {
   return 'Linear USDT';
 }
 
-/* WHAT THE COLUMNS SHOW BEFORE ANYONE TYPES. Everything else is reachable through the search box.
+/* WHAT THE COLUMNS SHOW - AND WHAT THE SEARCH FINDS. ONE ALLOW-LIST.
  *
- * It used to be the single word BTC, on every venue and every tab, written when BTC was the only
- * book this install stored. It stopped being true some time ago - the box records ETH, SOL, XRP
- * and DOGE across five venues - and the effect was a picker that answered "no instruments in scope
- * on this venue yet" while the data sat on disk, with the only way through being to know the
- * ticker and type it.
- *
- * So scope is now three things, in order of how sure we are:
- *
- *   1. WHAT WE HOLD. `local` means bars are on disk and the chart opens instantly. Always shown,
- *      on every venue, whatever else is here - the catalogue is the authority, not this file.
- *   2. THE MAJORS. Names worth offering on a venue that lists a thousand: they download on first
- *      open (`hasArchive`) or stream live (`onDemand`), and a list of twenty is a list you scan.
- *   3. WHAT ACTUALLY TRADES. Hyperliquid publishes 24h turnover per market, so its crypto tab is
- *      ranked by that rather than curated by hand - no list here goes stale when HYPE moves.
- *
- * The other asset classes need no floor at all: a hundred equities is a browsable list, not a
- * wall, and there is no equivalent of "the majors" for them. */
-const MAJORS = new Set([
-  'BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ADA', 'AVAX', 'LINK',
-  'LTC', 'SUI', 'TRX', 'TON', 'DOT', 'AAVE', 'PEPE', 'WLD', 'ARB', 'OP',
-]);
-/* The dollar quotes. A stablecoin that is not one of these is a book somebody chose on purpose
-   and can search for; putting all eight of Binance Spot's on the crypto tab was 232 rows of the
-   same twenty coins. */
-const DOLLARS = new Set(['USD', 'USDT', 'USDC']);
-/* Hyperliquid's crypto tab is deep - 194 listings once every builder dex is counted - and most of
-   the tail turns over less in a day than the twentieth core perp does in an hour. */
-const HL_MIN_NOTIONAL = 25_000_000;
+ * The scope used to be three ideas deep: whatever books this install held locally, a hand-kept
+ * MAJORS table of twenty, a notional floor on Hyperliquid - and past all of it a search box that
+ * reached the whole catalogue, so the unsupported tail was never really away, only folded. The
+ * owner walked the menu and asked the only question that matters: "why are we showing all the
+ * assets if they're not working? Because we only have like Bitcoin, ETH, and Sol, right? Why not
+ * remove the other ones? Like every single one." The engine's honest coverage is those three, so
+ * the scope is those three - not a curation, an allow-list. BTC, ETH and SOL on every venue that
+ * carries them, in the columns and in the search; a row that is not on the list is not
+ * reachable, because a row that opens to broken data is worse than a row that is not there.
+ * Widening SUPPORTED is the whole change when a new instrument starts working. */
+const SUPPORTED = new Set(['BTC', 'ETH', 'SOL']);
 
 function inScope(pair, v) {
-  if (v.local) return true;
-  if (v.venueId === 'hyperliquid') {
-    /* A dex prefix on a CRYPTO market is a duplicate of a book that already has a row - hyna:BTC
-       beside BTC - so it stays out of the columns and inside the search box. On every other class
-       the prefix IS the market: xyz:TSLA has no unprefixed twin. */
-    if (v.dex) return false;
-    return (v.dayNotional || 0) >= HL_MIN_NOTIONAL;
-  }
-  if (!MAJORS.has(pair.base)) return false;
-  /* ONE ROW PER BOOK, not one per stablecoin. Binance Spot lists BTC against USDT, USDC, FDUSD,
-     TUSD, DAI, EUR, TRY and more; twenty majors times a dozen quotes is 232 rows of the same
-     twenty coins, and every quote past the first two lands in the USDT column because no rule
-     here knows what FDUSD is. The venue's real books are the dollar perp quotes; the rest stay
-     one search away. Anything held locally skipped this test above and shows regardless. */
-  const q = quoteOf(v, pair.base);
-  return DOLLARS.has(q) || q === 'PERP';
+  return SUPPORTED.has(pair.base);
 }
 
 /* How many rows a column carries before a lone quote is dealt across several. Four fit the
@@ -403,9 +373,13 @@ export function openInstrumentPicker(pairs, current, handlers) {
       const wantClass = CLASS_OF[cls] || 'crypto';
 
       const needle = query.trim().toLowerCase();
-      // a search reaches the WHOLE catalogue; the columns show only what is in scope
+      // a search reaches the whole venue list; the columns show only what is in scope
       const rows = [];
       for (const p of pairs) {
+        // THE ALLOW-LIST IS THE CATALOGUE TOO: the search used to reach everything the venues
+        // list, and the unsupported rows it surfaced opened broken charts. Same three, search
+        // included - "remove the other ones? like every single one."
+        if (!SUPPORTED.has(p.base)) continue;
         for (const v of p.venues) {
           if (v.venueId !== venueId) continue;
           /* Unlabelled means crypto: every venue but Hyperliquid lists nothing else. */

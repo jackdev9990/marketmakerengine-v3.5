@@ -16,7 +16,7 @@ import { acquireStream } from './lib/live-streams.js';
 import { openDrawingDialog, setPriceDecimals, setChartTick } from './lib/drawing-dialog.js?v=20261001p';
 import { openFpbsDialog } from './lib/fpbs-dialog.js';
 import { showContextMenu, showMenuAt, openSettingsDialog, closeMenus } from './lib/menu.js';
-import { openInstrumentPicker } from './lib/instrument-picker.js?v=20260925a';
+import { openInstrumentPicker } from './lib/instrument-picker.js?v=20261001s';
 import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
@@ -7941,7 +7941,11 @@ function statusFields() {
     vol += b.volume || 0;
     trades += b.trades || 0;
   }
-  const clock = new Date().toISOString().slice(11, 19);
+  /* HH:MM, not HH:MM:SS (21z.53). The clock chip read like the crosshair's time readout, and
+     its always-rolling seconds were the ":00" tail the owner kept reading as a broken field -
+     "it just said time in 20:00 and then show 00" - on a bar whose time is minute-aligned. A
+     wall clock on a trading shell names the hour; the seconds are what the bar timer is for. */
+  const clock = new Date().toISOString().slice(11, 16);
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   /* The chevron is drawn, not typed: the '⌄' glyph sat at whatever baseline the font chose,
      which is the kind of detail a trained eye reads as generated. */
