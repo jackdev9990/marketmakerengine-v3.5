@@ -67,6 +67,17 @@ export function tabLabel(t) {
 /* The last render's context, so the context menu can start a rename on any tab. */
 let last = null;
 
+/* 21z.39 DESKTOP DRAG REORDER. A tab picked up by a native drag is carried by
+ * OBJECT (indexes shift under a live reorder; the object does not), and the
+ * strip answers WHILE the drag is up: the shell forwards the pointer over the
+ * own-strip band, the order splices live, and FLIP pays for the splice so the
+ * tabs part and glide instead of snapping - the effect every tab strip the
+ * owner has used has, which this one answered only on release until now. */
+let carryRef = null;          /* the tab object under the ghost, or null */
+const flipDX = new WeakMap(); /* button -> translateX applied; what makes
+                                 getBoundingClientRect readable as a STATIC
+                                 position mid-animation */
+
 /**
  * Rename IN PLACE: the label swaps for an input inside the tab itself - the browser's own
  * tab-rename grammar - instead of an operating-system prompt floating over the app. Enter
@@ -155,13 +166,32 @@ export function renderTabs(el, state, handlers) {
     /* A tab can be picked up and carried OUT - into the shell's grid, where dropping it on a
        pane edge makes a new panel. Native drag, because it is the only pointer gesture that
        crosses an iframe boundary; the shell drops the frames' pointer-events while one is up. */
+    if (t === carryRef) b.classList.add('carry');
     if (handlers.onDragOut) {
       b.draggable = true;
-      b.addEventListener('dragstart', (e) => handlers.onDragOut(i, e));
+      b.addEventListener('dragstart', (e) => {
+        carryRef = t;
+        b.classList.add('carry');
+        handlers.onDragOut(i, e);
+      });
+      /* dragend fires on the node that STARTED the drag - which a live reorder has long since
+         replaced. The closure is what survives, and it cleans the CURRENT strip through `last`. */
+      b.addEventListener('dragend', (e) => {
+        const strip = last && last.el;
+        if (strip) {
+          strip.classList.remove('reord');
+          for (const b2 of strip.querySelectorAll('.tab')) {
+            b2.classList.remove('carry');
+            b2.style.transform = '';
+            flipDX.delete(b2);
+          }
+        }
+        carryRef = null;
+        handlers.onDragEnd && handlers.onDragEnd(i, e);
+      });
       /* The EVENT goes through, not just the index. dragend is where the browser reports whether
          the drop was accepted and as what - dataTransfer.dropEffect - and that is the only
          reliable signal the source has that its tab moved house. */
-      b.addEventListener('dragend', (e) => handlers.onDragEnd && handlers.onDragEnd(i, e));
     }
 
     b.addEventListener('click', () => handlers.onSelect(i));
@@ -185,4 +215,82 @@ export function renderTabs(el, state, handlers) {
   add.title = 'New tab (duplicates the current one)';
   add.addEventListener('click', handlers.onAdd);
   el.appendChild(add);
+}
+
+/* ---------------------------------------------------- 21z.39 live drag reorder */
+
+/** A tab button's STATIC left: on-screen left minus whatever drag transform is
+ *  on it right now, so a flip measured mid-glide measures the layout, not the
+ *  animation. This is the whole reason the geometry cannot be fooled by the
+ *  effect it is feeding. */
+const staticLeft = (b) => b.getBoundingClientRect().left - (flipDX.get(b) || 0);
+
+/** The strip slot an x (frame viewport coordinates) points at: the first tab
+ *  whose centre is past it, or one past the last when x is beyond them all.
+ *  -1 when there is no strip to measure. */
+export function stripSlotAt(x) {
+  if (!last || !last.el) return -1;
+  const btns = [...last.el.querySelectorAll('.tab:not(.tab-add)')];
+  let slot = btns.length;
+  for (let b = 0; b < btns.length; b++) {
+    const r = btns[b].getBoundingClientRect();
+    if (x < staticLeft(btns[b]) + r.width / 2) { slot = b; break; }
+  }
+  return slot;
+}
+
+/** FLIP. Record where the tabs stand, let `from -> to` splice through the
+ *  strip's own onReorder (which repaints synchronously), then pay for the jump:
+ *  every tab that moved is transformed back to where it WAS and released, so
+ *  the strip's transition carries it home instead of the splice teleporting it. */
+export function flipReorder(from, to) {
+  if (!last || !last.el || !last.handlers) return;
+  if (typeof last.handlers.onReorder !== 'function') return;
+  if (from === to || from < 0 || to < 0) return;
+  const strip = last.el;
+  const btnsBefore = [...strip.querySelectorAll('.tab:not(.tab-add)')];
+  const before = new Map();
+  last.state.tabs.forEach((t, i) => { if (btnsBefore[i]) before.set(t, staticLeft(btnsBefore[i])); });
+  last.handlers.onReorder(from, to);
+  const btns = [...strip.querySelectorAll('.tab:not(.tab-add)')];
+  let owed = false;
+  btns.forEach((b, i) => {
+    const old = before.get(last.state.tabs[i]);
+    if (old == null) return;
+    const dx = Math.round(old - b.getBoundingClientRect().left);
+    if (!dx) return;
+    owed = true;
+    b.style.transform = `translateX(${dx}px)`;
+    flipDX.set(b, dx);
+  });
+  if (!owed) return;
+  strip.classList.add('reord');  /* arms the transform transition */
+  void strip.offsetHeight;       /* commit the start positions before releasing them */
+  /* TWO frames, not one: the buttons were just rebuilt by the repaint, and a
+     transform released in the very next frame has no committed "before" style to
+     transition from - Chromium snaps it. One frame to let the translated state
+     become real, one to let go of it. */
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const b of btns) {
+      if (!flipDX.has(b)) continue;
+      b.style.transform = '';
+      flipDX.delete(b);
+    }
+  }));
+}
+
+/** The carried tab takes the slot the pointer is over - live, mid-drag. `slot`
+ *  counts the strip AS DRAWN, carried tab included. The no-ops are slot-shaped:
+ *  the pointer over the carried tab's own first half, or over the first half of
+ *  the tab after it - both splice back to the order already showing. Anything
+ *  past that is a real move and converts to a remove-then-insert index.
+ *  Returns whether a carry was in flight - a false lets the caller fall back to
+ *  the payload index, for a drop message that outran its own dragend. */
+export function carryTo(slot) {
+  if (!carryRef || !last || !last.state) return false;
+  const from = last.state.tabs.indexOf(carryRef);
+  if (from < 0 || slot < 0) return true;   /* carrying; nowhere sensible to put it */
+  if (slot === from || slot === from + 1) return true;
+  flipReorder(from, slot > from ? slot - 1 : slot);
+  return true;
 }

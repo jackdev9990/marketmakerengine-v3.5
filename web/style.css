@@ -988,7 +988,7 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   cursor: pointer;
   white-space: nowrap;
   position: relative;
-  transition: background var(--t-tap) var(--ease), color var(--t-tap) var(--ease), box-shadow var(--t-tap) var(--ease);
+  transition: background var(--t-tap) var(--ease), color var(--t-tap) var(--ease), box-shadow var(--t-tap) var(--ease), opacity var(--t-tap) var(--ease);
 }
 /* The rest of the tab - hover, the on-ground, the press - is the shared control system in
    controls.css. A tab is a latch, and it latches the same way every other latch in the product
@@ -1054,6 +1054,15 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
 .tab:hover .tab-x,
 .tab.on .tab-x { opacity: 1; }
 .tab-x:hover { color: var(--sell-hi); }
+/* 21z.39 DRAG REORDER. While a tab is carried over the strip it dims to a slot -
+   the ghost chip following the pointer is the tab, this is the hole it will fill -
+   and `.reord` on the strip is the one moment a tab is allowed to translate: it pays
+   for the live splice, so the tabs part and glide into the new order instead of
+   snapping. Both rules sit after the hover/latch rules above so a carried tab keeps
+   its cross hidden even under the pointer. */
+.tab.carry { opacity: 0.45; }
+.tab.carry .tab-x { opacity: 0; }
+.tabs.reord .tab { transition: transform 160ms var(--ease); }
 /* The same ink as the tabs beside it: a New tab control resting two shades below them read as
    the one thing on the strip that was unavailable. */
 .tab-add {

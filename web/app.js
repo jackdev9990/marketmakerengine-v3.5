@@ -69,7 +69,7 @@ import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js'
 import { showNewTab, hideNewTab } from './lib/newtab.js?v=20260907ar';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260926m';
-import { loadTabs, saveTabs, renderTabs, startRename, venueLabel } from './lib/tabs.js';
+import { loadTabs, saveTabs, renderTabs, startRename, venueLabel, carryTo, flipReorder, stripSlotAt } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, INDICATORS, RAIL, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
@@ -667,14 +667,23 @@ const tabLabelOf = (t) => {
  * one a no-op, whichever order they arrive in.
  */
 let dragOutAt = null;
+/* The carried tab as an OBJECT, not an index. A live reorder (below) moves it
+ * while the drag is up, so every index captured at dragstart - dragOutAt, the
+ * shell's payload, a late `tab-taken` - is stale by the time it acts. The
+ * object survives the whole drag and is where the truth is looked up. */
+let carryTab = null;
 
 function releaseDraggedTab(i) {
   if (dragOutAt === null || dragOutAt !== i) return;   // already released, or not the carried tab
   dragOutAt = null;
+  /* The carried tab's position NOW - it may have been reordered live since the
+     drag began, and splicing the armed index would take a neighbour instead. */
+  const found = carryTab ? TABS.tabs.indexOf(carryTab) : -1;
+  const at = found >= 0 ? found : i;
   /* Never empty the strip: the single-tab case is sent as a copy for exactly that reason, and the
      panel it came from is closed by the shell instead. */
-  if (TABS.tabs.length < 2 || !TABS.tabs[i]) return;
-  TABS.tabs.splice(i, 1);
+  if (TABS.tabs.length < 2 || !TABS.tabs[at]) return;
+  TABS.tabs.splice(at, 1);
   if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
   saveTabs(TABS, PANEL);
   tabToState();
@@ -731,6 +740,7 @@ function tabDragOut(i, e) {
      three-tab strip took the dragged tab and the one after it. Whichever route gets here first
      disarms this. */
   dragOutAt = i;
+  carryTab = t;
   /* A compact chip as the drag image. The default ghost snapshots whatever the browser
      decides - reported as "it clones the chart and glitches at the top". A labelled chip
      the size of the tab says what is being carried and nothing else. */
@@ -742,8 +752,6 @@ function tabDragOut(i, e) {
   ghost.textContent = (t.view ? (t.name || VIEW_NAMES[t.view] || 'view')
     : `${t.timeframe || ''} ${t.symbol || ''}`.trim()) || 'tab';
   document.body.appendChild(ghost);
-  e.dataTransfer.setDragImage(ghost, 12, 14);
-  setTimeout(() => ghost.remove(), 0);
   e.dataTransfer.setData('application/x-lc-tab', JSON.stringify({
     panel: PANEL,
     index: i,
@@ -755,6 +763,10 @@ function tabDragOut(i, e) {
     src: tabSrc(t),
   }));
   e.dataTransfer.effectAllowed = 'copyMove';
+  /* setDragImage only works inside a real drag - a synthetic dragstart (the probes)
+     throws. The payload above is the part everything else reads; the picture is costume. */
+  try { e.dataTransfer.setDragImage(ghost, 12, 14); } catch { /* synthetic drag */ }
+  setTimeout(() => ghost.remove(), 0);
   /* The shell needs the strip's measured height: the strip is a drop target now (21z.32), and
      its band has to match what the panel is actually drawing. */
   toShell({ t: 'tab-drag', stripH: document.getElementById('tabs')?.offsetHeight ?? 28 });
@@ -777,6 +789,7 @@ function tabDragEnd(i, e) {
   /* A drag that was abandoned leaves nothing armed, or a `tab-taken` belonging to some later
      drag would find a live index waiting for it. */
   dragOutAt = null;
+  carryTab = null;
 }
 
 /* THE VIEW SITS ON THE STAGE. EXACTLY THE STAGE.
@@ -9756,31 +9769,30 @@ addEventListener('message', (e) => {
   /* The shell accepted a dropped tab as a new panel: the tab has moved house, so it leaves
      here. Guarded to never empty the strip - the single-tab case was sent as a copy. */
   if (m.t === 'tab-taken' && Number.isInteger(m.index)) { releaseDraggedTab(m.index); return; }
+  /* 21z.39: THE STRIP ANSWERS WHILE THE DRAG IS UP, not only on release. The shell forwards
+     the pointer over the carried tab's own strip band; the strip splices live and FLIP-
+     animates, so the tabs part and the carried one's slot slides under the ghost. The
+     carried OBJECT decides what moves - no index captured at dragstart survives a live
+     reorder, and this is the reorder. */
+  if (m.t === 'tab-hover' && carryTab && Number.isFinite(Number(m.x))) {
+    globalThis.__tabHover = (globalThis.__tabHover || 0) + 1;   /* probe hook */
+    const slot = stripSlotAt(Number(m.x));
+    globalThis.__tabLast = { slot, handled: carryTo(slot) };    /* probe hook */
+    return;
+  }
   /* 21z.32: THE TAB DROPPED BACK ON ITS OWN STRIP goes home at the slot under the pointer. The
      shell accepted that drop as 'copy' precisely so the dragend never released it - the tab is
      still here, so this only ever REORDERS, by the same index rules as onReorder: the active
-     index follows the moved tab when it is the one running, and shifts a slot otherwise. */
+     index follows the moved tab when it is the one running, and shifts a slot otherwise.
+     Usually the hovers already put it there and this lands on its own slot as a no-op; the
+     payload-index fallback is for a drop message that outran its own dragend. */
   if (m.t === 'tab-return' && Number.isInteger(m.index) && TABS.tabs[m.index]) {
-    const btns = [...document.querySelectorAll('#tabs .tab:not(.tab-add)')];
-    let slot = btns.length;
     const x = Number(m.x);
-    if (Number.isFinite(x)) {
-      for (let b = 0; b < btns.length; b++) {
-        const r = btns[b].getBoundingClientRect();
-        if (x < r.left + r.width / 2) { slot = b; break; }
-      }
+    const slot = Number.isFinite(x) ? stripSlotAt(x) : -1;
+    if (!carryTo(slot) && slot >= 0) {
+      let to = slot > m.index ? slot - 1 : slot;
+      if (to !== m.index) flipReorder(m.index, to);
     }
-    const from = m.index;
-    const [moved] = TABS.tabs.splice(from, 1);
-    if (slot > from) slot -= 1;
-    TABS.tabs.splice(slot, 0, moved);
-    if (TABS.active === from) TABS.active = slot;
-    else {
-      if (from < TABS.active) TABS.active -= 1;
-      if (slot <= TABS.active) TABS.active += 1;
-    }
-    saveTabs(TABS, PANEL);
-    paintTabs();
     return;
   }
   /* A TAB DROPPED INTO THIS PANEL rather than beside it. Dropping on an edge splits the grid;

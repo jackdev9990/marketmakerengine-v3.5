@@ -825,7 +825,19 @@ addEventListener('dragover', (e) => {
     const r = cell.getBoundingClientRect();
     if (e.clientY - r.top <= dragStripH) {
       e.preventDefault();
-      e.dataTransfer.dropEffect = cell.dataset.id === dragFrom ? 'copy' : 'move';
+      /* 21z.39: A HOVER OVER ITS OWN STRIP IS A REORDER, NOT A DESTINATION. The pointer is
+         forwarded to the source panel, which splices its strip live and animates the part -
+         the tabs themselves are the feedback, so the translucent band that used to sit here
+         is gone. Another panel's strip keeps the band: that drop is still a handoff. */
+      if (cell.dataset.id === dragFrom) {
+        e.dataTransfer.dropEffect = 'copy';   /* the source keeps the tab; it only moved slot */
+        if (dropHint) { dropHint.remove(); dropHint = null; }
+        globalThis.__tabHoverPost = (globalThis.__tabHoverPost || 0) + 1;   /* probe hook */
+        frames.get(dragFrom)?.contentWindow?.postMessage(
+          { t: 'tab-hover', x: e.clientX - r.left }, '*');
+        return;
+      }
+      e.dataTransfer.dropEffect = 'move';
       if (!dropHint) { dropHint = el('div', 'sh-drop'); document.body.appendChild(dropHint); }
       const half = halfOf(r, 'strip');
       Object.assign(dropHint.style, {
