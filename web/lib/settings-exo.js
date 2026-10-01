@@ -1315,15 +1315,17 @@ function clusterGroup() {
         /* The manual's "Volume cluster color" - one base colour, singular, against the delta
            cluster's signed pair. It had no control here, and the renderer shaded the volume
            cluster by the sign of the delta instead, which made it a copy of Delta Cluster. */
-        volumeColor: color('Volume cluster color', '#3f74ee',
+        volumeColor: color('Volume cluster color', '#7d9bf0',
           'Total volume at a price has no side, so the volume cluster shades one hue by how much '
           + 'traded. The signed pair below belongs to the delta modes.'),
-        colorHighNeg: color('Delta cluster color High-', '#ef4444'),
-        colorHighPos: color('Delta cluster color High+', '#22c55e'),
+        /* 21z.49: the volume-cluster blue and the signed pair soften with the whole chart -
+           #3452d8/#3f74ee both read "too blue" at full heat. Same hues, lighter steps. */
+        colorHighNeg: color('Delta cluster color High-', '#e2857f'),
+        colorHighPos: color('Delta cluster color High+', '#4fc08d'),
         filterEnable: bool('Enable Cluster Filter', false),
         filterBy: pick('Filter By', 'Volume', CLUSTER_FILTER_BY),
         filterThreshold: num('Filter Threshold (USD)', 500, 0, 1e9, 100),
-        filterColorVolume: color('Filter color: Volume', '#3f74ee'),
+        filterColorVolume: color('Filter color: Volume', '#7d9bf0'),
         filterColorNeg: color('Filter color: Delta -', '#ef4444'),
         filterColorPos: color('Filter color: Delta +', '#22c55e'),
         /* ON, in white. His words: "make the numbers in the delta clusters white instead of red

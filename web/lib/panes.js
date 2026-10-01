@@ -1213,7 +1213,10 @@ function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong, pd
  *    exactly these two rows.
  *  - TIME and POC are reference figures, not magnitudes: quiet ink, no heat.
  */
-const FPBS_VOL_HIGH = '#3452d8';
+/* THE VOLUME ROW'S HIGH END (21z.49): #3452d8 read as "too blue" at full heat - the owner's
+ * words - so the fallback follows fpbsRowDefaults to the lighter #7d9bf0, same hue.
+ */
+const FPBS_VOL_HIGH = '#7d9bf0';
 /* THE QUIET END OF THE RAMP IS THE CHART, not a near-white constant.
  *
  * "The colours are a bit weak on the FPBS indicator." They were, and it is the same defect the
@@ -1532,7 +1535,11 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
     const steps = cfg.overrideSteps ? gSteps : (row.steps ?? gSteps);
     const stop = ((row.stopPct ?? cfg.colorGradeStopPct ?? 90) / 100) || gStop;
     const showText = cfg.overrideShowText ? true : row.showText !== false;
-    /* row.shortNumbers is retired here: the ruling is full numbers or none at all */
+    /* row.shortNumbers RULES AGAIN (21z.49). It was retired here in the "full numbers or none"
+       ruling; the owner has now read full figures across the table and reversed it: "by default,
+       don't show the full numbers, show short numbers." The dialog's Short numbers toggle - which
+       never stopped existing - picks full again per row. One form per row either way: the ladder
+       of stepping-down abbreviations stays dead. */
     const upCol = row.bgUp || (name === 'Volume' ? FPBS_VOL_HIGH : PALETTE.buy);
     const downCol = row.bgDown || PALETTE.sell;
     const inverse = !!row.inverse;
@@ -1615,18 +1622,22 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
      * A statistics row is a row. It prints its figures or it does not, and the answer comes from
      * the widest figure in it: if that one fits, every one of them does. Below that the row is a
      * heat strip, which is a state it already had and which reads as zoom rather than damage. */
-    /* FULL NUMBERS OR NO NUMBERS (owner's ruling, replacing the three-formatter ladder): the
-     * rows used to step down through abbreviated forms as the zoom tightened - decimals near,
+    /* ONE FORM PER ROW (the 21e ruling, still), but the form is SHORT BY DEFAULT now (21z.49):
+     * the rows used to step down through abbreviated forms as the zoom tightened - decimals near,
      * two significant figures further, one further still - and the same row changed what its
-     * digits MEANT as it shrank, which read as a glitch. Now a row prints its true figures for
-     * as long as they fit and, past that, is only its colour boxes: the abbreviation ladder is
-     * gone. The font still steps down first; that was never the complaint. */
+     * digits MEANT as it shrank, which read as a glitch. That ladder is not coming back. What the
+     * owner has now ruled the other way is the SECOND half: the strip printed its true figures
+     * (1,240,000) where the reference prints 1.24M, and "by default, don't show the full numbers,
+     * show short numbers" is exactly that. short() for every magnitude row unless the row's own
+     * Short numbers toggle asks for full; POC stays a price, Time stays a clock. The font still
+     * steps down first; that was never the complaint. */
     const fmtTiers = name === 'Time'
       ? [(v) => hhmm(cfg.zone || 'UTC', v)]
       : name === 'POC'
         ? [(v) => full(v, 0)]
         : [
-          (v) => (row.pct && mx ? `${Math.round((Math.abs(v) / mx) * 100)}%` : full(v, 0)),
+          (v) => (row.pct && mx ? `${Math.round((Math.abs(v) / mx) * 100)}%`
+            : (row.shortNumbers === false ? full(v, 0) : short(v))),
         ];
     let rowPx = 0;
     let rowFmt = fmtTiers[0];

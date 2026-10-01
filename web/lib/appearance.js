@@ -50,25 +50,30 @@ const PALETTES = {
   TradingView: {
     background: '#141414',
     grid: '#1e1e1e',
-    /* THE SOLID PAIR (21u) - the owner's Exocharts green and red, measured off his own 3.7.0 and
-       promoted over Material's teal/coral, which read as generic dashboard chrome to him. One hue
+    /* THE SOFT PAIR (21z.49) - the 21u solid green/red one step lighter and a third less
+       saturated, the owner's "lighter kind of colour... more bland... all, all colours". One hue
        pair on the whole pane: candle, volume, ladder wash and imbalance all agree, which is most
-       of what makes a chart read as calm. POC is the reference's yellow. */
-    buy: '#22c55e',
-    sell: '#ef4444',
-    candleUp: '#22c55e',
-    candleDown: '#ef4444',
-    volUp: '#22c55e',
-    volDown: '#ef4444',
+       of what makes a chart read as calm. POC stays the reference's yellow. Familiar and Own
+       identity still wear the 21u values on purpose: a stored install holding #22c55e/#ef4444
+       matches THEIR tables, so the untouched rule below rewrites it to this pair at the next
+       boot instead of mistaking it for a hand-picked colour. */
+    buy: '#4fc08d',
+    sell: '#e2857f',
+    candleUp: '#4fc08d',
+    candleDown: '#e2857f',
+    volUp: '#4fc08d',
+    volDown: '#e2857f',
     poc: '#fff978',
     pocFill: '#fff978',
-    imbBuy: '#22c55e',
-    imbSell: '#ef4444',
-    vwap: '#7c9cf5',
-    cvd: '#e3b341',
-    oi: '#5b8ff9',
-    rektLong: '#ef4444',
-    rektShort: '#22c55e',
+    imbBuy: '#4fc08d',
+    imbSell: '#e2857f',
+    vwap: '#9db1f0',
+    cvd: '#e8c76f',
+    oi: '#8aa9ef',
+    oiUp: '#7ba3e0',
+    oiDown: '#e2857f',
+    rektLong: '#e2857f',
+    rektShort: '#4fc08d',
     sessionMarker: '#242424',
     dayMarker: '#4a4a4a',
   },
@@ -80,24 +85,25 @@ const PALETTES = {
   'TradingView Light': {
     background: '#ffffff',
     grid: '#e6e9ef',
-    /* The candle and imbalance colours do NOT move between the two: a trader's eye is trained on
-       those, and having the light switch change what buy looks like is the one thing a theme must
-       never do. The pair itself is the 21u solid green/red, the same one the dark theme wears. */
-    buy: '#22c55e',
-    sell: '#ef4444',
-    candleUp: '#22c55e',
-    candleDown: '#ef4444',
-    volUp: '#22c55e',
-    volDown: '#ef4444',
+    /* The candle and imbalance colours do NOT move between the two TV themes: a trader's eye is
+       trained on those, and having the light switch change what buy looks like is the one thing
+       a theme must never do. Both wear the 21z.49 soft pair, so the flip changes nothing but the
+       lights. */
+    buy: '#4fc08d',
+    sell: '#e2857f',
+    candleUp: '#4fc08d',
+    candleDown: '#e2857f',
+    volUp: '#4fc08d',
+    volDown: '#e2857f',
     poc: '#a17b12',
     pocFill: '#ffe9a8',
-    imbBuy: '#22c55e',
-    imbSell: '#ef4444',
+    imbBuy: '#4fc08d',
+    imbSell: '#e2857f',
     vwap: '#2962ff',
     cvd: '#a17b12',
     oi: '#2962ff',
-    rektLong: '#ef4444',
-    rektShort: '#22c55e',
+    rektLong: '#e2857f',
+    rektShort: '#4fc08d',
     sessionMarker: '#e6e9ef',
     dayMarker: '#a3a9b8',
   },
@@ -224,14 +230,12 @@ const CHART_SETTINGS = {
      * value below is what a user gets back by turning the switch off. */
     'cluster.autoLowColor': true,
     'cluster.colorLow': '#eef0f4',
-    /* THE 21u PAIR, SECOND TABLE. The palette pass regraded PALETTES but missed the CHART_SETTINGS
-       ramp, and applyAppearance writes THIS table over the settings tree at every boot - so the
-       solid green/red shipped in 21u was silently repainted back to TV teal/coral (#26a69a sampled
-       at #2a9f93 on a default load, session 21v). Stored installs heal through the untouched-rule:
-       no table states the teal any more, so a stored #26a69a is no longer "another theme's value"
-       and takes the new one. */
-    'cluster.colorHighPos': '#22c55e',
-    'cluster.colorHighNeg': '#ef4444',
+    /* THE SOFT PAIR (21z.49), SECOND TABLE. The palette pass regraded PALETTES but missed the
+       CHART_SETTINGS ramp once before (21u regraded, 21v repainted) - applyAppearance writes THIS
+       table over the settings tree at every boot, so both tables move together, always. The ramp
+       climbs to the same soft pair the candles wear: #4fc08d / #e2857f. */
+    'cluster.colorHighPos': '#4fc08d',
+    'cluster.colorHighNeg': '#e2857f',
     /* A VISIBLE rim, not the background.
        Boxed Cluster is a cell with an outline - that outline is the whole mode, it is what makes
        a column of levels read as a ladder you can count. Set to the chart colour it drew nothing
@@ -254,9 +258,9 @@ const CHART_SETTINGS = {
        theme has a chosen tint. */
     'cluster.autoLowColor': false,
     'cluster.colorLow': '#e6eaf1',
-    /* The 21u pair, second table - see the dark theme's note above. */
-    'cluster.colorHighPos': '#22c55e',
-    'cluster.colorHighNeg': '#ef4444',
+    /* The soft pair, second table - see the dark theme's note above. */
+    'cluster.colorHighPos': '#4fc08d',
+    'cluster.colorHighNeg': '#e2857f',
     'cluster.boxBorderColor': '#c3c9d6',
     'cluster.boxBorderOpacity': 70,
     'cluster.fadeToOpacity': false,

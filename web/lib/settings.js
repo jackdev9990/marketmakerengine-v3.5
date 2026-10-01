@@ -181,8 +181,11 @@ export function fpbsRowDefaults(type = 'Volume', over = {}) {
        part of a cumulative total a per-bar strip can carry. Session and Full data are still there
        for anyone who wants the absolute figure. */
     cvdType: 'Visible range',
-    bgUp: type === 'Volume' ? '#3452d8' : '#7ed3a0',
-    bgDown: '#f08080',
+    /* THE VOLUME ROW'S HIGH END (21z.49): the deep #3452d8 read as "too blue" at full heat -
+       the owner's words, in the same breath as the short-numbers ask. One step lighter, same
+       hue: #7d9bf0. The FPBS_VOL_HIGH fallback in panes.js moves with it. */
+    bgUp: type === 'Volume' ? '#7d9bf0' : '#7ed3a0',
+    bgDown: '#eb9a94',
     steps: 20,
     stopPct: 90,
     shadeClusters: false,
@@ -1031,39 +1034,39 @@ export function defaults() {
       fields: {
         background: color('Chart background', '#131722'),
         grid: color('Grid', '#1e222d'),
-        /* THE SOLID PAIR (21u): the defaults moved from TradingView's teal/coral to the owner's
-           Exocharts green/red (measured off his 3.7.0). Installs holding the OLD values are
-           migrated once at boot - see the solidPair21u migration in app.js; anything hand-picked
-           stays hand-picked. */
-        buy: color('Buy / ask', '#22c55e'),
-        sell: color('Sell / bid', '#ef4444'),
-        candleUp: color('Candle up', '#22c55e'),
-        candleDown: color('Candle down', '#ef4444'),
-        volUp: color('Volume up', '#22c55e'),
-        volDown: color('Volume down', '#ef4444'),
+        /* THE SOFT PAIR (21z.49): the 21u solid green/red one step lighter and a third less
+           saturated, the owner's "lighter kind of colour... more bland... all, all colours".
+           Installs holding the OLD values (21u's #22c55e/#ef4444) are migrated once at boot -
+           see the softPair21z49 migration in app.js - and the untouched rule finishes the job
+           for the theme tables; anything hand-picked to some third value stays hand-picked. */
+        buy: color('Buy / ask', '#4fc08d'),
+        sell: color('Sell / bid', '#e2857f'),
+        candleUp: color('Candle up', '#4fc08d'),
+        candleDown: color('Candle down', '#e2857f'),
+        volUp: color('Volume up', '#4fc08d'),
+        volDown: color('Volume down', '#e2857f'),
         poc: color('POC border', '#fff978'),
         pocFill: color('POC fill', '#fff978'),
-        imbBuy: color('Imbalance ask', '#22c55e'),
-        imbSell: color('Imbalance bid', '#ef4444'),
-        vwap: color('VWAP', '#7f93ad'),
-        cvd: color('CVD line', '#c99a3c'),
-        oi: color('Open interest', '#5b8299'),
+        imbBuy: color('Imbalance ask', '#4fc08d'),
+        imbSell: color('Imbalance bid', '#e2857f'),
+        vwap: color('VWAP', '#93a4ba'),
+        cvd: color('CVD line', '#d9b56a'),
+        oi: color('Open interest', '#7f95a8'),
         /* Blue up, red down - the reference's own OI pair, restored at the owner's word after
            one evening as teal/coral: "still do red and blue candles, like Exocharts." OI is not
-           buy-and-sell, and the blue is what says so. The red is now the one red the software
-           owns (#ef4444) instead of a fourth almost-red. */
+           buy-and-sell, and the blue is what says so. Both steps ride the 21z.49 softening. */
         /* Sentence case and British, like every other label in this group - "CVD line", "Rekt
            long", "Session marker". These two were Title Case American, which is the reference
            tool's own spelling and belongs in the pages transcribed from it, not in ours. */
-        oiUp: color('OI colour up', '#3f7fd4'),
-        oiDown: color('OI colour down', '#ef4444'),
-        rektLong: color('Rekt long', '#ef4444'),
-        rektShort: color('Rekt short', '#22c55e'),
-        btPaneBuy: color('Big trades pane, buy', '#22c55e'),
-        btPaneSell: color('Big trades pane, sell', '#ef4444'),
+        oiUp: color('OI colour up', '#7ba3e0'),
+        oiDown: color('OI colour down', '#e2857f'),
+        rektLong: color('Rekt long', '#e2857f'),
+        rektShort: color('Rekt short', '#4fc08d'),
+        btPaneBuy: color('Big trades pane, buy', '#4fc08d'),
+        btPaneSell: color('Big trades pane, sell', '#e2857f'),
         sessionMarker: color('Session marker', '#5a5a61'),
         dayMarker: color('Day marker', '#7a7a82'),
-        csVolume: color('Candle stats volume', '#c9a227'),
+        csVolume: color('Candle stats volume', '#d4b45f'),
       },
     },
 
@@ -1253,8 +1256,9 @@ export function defaults() {
         kLen: num('%K length', 14, 2, 100, 1),
         kSmooth: num('%K smoothing', 3, 1, 20, 1),
         dLen: num('%D length', 3, 1, 20, 1),
-        kColor: color('%K colour', '#5aa9e6'),
-        dColor: color('%D colour', '#e08a4a'),
+        /* 21z.49: the oscillator lines soften one step with everything else on the chart. */
+        kColor: color('%K colour', '#7fb9e8'),
+        dColor: color('%D colour', '#e6a468'),
         levelHigh: num('Upper level', 80, 50, 95, 1),
         levelLow: num('Lower level', 20, 5, 50, 1),
         fillZone: bool('Shade between levels', true),
@@ -1269,7 +1273,7 @@ export function defaults() {
         height: num('Pane height', 80, 40, 300, 10),
         length: num('Length', 14, 2, 100, 1,
           'Wilder smoothing, seeded with the first window - the same numbers TradingView prints.'),
-        lineColor: color('RSI colour', '#7aa2f7'),
+        lineColor: color('RSI colour', '#93b1f2'),
         lineWidth: num('Line width', 1.5, 1, 4, 0.5),
         levelHigh: num('Upper level', 70, 50, 95, 1),
         levelLow: num('Lower level', 30, 5, 50, 1),
@@ -1286,10 +1290,11 @@ export function defaults() {
         slow: num('Slow length', 26, 2, 200, 1),
         signal: num('Signal length', 9, 1, 100, 1),
         histogram: bool('Histogram', true),
-        macdColor: color('MACD line', '#5aa9e6'),
-        signalColor: color('Signal line', '#e08a4a'),
-        upColor: color('Histogram above zero', '#21a179'),
-        downColor: color('Histogram below zero', '#cf4a45'),
+        /* 21z.49: softened with the whole chart - see the note on the Stochastic colours. */
+        macdColor: color('MACD line', '#7fb9e8'),
+        signalColor: color('Signal line', '#e6a468'),
+        upColor: color('Histogram above zero', '#4fba96'),
+        downColor: color('Histogram below zero', '#dd7a74'),
         lineWidth: num('Line width', 1.5, 1, 4, 0.5),
         showLastValue: bool('Show last value', true),
       },

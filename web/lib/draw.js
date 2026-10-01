@@ -19,39 +19,42 @@ export const PALETTE = {
   ink: '#d4d4d4',
   inkDim: '#989898',
   inkFaint: '#6d6d6d',
-  /* THE SOLID PAIR (21u). The teal/coral this shipped read as generic dashboard chrome to the one
-     eye that matters - "more solid, not AI default, like my Exocharts" - and the pair his Exo
-     wears was MEASURED off his running 3.7.0 (the Familiar theme's histogram): #22c55e / #ef4444.
-     That measurement is promoted to the default here, one pair everywhere: candles, volume,
-     ladder heat, imbalance, liquidations. buyHi/sellHi stay the lighter steps of the same hues -
-     they carry SIGNED TEXT, so contrast against the ground is their job. POC moves to the
-     reference's yellow #fff978, because "the yellow outline POC" is how the owner names it. */
-  buy: '#22c55e',
-  buyHi: '#4ade80',
-  sell: '#ef4444',
-  sellHi: '#f87171',
+  /* THE SOFT PAIR (21z.49). The 21u solid pair below its old self: the owner ran the whole chart
+     and asked for "a lighter kind of colour... more bland... all, all colours" - candles, volume,
+     indicators, CPR, everything. Same hues, one step up the lightness dial and a third off the
+     saturation: #4fc08d / #e2857f. The pair his Exo wears is still the ancestor - Familiar and
+     Own identity keep the 21u values in appearance.js on purpose, which is what lets a stored
+     install holding #22c55e/#ef4444 rewrite itself at the next boot (the untouched rule counts a
+     value another theme owns as not hand-picked). buyHi/sellHi stay the lighter steps of the same
+     hues - they carry SIGNED TEXT, so contrast against the ground is their job. POC stays the
+     reference's yellow #fff978 - the one colour he has named with affection twice. */
+  buy: '#4fc08d',
+  buyHi: '#8fdcb4',
+  sell: '#e2857f',
+  sellHi: '#f0b3ae',
   poc: '#fff978',
   pocHi: '#e0d652',
-  vwap: '#7c9cf5',
+  vwap: '#9db1f0',
   va: '#232323',
-  cvd: '#e3b341',
-  oi: '#5b8ff9',
+  cvd: '#e8c76f',
+  oi: '#8aa9ef',
   /* Open interest gets its own pair. Rising OI is positions being OPENED and falling OI is
      positions being CLOSED - on either side - so it must not borrow the bid-ask colours. The
-     blue stays blue; the red joins the one red the software owns. */
-  oiUp: '#3f7fd4',
-  oiDown: '#ef4444',
-  nl: '#22c55e',
-  ns: '#ef4444',
-  candleUp: '#22c55e',
-  candleDown: '#ef4444',
-  volUp: '#22c55e',
-  volDown: '#ef4444',
+     blue stays blue, one step lighter with everything else; the red joins the one red the
+     software owns. */
+  oiUp: '#7ba3e0',
+  oiDown: '#e2857f',
+  nl: '#4fc08d',
+  ns: '#e2857f',
+  candleUp: '#4fc08d',
+  candleDown: '#e2857f',
+  volUp: '#4fc08d',
+  volDown: '#e2857f',
   pocFill: '#fff978',
-  imbBuy: '#22c55e',
-  imbSell: '#ef4444',
-  rektLong: '#ef4444',
-  rektShort: '#22c55e',
+  imbBuy: '#4fc08d',
+  imbSell: '#e2857f',
+  rektLong: '#e2857f',
+  rektShort: '#4fc08d',
   sessionMarker: '#5a5a61',
   dayMarker: '#7a7a82',
   mono: '"Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace',

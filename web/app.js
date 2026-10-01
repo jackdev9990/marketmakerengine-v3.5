@@ -2183,6 +2183,76 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: THE SOFT PAIR (21z.49). The owner ran the whole chart and asked for a
+ * lighter, blander read - "make it a lighter red, lighter green... same on indicator and CPR and
+ * all... all, all colours" - and the volume blues "too blue". The shipped pair moves one step up
+ * the lightness dial and a third off the saturation (#22c55e/#ef4444 -> #4fc08d/#e2857f), the
+ * OI/VWAP/CVD accents and both volume-cluster blues with it, and the FPBS volume row and the
+ * oscillator lines follow. Every install still holding an OLD shipped value moves in one step;
+ * anything actually hand-picked - any other value - stays exactly as it was left. The theme
+ * tables finish the job for the values they own (Familiar and Own identity still state the 21u
+ * pair, which is what makes a stored default "not hand-picked" to the untouched rule). */
+try {
+  if (!localStorage.getItem('orderflow.migrated.softPair21z49')) {
+    const MOVE = {
+      buy: [['#22c55e', '#4fc08d']],
+      sell: [['#ef4444', '#e2857f']],
+      candleUp: [['#22c55e', '#4fc08d']],
+      candleDown: [['#ef4444', '#e2857f']],
+      volUp: [['#22c55e', '#4fc08d']],
+      volDown: [['#ef4444', '#e2857f']],
+      imbBuy: [['#22c55e', '#4fc08d']],
+      imbSell: [['#ef4444', '#e2857f']],
+      rektLong: [['#ef4444', '#e2857f']],
+      rektShort: [['#22c55e', '#4fc08d']],
+      btPaneBuy: [['#22c55e', '#4fc08d']],
+      btPaneSell: [['#ef4444', '#e2857f']],
+      oiDown: [['#ef4444', '#e2857f']],
+      oiUp: [['#3f7fd4', '#7ba3e0']],
+      vwap: [['#7f93ad', '#93a4ba']],
+      cvd: [['#c99a3c', '#d9b56a']],
+      oi: [['#5b8299', '#7f95a8']],
+      csVolume: [['#c9a227', '#d4b45f']],
+      /* Off the colours page, same sweep: the cluster ramp's signed high end, the volume-cluster
+         blues, the oscillator lines. Paths, because these groups are not `colors`. */
+      'cluster.colorHighPos': [['#22c55e', '#4fc08d']],
+      'cluster.colorHighNeg': [['#ef4444', '#e2857f']],
+      'cluster.volumeColor': [['#3f74ee', '#7d9bf0']],
+      'cluster.filterColorVolume': [['#3f74ee', '#7d9bf0']],
+      'rsi.lineColor': [['#7aa2f7', '#93b1f2']],
+      'stoch.kColor': [['#5aa9e6', '#7fb9e8']],
+      'stoch.dColor': [['#e08a4a', '#e6a468']],
+      'macd.macdColor': [['#5aa9e6', '#7fb9e8']],
+      'macd.signalColor': [['#e08a4a', '#e6a468']],
+      'macd.upColor': [['#21a179', '#4fba96']],
+      'macd.downColor': [['#cf4a45', '#dd7a74']],
+    };
+    const fields = S.settings?.colors?.fields;
+    if (fields) {
+      let touched = false;
+      for (const [key, pairs] of Object.entries(MOVE)) {
+        const target = key.includes('.')
+          ? (() => { const [g, k] = key.split('.'); return S.settings?.[g]?.fields?.[k]; })()
+          : fields[key];
+        if (!target) continue;
+        const hit = pairs.find(([old]) => target.value === old);
+        if (hit) { target.value = hit[1]; touched = true; }
+      }
+      /* The FPBS volume row's blue rode IN each row slot, not in a named field: rowSpec is a
+         list of records, so the old shipped bgUp/bgDown move there, one row at a time. */
+      const rows = S.settings?.fpbs?.fields?.rowSpec?.value;
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          if (row?.bgUp === '#3452d8') { row.bgUp = '#7d9bf0'; touched = true; }
+          if (row?.bgDown === '#f08080') { row.bgDown = '#eb9a94'; touched = true; }
+        }
+      }
+      localStorage.setItem('orderflow.migrated.softPair21z49', '1');
+      if (touched) saveSettings(S.settings);
+    }
+  }
+} catch { /* private mode: the default simply stays */ }
+
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
     applyUiType(v(S.settings, 'appearance.uiScale'), v(S.settings, 'appearance.uiFont'));
@@ -5335,16 +5405,13 @@ function draw() {
         ? `${mode} needs wider bars than these ${bw.toFixed(0)}px — Volume or Delta fit here`
         : `Cell numbers need wider bars than these ${bw.toFixed(0)}px — zoom in`;
   }
-  /* THE LADDER OUTRANKS THE DIGITS. A chart with no cells at all, or one drawing four ticks to
-     the row, has changed what it is showing - and saying "the numbers need taller rows" while
-     the cells themselves are gone answers a question nobody asked. Stated here rather than in
-     the status bar, which is a SHELL element the chart's document cannot reach: that is why the
-     "clusters hidden" line this replaces was never seen by anyone. */
-  if (clusterOn && cfg('chart.showMainChart') && !showClusters) {
-    chartNote = bw < 2
-      ? `Clusters hidden — bars are ${bw.toFixed(1)}px wide, zoom in`
-      : `Clusters hidden — rows are ${clusCellH.toFixed(1)}px, zoom the price axis in`;
-  } else if (clusterMerged > 1) {
+  /* NO "CLUSTERS HIDDEN" LINE (21z.49): the advice read like a scold - "zoom in" - for what is
+     usually just distance, and the owner called it "a weird text at the bottom... remove that
+     line". Delta Cluster no longer hides at any size (21w), and the modes that still step down
+     to plain candles degrade the way every chart does; neither needs a narrator. The
+     merged-ticks note stays: it describes what IS on screen rather than telling anyone what to
+     do. */
+  if (clusterMerged > 1) {
     chartNote = `${clusterMerged} ticks per cluster row at this zoom`;
   }
   if (chartNote !== prevBlocked && chartNote) chartNoteAt = Date.now();
