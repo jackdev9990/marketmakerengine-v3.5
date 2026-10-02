@@ -41,6 +41,13 @@ export function createViewport(defaults = {}) {
  * accident. */
 export const OVERSCROLL = 1;
 
+/* THE FUTURE IS ROAMABLE (owner, 2026-10-02: "I can move back in time, but I can't move forward
+ * in time... it freezes at the last candle. I'm trying to free roam"). The wall used to sit at
+ * count x OVERSCROLL past the last bar - and the cluster fit opens charts at FOUR bars, where
+ * one screen of future is four candles and the wall hits in one drag. The allowance now has a
+ * FLOOR in bars, so there is always real room to roam forward no matter how tight the fit. */
+export const MIN_FUTURE_BARS = 400;
+
 /**
  * Index range currently on screen.
  *
@@ -50,7 +57,7 @@ export const OVERSCROLL = 1;
  */
 export function range(vp, total) {
   const count = Math.max(1, Math.min(Math.round(vp.count), total));
-  const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
+  const maxRight = total - 1 + Math.max(Math.floor(count * OVERSCROLL), MIN_FUTURE_BARS);
   const right = vp.right == null
     ? total - 1
     : Math.max(count - 1, Math.min(Math.round(vp.right), maxRight));
@@ -117,7 +124,7 @@ export function clamp(vp, total) {
   if (!total) return;
   const count = Math.max(1, Math.min(Math.round(vp.count), total));
   if (vp.right != null) {
-    const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
+    const maxRight = total - 1 + Math.max(Math.floor(count * OVERSCROLL), MIN_FUTURE_BARS);
     vp.right = Math.max(count - 1, Math.min(vp.right, maxRight));
     // Re-pin to the live edge only once genuinely there. The old half-bar tolerance meant a small
     // rightward nudge near the edge snapped to live and stopped tracking the drag.

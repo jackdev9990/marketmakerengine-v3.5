@@ -2843,7 +2843,6 @@ async function loadBars(extraDaysBack = 0) {
     q.set('type', cfg('chart.barType').toLowerCase());
     q.set('param', String(cfg('chart.barParam') || 0));
   }
-  if (window.bootStage) bootStage('history');
   const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   if (seq !== loadSeq) return; // a newer request superseded this one
   S.loading = false;
@@ -2852,7 +2851,6 @@ async function loadBars(extraDaysBack = 0) {
        empty plot. It used to be written into the readout band as well, which is now the legend -
        two copies of one error, one of them in a band that no longer exists. */
     S.err = r.error;
-    if (window.bootStage) bootStage('history', 'failed');
     chrome();
     draw(); // keep the previous bars on screen rather than blanking the chart
     endLoadFade();
@@ -2864,7 +2862,6 @@ async function loadBars(extraDaysBack = 0) {
      "no data for this day", which looks like missing data rather than a dead app. */
   const anchorTs = S.vp.rightTs; // where the eye is, in TIME, before the array changes
   S.bars = Array.isArray(r.bars) ? r.bars : [];
-  if (window.bootStage) bootStage('history', (S.bars.length ? S.bars.length.toLocaleString('en-US') : '0') + ' bars');
   S.barsSeq++; // invalidates every memo derived from the loaded window
   /* The held TPO row rung belongs to the window it was chosen for: a rung that draws a readable
      row on BTC at $100 ticks is nonsense on a twenty-cent coin, and holding it across the switch
@@ -4021,13 +4018,18 @@ function legendHeadLines() {
 
 function drawLegend(ctx, originX, plotW, plotH) {
   legendHits = [];
-  /* P1#1: the per-row chips below are the whole legend ground (21z.79, owner: the gray band
-     "should be only on the text and the size of the text ... not the other stuff at the top",
-     and "i just want there.s no effect"). A full-width scrim here - first a 0.78 fade, then
-     21z.74 an opaque #171717 band - covered the whole top of the plot to reach three rows of
-     text at the left edge. The chips reach the same glyphs with a plate exactly their size
-     that melts out over 26px: gridlines never strike through a number, and nothing else on
-     the chart is touched. */
+  /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
+     text at readable zoom. A gradient of the chart's own ground under the top of the plot
+     gives the legend its air without a box: zero chrome, no border, and the candles keep
+     their shapes beneath it. */
+  const scrim = ctx.createLinearGradient(0, 0, 0, 96);
+  /* 21z.74: the top edge goes OPAQUE and one step of light UP - the owner live Exocharts stat
+     strip is a flat defined band (#171717 on the #010101 plot), nothing behind it bleeds
+     through. Derived from the canvas so the one-step relationship holds on every theme. */
+  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
+  scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
+  ctx.fillStyle = scrim;
+  ctx.fillRect(originX, 0, plotW, 96);
   /* THE LEGEND'S GROUND, WITHOUT THE BOX (21z.47, owner: "auto markers ... they're glitched").
    *
    * Each row also painted its own OPAQUE plate of ground - one fillRect per row, text-width
@@ -5990,7 +5992,7 @@ function draw() {
          edgePad short of the wall (the breathing lane lay to its RIGHT), so the handle floated
          up to two hundred pixels away from the column it resized, dragged the chart while the
          column barely seemed to move, and every adjustment read as glitched. */
-      const cgeom = { ...geomBase, gutterX: plotW - cprW, gutterW: cprW };
+      const cgeom = { ...geomBase, gutterX: plotW - cprW, gutterW: cprW, tickPrice: exchangeTick() };
       /* NOTHING CROSSES THE SEAM: per-frame insurance. Mid-drag fractional geometry can put a
          row or the period candle a half-pixel past the boundary, and the owner saw exactly
          that as "red and blue candles sticking out" while adjusting. */
@@ -7458,7 +7460,6 @@ const bootStarted = performance.now();
     else if (t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
   }
 }
-if (window.bootStage) bootStage('modules', 'ok');
 /* NO ELAPSED COUNTER.
  *
  * It ticked ten times a second and read as instrumentation that shipped: a number counting up is
@@ -8589,10 +8590,8 @@ function startLive() {
   const q = new URLSearchParams({
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
   });
-  if (window.bootStage) bootStage('feed');
   liveSrc = new EventSource('/api/live?' + q);
   startOiRefresh();
-  liveSrc.onopen = () => { if (window.bootStage) bootStage('feed', 'live'); };
   liveSrc.onmessage = (ev) => {
     feedAt.trades = Date.now();
     let incoming;

@@ -49,7 +49,12 @@ export function drawCpr(ctx, profile, geom, cfg) {
   const cdpr = deviceRatio(geom);
   const cOne = 1 / cdpr;
   const cSnap = (v) => (geom.crisp === false ? v : snapTo(v, cdpr));
-  const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
+  /* THE ROW IS A PRICE SPAN: the chart's tick COUNT x the venue's price per tick. This used to
+     read the tick count as DOLLARS - his "80" became $80, ten times the true $8 - so every $1
+     row drew $80 tall, overprinting its 79 neighbours bar-for-bar and number-for-number. That
+     overlap was both the unreadable column and the FPS hole. */
+  const tickPrice = Number(geom.tickPrice) > 0 ? Number(geom.tickPrice) : 1;
+  const rowTick = Math.max(tickPrice, geom.tick * tickPrice * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier));
   const font = cfg.font || PALETTE.mono;
 
   if (cfg.background && !cfg.themeOverride) {
@@ -127,10 +132,33 @@ export function drawCpr(ctx, profile, geom, cfg) {
   const barOrigin = cfg.flipSide ? gutterX + gutterW : gutterX;
   const textX = cfg.flipSide ? gutterX + labelW - 4 : gutterX + gutterW - 2;
 
+  /* ROWS AGGREGATE INTO BANDS of rowTick. The profile's own rows sit on the recorded cell grid
+     ($1 here), while the row the settings describe is rowTick - so drawing the raw rows meant
+     drawing every cell of a band stacked to the band's full height, 80 deep in the worst case.
+     One band, one bar, one number: the tallest row wins the length, deltas and trades sum, and
+     the band holds the POC if any row inside it was the busiest. */
+  const bands = [];
+  let band = null;
   for (const r of profile.rows) {
+    if (!band || r.price < band.lo - rowTick) {
+      if (band) bands.push(band);
+      band = { hi: r.price + rowTick, lo: r.price, total: 0, delta: 0, trades: 0,
+        poc: null, best: -1 };
+    }
+    band.lo = Math.min(band.lo, r.price);
+    band.total += r.total;
+    band.delta += r.delta;
+    band.trades += r.trades || 0;
+    if (r.total > band.best) { band.best = r.total; band.poc = r.price === profile.poc ? r.price : band.poc; }
+    if (r.price === profile.poc) band.poc = r.price;
+  }
+  if (band) bands.push(band);
+
+  for (const r of bands) {
     if (threshold && valueOf(r) < threshold) continue;
-    const yTop = yOf(r.price + rowTick);
-    const h = Math.max(1, yOf(r.price) - yTop);
+    const rMid = (r.lo + r.hi) / 2;
+    const yTop = yOf(r.lo);
+    const h = Math.max(1, yOf(r.hi) - yTop);
     /* Skip what is fully outside, CLAMP what straddles the edge.
      *
      * Skipping alone let a row that begins just above the bottom draw its full height past it -
@@ -144,7 +172,7 @@ export function drawCpr(ctx, profile, geom, cfg) {
 
     const w = Math.max(cOne, cSnap((r.total / profile.maxTotal) * barSpan * PROFILE_HEADROOM));
     const x = cSnap(cfg.flipSide ? barOrigin - w : barOrigin);
-    const isPoc = r.price === profile.poc;
+    const isPoc = r.poc != null;
 
     /* THE SAME LATTICE the cluster grid uses, and the same opaque fill.
      *
@@ -158,14 +186,14 @@ export function drawCpr(ctx, profile, geom, cfg) {
     /* The row margin in DEVICE pixels: subtracting a CSS one from a snapped height puts the
        bottom edge back between pixels, which is the fault the snap was for. */
     const rh = Math.max(cOne, rowH - (margin && rowH >= 4 * cOne ? cOne : 0));
-    const quiet = inVa(r.price) ? 1 : cfg.outsideVaOpacity / 100;
+    const quiet = inVa(rMid) ? 1 : cfg.outsideVaOpacity / 100;
     ctx.fillStyle = dimmed(cfg.textType === 'Text Split' && r.delta !== 0
       ? (r.delta > 0 ? cfg.colorDeltaPos : cfg.colorDeltaNeg)
       : cfg.colorVolume, quiet);
     ctx.fillRect(x, ry, w, rh);
     ctx.globalAlpha = quiet;
 
-    if (cfg.showVa && inVa(r.price)) {
+    if (cfg.showVa && inVa(rMid)) {
       ctx.strokeStyle = withAlpha(cfg.vaLineColor, 0.6);
       ctx.lineWidth = 1;
       ctx.strokeRect(x + 0.5, ry + 0.5, Math.max(1, w - 1), Math.max(1, rh - 1));
