@@ -87,6 +87,17 @@ move left to right on the chart... I think OI and others may also do that."
   chart forever with the merge on by default). Plumbing + __chartNote stay; the toolbar chip
   still states the row height. Probe asserts __chartNote === '' zoomed out. LESSON: when he
   quotes a UI string back at you, grep for the string FIRST - it is a removal, not a request.
+- NO YELLOW AT THE FINE RUNGS (owner: "I'm not sure why when I change the tick size to one, it
+  goes yellow"): the tick box painted its `clamped` class whenever the tick sat below the recorded
+  grid - a warning describing a limitation that does not exist (the journal folds raw prints, so
+  sub-grid ticks are servable; a window past the recording already announces itself through the
+  window note). Removed the class paint + the tooltip clause; the row-height line stays. Probe
+  asserts tickVal has no clamped class at tick 1 (colours neutral). AND THE FUTURE-DRAG RETEST on
+  his exact gesture (hold left click, drag left 2200px, tick 1, userTick): right walks 2164->2169
+  monotonic past the old wall, park holds BIT-EXACT after release (2169.2234793181465 twice), 0
+  errors - tools/_tick58.mjs kept. THE BUILD HE RUNS MATTERS: the wall+pull-back he describes is
+  the pre-Infinity viewport.js his kiosk held until the 20261002d stamp bump - on 20261002g/h the
+  gesture is clean. 0740a74, LIVE 20261002h.
 - THE GUIDES ARE NOT THE POINTER (owner: "when I go and pick arrow, Exocharts shows arrow plus
   the dashed line x and y like the coordinates, but ours only shows the arrow... run the arrow
   plus crosshair by default, then you can change it in the left side"): the left-side pointer
