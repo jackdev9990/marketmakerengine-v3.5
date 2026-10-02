@@ -58,3 +58,38 @@
 /* THE PLUS IS THE REFERENCE'S SIGNATURE: a bright green + on the tab strip, the one place
    the console green is allowed to act as a button colour. */
 :root[data-appearance='terminal'] .tabstrip .tab-add { color: #00ff00; }
+
+/* ==========================================================================
+   THE SETTINGS DIALOG, TC2000 GRAMMAR (owner, 2026-10-02: their Chart
+   Properties is the model - "1 to 1, that windows native style"). Pixel
+   study of his screenshots: pure #000 body, #1e1e1e title/tab/header bands,
+   #808080 hairline borders, white labels, flat black controls with white
+   text, labels left and controls right, OK alone at the foot corner, zero
+   radius, zero decoration. Only the rows the user uses - no bs.
+   ========================================================================== */
+
+:root[data-appearance='terminal'] .set-tabs { background: #1e1e1e; }
+:root[data-appearance='terminal'] .set-tab { color: #9a9a9a; }
+:root[data-appearance='terminal'] .set-tab.on { color: #fff; }
+:root[data-appearance='terminal'] .set-crumb { background: #000; border-bottom: 1px solid #333; }
+:root[data-appearance='terminal'] .set-nav { background: #000; }
+:root[data-appearance='terminal'] .set-navitem { color: #d3d3d3; }
+
+/* Controls: the TC2000 combobox - flat black face, #808080 hairline, white text. */
+:root[data-appearance='terminal'] .fld-input,
+:root[data-appearance='terminal'] .set-page select,
+:root[data-appearance='terminal'] .win select {
+  background: #000;
+  border: 1px solid #808080;
+  color: #fff;
+}
+
+/* The foot: black band, and the OK - a #1e1e1e face with the #808080 hairline, alone at the
+   right corner, the way the reference signs every one of its dialogs. */
+:root[data-appearance='terminal'] .win-foot { background: #000; border-top: 1px solid #333; }
+:root[data-appearance='terminal'] .win-foot .btn {
+  background: #1e1e1e;
+  border: 1px solid #808080;
+  color: #fff;
+}
+:root[data-appearance='terminal'] .win-foot .btn:hover { background: #2a2a2a; }
