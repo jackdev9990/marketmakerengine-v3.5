@@ -2455,16 +2455,16 @@ body.bare-chart .panel-head { padding-right: 34px; }
   flex: 0 0 32px;
   height: 32px;
   background: #ffffff;
-  color: #1a1a1a;
+  color: #000;
   border-bottom: 1px solid #d6d6da;
   user-select: none;
   -webkit-user-select: none;
   z-index: 70;
 }
-.tb-brand { display: flex; align-items: baseline; gap: 7px; padding: 0 14px; font-size: 12px; }
-.tb-name { font-weight: 600; letter-spacing: .01em; }
+.tb-brand { display: flex; align-items: baseline; gap: 5px; padding: 0 12px; font-size: 12px; font-family: 'Segoe UI', 'Segoe UI Variable Text', system-ui, sans-serif; }
+.tb-name { font-weight: 400; letter-spacing: normal; }
 .tb-reg { font-size: 10px; transform: translateY(-2px); color: #000; }
-.tb-mark { width: 12px; height: 14px; flex: 0 0 auto; align-self: center; }
+.tb-mark { width: 16px; height: 18px; flex: 0 0 auto; align-self: center; }
 .tb-ver { color: #000; font-variant-numeric: tabular-nums; }
 .tb-caption { margin-left: auto; display: flex; align-self: stretch; }
 .tb-cap {
@@ -2474,7 +2474,7 @@ body.bare-chart .panel-head { padding-right: 34px; }
   justify-content: center;
   background: transparent;
   border: 0;
-  color: #1a1a1a;
+  color: #000;
   cursor: default;
   padding: 0;
 }
