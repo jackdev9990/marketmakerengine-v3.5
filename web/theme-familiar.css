@@ -55,11 +55,12 @@
   --sel: #2e2e2e;
   --focus: #8f959b;
 
-  /* Condensed everywhere, including the numbers. The reference sets its ladder figures in the
-     same condensed face rather than a monospace one; at 10px a condensed grotesque fits more
-     digits in a cluster cell than any mono, which is the whole reason a footprint uses one. */
-  --ui: 'Noto Sans Display Cond', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
-  --mono: 'Noto Sans Display Cond', 'Roboto Condensed', ui-monospace, Menlo, monospace;
+  /* THE TYPE IS THE PRODUCT'S OWN AGAIN (owner, 2026-10-02: "revert the typography i want the
+     old one" - the condensed Noto face shipped with this theme read as a change he did not
+     ask to keep). The interface and the figures wear the standard Plex stacks like every
+     other appearance; the condensed face stays bundled and remains a manual choice in the
+     theme panel's Typography row. The Exo grammar here is the COLOURS and the density. */
+
 
   /* Tighter bands: the reference gives the chart more of the screen than this did. */
   --h-menu: 22px;
