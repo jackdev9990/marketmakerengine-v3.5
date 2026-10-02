@@ -10136,13 +10136,24 @@ cv.addEventListener('wheel', (e) => {
   /* THE LAST BAR IS NOT A STEERING WHEEL (the reference's feel, restated 2026-10-02: zooming
      should be "super smooth in and out and not jump and tweak left to right"). While the chart
      follows live, a zoom whose cursor stands on the newest bar and a half keeps following -
-     the live edge stays glued where it was, exactly as an edge-anchored zoom would behave -
-     instead of un-pinning and letting the newest candle walk off the right edge while the
-     tape runs. A cursor anywhere else steers, as it should. */
-  const onLastBar = anchor >= 1 - 1.5 / Math.max(1, countBefore);
-  zoom(S.vp, S.bars.length, out ? step : 1 / step, anchor);
+     the live edge stays glued where it was, exactly as an edge-anchored zoom would behave.
+     A cursor anywhere else steers, as it should.
+
+     AND THE ZOOM IS ANCHORED AS IT IS JUDGED (21z.82g, owner: the zoom "is like tweaking left
+     to right... train tracks... jumping back and forth"). This zone used to let zoom() anchor
+     AT THE CURSOR and then threw that answer away - the re-pin below hauled the view back onto
+     the live edge AFTER the cursor-anchored step had already moved it. Two anchors applying on
+     alternating ticks: cursor, wall, cursor, wall - the train tracks, one per notch, on any
+     cursor parked between the last half-bar and the newest bar-and-a-half. Now the zone
+     COMMITS to the edge before the zoom runs: the wheel step is edge-anchored (anchor 1, the
+     branch viewport.js already re-pins), so one notch is one coherent edge-centred zoom and
+     the follow never fights its own anchor. A cursor anywhere left of the zone steers from the
+     cursor, unchanged. */
+  const onLastBar = wasFollowing && anchor >= 1 - 1.5 / Math.max(1, countBefore);
+  const zoomAnchor = onLastBar ? 1 : anchor;
+  zoom(S.vp, S.bars.length, out ? step : 1 / step, zoomAnchor);
   syncFollow();   // an anchored zoom-in that un-pins has left the live edge - stop following it
-  if (wasFollowing && onLastBar) { S.vp.right = null; S.followNow = true; commitViewSoon(); }
+  if (onLastBar) { S.vp.right = null; S.followNow = true; commitViewSoon(); }
   const fEff = countBefore > 0 ? S.vp.count / countBefore : 1;
   /* THE MICROSCOPE (21z.40, owner: XO's wheel zoom is "an even field, like a microscope ...
      everything is even, not like it becomes taller or stretches"). The default wheel zoom now
