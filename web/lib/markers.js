@@ -693,6 +693,15 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       geom.reserved.push({ x0: box.bx, y0: box.by, x1: box.bx + box.bw, y1: box.by + box.bh });
     }
     for (const seg of segs) for (const t of seg.tags) t.drawn = box;
+    /* THE RAY ENDS WHERE ITS LABEL SITS (21z.76e, owner: "now they're sticking out again the
+       dashed horizontal lines"). A 'Last candle' plate stands at the newest candle - and the
+       line ran on UNDER it to the axis, crossing the future blank a full span past the tape it
+       names: a dotted rule to nowhere, hanging off the right of the label. For a tip-labelled
+       level the candle IS the line's end - the ray reads leftward from the candle, the label
+       covers its end, and nothing draws in the blank to the right. 'Left end' and 'Right end'
+       labels keep the run to the axis: their plates sit at the ends the line is supposed to
+       reach, so the run is the line, not an overhang. */
+    if (g.side === 'tip') for (const e of g.members) e.s.lineEnd = box.bx;
   }
 
   /* -------------------------------------------------------------------- lines
@@ -711,7 +720,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       .filter((b) => ly > b.y0 && ly < b.y1 && b.x1 > Math.min(s.x0, s.x1) && b.x0 < Math.max(s.x0, s.x1))
       .sort((a, b) => a.x0 - b.x0);
     let at = Math.min(s.x0, s.x1);
-    const end = Math.max(s.x0, s.x1);
+    /* A TIP-LABELLED LEVEL'S LINE STOPS AT ITS OWN PLATE (see lineEnd above), not at the axis.
+       The cut below would only open a box-shaped hole and let the line out the other side; the
+       cap ends the run at the plate's left edge, so nothing prints between the label and the
+       axis. Levels labelled at the left or right end keep the full run - those plates sit
+       where the line is supposed to reach. */
+    const cap = Number.isFinite(s.lineEnd) ? s.lineEnd : Math.max(s.x0, s.x1);
+    const end = Math.max(s.x0, Math.min(s.x1, cap));
     /* THE DASH PHASE CONTINUES THROUGH EVERY GAP. One path with restarts - a moveTo per cut - made
        the canvas RESTART the pattern at each piece, so a line with a label in the middle wore two
        halves whose dashes disagreed, and every pan shifted them: the "glitched dash" look. Each
