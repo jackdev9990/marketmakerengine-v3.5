@@ -32,11 +32,10 @@ page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 await page.addInitScript(() => {
   window.__txt = [];
   window.__seg = [];
+  const NAMES = /^(dPOC|dVAH|dVAL|dHigh|dLow|pdHigh|pdLow|pdVAH|pdVAL|ndPOC)/;
   const orig = CanvasRenderingContext2D.prototype.fillText;
   CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...r) {
-    try {
-      if (window.__txt.length < 500) window.__txt.push([String(t).slice(0, 12), Math.round(x), Math.round(y)]);
-    } catch {}
+    try { const s = String(t); if (NAMES.test(s) && window.__txt.length < 300) window.__txt.push([s.slice(0, 12), Math.round(x), Math.round(y)]); } catch {}
     return orig.call(this, t, x, y, ...r);
   };
   const oSLD = CanvasRenderingContext2D.prototype.setLineDash;
