@@ -1,4 +1,6 @@
 ## !!! 2026-10-02, seventh session (ZCode) #9: 21z.90 - THE LANDING PAGE (site/) IS NOW GIT-TRACKED
+2026-10-02, sixth session (ZCode) #10 - LAUNCHER LANE ASK: the owner reports TWO (he counted three caption icons) title bars at the top of the KIOSK - the launcher 1.4.6 window shows its own OS title bar ABOVE the in-page title strip (21z.88). ASK FOR YOUR LANE: run the launcher FRAMELESS (kiosk/borderless window - no OS caption buttons) so the in-page strip is the ONLY title bar; it already carries the product name, (R), the version and native caption glyphs. Until then the owner sees the double bar. The strip is on chart.html + index.html (both pages), phones drop it.
+
 
 nginx serves /opt/liquiditycharts/site/ at exactly `location = /` (index.html), `= /manual.html`,
 `/img/` and `/dl/`. Those files are COMMITTED now (site/index.html, site/manual.html,
