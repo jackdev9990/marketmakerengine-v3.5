@@ -30,6 +30,7 @@ const PACK_APPEARANCE = {
   Windows: 'Win32',
   'Windows Classic': 'Win32',
   'Windows Dark': 'Familiar',
+  'Terminal Black': 'Terminal',
 };
 
 const WIN_ID = 'theme';
@@ -51,6 +52,8 @@ const PRESETS = {
      one would make the other half convert it by hand, which is the opposite of familiar. */
   'TV Dark': { theme: 'TradingView', chrome: 'TradingView Dark' },
   'TV Light': { theme: 'TradingView Light', chrome: 'TradingView Light' },
+  /* The TC2000 console: raw primaries on pure black, the Exo layout underneath. */
+  Terminal: { theme: 'Terminal', chrome: 'Terminal Black' },
 };
 
 const el = (tag, cls, text) => {

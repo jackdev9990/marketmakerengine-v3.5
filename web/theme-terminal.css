@@ -1,0 +1,56 @@
+/* The TERMINAL appearance - the TC2000 console grammar, pixel-sampled off the owner's
+ * screenshot (2026-10-02): pure #000 everywhere, RAW primaries (#00ff00 / #ff0000) spent on
+ * data and nowhere else, #1e1e1e header bands, #404040 hairlines, and the one Windows blue
+ * (steel #4682b4) as the selection accent. The LAYOUT underneath is Exocharts - this sheet
+ * carries only what the tokens cannot reach; the ground, hairlines and ink come from the
+ * 'Terminal Black' chrome pack and PALETTES.Terminal.
+ *
+ * What actually makes it read as that console, once you stop looking at the colours:
+ *
+ *   - SQUARE. Zero radius on every plate, control and surface - the reference does not round
+ *     a single pixel.
+ *   - BANDS, not cards. Header rows (#1e1e1e full-width strips with the title in white) sit
+ *     above each panel; there are no floating cards and no shadows.
+ *   - THE WINDOWS BLUE. Selection and focus are SteelBlue - the one accent the reference
+ *     spends, and it is spent exactly where a classic Windows list spends it: on the row you
+ *     picked.
+ *   - TABS ARE BOXES. The chart-tab row draws each tab as a bordered rectangle in a strip,
+ *     the way a layout switcher draws them, not as underlined words.
+ */
+
+:root[data-appearance='terminal'] {
+  /* ONE RADIUS: zero. */
+  --r: 0px;
+  --r-sm: 0px;
+  --r-surface: 2px;
+  /* THE WINDOWS BLUE, spent the way the reference spends it: the picked row, the focused
+     field. The plate itself stays a dark steel so hover remains quiet; the bright steel is
+     for focus and the accent marks. */
+  --sel: #123a52;
+  --accent: #4682b4;
+  --focus: #4682b4;
+}
+
+/* Header bands: full-width #1e1e1e strips with the title in white - the reference's
+   column-header grammar, which it applies to every panel alike. */
+:root[data-appearance='terminal'] .win-head,
+:root[data-appearance='terminal'] .set-crumb,
+:root[data-appearance='terminal'] .wl-head,
+:root[data-appearance='terminal'] .th-root {
+  background: #1e1e1e;
+}
+
+/* TABS ARE BOXES: each chart tab draws its bordered rectangle in the strip; the latched tab
+   carries the raw green the reference signs its data with. */
+:root[data-appearance='terminal'] .tabstrip .tab {
+  border: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-appearance='terminal'] .tabstrip .tab:hover:not(.on) {
+  background: var(--sel);
+  border-color: var(--line-2);
+}
+:root[data-appearance='terminal'] .tabstrip .tab.on {
+  background: #101010;
+  border-bottom: 2px solid #00ff00;
+}
