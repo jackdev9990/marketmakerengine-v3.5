@@ -867,7 +867,16 @@ export function defaults() {
       title: 'Volume profile (right)',
       fields: {
         show: bool('Show profile', false),
-        mode: pick('Type', 'Bid-Ask Profile', ['Volume Profile', 'Delta Profile', 'Bid-Ask Profile']),
+        /* THE TRADINGVIEW ANSWER (21z.64, owner: "I'm trying to have a good volume profile like
+           the one that you can add on TradingView. Not the fixed range, the other one."). The
+           shipped default had been the Bid-Ask split, whose two dimmed columns read as grey
+           furniture; Volume Profile now draws the four-colour up/down histogram in the value
+           area that both his references draw. Bid-Ask stays, one click away. Installs holding
+           the old default are walked across by the orderflow.migrated.vpFourColour21z64 one-shot
+           in app.js - a choice made after it runs sticks, as with every migration. */
+        mode: pick('Type', 'Volume Profile', ['Volume Profile', 'Delta Profile', 'Bid-Ask Profile'],
+          'Volume Profile splits every row into up and down volume, in the value areas own '
+          + 'colours. Delta Profile draws the row delta; Bid-Ask draws both sides side by side.'),
         widthPct: num('Profile max width %', 14, 5, 60, 1),
         showValues: bool('Show values', false),
         showPoc: bool('Show POC', true),

@@ -28,11 +28,18 @@ const DASH = [4, 4];
  * keep the left half of the chart clear. */
 const COLUMN_AT = 0.55;
 
-/* HOW FAR ALONG ITS LINE THE TIP PLATE SITS (21z.31, owner, picking from concrete options
- * after the 21z.27/28 experiments missed: "a small step right of where it was" - the axis
- * docking was "too far"). Eighteen pixels past the dash's left edge: the plate rides ON its
- * line, the dash running in under it and out the other side. */
-const PLATE_STEP_X = 18;
+/* HOW FAR ALONG ITS LINE THE TIP PLATE SITS.
+ *
+ * ZERO (21z.64, owner: the labels "sit like center of the dash line when they should sit more
+ * to the left, so it covers the end of the left horizontal ray"). 21z.31 shipped eighteen
+ * pixels - his own "a small step right of where it was", picking from concrete options after
+ * the axis docking read "too far" - and eighteen pixels left a stub of dash poking out LEFT of
+ * every plate: the label floated inside its own line with the ray's end showing beside it,
+ * which is the same not-quite-attached look he rejected at 21m ("isnt on the utter left edge
+ * of the dashed line... it looks glitched"). So the step is gone, as it was for the 'Left end'
+ * plate: the plate's left edge is the dash's left edge, and the line - cut at the box - ends
+ * UNDER the label rather than beside it. */
+const PLATE_STEP_X = 0;
 
 /* HOW FAR A TAG MAY TRAVEL OFF ITS OWN LINE, in rows, before it is dropped instead.
  *
@@ -485,10 +492,23 @@ export function drawMarkers(ctx, levels, geom, cfg) {
          late in history, and a live chart sat permanently inside the future branch. frameX is
          loop-invariant, so it is computed once above (with the tip plate's anchor). */
       const overshoot = geom.lastX - frameX;
+      /* THE FOLD WAITS FOR THE CANDLE TO ACTUALLY LEAVE (21z.64). It fired at ANY overshoot
+         greater than zero - and the camera can sit a billionth of a bar past the live edge and
+         STAY there (a drag released a hair short of home leaves float residue; the readout says
+         live, the pixels say live, and one streamed bar later the residue is a real bar). At
+         threshold zero that state folded the markers on a chart nobody could tell from live:
+         probes caught plates docked at the frame with the dashes gone at right = total - 1 -
+         0.00000009 - his "there's like a little bug so they're like 70 percent right now".
+         So the fold now waits out half a bar (the frame cuts the candle) - a whole pixel even
+         at the deepest zoom, so float noise can never reach it - and the boundary move, when
+         it comes, takes a deliberate half-candle of pan: they hold at the frame for a bit,
+         then they fold, which is the order he described. Callers that send no bar width
+         (the headless gates) get the old one-pixel answer. */
+      const foldAt = Number.isFinite(geom.bw) && geom.bw > 0 ? Math.max(1, geom.bw * 0.5) : 1;
       if (overshoot < 0) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
-      } else if (overshoot > 0 && !periodAnchored) {
+      } else if (overshoot > foldAt && !periodAnchored) {
         /* INTO HISTORY, THE DASH FOLDS FLAT AT THE FRAME - the pre-20o behaviour he lived with
            for a year, back again (21z.57). 21z.50 held the dash at its column start instead,
            and a line pinned to the SCREEN while the candles slide under it floats mid-chart
@@ -505,6 +525,17 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     }
     s.x1 = plotRight;
   }
+
+  /* WHERE THE TIP PLATE STANDS: AT THE NEWEST CANDLE (21z.64b, owner, live on the chart:
+     "Auto markers should be sitting at last candle right now... Glued to the last candle.
+     Right side of the last candle."). The 21z.3 anchor put the plate on the dash's own left
+     tip - and once 21z.70 made the column ride the candle, that tip stood the column span to
+     the LEFT of the candle, so the plate read as parked mid-chart, far from the tape it
+     names. The candle is the anchor he has described every time: on it, just right of it,
+     while it is on screen; clamped to the frame once it sinks past - the same x the fold
+     docks the line at, so plate and line still land together in history. A caller without
+     lastX (the headless gates, drawLastPrice) keeps the line's own end. */
+  const candleX = Number.isFinite(geom.lastX) ? Math.min(geom.lastX, frameX) : NaN;
 
   /* ------------------------------------------------------------------ layout
 
@@ -609,7 +640,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       const bottom = yy + step / 2;
       /* A tip plate sits at the LINE's own left end (21z.3) - its claimed strip anchors there,
          not at the candle: the dash's tip is the anchor the plate itself now rides. */
-      const rightRef = g.side === 'tip' ? Math.min(x1In, x0In + PLATE_STEP_X) : x1In;
+      const rightRef = g.side === 'tip' ? Math.min(x1In, (Number.isFinite(candleX) ? candleX : x0In) + PLATE_STEP_X) : x1In;
       const bx1 = g.side === 'left' ? x0In + w + 12 : rightRef;
       const bx0 = g.side === 'left' ? x0In : rightRef - w - 12;
       return geom.reserved.some((b) => !(bx0 > b.x1 || bx1 < b.x0 || top > b.y1 || bottom < b.y0));
@@ -640,12 +671,14 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       grid,
       fontSize: cfg.fontSize,
       labelSide: g.side === 'left' ? 'Left end' : g.side === 'tip' ? 'Last candle' : 'Right end',
-      /* THE TIP IS THE LINE'S OWN LEFT END (21z.3). 21y passed min(lastX, frameX) here - the
-         candle - which let the plate sail off its line the instant the chart scrolled, because
-         the 20x dash parks at its column until the candle crosses it. s.x0 already IS the tip
-         after that fold: column at live, the candle once it passes the column, the peel into
-         history. Plate and line can now never disagree about where the start is. */
-      tipX: Math.min(x0In, x1In),
+      /* THE TIP IS THE NEWEST CANDLE (21z.64b) - see candleX above. 21z.3 anchored it to the
+         line's own left end (21y had passed min(lastX, frameX), the candle, and the plate could
+         sail off its column-parked line when the chart scrolled); 21z.70 then put the line's
+         left end itself on the candle minus the column span, which carried the plate mid-chart,
+         away from the tape. With the column riding and the fold waiting out half a bar, the
+         candle can no longer disagree with the line: on it while it is on screen, docked at the
+         frame with the fold once it is gone. drawLastPrice sends no tip and keeps the axis end. */
+      tipX: Number.isFinite(candleX) ? candleX : Math.min(x0In, x1In),
       labelAlign: g.align === 'on' ? 'On the line'
         : g.align === 'below' ? 'Below the line' : 'Above the line',
     });

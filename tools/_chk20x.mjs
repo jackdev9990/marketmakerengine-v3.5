@@ -62,9 +62,9 @@ mcfg.rounded = false;
 const levels = periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, rawPoc: mcfg.rawPoc });
 const H = 700;
 const W = 1200;
-const run = (lastX) => {
+const run = (lastX, bw) => {
   const { ctx, out } = recorder();
-  drawMarkers(ctx, levels, { yOf: (p) => H / 2 - ((p - 64000) / 60000) * H, barsW: W, plotW: W, clipTop: 0, clipBottom: H, dpr: 1.5, reserved: [], lastX }, mcfg);
+  drawMarkers(ctx, levels, { yOf: (p) => H / 2 - ((p - 64000) / 60000) * H, barsW: W, plotW: W, clipTop: 0, clipBottom: H, dpr: 1.5, reserved: [], lastX, bw }, mcfg);
   const dashes = out.lines.filter((l) => l.dashed && l.x1 - l.x0 > 4);
   const min0 = Math.min(...dashes.map((l) => l.x0));
   const max1 = Math.max(...dashes.map((l) => l.x1));
@@ -74,11 +74,21 @@ const live = run(W);
 const future = run(W * 0.3);
 const hist = run(W * 1.15);
 const deep = run(W * 3);
+/* 21z.64: the camera can sit a billionth of a bar past the live edge and STAY there - a drag
+   released a hair short of home leaves float residue, and it reads as live on any screen. */
+const residue = run(W + 0.000001);
+/* and with a bar width in hand, the fold waits out half a bar: the frame cutting the candle. */
+const halfIn = run(W + 12, 40);
+const halfPast = run(W + 30, 40);
 console.log('live   :', JSON.stringify(live));
 console.log('future :', JSON.stringify(future));
 console.log('history:', JSON.stringify(hist));
 console.log('deep   :', JSON.stringify(deep));
-const okLive = live.count > 0 && live.min0 > 640 && live.min0 < 800 && live.max1 >= W - 2;
+console.log('residue:', JSON.stringify(residue));
+console.log('halfIn :', JSON.stringify(halfIn), ' halfPast:', JSON.stringify(halfPast));
+const okLive = live.count > 0 && live.min0 > 500 && live.min0 < 700 && live.max1 >= W - 2;
+/* 21z.70: the column RIDES THE LAST CANDLE - x0 = lastX - 0.55*plotW - so the live band moved
+   from the screen column (0.55W) to one span left of the candle (0.45W). */
 /* the tip carries a name plate, so the first visible dash segment starts one plate past the tip */
 const okFuture = future.count > 0 && future.min0 <= W * 0.3 + 100 && future.min0 < live.min0 - 100 && future.max1 >= W - 2;
 /* folded: the candle has sunk past the frame, so the dash is GONE - no line pinned to the
@@ -93,9 +103,29 @@ const deepState = (() => { const { ctx, out } = recorder(); drawMarkers(ctx, lev
 const names = (deepState.texts ?? []).filter(([t]) => /^(dHigh|dLow|dOpen|dVAH|dVAL|dPOC)/.test(t));
 const okPlates = names.length > 0 && names.every(([, x]) => x >= W - 220);
 console.log('history plates:', names.map(([t, x]) => `${t}@${Math.round(x)}`).join('  ') || '(none)');
+/* 21z.64b: IN THE FUTURE ZONE THE PLATE RIDES THE CANDLE, right side of it - min(lastX, frameX) -
+   not the dash's left tip (which 21z.70 carries a column-span to the LEFT of the candle). At
+   lastX = 0.3W every name plate must sit AT the candle, on its right. The ride only applies to
+   'Last candle' plates - the owner's setting (the 21y migration) though not the shipped default -
+   so this one runs on a tip-sided config. */
+const mcfgTip = { ...mcfg, labelSide: 'Last candle' };
+const futState = (() => { const { ctx, out } = recorder(); drawMarkers(ctx, levels, { yOf: (p) => H / 2 - ((p - 64000) / 60000) * H, barsW: W, plotW: W, clipTop: 0, clipBottom: H, dpr: 1.5, reserved: [], lastX: W * 0.3 }, mcfgTip); return out; })();
+const futNames = (futState.texts ?? []).filter(([t]) => /^(dHigh|dLow|dOpen|dVAH|dVAL|dPOC)/.test(t));
+const okRide = futNames.length > 0 && futNames.every(([, x]) => Math.abs(x - W * 0.3) < 60);
+console.log('future plates:', futNames.map(([t, x]) => `${t}@${Math.round(x)}`).join('  ') || '(none)');
 console.log(okLive ? 'ok  live dash at the column' : 'FAIL live dash');
 console.log(okFuture ? 'ok  future: tip rides the candle, dash stretches to the axis' : 'FAIL future stretch');
 console.log(okHist ? 'ok  history: dash folded flat at the frame, nothing floating' : 'FAIL history fold');
 console.log(okFold ? 'ok  deep history: still folded' : 'FAIL deep fold');
 console.log(okPlates ? 'ok  history: every marker plate docks at the frame' : 'FAIL history plates float');
-console.log(okLive && okFuture && okHist && okFold && okPlates ? 'CHK20X PASS' : 'CHK20X FAIL');
+/* THE RESIDUE STAYS LIVE (21z.64): sub-pixel overshoot - no bar width sent, one-pixel floor -
+   draws the live picture, not the docked one. The threshold-zero fold docked the markers on a
+   chart nobody could tell from live. */
+const okResidue = residue.count > 0 && residue.min0 > 500 && residue.min0 < 700 && residue.max1 >= W - 2;
+/* With a bar width, half a bar of overshoot is the boundary: inside it the dash holds, past it
+   the fold fires. */
+const okHalf = halfIn.count > 0 && halfPast.count === 0;
+console.log(okResidue ? 'ok  residue: sub-pixel overshoot draws live' : 'FAIL residue folds at the live edge');
+console.log(okHalf ? 'ok  fold threshold: holds inside half a bar, folds past it' : 'FAIL fold threshold');
+console.log(okRide ? 'ok  future: plates ride the candle, right side of it' : 'FAIL future plates off the candle');
+console.log(okLive && okFuture && okHist && okFold && okPlates && okResidue && okHalf && okRide ? 'CHK20X PASS' : 'CHK20X FAIL');

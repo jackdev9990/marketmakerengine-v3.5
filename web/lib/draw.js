@@ -2274,30 +2274,70 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
      like one instrument. */
   const gdpr = deviceRatio(geom);
   const gpx = 1 / gdpr;
+  /* FOUR COLOURS, THE FIXED-RANGE PROFILE'S OWN (21z.64, owner: "I'm trying to have a good
+     volume profile like the one that you can add on TradingView. Not the fixed range, the other
+     one."). The auto profile in this gutter IS the other one - the visible-range answer - and
+     what he read on his TradingView is what the fixed-range tool here already draws: up and down
+     volume, each in its own shade inside the value area, red and orange. The palette comes from
+     the caller (frvp.js sideProfilePalette - this file cannot import frvp.js, the import runs
+     the other way), so the two profiles answer with one set of colours; without it, the old
+     grey column, which is what the fallback renderer and any caller that has not caught up get. */
+  const col = cfg.colours || null;
+  /* The value area's span, for the in/out reading both references draw. No span - a range too
+     thin to build one - reads as all inside, which dims nothing and hides nothing. */
+  const inVa = (r) => !(Number.isFinite(profile.val) && Number.isFinite(profile.vah))
+    || ((r.price + tick / 2) <= profile.vah && (r.price + tick / 2) >= profile.val);
   for (const r of profile.rows) {
     const yTop = yOf(r.price + tick);
     const yBot = yOf(r.price);
     if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
     const ry = snapTo(yTop, gdpr);
     const rowH = Math.max(gpx, snapTo(yBot, gdpr) - ry);
-    const rh = Math.max(gpx, rowH - (rowH >= 4 * gpx ? gpx : 0));
+    /* THE GAP BETWEEN TWO ROWS BREATHES WITH THEM, the fixed-range profile's own rule: a
+       twentieth of the row, capped at two device pixels, skipped when a row cannot afford one.
+       The flat one-pixel rule that was here turned into a comb on fine profiles and vanished
+       into nothing on tall ones - the two fates the fixed-range tool already engineered away. */
+    const gapH = rowH >= 4 * gpx ? Math.min(2 * gpx, rowH * 0.18) : 0;
+    const rh = Math.max(gpx, rowH - gapH);
 
     if (cfg.mode === 'Bid-Ask Profile') {
+      /* The value area at full strength, the rest stepped down - the same in/out emphasis the
+         other two modes now carry, so the mode is a reading of the same picture rather than a
+         second flat one. */
+      const k = inVa(r) ? 0.75 : 0.3;
       const bw = sSnap((r.bidVol / profile.maxTotal) * width);
       const aw = sSnap((r.askVol / profile.maxTotal) * width);
       if (bw >= 1) {
-        ctx.fillStyle = dimmed(PALETTE.sell, 0.55, gutterBg);
+        ctx.fillStyle = dimmed(PALETTE.sell, k, gutterBg);
         ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw - aw, ry, bw, rh);
       }
       if (aw >= 1) {
-        ctx.fillStyle = dimmed(PALETTE.buy, 0.55, gutterBg);
+        ctx.fillStyle = dimmed(PALETTE.buy, k, gutterBg);
         ctx.fillRect(cfg.flipSide ? x0 + bw : x0 + width - aw, ry, aw, rh);
       }
     } else if (cfg.mode === 'Delta Profile') {
       const bw = sSnap((Math.abs(r.delta) / profile.maxTotal) * width);
       if (bw < 1) continue;
-      ctx.fillStyle = dimmed(r.delta >= 0 ? PALETTE.buy : PALETTE.sell, 0.68, gutterBg);
+      ctx.fillStyle = dimmed(r.delta >= 0 ? PALETTE.buy : PALETTE.sell, inVa(r) ? 0.85 : 0.38, gutterBg);
       ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, ry, bw, rh);
+    } else if (col) {
+      /* VOLUME PROFILE, the reference's shape: each row reads as two volumes - down against the
+         chart, up against the axis, the same order the bid-ask split already uses. Inside the
+         value area the saturated pair, outside it the dim pair; the palette carries the whole
+         dimming, so there is no alpha here to wash a colour toward something that is in neither
+         ramp. Rows with only one side present draw that side alone - a buy-only row is the
+         picture of a level only buyers touched. */
+      const uw = sSnap((r.askVol / profile.maxTotal) * width);
+      const dw = sSnap((r.bidVol / profile.maxTotal) * width);
+      const hot = inVa(r);
+      if (uw >= 1) {
+        ctx.fillStyle = hot ? col.vaUp : col.up;
+        ctx.fillRect(cfg.flipSide ? x0 : x0 + width - uw, ry, uw, rh);
+      }
+      if (dw >= 1) {
+        ctx.fillStyle = hot ? col.vaDown : col.down;
+        ctx.fillRect(cfg.flipSide ? x0 + uw : Math.max(x0, x0 + width - uw - dw), ry, dw, rh);
+      }
     } else {
       const bw = sSnap((r.total / profile.maxTotal) * width);
       if (bw < 1) continue;

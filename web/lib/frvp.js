@@ -345,6 +345,21 @@ function lightGround() {
   return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 >= 0.5;
 }
 
+/* THE RIGHT-GUTTER PROFILE WEARS THE SAME FOUR COLOURS (21z.64).
+ *
+ * The auto (visible-range) profile in the right gutter is drawn by draw.js, which cannot import
+ * this file - this file imports draw.js. But the owner reads both profiles as ONE THING - his
+ * words about the fixed-range one are his words about the gutter one: "my tradingview profile
+ * has a mix 50-50, red on the top and orange on the bottom" - so the two have to answer with the
+ * same palette, and ONE of them has to own it. This one does: it shipped first, he tuned it
+ * ("maybe we can do red and orange"), and the gutter reads these values through this helper, so
+ * a future re-tune of the fixed-range palette moves the auto profile with it. draw.js falls back
+ * to its old greys if the caller sends nothing. */
+export function sideProfilePalette() {
+  const src = lightGround() ? LIGHT_DEFAULTS : DEFAULTS;
+  return { up: src.upColor, down: src.downColor, vaUp: src.vaUpColor, vaDown: src.vaDownColor };
+}
+
 /* The first build's names, so a profile drawn before this one does not silently reset. */
 const RENAMED = {
   frvpBarType: (v, out) => {

@@ -73,11 +73,16 @@
     localStorage.removeItem('orderflow.chromeNative');
     if (localStorage.getItem('orderflow.chromeLight') === '1') root.dataset.chromeLight = '1';
 
-    /* Diagnostics are opt-in. `?debug` on the URL turns them on for this document and remembers
-       it, so the chart panels - which are separate documents on their own URLs and never see the
-       shell's query string - come up with them too. */
-    if (location.search.indexOf('debug') >= 0) localStorage.setItem('orderflow.debug', '1');
-    if (localStorage.getItem('orderflow.debug') === '1') root.dataset.debug = '1';
+    /* Diagnostics are opt-in, and SESSION-only (21z.64b, owner: "fix the FPS flag on the
+       chart"). `?debug` on the URL used to PLANT orderflow.debug=1 in localStorage - forever -
+       so one stray ?debug in a pasted or launcher URL turned the status bar's FPS/BARS/LAT
+       chips on for good, and a status bar reading "FPS 2" reads as broken, which is why these
+       chips are hidden in the first place. Now the flag lives in sessionStorage: it lasts the
+       tab, not the install, and a flag an older build already planted is retired on this boot
+       - ask again with ?debug when you actually want the readouts. */
+    if (location.search.indexOf('debug') >= 0) sessionStorage.setItem('orderflow.debug', '1');
+    if (localStorage.getItem('orderflow.debug') === '1') localStorage.removeItem('orderflow.debug');
+    if (sessionStorage.getItem('orderflow.debug') === '1') root.dataset.debug = '1';
 
     /* The interface scale and face, replayed before first paint alongside the palette. Without
        this the chrome renders one frame at the default size and then jumps, which is worse than

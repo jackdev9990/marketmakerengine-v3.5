@@ -300,12 +300,14 @@ check('while the periods that are whole are not flagged',
   check('the two are the same size', left.bw === right.bw && left.bh === right.bh);
 
   /* LAST CANDLE (21y), RE-ANCHORED (21z.3): cfg.tipX carries the DASH's own left end - the tip
-     the 20x fold parks at the column and the plate rides - and the plate steps 18px ALONG the
-     line from it, clamped so it never crosses the frame. 21z.50 took the riding out of the
-     history direction (the dash no longer peels), so the plate can never drift off its start. */
+     the 20x fold parks at the column and the plate rides. 21z.64 took the 18px step away (the
+     owner: the labels "sit like center of the dash line when they should sit more to the left,
+     so it covers the end of the left horizontal ray" - the step left a stub of dash showing
+     LEFT of every plate), so the plate sits ON the tip, the same flush answer the 'Left end'
+     side gives, and the line is cut at the box: the ray ends under the label. */
   const tip = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Last candle', tipX: 200, labelAlign: 'Above the line' });
-  check('a last-candle plate rides the line’s own left end, one step along',
-    tip.bx === 218 && tip.bx + tip.bw === 268, `bx ${tip.bx}..${tip.bx + tip.bw}, tip at 200`);
+  check('a last-candle plate sits ON the line’s own left end, flush',
+    tip.bx === 200 && tip.bx + tip.bw === 250, `bx ${tip.bx}..${tip.bx + tip.bw}, tip at 200`);
   const tipDocked = labelBox(100, 500, 200, 40, { ...F, labelSide: 'Last candle', tipX: 900, labelAlign: 'Above the line' });
   check('a last-candle plate past the frame docks at it',
     tipDocked.bx + tipDocked.bw === 500, `bx ${tipDocked.bx}..${tipDocked.bx + tipDocked.bw} on x1 500`);
