@@ -75,9 +75,18 @@ move left to right on the chart... I think OI and others may also do that."
   mid-screen zoom-in unpins+anchors (right 2154.9), hand-on-candle zoom-in keeps the pin (null),
   ONE horizontal-wheel pan parks at 2160.39 > total-1 2157 and SURVIVES the now()-triggered
   reload, zoomed-out cellH 6.24 < 7 with mergeK 2 (clusCellH 12.5, textDrawn 413). PROD-GREEN.
-- NOT DONE (owner was mid-sentence): "text I told you to remove yesterday" - ambiguous which
-  text; the 10-1 removals (4.63M hover label, VAH/VAL/POC edge words, verdict chip) are all
-  shipped, so ASK which text he means before touching anything.
+- THE TEXT HE MEANT (found after asking): the chart was NARRATING at him - an amber advisory at
+  the bottom reading "Cell numbers need taller rows - 6.2px now, zoom the price axis or raise
+  Tick" (and siblings), plus "100 ticks per cluster row at this zoom". His "cell numbers need
+  taller rows text I told you to remove" was a QUOTE of the first string, not a feature request;
+  he named the second verbatim too. 21z.57d removes every chartNote writer (the 21z.49 ruling
+  kept the merged-ticks line; he has now killed it by name - it would sit on every zoomed-out
+  chart forever with the merge on by default). Plumbing + __chartNote stay; the toolbar chip
+  still states the row height. Probe asserts __chartNote === '' zoomed out. LESSON: when he
+  quotes a UI string back at you, grep for the string FIRST - it is a removal, not a request.
+- WAS-NOT-DONE note resolved: the "text I told you to remove yesterday" ambiguity above is this
+  narration; the 10-1 removals (4.63M hover label, VAH/VAL/POC edge words, verdict chip) were
+  already shipped.
 
 # 21z.56 - the verdict chip dies and the pane titles come home to the gear (owner: "indicator at the bottom saying shorts out ... I never said to add something like that. Remove it immediately. And open interest text now at the bottom there is like more to the right. It should be like more to the left, closer to the gear wheel icon. CVD text is also more to the right. It should be closer to the left. Closer to the gear icon.")
 - THE VERDICT CHIP (panes.js drawOi, added 21z.35c on the owner's own mobile ask "wanna see if longs or shorts entering") is REMOVED ENTIRELY - the LONGS IN / SHORTS IN / SHORTS OUT / LONGS OUT chip block after paneFrame's headerEnd. He read it as an indicator saying "shorts out" that nobody had asked for; whatever it was meant to say, it said it wrong. The quadrant read lives in the git history if it is ever wanted back.
