@@ -1,3 +1,16 @@
+## 2026-10-03, ZCode lane: 21z.97 - THE STRIP WEARS THE MARK + NEWS STOPS iOS-CLEAN
+
+The strip (app-only per your 21z.90) now carries the light-UI OrdeFlow mark LEFT of the name
+(web/mark-light.svg, dark facets for the white bar - the favicon's white facets vanish on white)
+and the middle-dot separator is gone: mark, liquiditycharts, (R), Version 1.4.6, one native run
+like TC2000's title bar. The tab <title> lost the dot too. news.css: every 999px pill (category
+chips, search field, symbol chips, the iOS switch, row pills, jump button) is now the flat
+hairline box per the terminal grammar - radius from --r-sm so Terminal squares it fully - the
+search field has its frame back and .nw-head sits on --panel-2 as a title band. Drag-and-drop
+untouched. STAMPS SPENT, do not reuse: chart style 20261003nh, news 20261003nat (both pages),
+__REL 20261003nb. verify:css/type fail on PRE-EXISTING hunks (sq-stack, wl-del-label, wp-foot,
+squawk.css:251, liqbars.js:227) - not from 21z.97, identical on pre-change bytes.
+
 ## !!! 2026-10-02, seventh session (ZCode) #9: 21z.90 - THE LANDING PAGE (site/) IS NOW GIT-TRACKED
 2026-10-02, sixth session (ZCode) #11 - TWO ASKS: (1) THREE title bars counted at the top - the launcher OS bar + the shell (index) strip + the FRAMED chart strip. FIXED my half: the framed chart hides its own strip at parse time (self !== top -> .framed, before first paint). YOUR LANE (exe): run the launcher FRAMELESS (borderless/kiosk window) so the OS bar goes and the shell strip is the ONE bar - until then the owner sees two (Windows bar + the app strip). (2) THE OWNER CIRCLED TC2000 BOTTOM-RIGHT: My Favorites + All News & Notes + the empty personal watchlist + "shift-V to add to favorites" - he wants THAT docked-panel region cloned into our app. SCOPE (next sessions, not a css pass): a dockable panel system - bottom dock rows (Orders/Trades/Activity-style), a right column with named panels, layout persistence, the shift-V-style hint. Our building blocks exist (watchlist, news, the trade ticket) - this is a LAYOUT/DOCKING feature. Owner also: "doesnt look anything like tc2000 wtf" - the missing piece IS that docked-panel structure (chrome colors/geometry are landed).
 
