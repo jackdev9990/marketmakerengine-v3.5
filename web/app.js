@@ -21,7 +21,7 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
-  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont,
+  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont, lighten,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002t';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
@@ -4067,7 +4067,10 @@ function drawLegend(ctx, originX, plotW, plotH) {
      gives the legend its air without a box: zero chrome, no border, and the candles keep
      their shapes beneath it. */
   const scrim = ctx.createLinearGradient(0, 0, 0, 96);
-  scrim.addColorStop(0, withAlpha(PALETTE.bg, 0.78));
+  /* 21z.74: the top edge goes OPAQUE and one step of light UP - the owner live Exocharts stat
+     strip is a flat defined band (#171717 on the #010101 plot), nothing behind it bleeds
+     through. Derived from the canvas so the one-step relationship holds on every theme. */
+  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
   scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
   ctx.fillStyle = scrim;
   ctx.fillRect(originX, 0, plotW, 96);
