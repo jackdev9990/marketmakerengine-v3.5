@@ -5276,60 +5276,6 @@ function draw() {
     } catch (e) { overlayError('Volume profile', e); }
   }
 
-  /* ---- CPL: a finished period, parked on the left to trade against ---- */
-  if (cplW > 0) {
-    try {
-      const lcfg = CPR.buildCplConfig(cfg, fontStack(cfg('chart.font')));
-      const prof = CPR.cplProfile(bars, lcfg, sessionName());
-      if (prof) {
-        /* NOTHING CROSSES THE SEAM - the left column earns the same per-frame insurance the
-           CPR got when mid-drag fractional geometry let a row stick past its boundary and the
-           owner saw "red and blue candles sticking out" while adjusting. Drawing the CPL raw
-           left that door open on this side. */
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, cplW, geomBase.clipBottom);
-        ctx.clip();
-        CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: 0, gutterW: cplW }, lcfg);
-        ctx.restore();
-      }
-    } catch (e) { overlayError('CPL', e); }
-  }
-
-  /* ---- CPR: the period profile, or the live book, in its own column ---- */
-  if (cprW > 0) {
-    try {
-      const ccfg = CPR.buildCprConfig(cfg, fontStack(cfg('chart.font')));
-      /* PARKED ON THE WALL (owner: the column "should sit more to the right side on the wall
-         frame side"): the CPR's right edge is the plot's right edge, so its seam - the handle
-         x published in S.colEdges - is also its true drawn edge. The old parking spot sat
-         edgePad short of the wall (the breathing lane lay to its RIGHT), so the handle floated
-         up to two hundred pixels away from the column it resized, dragged the chart while the
-         column barely seemed to move, and every adjustment read as glitched. */
-      const cgeom = { ...geomBase, gutterX: plotW - cprW, gutterW: cprW };
-      /* NOTHING CROSSES THE SEAM: per-frame insurance. Mid-drag fractional geometry can put a
-         row or the period candle a half-pixel past the boundary, and the owner saw exactly
-         that as "red and blue candles sticking out" while adjusting. */
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(plotW - cprW, 0, cprW, geomBase.clipBottom);
-      ctx.clip();
-      try {
-        if (ccfg.period === 'Live DOM') {
-          // no book yet - a connecting feed shows the traded profile rather than an empty column
-          /* domVenueTick: the ladder bins 1:1 with the venue's own minimum tick, like the reference */
-          if (S.book) CPR.drawDom(ctx, S.book, cgeom, { ...ccfg, domVenueTick: exchangeTick() });
-          else {
-            const prof = CPR.cprProfile(bars, { ...ccfg, period: 'Visible range' }, 0);
-            if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
-          }
-        } else {
-          const prof = CPR.cprProfile(bars, ccfg, sessionName());
-          if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
-        }
-      } finally { ctx.restore(); }
-    } catch (e) { overlayError('CPR', e); }
-  }
 
   /* ---- TPO, drawn under everything so the footprint stays readable ---- */
   /* ---- big trades that asked to sit behind the candles ---- */
@@ -5828,6 +5774,65 @@ function draw() {
   }
   ctx.restore();
 
+  /* ---- CPL: a finished period, parked on the left to trade against ----
+      ONE LAYER ABOVE THE CANDLES - owner, 2026-10-01: "run the CPR into the candles by
+      scrolling left [and] the candles ... mixes, it's on the same layer ... move the CPR a
+      level above the candles." Both columns moved down the frame to after the candle pass:
+      a candle scrolling under a column now passes UNDER it, the way a level scrolls under a
+      drawing, instead of painting through it. */
+  if (cplW > 0) {
+    try {
+      const lcfg = CPR.buildCplConfig(cfg, fontStack(cfg('chart.font')));
+      const prof = CPR.cplProfile(bars, lcfg, sessionName());
+      if (prof) {
+        /* NOTHING CROSSES THE SEAM - the left column earns the same per-frame insurance the
+           CPR got when mid-drag fractional geometry let a row stick past its boundary and the
+           owner saw "red and blue candles sticking out" while adjusting. Drawing the CPL raw
+           left that door open on this side. */
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, cplW, geomBase.clipBottom);
+        ctx.clip();
+        CPR.drawCpr(ctx, prof, { ...geomBase, gutterX: 0, gutterW: cplW }, lcfg);
+        ctx.restore();
+      }
+    } catch (e) { overlayError('CPL', e); }
+  }
+
+  /* ---- CPR: the period profile, or the live book, in its own column - above the candles, with the CPL ---- */
+  if (cprW > 0) {
+    try {
+      const ccfg = CPR.buildCprConfig(cfg, fontStack(cfg('chart.font')));
+      /* PARKED ON THE WALL (owner: the column "should sit more to the right side on the wall
+         frame side"): the CPR's right edge is the plot's right edge, so its seam - the handle
+         x published in S.colEdges - is also its true drawn edge. The old parking spot sat
+         edgePad short of the wall (the breathing lane lay to its RIGHT), so the handle floated
+         up to two hundred pixels away from the column it resized, dragged the chart while the
+         column barely seemed to move, and every adjustment read as glitched. */
+      const cgeom = { ...geomBase, gutterX: plotW - cprW, gutterW: cprW };
+      /* NOTHING CROSSES THE SEAM: per-frame insurance. Mid-drag fractional geometry can put a
+         row or the period candle a half-pixel past the boundary, and the owner saw exactly
+         that as "red and blue candles sticking out" while adjusting. */
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotW - cprW, 0, cprW, geomBase.clipBottom);
+      ctx.clip();
+      try {
+        if (ccfg.period === 'Live DOM') {
+          // no book yet - a connecting feed shows the traded profile rather than an empty column
+          /* domVenueTick: the ladder bins 1:1 with the venue's own minimum tick, like the reference */
+          if (S.book) CPR.drawDom(ctx, S.book, cgeom, { ...ccfg, domVenueTick: exchangeTick() });
+          else {
+            const prof = CPR.cprProfile(bars, { ...ccfg, period: 'Visible range' }, 0);
+            if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
+          }
+        } else {
+          const prof = CPR.cprProfile(bars, ccfg, sessionName());
+          if (prof) CPR.drawCpr(ctx, prof, cgeom, ccfg);
+        }
+      } finally { ctx.restore(); }
+    } catch (e) { overlayError('CPR', e); }
+  }
   /* ---- candle statistics: volume and delta printed above each candle ----
      The reference's left-toolbar "CS" plug-in: total volume with the delta under it, delta in
      the side colours. A bar is skipped as soon as the wider of its two figures no longer fits
@@ -6931,26 +6936,27 @@ function draw() {
            line follows the hand rather than stepping bar to bar - see verify-crosshair.mjs. */
         window.__cross = { x: snapX, y, mouseX: x, snapped: !!cfg('grid.snapCrosshair') };
       }
-      /* The cursor SET, as the reference offers it: Cross draws the full crosshair; Dot, Arrow,
-         Demonstration and Eraser replace the pointer instead.
-         Only Cross draws anything: the other cursor types ARE the pointer (lib/cursors.js), so
-         painting a second mark here would put a one-frame-late copy under the real one. */
-      if ((S.cursorType || 'cross') === 'cross') {
-        ctx.strokeStyle = PALETTE.inkDim;
-        ctx.globalAlpha = 0.5;
-        ctx.setLineDash([3, 4]);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        if (onBars) {
-          ctx.moveTo(Math.round(snapX) + 0.5, 0);
-          ctx.lineTo(Math.round(snapX) + 0.5, L.timeY);
-        }
-        ctx.moveTo(0, Math.round(y) + 0.5);
-        ctx.lineTo(plotW, Math.round(y) + 0.5);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
+      /* THE GUIDES ARE NOT THE POINTER (owner, side by side with Exocharts: "when I go and pick
+         arrow, Exocharts shows arrow plus the dashed line x and y like the coordinates, but ours
+         only shows the arrow"). The pointer pick on the left (Cross/Dot/Arrow) used to gate this
+         whole block, so choosing Arrow as the pointer killed the dashed X/Y guides and the
+         coordinate chips - the pointer and the coordinates were one setting. They are two: the
+         left menu still changes what the pointer looks like; the dashed guides ride the hand in
+         every mode, which is the Exo default he is asking to match. */
+      ctx.strokeStyle = PALETTE.inkDim;
+      ctx.globalAlpha = 0.5;
+      ctx.setLineDash([3, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (onBars) {
+        ctx.moveTo(Math.round(snapX) + 0.5, 0);
+        ctx.lineTo(Math.round(snapX) + 0.5, L.timeY);
       }
+      ctx.moveTo(0, Math.round(y) + 0.5);
+      ctx.lineTo(plotW, Math.round(y) + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
 
       if (y < L.price.h) {
         const price = S.vp.priceLo + ((L.price.h - y) / L.price.h) * (S.vp.priceHi - S.vp.priceLo);
