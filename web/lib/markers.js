@@ -348,11 +348,20 @@ export function drawMarkers(ctx, levels, geom, cfg) {
   const dash = (cfg.lineStyle && DASH_PATTERNS[cfg.lineStyle]) || DASH;
   /* ONE COLUMN, and this is where it stands.
    *
-   * Not a fact about any period - a place on the screen, which is the point: every tag lands on
-   * the same vertical whatever period it belongs to, and the lines stay short enough to read as
-   * furniture rather than as six rules drawn across the window. A share of the plot rather than a
-   * pixel count, so the look holds on a phone and on a wide monitor. */
-  const columnX = grid.snap((geom.plotW || geom.barsW) * COLUMN_AT);
+   * Not a fact about any period - every tag lands on the same vertical whatever period it
+   * belongs to, and the lines stay short enough to read as furniture rather than as six rules
+   * drawn across the window. It is a share of the plot rather than a pixel count, so the look
+   * holds on a phone and on a wide monitor.
+   *
+   * 21z.70: THE COLUMN RIDES THE LAST CANDLE (owner: "they should stay at last candle -
+   * they're moving with me too much"). It used to be a place on the SCREEN - 0.55 of the plot,
+   * nailed there while the tape slid under it, so every pan dragged the dashes across different
+   * candles: the mark moved with the HAND, not with the market. The span is the same share of
+   * the plot; the vertical it sits on is the newest candle's, so panning carries the dashes
+   * with the tape and the left half of the chart stays clear exactly as before. Zooming keeps
+   * the span, which keeps the look. */
+  const columnSpan = (geom.plotW || geom.barsW) * COLUMN_AT;
+  const columnX = grid.snap(columnSpan);
   /* THE BARS' RIGHT EDGE (21k.13, 21y). lastX is the newest candle's canvas x and frameX is
      where the bars stop - the fold's own reference, loop-invariant, hoisted here. The 20x fold
      below keys the dash's tip on it; the 'Last candle' plate keys on the dash's tip (s.x0), so
@@ -449,8 +458,13 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * shipped answer; the other two are one button away on the Markers page, and a period may
      * still be given the whole width on its own. */
     const periodAnchored = cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function';
+    /* THE COLUMN IS THE NEWEST CANDLE'S vertical minus the span (21z.70): x0 is locked to the
+       candle one-to-one, so a pan moves the dash with the tape instead of holding it on the
+       screen. Without geom.lastX (a caller that paints markers without geometry) the old
+       screen column is the only honest fallback. */
     s.x0 = s.P.extendLeft ? 0
-      : (periodAnchored ? geom.startX(s.period) : columnX);
+      : (periodAnchored ? geom.startX(s.period)
+      : (Number.isFinite(geom.lastX) ? grid.snap(geom.lastX) - columnSpan : columnX));
     /* 20x: THE TIP LEAVES THE COLUMN WHEN THE CANDLE DOES. The 20o column is the dash's HOME -
      * pinned live it spans column -> axis, visible, name plate clear of the axis's own price
      * chips. But the owner lived with the candle-anchored dash for a year and wants it back:
