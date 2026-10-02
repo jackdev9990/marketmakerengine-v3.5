@@ -2437,3 +2437,50 @@ body.bare-chart .panel-head { padding-right: 34px; }
   --ds-radius-sm: var(--r-sm, 6px);
   --ds-radius-md: var(--r-surface, 10px);
 }
+
+/* =========================================================================
+   THE TITLE BAR - the product's own native strip, TC2000-style (owner,
+   2026-10-02: "TC2000 has a white strip at the top, native style too" +
+   "it says TC2000 (R) - Version 25.0.9511.21172 ... i need to 1 to 1 that").
+   White native strip: product name + (R) + version at the left, the three
+   caption buttons at the right with native hover fills (light fill on
+   min/max, #C42B1C with a white glyph on close) per the DESIGN LAW. Sits on
+   every top-level surface; phones (mobile.css's own query) keep their app
+   look and drop it.
+   ========================================================================== */
+.titlebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  background: #ffffff;
+  color: #1a1a1a;
+  border-bottom: 1px solid #d6d6da;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 70;
+}
+.tb-brand { display: flex; align-items: baseline; gap: 7px; padding: 0 14px; font-size: 12px; }
+.tb-name { font-weight: 600; letter-spacing: .01em; }
+.tb-reg { font-size: 8.5px; transform: translateY(-3px); color: #55555c; }
+.tb-dot { color: #86868c; }
+.tb-ver { color: #55555c; font-variant-numeric: tabular-nums; }
+.tb-caption { margin-left: auto; display: flex; align-self: stretch; }
+.tb-cap {
+  width: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  color: #1a1a1a;
+  cursor: default;
+  padding: 0;
+}
+.tb-cap svg { width: 10px; height: 10px; }
+.tb-cap:hover { background: #e4e4e8; }
+.tb-cap.tb-close:hover { background: #c42b1c; color: #fff; }
+.tb-cap:active { opacity: .8; }
+/* Phones keep their own app look - no desktop strip on the phone. */
+@media (max-width: 640px) and (pointer: coarse) { .titlebar { display: none; } }
