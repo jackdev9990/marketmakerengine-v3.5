@@ -4956,16 +4956,21 @@ function draw() {
     : 1;
   const clusTick = tick * mergeK;
   const clusCellH = cellH * mergeK;
-  /* THE FAR VIEW IS THE DISPLAY (21w). This gate used to drop the clusters to plain candles once
-     the drawn row went under minClusterPx - which is exactly the distance the owner runs side by
-     side with the reference, and the reference does not hide: its distant ladder is SOLID sign
-     ticks. Delta Cluster now paints that way at any size - solid sign colour under four device
-     pixels of row, bucketed one tick per device-pixel row below that (drawClusters) - so hiding
-     it for being small stopped being a readability trade and became pure loss. The other cluster
-     modes keep the old floor: their ramp at two-thirds of a pixel is mush, not information. */
+  /* THE FAR VIEW IS PLAIN CANDLES (owner, 2026-10-02, overriding 21w for the deep case: "when
+     I zoom out enough the clusters should disappear and it only shows plain Japanese candles").
+     The merge rungs hold the drawn row at the readability floor for a long way out, but the
+     rungs END - capped at 100 ticks a row - and past that cap the ladder is a solid smear with
+     no numbers on it. THAT is where every cluster mode now drops to plain candles: when the
+     merged row can no longer reach the floor the merge was targeting (the text floor when
+     merged numbers are on, the ink floor otherwise), or the bars are slivers. Mid-distance the
+     ladder holds exactly as 21w shipped it - the drop is at the deep end only, and there it is
+     a candle chart, not a coloured wall. */
+  const clusFloor = mergeText
+    ? Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx'), cfg('chart.minClusterHeightForText'))
+    : Math.max(cfg('chart.minClusterPx'), cfg('chart.clusterMergePx'));
   const showClusters = cfg('chart.showMainChart')
-    && (cfg('chart.clusterMode') === 'Delta Cluster'
-      || (clusCellH >= cfg('chart.minClusterPx') && bw >= 2));
+    && bw >= 2
+    && clusCellH >= clusFloor;
   /* diagnostic: cheap, read-only. The numbers that decide whether a footprint is on screen at
      all, so a probe can state WHY it is not instead of guessing from pixels. */
   window.__clusDiag = { mode: cfg('chart.clusterMode'), bw, cellH, clusCellH, mergeK, tick, count: S.vp.count, showClusters, textDrawn: clusterTextDrawn, dense };
@@ -5891,8 +5896,8 @@ function draw() {
            are merged the drawn row containing that level is the row it has to fit - a mark
            half in one row and half in the next is the "glitched, not in the right place"
            report, and it is the same rule the big-trade prints were rebuilt under. */
-        if (clusterOn) drawPoc(ctx, mergeK > 1 ? pocOnRow(b) : b, geomPoc, cc);
-        drawVaLines(ctx, geomClus, cc);
+        if (showClusters && clusterOn) drawPoc(ctx, mergeK > 1 ? pocOnRow(b) : b, geomPoc, cc);
+        if (showClusters) drawVaLines(ctx, geomClus, cc);
         /* The text pass reads the MERGED ladder only when merged numbers were asked for.
            Otherwise it gets the true one-tick bar, and mergeK is 1 there anyway - so the
            default is bit-for-bit the ladder that was always printed. */
