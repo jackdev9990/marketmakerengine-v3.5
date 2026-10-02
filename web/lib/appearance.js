@@ -125,9 +125,12 @@ const PALETTES = {
     grid: '#161616',
     buy: '#22c55e',
     sell: '#ef4444',
-    /* the candle: saturated, and the only strong colour on the pane */
+    /* the candle: saturated, and the only strong colour on the pane. The DOWN BODY is Exo's own
+       deep red (#C30F0A, histogrammed off the owner's live 3.7.0 - his bands are our exact
+       #22c55e/#ef4444 pair, but the candle body runs a step deeper than the band), which is what
+       gives his bars their weight. Up body stays the band green. */
     candleUp: '#22c55e',
-    candleDown: '#ef4444',
+    candleDown: '#c30f0a',
     volUp: '#22c55e',
     volDown: '#ef4444',
     poc: '#fff978',
