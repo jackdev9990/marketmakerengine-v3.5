@@ -8206,12 +8206,14 @@ function chrome() {
   const rowUsd = cfg('chart.tickSize');
   // the box is an input, so leave it alone while it has focus or typing fights the repaint
   if (document.activeElement !== $('tickVal')) $('tickVal').value = mult;
-  const finest = S.finestTick;
-  const clamped = finest > 0 && mult * exchangeTick() < finest - 1e-9;
+  /* NO YELLOW AT THE FINE RUNGS (owner: "I'm not sure why when I change the tick size to one, it
+   * goes yellow"). The `clamped` class painted this box amber whenever the tick sat below the
+   * recorded grid - but the fine rungs ARE servable: the journal folds raw prints for the days
+   * it covers, and a window past the recording already announces itself through the window note.
+   * The warning was describing a limitation that does not exist, permanently, on exactly the
+   * ticks a footprint reader uses. The row-height line stays; the scare does not. */
   $('tickVal').title =
-    `1 row = ${mult} x ${exchangeTick()} = ${rowUsd} ${quoteUnit()}` +
-    (clamped ? `\nclamped: the finest grid stored for this symbol is ${finest}` : '');
-  $('tickVal').classList.toggle('clamped', clamped);
+    `1 row = ${mult} x ${exchangeTick()} = ${rowUsd} ${quoteUnit()}`;
   /* PUNCH #14: THE STEPPER SAYS ITS ENDS. The rungs are a finite ladder (tickMults), so a minus
      at the bottom rung was a dead click wearing a live face. Disable at the ends and the shared
      :disabled grammar does the saying - 35% ink, no pointer - and the ends read as bounds of the
