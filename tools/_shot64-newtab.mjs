@@ -23,19 +23,22 @@ const errs = [];
 page.on('pageerror', (e) => errs.push(String(e).slice(0, 120)));
 let bad = 0;
 const ok = (name, cond) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) bad = 1; };
-const seed = (real) => localStorage.setItem('orderflow.tabs.v2', JSON.stringify({
-  tabs: [real
-    ? { venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp', timeframe: '15m', name: '', tpoMode: false, liqMode: false, followNow: true, tick: 8, shown: {} }
-    : { fresh: true, name: 'New Tab', timeframe: '15m', tickMult: 8, followNow: true, tpoMode: false, liqMode: false }],
-  active: 0,
-}));
 const winBox = () => page.evaluate(() => { const w = document.querySelector('.win'); if (!w) return null; const r = w.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), title: (w.textContent || '').slice(0, 60) }; });
 
-/* ---- 1. the chooser: one line per row ---- */
-await page.addInitScript(() => seed(false));
+/* ---- boot on a REAL chart tab ---- */
+await page.addInitScript(() => localStorage.setItem('orderflow.tabs.v2', JSON.stringify({
+  tabs: [{ venue: 'bybit', symbol: 'BTCUSD', market: 'inverse perp', timeframe: '15m', name: '', tpoMode: false, liqMode: false, followNow: true, tick: 8, shown: {} }],
+  active: 0,
+})));
 await page.goto('https://app.liquiditycharts.xyz/chart.html', { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
-await page.waitForTimeout(3000);
+await page.waitForTimeout(3500);
+console.log('REL:', await page.evaluate(() => window.__REL));
+
+/* 1. + opens the chooser on a fresh tab: one line per row */
+await page.click('.tab-add');
+await page.waitForSelector('.newtab-mrow', { timeout: 8000 });
+await page.waitForTimeout(300);
 const ch = await page.evaluate(() => ({
   rows: document.querySelectorAll('.newtab-mrow').length,
   subs: document.querySelectorAll('.newtab-msub').length,
@@ -46,20 +49,18 @@ ok('1a. nine chooser rows', ch.rows === 9);
 ok('1b. zero description lines', ch.subs === 0 && ch.texts === 0);
 /* __PART2__ */
 /* 2. closing the FRESH chooser tab asks nothing */
-await page.click('.tab-x');
+await page.click('.tab.on .tab-x');
 await page.waitForTimeout(500);
 ok('2. the fresh chooser tab closes with no confirm', (await winBox()) === null);
 
 /* 3. closing the REAL chart tab asks, centred */
-await page.evaluate(() => seed(true));
-await page.reload({ waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
-await page.waitForTimeout(3500);
-await page.click('.tab-x');
+const tabCount = await page.evaluate(() => JSON.parse(localStorage.getItem('orderflow.tabs.v2')).tabs.length);
+ok('2b. the real chart tab survived the fresh close', tabCount === 1);
+await page.click('.tab.on .tab-x');
 await page.waitForSelector('.win', { timeout: 8000 });
 const wb = await winBox();
 console.log('CONFIRM WIN:', JSON.stringify(wb));
-ok('3a. the close confirm opens on a real chart', !!wb && /Close .*\\?/.test(wb.title));
+ok('3a. the close confirm opens on a real chart', !!wb && /Close /.test(wb.title));
 ok('3b. it sits mid-screen', !!wb && Math.abs(wb.x - Math.round((1680 - wb.w) / 2)) <= 10);
 
 /* 4. Cancel keeps the tab */
@@ -69,7 +70,7 @@ const kept = await page.evaluate(() => { const v = JSON.parse(localStorage.getIt
 ok('4. Cancel keeps the chart tab', !kept.fresh && kept.n === 1 && (await winBox()) === null);
 
 /* 5. Close takes it back to the chooser */
-await page.click('.tab-x');
+await page.click('.tab.on .tab-x');
 await page.waitForSelector('.win', { timeout: 8000 });
 await page.click('.win .set-foot .btn.primary');
 await page.waitForTimeout(600);
