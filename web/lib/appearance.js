@@ -570,7 +570,11 @@ export const CHROME_THEMES = {
      toolbar and rail are ONE flat #1e1e1e - not a ramp of grays - the hairlines between bands are
      #292929, and the only lift is the hover fill (~#404040). One chrome gray around a black
      instrument is the whole terminal trick. */
-  'Exo Dark':          ['#1e1e1e', '#232323', '#292929', '#dfdfe0', '#a9a9aa', '#363636'],
+  /* TC2000 RE-SAMPLED (owner, 2026-10-03, pixel rows off his photo): white caption
+     strip, then EVERY band below it pure #000000 with ~#6a6a6a separators - the owner
+     called our grey twice. The Exo measurement above stays for the record; the values
+     below are the TC2000 frame: black bands, #404040 hairlines, hover and data untouched. */
+  'Exo Dark':          ['#000000', '#000000', '#404040', '#dfdfe0', '#a9a9aa', '#363636'],
   'Exo Darker':        ['#141516', '#1b1c1d', '#2a2b2c', '#dfdfe0', '#9a9a9b', '#242526'],
   'Exo Light':         ['#f2f2f2', '#e8e8e8', '#d0d0d0', '#1f1f1f', '#5a5a5a', '#dcdcdc'],
   /* THE TC2000 CONSOLE (owner's screenshot, 2026-10-02): pure black frames, #1e1e1e header
