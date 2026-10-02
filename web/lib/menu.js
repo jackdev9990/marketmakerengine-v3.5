@@ -113,29 +113,55 @@ const el = (tag, cls, text) => {
  * happen before you commit to it.
  */
 const ROOT_MENU = [
-  { label: 'Reset chart view', action: 'resetScale', accel: 'Alt R' },
-  { label: 'Reload chart', action: 'reload', accel: 'Ctrl R' },
+  { label: 'Reset chart view', action: 'resetScale', accel: 'Alt R', icon: 'reset' },
+  { label: 'Reload chart', action: 'reload', accel: 'Ctrl R', icon: 'reload' },
   { sep: true },
-  { label: 'Copy price', action: 'copyPrice', dyn: 'copyPrice' },
+  { label: 'Copy price', action: 'copyPrice', dyn: 'copyPrice', icon: 'copy' },
   { sep: true },
-  { label: 'Add alert', action: 'addAlert', dyn: 'addAlert', tone: 'act' },
-  { label: 'Replay from here', action: 'replayHere', tone: 'act' },
+  { label: 'Add alert', action: 'addAlert', dyn: 'addAlert', tone: 'act', icon: 'alert' },
+  { label: 'Replay from here', action: 'replayHere', tone: 'act', icon: 'replay' },
   { sep: true },
-  { label: 'Show', sub: 'show' },
+  { label: 'Show', sub: 'show', icon: 'eye' },
   /* The big searchable window, not a submenu. A forty-line hover submenu is the thing the
    * searchable window exists to replace. */
-  { label: 'Indicators…', action: 'indicatorsMenu' },
-  { label: 'Data', sub: 'data' },
+  { label: 'Indicators…', action: 'indicatorsMenu', icon: 'indicators' },
+  { label: 'Data', sub: 'data', icon: 'data' },
   { sep: true },
-  { label: 'Object tree', action: 'objects', accel: '/' },
-  { label: 'Remove drawings', action: 'clearDrawings', dyn: 'clearDrawings', danger: true },
+  { label: 'Object tree', action: 'objects', accel: '/', icon: 'tree' },
+  { label: 'Remove drawings', action: 'clearDrawings', dyn: 'clearDrawings', danger: true, icon: 'remove' },
   { sep: true },
   /* The BROWSER at its front page. 'chart' is also the name of the settings GROUP that holds
      the cluster fields, so passing it jumped the dialog to Cluster - "why does chart settings
      open cluster?" Passing nothing opens the main window where it last stood, front page
      first time. */
-  { label: 'Chart Settings…', dialog: '' },
+  { label: 'Chart Settings…', dialog: '', icon: 'settings' },
 ];
+
+/* THE MENU ICONS - the TC2000 grammar the owner asked for by name (2026-10-02: "make the icons
+ * more like this ... TC two thousand. I don't know what they use"). What TC2000 uses is not a
+ * library - it is a proprietary set of small FULL-COLOUR 16px glyphs, one per row, Windows-menu
+ * style. The open sets that match the vibe are either licensed (Icons8's Windows pack) or
+ * emoji-shaped (Fluent Emoji), and the design law already bans emoji-as-UI - so these are drawn
+ * here: flat, exactly 16px, in a fixed palette that reads on the dark menu and on a light one.
+ * Green #22c55e and red #e5484d for what does and undoes, blues #5b9bd5/#62bfed for data and
+ * views, tan #c9a227/#e8b339 for values and alerts, grey #8a8f98 for furniture.
+ *
+ * They are DECORATIVE, deliberately: the words carry the meaning, the colour is the scan aid -
+ * which is why they are not themed. A theme that repainted the bell grey would take the scan
+ * aid away without replacing it. */
+const CICONS = {
+  reset: '<svg viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-3.95" fill="none" stroke="#8a97a8" stroke-width="1.8" stroke-linecap="round"/><path d="M14 1.6v3.2h-3.2z" fill="#8a97a8"/></svg>',
+  reload: '<svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 0 1 9.6-3.6" fill="none" stroke="#5b9bd5" stroke-width="1.8" stroke-linecap="round"/><path d="M13.5 8a5.5 5.5 0 0 1-9.6 3.6" fill="none" stroke="#8ab4f8" stroke-width="1.8" stroke-linecap="round"/><path d="M12.6 1.6v3.2H9.4z" fill="#5b9bd5"/><path d="M3.4 14.4v-3.2h3.2z" fill="#8ab4f8"/></svg>',
+  copy: '<svg viewBox="0 0 16 16"><rect x="5.5" y="1.5" width="9" height="9" rx="1" fill="#d9a441"/><rect x="1.5" y="5.5" width="9" height="9" rx="1" fill="#8a8f98" stroke="#5c5f66" stroke-width=".8"/></svg>',
+  alert: '<svg viewBox="0 0 16 16"><path d="M8 1.5c-2.5 0-4 1.9-4 4.5v2.6L2.4 11h11.2L12 8.6V6c0-2.6-1.5-4.5-4-4.5z" fill="#e8b339" stroke="#8a5a00" stroke-width=".8"/><path d="M6.4 12.6a1.6 1.6 0 0 0 3.2 0" fill="none" stroke="#8a5a00" stroke-width="1"/></svg>',
+  replay: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="#3a8f5c" stroke-width="1.4"/><path d="M6.4 5l5 3-5 3z" fill="#22c55e"/></svg>',
+  eye: '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.6-4.4 6.5-4.4S14.5 8 14.5 8 11.9 12.4 8 12.4 1.5 8 1.5 8z" fill="#62bfed" opacity=".3" stroke="#4aa6cc" stroke-width=".9"/><circle cx="8" cy="8" r="2" fill="#1f6f9c"/></svg>',
+  indicators: '<svg viewBox="0 0 16 16"><path d="M1.5 1.5v13h13" fill="none" stroke="#8a8f98" stroke-width="1.2"/><path d="M3.4 10.8l3.2-3.8 2.9 2.4 4.1-5" fill="none" stroke="#22c55e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  data: '<svg viewBox="0 0 16 16"><ellipse cx="8" cy="3.4" rx="6" ry="2" fill="#8ab4f8"/><path d="M2 3.4v9.2c0 1.1 2.7 2 6 2s6-.9 6-2V3.4" fill="#5b8def" opacity=".5"/><path d="M2 8c0 1.1 2.7 2 6 2s6-.9 6-2" fill="none" stroke="#2f5b9e" stroke-width=".9"/></svg>',
+  tree: '<svg viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="5" height="3.4" fill="#9aa4ad"/><rect x="9.5" y="11" width="5" height="3.4" fill="#9aa4ad"/><rect x="9.5" y="5.4" width="5" height="3.4" fill="#7f8fa6"/><path d="M4 4.9v8.2h5.5M4 7.1h5.5" fill="none" stroke="#7f8fa6" stroke-width="1.1"/></svg>',
+  remove: '<svg viewBox="0 0 16 16"><path d="M3.2 3.2l9.6 9.6M12.8 3.2l-9.6 9.6" stroke="#e5484d" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  settings: '<svg viewBox="0 0 16 16"><path d="M2 4.2h12M2 8h12M2 11.8h12" stroke="#8a8f98" stroke-width="1.5"/><circle cx="5.2" cy="4.2" r="1.9" fill="#c9a227"/><circle cx="10.8" cy="8" r="1.9" fill="#c9a227"/><circle cx="6.8" cy="11.8" r="1.9" fill="#c9a227"/></svg>',
+};
 
 /* Chart furniture: every entry is a boolean about what is drawn AROUND the data. */
 const SHOW_MENU = [
@@ -439,6 +465,7 @@ export function showContextMenu(at, api) {
         + (it.danger ? ' danger' : '') + (it.sub ? ' has-sub' : ''));
       row.innerHTML =
         '<span class="tick">' + (f && f.value ? lucideHTML('check', 11) : '') + '</span>' +
+        (it.icon ? '<span class="ci">' + CICONS[it.icon] + '</span>' : '') +
         '<span class="ctx-label">' + label + '</span>' +
         (it.accel ? '<span class="ctx-accel">' + it.accel + '</span>' : '') +
         (it.sub ? '<span class="ctx-arrow">' + lucideHTML('chevronRight', 12) + '</span>' : '');
