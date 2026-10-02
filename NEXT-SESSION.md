@@ -84,6 +84,15 @@ move left to right on the chart... I think OI and others may also do that."
   chart forever with the merge on by default). Plumbing + __chartNote stay; the toolbar chip
   still states the row height. Probe asserts __chartNote === '' zoomed out. LESSON: when he
   quotes a UI string back at you, grep for the string FIRST - it is a removal, not a request.
+- THE GUIDES ARE NOT THE POINTER (owner: "when I go and pick arrow, Exocharts shows arrow plus
+  the dashed line x and y like the coordinates, but ours only shows the arrow... run the arrow
+  plus crosshair by default, then you can change it in the left side"): the left-side pointer
+  pick (Cross/Dot/Arrow/Demo/Eraser) gated the ENTIRE dashed-crosshair block - choosing Arrow as
+  the pointer killed the X/Y guides AND the coordinate chips. Pointer and coordinates are two
+  settings: the guides now ride the hand in every pointer mode (grid.showCrosshair still owns
+  on/off), the left menu keeps changing the pointer glyph. Probe: setLineDash([3,4]) hooked
+  pre-boot, cursorType 'arrow' seeded -> 66 guide strokes on one frame (was 0). 5891f28, LIVE
+  20261002e.
 - SECONDS ON THE COORDINATES, the correction (owner: "also asked for the date to show ... 15:15:00,
   the 00 included in there yk on the coordinates"): 21z.53b read his original :00 report BACKWARDS
   and removed seconds from the statusbar clock when he wanted seconds ON THE CHART. Fixed:
