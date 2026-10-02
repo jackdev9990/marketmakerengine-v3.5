@@ -38,13 +38,22 @@ await page.addInitScript(() => {
     if (/\d/.test(s)) seen.push(s);
     return ft.apply(this, [t, x, y, ...r]);
   };
+  /* and the dashed-guide capture: the crosshair guides stroke with the [3,4] dash */
+  const sld = CanvasRenderingContext2D.prototype.setLineDash;
+  const dashes = [];
+  window.__dashes = dashes;
+  CanvasRenderingContext2D.prototype.setLineDash = function (seg) {
+    if (Array.isArray(seg) && seg.length === 2 && seg[0] === 3 && seg[1] === 4) dashes.push(1);
+    return sld.apply(this, [seg]);
+  };
+  localStorage.setItem('orderflow.cursorType.v1', 'arrow');   // he runs the arrow pointer
 });
 
 await page.goto(`${BASE}/chart.html`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(3500);
 console.log('REL:', await page.evaluate(() => window.__REL));
-if ((await page.evaluate(() => window.__REL)) !== '20261002d') fail('REL is not 20261002d');
+if ((await page.evaluate(() => window.__REL)) !== '20261002e') fail('REL is not 20261002e');
 
 const g = await page.evaluate(() => {
   const c = document.querySelector('canvas').getBoundingClientRect();
@@ -117,6 +126,12 @@ const chipSec = sec.find((t) => /:\d{2}:\d{2}/.test(t) && /[A-Za-z-]/.test(t));
 console.log('axis seconds sample:', axisSec.slice(0, 4), '| chip:', chipSec ?? '(none)');
 if (!axisSec.length) fail('no HH:MM:SS labels on the time axis');
 if (!chipSec) fail('the crosshair time coordinate has no seconds');
+
+/* 8. the guides are not the pointer: with the ARROW pointer picked, the dashed X/Y guides draw */
+const dashCount = await page.evaluate(() => (window.__dashes ?? []).length);
+console.log('dashed-guide strokes with arrow pointer:', dashCount);
+if (!dashCount) fail('arrow pointer killed the dashed crosshair guides');
+
 
 
 
