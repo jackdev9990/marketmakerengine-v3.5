@@ -163,3 +163,11 @@
 :root[data-appearance='terminal'] .win {
   border-radius: 0;
 }
+
+/* The picker search: the TC2000 control - flat black, #808080 hairline, white text. */
+:root[data-appearance='terminal'] .win .im-search,
+:root[data-appearance='terminal'] .ip-searchwrap .im-search {
+  background: #000;
+  border: 1px solid #808080;
+  color: #fff;
+}
