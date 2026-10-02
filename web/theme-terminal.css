@@ -93,3 +93,43 @@
   color: #fff;
 }
 :root[data-appearance='terminal'] .win-foot .btn:hover { background: #2a2a2a; }
+
+/* ==========================================================================
+   MENUS + THE INSTRUMENT PICKER, TC2000 1:1 (owner, 2026-10-02: "their
+   menus have a white blue-ish stripe ... just looks different overall").
+   Pixel study of his close-up: the menu body is #2e2e2e charcoal - lighter
+   than the chart black - with compact rows, and the selection is the
+   CLASSIC WINDOWS BLUE BAR (#4384bf measured) with white text. The
+   instrument list: #1e1e1e column-header band, #404040 row separators,
+   blue #62bfed accents.
+   ========================================================================== */
+
+/* THE CONTEXT MENU: charcoal body, gray hairline, zero radius, and the blue
+   selection stripe on hover - the classic Windows menu bar, TC2000-style. */
+:root[data-appearance='terminal'] .ctxmenu {
+  background: #2e2e2e;
+  border: 1px solid #808080;
+  border-radius: 0;
+}
+:root[data-appearance='terminal'] .ctx-item { color: #d3d3d3; }
+:root[data-appearance='terminal'] .ctx-item:hover {
+  background: #4384bf;
+  color: #fff;
+}
+:root[data-appearance='terminal'] .ctx-item.act { color: #e8bd76; }
+:root[data-appearance='terminal'] .ctx-item.act:hover { color: #f0cf94; background: #4384bf; }
+:root[data-appearance='terminal'] .ctx-item.danger { color: #e5484d; }
+:root[data-appearance='terminal'] .ctx-item.danger:hover { background: #4384bf; color: #fff; }
+:root[data-appearance='terminal'] .ctx-sep { background: #3d3d3d; }
+
+/* THE INSTRUMENT PICKER: TC2000's list panel - black ground, #1e1e1e column
+   headers, #404040 row separators, and the blue selection bar on the row. */
+:root[data-appearance='terminal'] .ip-root { background: #000; }
+:root[data-appearance='terminal'] .ip-row { border-bottom: 1px solid #1a1a1a; border-radius: 0; }
+:root[data-appearance='terminal'] .ip-row:hover {
+  background: #4384bf;
+  color: #fff;
+}
+:root[data-appearance='terminal'] .ip-row:hover .ip-sym,
+:root[data-appearance='terminal'] .ip-row:hover .tk-quote { color: #fff; }
+:root[data-appearance='terminal'] .ip-row.on { background: #123a52; }
