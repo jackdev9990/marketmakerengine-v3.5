@@ -27,12 +27,6 @@ import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTra
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
-import {
-  openTradePanel, closeTradePanel, syncTradePanel, tradePanelOpen,
-  tradePanelSetPrice, tradePanelCancelOrder, tradePanelMoveOrder,
-} from './lib/trade/panel.js';
-import * as TradeLines from './lib/trade/lines.js';
-import { renderLines } from './lib/trade/lines-draw.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
@@ -3169,7 +3163,6 @@ function syncFeeds() {
   if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
   if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
   if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); } else refreshDomLadder();
-  if (tradeKey() !== lastTradeKey) { lastTradeKey = tradeKey(); syncTradeColumn(); }
   syncTpoMode();   // not a feed, but it rides the same "every settings door passes here" contract
   syncLiqMode();   // and so does the liquidation map's own dress
 }
@@ -3353,42 +3346,6 @@ function syncLiqMode() {
  * one Hyperliquid perpetual per asset whether the chart is drawing Bybit's tape or Binance's, and
  * tearing the column down because the chart changed venue would drop the account feed for nothing.
  */
-let lastTradeKey = '';
-const tradeKey = () => `${cfg('trade.show')}|${S.symbol}`;
-
-function syncTradeColumn() {
-  if (!cfg('trade.show')) {
-    closeTradePanel();
-    schedule();
-    return;
-  }
-  const wasOpen = tradePanelOpen();
-  openTradePanel({
-    symbol: () => S.symbol,
-    venue: () => S.venue,
-    /* The last price the CHART is showing, which is what the ticket falls back to before
-       Hyperliquid's own mark has arrived. */
-    price: () => chartLastPrice(),
-    get: (path) => cfg(path),
-    set: (path, value) => { setV(S.settings, path, value); saveSettings(S.settings); },
-    /* The column takes width off the chart, so a drag has to re-measure the canvas. */
-    resized: () => schedule(),
-    /* A fill moved the position, so the levels drawn on the plot are stale until the next frame.
-       Nothing else on the chart changed, so this asks for a frame rather than a reload. */
-    repaint: () => schedule(),
-    closed: () => {
-      setV(S.settings, 'trade.show', false);
-      saveSettings(S.settings);
-      lastTradeKey = tradeKey();
-      closeTradePanel();
-      paintChrome();
-      schedule();
-    },
-  });
-  if (wasOpen) syncTradePanel();
-  schedule();
-}
-
 let lastDomWinKey = '';
 const domWinKey = () => `${cfg('domWin.show')}|${cfg('domWin.dock')}|${S.venue}|${S.symbol}`;
 
@@ -3803,7 +3760,6 @@ const COL_SEAM_PX = 12;
 let colDrag = null; // { side: 'cpl' | 'cpr', x0, w0 } while a profile column edge is carried
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
 /* The trade level being carried: a draft limit / take profit / stop, or a resting order. */
-let tradeDrag = null;
 
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
  * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
@@ -7409,17 +7365,6 @@ function draw() {
 
   drawLegend(ctx, cplW, barsW, L.price.h);
 
-  /* The account's own levels: the entry, the liquidation price and every resting order, on the
-     chart they were taken on. Under the alerts, because an alert is something you are still
-     deciding and a position is something you are already in - the decision goes on top. The layer
-     draws nothing unless the trade column is open AND pointed at the market on screen. */
-  if (TradeLines.hasLines(S.symbol)) {
-    renderLines(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
-      symbol: S.symbol,
-      fmt: (pr) => full(pr, S.priceDp ?? 1),
-      hover: TradeLines.hoveredLine(),
-    });
-  }
 
   Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
     mode: cfg('alerts.mode'),
@@ -8168,7 +8113,6 @@ let fitBar = () => {};
 function paintChrome() {
   /* The trade column's button carries its own state, because it is a toggle rather than a verb:
      a door you can already see through should say so. */
-  $('tradeBtn')?.classList.toggle('on', !!cfg('trade.show'));
   /* The pencil reflects whether the palette is up. It can be closed by picking the cursor as well
      as by pressing the pencil, so the button cannot own that state - it has to read it. */
   renderToggles($('toggles'), chromeApi);
@@ -9166,7 +9110,6 @@ addEventListener('lc:gesture-reset', () => {
   scaleDrag = null;
   paneDrag = null;
   colDrag = null;
-  tradeDrag = null;
   alertDrag = null;
   try { Tools.pointerUp(); } catch { /* a reset must never throw out of a close */ }
   forgetRect();
@@ -9482,21 +9425,6 @@ cv.addEventListener('pointerdown', (e) => {
    * dialog. A grab that never moves is a click, and a click opens the dialog on release. */
   if (S.toolGeom && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH
       && Tools.active() === 'cursor') {
-    /* A TRADE LEVEL IS GRABBED FIRST OF ALL, before an alert and before a drawing. It is the
-       only line on this chart that costs money to be wrong about, so it gets the pointer, and its
-       small x gets it before the line does - a cancel is a click, not a drag that went nowhere. */
-    const closeOid = TradeLines.hitClose(x, yInPlot);
-    if (closeOid != null) {
-      void tradePanelCancelOrder(closeOid);
-      return;
-    }
-    const tid = TradeLines.hitLine(x, yInPlot);
-    if (tid && TradeLines.beginDrag(tid)) {
-      tradeDrag = { id: tid, y0: e.clientY, moved: false };
-      cv.setPointerCapture(e.pointerId);
-      cv.style.cursor = 'ns-resize';
-      return;
-    }
 
     const aid = Alerts.hitLine(x, yInPlot, S.toolGeom, cfg('alerts.mode'));
     if (aid) {
@@ -9611,30 +9539,6 @@ cv.addEventListener('pointermove', (e) => {
       S.alertHover = hid;
       schedule();
     }
-  }
-
-  /* CARRYING A TRADE LEVEL. A draft writes straight back into the ticket as it moves - there is no
-     order yet, so there is nothing to be careful about. A RESTING order only follows the cursor;
-     the exchange is told once, on the way up. */
-  if (tradeDrag && S.toolGeom) {
-    const r = rectOf();
-    const py = Math.max(0, Math.min(S.toolGeom.priceH, e.clientY - r.top));
-    if (Math.abs(e.clientY - tradeDrag.y0) > 2) tradeDrag.moved = true;
-    const moved = TradeLines.dragTo(S.toolGeom.priceOfY(py));
-    if (moved && moved.kind !== 'order') {
-      /* Throttled: the ticket re-renders on every write and the pointer moves faster than a form
-         needs to. The final price lands on pointer-up regardless. */
-      const now = performance.now();
-      if (now - (tradeDrag.lastWrite || 0) > 70) {
-        tradeDrag.lastWrite = now;
-        tradePanelSetPrice(moved.price, moved.kind);
-      }
-    }
-    S.cursor = null;
-    S.hover = null;
-    S.markHover = null;
-    schedule();
-    return;
   }
 
   /* Carrying an alert: the line follows the pointer, clamped to the price pane. */
@@ -9908,17 +9812,6 @@ const endDrag = (e) => {
      lifts report button 0 for the contact that changed, so they pass.) */
   if (e && e.pointerType === 'mouse' && e.button !== 0) return;
   cancelTouchHold();
-  if (tradeDrag) {
-    const out = TradeLines.endDrag();
-    tradeDrag = null;
-    applyCursor();
-    schedule();
-    if (out) {
-      if (out.kind === 'order') void tradePanelMoveOrder(out.oid, out.price);
-      else tradePanelSetPrice(out.price, out.kind);
-    }
-    return;
-  }
   if (alertDrag) {
     const moved = alertDrag.moved;
     const a = Alerts.endDrag(S.bars.at(-1)?.close, (pr) => +pr.toFixed(S.priceDp ?? 1));
@@ -12648,23 +12541,6 @@ function openPhoneHub() {
     if (id === 'candleMode') return $('candleBtn')?.click();
     if (id === 'settings') return openAnySettings('chart');
     if (id === 'indicators') return openIndicatorsMenu(chromeApi);
-    /* THE HUB'S GRADIENT CTA: the one card the reference paints with colour - the connect/trade
-       door. Ours goes to the DOM, the order flow trade surface, the same view the dock reaches. */
-    /* THE TRADE DOOR OPENS THE TRADE COLUMN (21h, owner: "i picked hl btc and the dom opened?
-       no trade panel on mobile i couldnt trade"). It briefly went to the reconstructed HD /trade
-       view (removed 20p), then to the DOM - both because the trade column could not run here.
-       It can: the panel trades the Hyperliquid market of whatever asset the chart is on
-       (hlCoinFor), which is the only tradable venue this site has - so the phone gets the same
-       toggle the tradeBtn wears, and no instrument picker at all. Nothing to pick: a Bybit BTC
-       chart trades HL BTC-PERP; an HL equity chart trades that equity. The DOM stays where the
-       dock and the view sheet reach it. */
-    if (id === 'trade') {
-      setV(S.settings, 'trade.show', !cfg('trade.show'));
-      saveSettings(S.settings);
-      syncFeeds();
-      paintChrome();
-      return;
-    }
     if (id === 'theme') return $('themeBtn')?.click();
     if (id === 'frvp') return chromeApi.setTool('frvp');
     if (id === 'alerts') return chromeApi.action('addAlert');
@@ -12740,12 +12616,6 @@ if ($('moreBtn')) {
  * bar's own pencil already toggles. So the header button was a second pencil that did nothing,
  * next to a first one that worked. */
 
-if ($('frvpBtn')) {
-  $('frvpBtn').addEventListener('click', () => {
-    chromeApi.setTool('frvp');
-    chrome();
-  });
-}
 /* Alert, undo, redo and the snapshot. Wired to what already exists rather than reimplemented:
  * alerts have a store, the drawing tools have an undo stack, and the chart is a canvas. */
 
@@ -12793,16 +12663,6 @@ function openAlerts() {
 }
 
 if ($('alertBtn')) $('alertBtn').addEventListener('click', openAlerts);
-/* The Trade button is a TOGGLE, not a door to a dialog: it opens and closes the column, and the
-   toolbar shows which state it is in, the same way every other panel toggle here does. */
-if ($('tradeBtn')) {
-  $('tradeBtn').addEventListener('click', () => {
-    setV(S.settings, 'trade.show', !cfg('trade.show'));
-    saveSettings(S.settings);
-    syncFeeds();
-    paintChrome();
-  });
-}
 
 if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
 
@@ -12904,9 +12764,7 @@ for (const [id, title, key] of [
   ['clusterBtn', 'Cluster type'],
   ['textBtn', 'Cluster text'],
   ['indicatorsBtn', 'Indicators, metrics and order flow'],
-  ['frvpBtn', 'Fixed range volume profile - drag a range on the chart'],
   ['alertBtn', 'Add an alert at the last price'],
-  ['tradeBtn', 'Trade this market on Hyperliquid'],
   ['replayTopBtn', 'Replay from the visible left edge'],
   ['undoBtn', 'Undo', 'Ctrl Z'],
   ['redoBtn', 'Redo', 'Ctrl Shift Z'],

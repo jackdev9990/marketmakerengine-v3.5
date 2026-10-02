@@ -28,9 +28,9 @@ export const PALETTE = {
      value another theme owns as not hand-picked). buyHi/sellHi stay the lighter steps of the same
      hues - they carry SIGNED TEXT, so contrast against the ground is their job. POC stays the
      reference's yellow #fff978 - the one colour he has named with affection twice. */
-  buy: '#4fc08d',
+  buy: '#22c55e',
   buyHi: '#8fdcb4',
-  sell: '#e2857f',
+  sell: '#ef4444',
   sellHi: '#f0b3ae',
   poc: '#fff978',
   pocHi: '#e0d652',
@@ -46,8 +46,14 @@ export const PALETTE = {
   oiDown: '#e2857f',
   nl: '#4fc08d',
   ns: '#e2857f',
-  candleUp: '#4fc08d',
-  candleDown: '#e2857f',
+  candleUp: '#22c55e',
+  candleDown: '#ef4444',
+  /* THE BORDER PAIR (owner, 2026-10-02, quoting his reference verbatim): "candle border up,
+     down, mono 22C55EFF / F04132FF". The outline runs one step hotter than the body on the way
+     down and the same green on the way up - and a candle's wick is its border here, so one pair
+     owns wick and outline both. */
+  candleBorderUp: '#22c55e',
+  candleBorderDown: '#f04132',
   volUp: '#4fc08d',
   volDown: '#e2857f',
   pocFill: '#fff978',
@@ -109,9 +115,7 @@ function rgbOf(color) {
  * moment it paints, so pushing user colours into it repaints the whole chart with no other wiring.
  * `buyHi` / `sellHi` are derived rather than exposed, because two separate controls for a colour
  * and its highlight is a setting nobody wants to keep in sync by hand. */
-/* Exported for the shell's legend band (app.js drawLegend) - the stat strip's ground is the
- * canvas one step of light up, the same derivation everywhere. */
-export function lighten(hex, amount) {
+function lighten(hex, amount) {
   const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return hex;
   const n = parseInt(m[1], 16);
@@ -183,6 +187,9 @@ export function applyPalette(fields) {
   set('sell', 'sell');
   set('candleUp', 'candleUp');
   set('candleDown', 'candleDown');
+  /* the border pair: wick and outline - the owner's own values, settable like every other */
+  set('candleBorderUp', 'candleBorderUp');
+  set('candleBorderDown', 'candleBorderDown');
   set('volUp', 'volUp');
   set('volDown', 'volDown');
   set('poc', 'poc');
@@ -1846,6 +1853,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
   const { x, w, yOf } = geom;
   const up = bar.close >= bar.open;
   const col = up ? PALETTE.candleUp : PALETTE.candleDown;
+  const border = up ? PALETTE.candleBorderUp : PALETTE.candleBorderDown;
   const mono = PALETTE.inkDim;
   const bodyAlpha = clamp((cfg.candleBodyOpacity ?? 85) / 100, 0.05, 1);
   const borderW = Math.max(1, cfg.candleBorderWidth ?? 1);
@@ -1940,7 +1948,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
 
   switch (mode) {
     case 'Color Candle':
-      wick(col);
+      wick(border);
       ctx.fillStyle = col;
       ctx.globalAlpha = bodyAlpha * slimAlpha;
       ctx.fillRect(bx, bodyTop, bw, bodyH);
@@ -1958,14 +1966,14 @@ export function drawCandle(ctx, bar, geom, cfg) {
       // the candle has to stay legible on top of a dense cluster grid, so the body gets a narrow
       // centred column rather than the full cell width, and the wick is drawn at full contrast
       const cwid = Math.max(3, Math.min(9, w * 0.13));
-      wick(col);
+      wick(border);
       ctx.fillStyle = PALETTE.bg;
       ctx.globalAlpha = 0.28;
       /* Color Box: the one candle type that is nothing but a rectangle, so its edges are the
          whole mark. */
       ctx.fillRect(bSnap(cx - cwid / 2), bodyTop, bSnap(cx + cwid / 2) - bSnap(cx - cwid / 2), bodyH);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = col;
+      ctx.strokeStyle = border;
       ctx.lineWidth = thin + 0.5;
       const obx = crispStroke(cx - cwid / 2, bDpr, 1);
       const obr = crispStroke(cx + cwid / 2, bDpr, 1);
@@ -1975,7 +1983,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
       break;
     }
     case 'Flat Candle':
-      ctx.strokeStyle = col;
+      ctx.strokeStyle = border;
       ctx.lineWidth = thin;
       ctx.beginPath();
       ctx.moveTo(x, yC);
@@ -1994,8 +2002,8 @@ export function drawCandle(ctx, bar, geom, cfg) {
       ctx.strokeRect(bx + 0.5, yH + 0.5, bw - 1, yL - yH - 1);
       break;
     case 'OHCL':
-      wick(col);
-      ctx.strokeStyle = col;
+      wick(border);
+      ctx.strokeStyle = border;
       ctx.lineWidth = thin;
       ctx.beginPath();
       ctx.moveTo(x, yO);
@@ -2005,7 +2013,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
       ctx.stroke();
       break;
     case 'OC':
-      ctx.strokeStyle = col;
+      ctx.strokeStyle = border;
       ctx.lineWidth = thin;
       ctx.beginPath();
       ctx.moveTo(x, yO);
@@ -2015,13 +2023,13 @@ export function drawCandle(ctx, bar, geom, cfg) {
       ctx.stroke();
       break;
     case 'HL':
-      wick(col);
+      wick(border);
       break;
     case 'Embed': {
       // Manual: with a one-sided cluster the candle sits on the LEFT as an OC; with a two-sided
       // cluster it is drawn centred as a full OHLC.
       if (isOneSided(cfg.clusterMode)) {
-        ctx.strokeStyle = col;
+        ctx.strokeStyle = border;
         ctx.lineWidth = thin;
         const ex = x + Math.min(10, w * 0.18);
         ctx.beginPath();
@@ -2031,8 +2039,8 @@ export function drawCandle(ctx, bar, geom, cfg) {
         ctx.lineTo(x + Math.min(20, w * 0.34), yC);
         ctx.stroke();
       } else {
-        wick(col);
-        ctx.strokeStyle = col;
+        wick(border);
+        ctx.strokeStyle = border;
         ctx.lineWidth = thin;
         ctx.strokeRect(cx - Math.min(9, w * 0.16), bodyTop + 0.5, Math.min(18, w * 0.32), bodyH - 1);
       }
@@ -2040,12 +2048,12 @@ export function drawCandle(ctx, bar, geom, cfg) {
     }
     case 'Exo Candle':
     default:
-      wick(col);
+      wick(border);
       ctx.fillStyle = col;
       ctx.globalAlpha = up ? 0.28 : 0.34;
       ctx.fillRect(x, bodyTop, w, bodyH);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = col;
+      ctx.strokeStyle = border;
       ctx.lineWidth = thin;
       ctx.strokeRect(x + 0.5, bodyTop + 0.5, w - 1, bodyH - 1);
       break;
@@ -2274,70 +2282,30 @@ export function drawSideProfile(ctx, profile, geom, cfg) {
      like one instrument. */
   const gdpr = deviceRatio(geom);
   const gpx = 1 / gdpr;
-  /* FOUR COLOURS, THE FIXED-RANGE PROFILE'S OWN (21z.64, owner: "I'm trying to have a good
-     volume profile like the one that you can add on TradingView. Not the fixed range, the other
-     one."). The auto profile in this gutter IS the other one - the visible-range answer - and
-     what he read on his TradingView is what the fixed-range tool here already draws: up and down
-     volume, each in its own shade inside the value area, red and orange. The palette comes from
-     the caller (frvp.js sideProfilePalette - this file cannot import frvp.js, the import runs
-     the other way), so the two profiles answer with one set of colours; without it, the old
-     grey column, which is what the fallback renderer and any caller that has not caught up get. */
-  const col = cfg.colours || null;
-  /* The value area's span, for the in/out reading both references draw. No span - a range too
-     thin to build one - reads as all inside, which dims nothing and hides nothing. */
-  const inVa = (r) => !(Number.isFinite(profile.val) && Number.isFinite(profile.vah))
-    || ((r.price + tick / 2) <= profile.vah && (r.price + tick / 2) >= profile.val);
   for (const r of profile.rows) {
     const yTop = yOf(r.price + tick);
     const yBot = yOf(r.price);
     if (yBot < geom.clipTop || yTop > geom.clipBottom) continue;
     const ry = snapTo(yTop, gdpr);
     const rowH = Math.max(gpx, snapTo(yBot, gdpr) - ry);
-    /* THE GAP BETWEEN TWO ROWS BREATHES WITH THEM, the fixed-range profile's own rule: a
-       twentieth of the row, capped at two device pixels, skipped when a row cannot afford one.
-       The flat one-pixel rule that was here turned into a comb on fine profiles and vanished
-       into nothing on tall ones - the two fates the fixed-range tool already engineered away. */
-    const gapH = rowH >= 4 * gpx ? Math.min(2 * gpx, rowH * 0.18) : 0;
-    const rh = Math.max(gpx, rowH - gapH);
+    const rh = Math.max(gpx, rowH - (rowH >= 4 * gpx ? gpx : 0));
 
     if (cfg.mode === 'Bid-Ask Profile') {
-      /* The value area at full strength, the rest stepped down - the same in/out emphasis the
-         other two modes now carry, so the mode is a reading of the same picture rather than a
-         second flat one. */
-      const k = inVa(r) ? 0.75 : 0.3;
       const bw = sSnap((r.bidVol / profile.maxTotal) * width);
       const aw = sSnap((r.askVol / profile.maxTotal) * width);
       if (bw >= 1) {
-        ctx.fillStyle = dimmed(PALETTE.sell, k, gutterBg);
+        ctx.fillStyle = dimmed(PALETTE.sell, 0.55, gutterBg);
         ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw - aw, ry, bw, rh);
       }
       if (aw >= 1) {
-        ctx.fillStyle = dimmed(PALETTE.buy, k, gutterBg);
+        ctx.fillStyle = dimmed(PALETTE.buy, 0.55, gutterBg);
         ctx.fillRect(cfg.flipSide ? x0 + bw : x0 + width - aw, ry, aw, rh);
       }
     } else if (cfg.mode === 'Delta Profile') {
       const bw = sSnap((Math.abs(r.delta) / profile.maxTotal) * width);
       if (bw < 1) continue;
-      ctx.fillStyle = dimmed(r.delta >= 0 ? PALETTE.buy : PALETTE.sell, inVa(r) ? 0.85 : 0.38, gutterBg);
+      ctx.fillStyle = dimmed(r.delta >= 0 ? PALETTE.buy : PALETTE.sell, 0.68, gutterBg);
       ctx.fillRect(cfg.flipSide ? x0 : x0 + width - bw, ry, bw, rh);
-    } else if (col) {
-      /* VOLUME PROFILE, the reference's shape: each row reads as two volumes - down against the
-         chart, up against the axis, the same order the bid-ask split already uses. Inside the
-         value area the saturated pair, outside it the dim pair; the palette carries the whole
-         dimming, so there is no alpha here to wash a colour toward something that is in neither
-         ramp. Rows with only one side present draw that side alone - a buy-only row is the
-         picture of a level only buyers touched. */
-      const uw = sSnap((r.askVol / profile.maxTotal) * width);
-      const dw = sSnap((r.bidVol / profile.maxTotal) * width);
-      const hot = inVa(r);
-      if (uw >= 1) {
-        ctx.fillStyle = hot ? col.vaUp : col.up;
-        ctx.fillRect(cfg.flipSide ? x0 : x0 + width - uw, ry, uw, rh);
-      }
-      if (dw >= 1) {
-        ctx.fillStyle = hot ? col.vaDown : col.down;
-        ctx.fillRect(cfg.flipSide ? x0 + uw : Math.max(x0, x0 + width - uw - dw), ry, dw, rh);
-      }
     } else {
       const bw = sSnap((r.total / profile.maxTotal) * width);
       if (bw < 1) continue;

@@ -73,7 +73,6 @@ const SECTIONS = () => [
 
 /* THE ONE GRADIENT ON THE SHEET: the CTA's border is a thin magenta-to-blue stroke - the
  * reference's connect/trade card, and the only colour on an otherwise monochrome surface. */
-const CTA = { id: 'trade', icon: 'chevronRight', label: 'Trade' };
 
 export const isHubOpen = () => !!document.querySelector('.ahub-back');
 export function closeHub() {
@@ -141,17 +140,6 @@ export function openHub(onPick) {
     const grid = el('div', `ahub-grid c${sect.cols || 3}`);
     for (const item of sect.items) grid.appendChild(card(item, onPick));
     body.appendChild(grid);
-    if (i === 0) {
-      const cta = el('button', 'ahub-cta');
-      cta.type = 'button';
-      const chevrons = el('span', 'ahub-cta-ic');
-      chevrons.appendChild(lucide(CTA.icon, 22));
-      chevrons.appendChild(lucide(CTA.icon, 22));
-      cta.appendChild(chevrons);
-      cta.appendChild(el('span', 'ahub-cta-label', CTA.label));
-      cta.addEventListener('click', () => { pulse(10); closeHub(); onPick(CTA.id); });
-      body.appendChild(cta);
-    }
   }
   sheet.appendChild(body);
   back.appendChild(sheet);
