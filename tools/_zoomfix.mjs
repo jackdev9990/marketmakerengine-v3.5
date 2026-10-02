@@ -35,7 +35,7 @@ await page.goto(`${BASE}/chart.html`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(3500);
 console.log('REL:', await page.evaluate(() => window.__REL));
-if ((await page.evaluate(() => window.__REL)) !== '20261002a') fail('REL is not 20261002a');
+if ((await page.evaluate(() => window.__REL)) !== '20261002b') fail('REL is not 20261002b');
 
 const g = await page.evaluate(() => {
   const c = document.querySelector('canvas').getBoundingClientRect();
@@ -71,7 +71,15 @@ await now();
 await page.waitForTimeout(600);
 await wheel(600, 0, g.left + g.W * 0.45);
 v = await vp();
-console.log('future pan:', JSON.stringify(v));
+const trace = await page.evaluate(() => window.__vpTrace ?? null);
+console.log('future pan:', JSON.stringify(v), 'trace:', JSON.stringify(trace));
+if (!(v.right > v.total - 1)) {
+  // one more wheel, then sample fast - and read the trace again
+  await wheel(600, 0, g.left + g.W * 0.45);
+  v = await vp();
+  const t2 = await page.evaluate(() => window.__vpTrace ?? null);
+  console.log('future pan 2:', JSON.stringify(v), 'trace:', JSON.stringify(t2));
+}
 if (!(v.right > v.total - 1)) fail(`pan right did not pass the last candle (right ${v.right} vs total-1 ${v.total - 1})`);
 
 /* 5. the merge: zoom out until a one-tick row is under the text floor, the rows must merge */

@@ -7870,7 +7870,13 @@ function setRight(value, why) {
 function syncFollow() {
   const was = S.followNow;
   if (S.vp.right != null) S.followNow = false;
-  if (was !== S.followNow) commitViewSoon();
+  if (was !== S.followNow) {
+    /* And the hand is newer than any load: a pan that lands while a fetch is in flight must
+       not be stamped over by that fetch's queued fit/restore (probe-observed: the restore read
+       the stale camera before the debounced commit could write the park, and ate the pan). */
+    S.autofit = false;
+    commitViewSoon();
+  }
 }
 
 /* THE PHONE'S FLOATING "Now" CHIP IS GONE (owner's call: it sat in the way). The verb survives -
