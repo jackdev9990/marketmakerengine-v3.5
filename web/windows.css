@@ -1596,6 +1596,15 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .btn:disabled, .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn.primary:disabled:hover { background: var(--primary); border-color: var(--primary); }
 
+/* ------------------------------------------- close-tab confirm
+
+   One question, one sentence of consequence, two verbs. `center` in window.js keeps it
+   mid-screen on every open - a confirm is a question, not a piece of furniture somebody
+   parked somewhere - and the tokens keep it themed like every other dialog. */
+.cf-root { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 14px; }
+.cf-text { font: var(--w-semi) var(--t-lg) var(--ui); color: var(--ink); }
+.cf-sub { font: var(--w-regular) var(--t-md) var(--ui); color: var(--ink-faint); line-height: var(--lh-text); }
+
 /* ------------------------------------------- settings: search and the changed view
 
    Eight hundred and seventy-five settings. At eighty you browse a tree; at this size finding one

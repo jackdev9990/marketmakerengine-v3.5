@@ -69,7 +69,7 @@ import { openIndicatorDialog, openGroupWindow } from './lib/indicator-dialog.js'
 import { showNewTab, hideNewTab } from './lib/newtab.js?v=20261001r';
 import { openThemePanel } from './lib/theme-panel.js';
 import { openAlertDialog } from './lib/alert-dialog.js?v=20260926m';
-import { loadTabs, saveTabs, renderTabs, startRename, venueLabel, carryTo, flipReorder, stripSlotAt } from './lib/tabs.js';
+import { loadTabs, saveTabs, renderTabs, startRename, venueLabel, tabLabel, carryTo, flipReorder, stripSlotAt } from './lib/tabs.js';
 import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, MENUS, RAIL_MENUS, INDICATORS, RAIL, favouriteTools, setFavouriteTools } from './lib/chrome.js';
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
@@ -857,6 +857,67 @@ function paintTabs() {
      the one piece of navigation this device had appeared exactly when you no longer needed to be
      told it existed and was absent every time you did. The phone has its own bar now, drawn at
      every count - see renderMobileTabs below - and the desktop strip is not drawn there at all. */
+  /* THE CLOSE CONFIRM. Closing a tab that carries a chart drops the tab's own configuration -
+     instrument, tick, timeframe, camera - so the reference terminals ask first: a small centred
+     window, OK or No, mid-screen. Never a native confirm(): it steals the page's thread and
+     wears the browser's chrome, which is not ours. Cancel is focused - the safe default - Enter
+     confirms, and Escape closes the window, which IS the cancel. The fresh chooser tab never
+     asks: there is nothing in it to lose (owner: "on new tab, they shouldn't be one of those
+     warnings"). */
+  const openCloseConfirm = (t, onYes) => {
+    const mk = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    };
+    const root = mk('div', 'cf-root');
+    root.appendChild(mk('div', 'cf-text', `Close ${t.name || tabLabel(t)}?`));
+    root.appendChild(mk('div', 'cf-sub', 'The chart, its tick and its camera go with it.'));
+    const foot = mk('div', 'set-foot');
+    const cancel = mk('button', 'btn ghost', 'Cancel');
+    cancel.type = 'button';
+    const close = mk('button', 'btn primary', 'Close');
+    close.type = 'button';
+    const go = () => { closeWindow('tab-close-confirm'); onYes(); };
+    close.addEventListener('click', go);
+    cancel.addEventListener('click', () => closeWindow('tab-close-confirm'));
+    root.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    foot.append(mk('span', 'spacer'), cancel, close);
+    openWindow({
+      id: 'tab-close-confirm',
+      title: 'Close tab',
+      body: root,
+      foot,
+      w: 360,
+      h: 180,
+      resizable: false,
+      center: true,
+    });
+    setTimeout(() => cancel.focus(), 0);
+  };
+  const closeTabNow = (i) => {
+    /* The LAST tab closes too: in a split it takes its PANEL with it - the only close there
+       is ("only by the top tab thing") - and alone it becomes a fresh tab with the view page
+       on the stage. The old unconditional splice left zero tabs and an active index of -1,
+       and the throw that followed read as "it won't let me close the tab". */
+    if (TABS.tabs.length <= 1 && inShell && (S.shellPanels || 1) > 1) {
+      toShell({ t: 'shell-action', name: 'closePanel' });
+      return;
+    }
+    if (TABS.tabs.length <= 1) {
+      TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true, tpoMode: false, liqMode: false };
+      TABS.active = 0;
+    } else {
+      TABS.tabs.splice(i, 1);
+      if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
+    }
+    saveTabs(TABS, PANEL);
+    tabToState();
+    S.autofit = true;
+    paintTabs();
+    loadBars();
+  };
   const tabHandlers = {
     activePeriod: () => periodLabel(),
     onSelect(i) {
@@ -869,26 +930,11 @@ function paintTabs() {
       loadBars();
     },
     onClose(i) {
-      /* The LAST tab closes too: in a split it takes its PANEL with it - the only close there
-         is ("only by the top tab thing") - and alone it becomes a fresh tab with the view page
-         on the stage. The old unconditional splice left zero tabs and an active index of -1,
-         and the throw that followed read as "it won't let me close the tab". */
-      if (TABS.tabs.length <= 1 && inShell && (S.shellPanels || 1) > 1) {
-        toShell({ t: 'shell-action', name: 'closePanel' });
-        return;
-      }
-      if (TABS.tabs.length <= 1) {
-        TABS.tabs[0] = { fresh: true, name: 'New Tab', timeframe: '15m', tickMult: NEW_TAB_TICK_MULT, followNow: true, tpoMode: false, liqMode: false };
-        TABS.active = 0;
-      } else {
-        TABS.tabs.splice(i, 1);
-        if (TABS.active >= TABS.tabs.length) TABS.active = TABS.tabs.length - 1;
-      }
-      saveTabs(TABS, PANEL);
-      tabToState();
-      S.autofit = true;
-      paintTabs();
-      loadBars();
+      /* A TAB THAT CARRIES SOMETHING ASKS BEFORE IT GOES - see openCloseConfirm. The fresh
+         chooser tab has nothing to lose, so it closes straight back to the view page. */
+      const t = TABS.tabs[i];
+      if (t && !t.fresh) { openCloseConfirm(t, () => closeTabNow(i)); return; }
+      closeTabNow(i);
     },
     onAdd() {
       /* The reference flow, by the numbers: a fresh tab opens BLANK, offers the view types, then

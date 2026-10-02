@@ -165,7 +165,9 @@ export function openWindow(opts) {
     return existing;
   }
 
-  const saved = loadGeo()[id];
+  /* `center` is for DIALOGS: a confirm belongs mid-screen every time it opens, so a saved
+     geometry - which is a decision about a workspace, not about a question - must not win. */
+  const saved = opts.center ? null : loadGeo()[id];
   const w = (saved && saved.w) || opts.w || 720;
   const h = (saved && saved.h) || opts.h || 520;
   /* WHERE IT OPENS THE FIRST TIME. Centred is right for a dialog and wrong for a panel that

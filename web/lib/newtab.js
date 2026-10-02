@@ -244,16 +244,13 @@ function step1(handlers) {
    * and it is also the order they would build a layout in. */
   const groups = [
     ['Chart', [
-      /* SUBTITLES: nine rows of compound names (TPO Flow, DOM, Liquidation map) each deserve
-         half a sentence. A faint line under the label is where a first-time reader looks,
-         without the regulars losing a pixel of speed. */
-      { label: 'Chart', icon: 'candles', live: true, sub: 'Candles, footprint, clusters',
+      { label: 'Chart', icon: 'candles', live: true,
         go: () => step2(handlers) },
-      { label: 'TPO Flow', view: 'tpoflow', live: true, sub: 'The chart in market-profile dress',
+      { label: 'TPO Flow', view: 'tpoflow', live: true,
         go: () => stepTpoFlow(handlers) },
     ]],
     ['Order flow', [
-      { label: 'DOM', view: 'book', live: true, sub: 'Depth-of-market ladder',
+      { label: 'DOM', view: 'book', live: true,
         go: () => stepBook(handlers) },
       /* THE LEVELS ON A CHART ARE AN INDICATOR, and they live in the Indicators menu with the
        * other thirty - "the liquidation heat map that is on top of the BTCUSD chart, that is
@@ -270,23 +267,23 @@ function step1(handlers) {
          under the other in a nine-row menu opened different places behind the same picture,
          while the table beside them said the map is `vwap`. That is the exact bug views.js was
          written to stop, committed by a fourth door that quietly kept its own copy. */
-      { label: 'Liquidation map', view: 'liqmap', live: true, sub: 'Liquidation levels on the chart',
+      { label: 'Liquidation map', view: 'liqmap', live: true,
         go: () => stepLiqmap(handlers) },
-      { label: 'Liquidations feed', view: 'flows', live: true, sub: 'The live liquidation wire',
+      { label: 'Liquidations feed', view: 'flows', live: true,
         go: () => stepFlows(handlers) },
     ]],
     ['Watch', [
       /* First in this group because it is the one view here that needs nothing chosen: the wire is
          already running, and a cell given to it is useful the second it opens. */
-      { label: 'News', view: 'news', live: true, sub: 'Headlines, prices, the calendar',
+      { label: 'News', view: 'news', live: true,
         go: () => stepNews(handlers, '') },
-      { label: 'Watchlist', view: 'watchlist', live: true, sub: 'Symbols you follow',
+      { label: 'Watchlist', view: 'watchlist', live: true,
         go: () => stepWatchlist(handlers) },
-      { label: 'Wallets', view: 'wallet', live: true, sub: 'Positions, orders, fills',
+      { label: 'Wallets', view: 'wallet', live: true,
         go: () => stepWallet(handlers, '') },
       /* Not a view in the table's sense - it opens a directory of links rather than a tab the
          hub and the phone's bar can also raise - so it names its own glyph. */
-      { label: 'Web', icon: 'globe', live: true, sub: 'Directory of outside tools',
+      { label: 'Web', icon: 'globe', live: true,
         go: () => stepWeb(handlers) },
     ]],
   ];
@@ -302,12 +299,10 @@ function step1(handlers) {
       const row = el('button', 'newtab-mrow' + (v.live ? '' : ' off'));
       row.type = 'button';
       row.appendChild(lucide(v.icon || viewIcon(v.view), 16));
-      /* The label with its one-line answer to "what is this?" under it - see the subtitles
-         note in the groups above. */
-      const text = el('span', 'newtab-mtext');
-      text.appendChild(el('span', 'newtab-mlabel', viewLabel(v.view, v.label)));
-      if (v.sub) text.appendChild(el('span', 'newtab-msub', v.sub));
-      row.appendChild(text);
+      /* ONE LINE PER ROW. The rows carried a faint description under each name until the owner
+         cut them ("if you could remove those underlines or descriptions") - nine rows of
+         narration is a page explaining itself, and a regular reads a name once. Icon, name. */
+      row.appendChild(el('span', 'newtab-mlabel', viewLabel(v.view, v.label)));
       if (!v.live) row.appendChild(el('span', 'newtab-mwhy', v.why));
       if (v.live) row.addEventListener('click', () => v.go());
       else row.disabled = true;
