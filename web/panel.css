@@ -626,6 +626,7 @@ body.chart-ready .boot {
 /* Where the candles will be. Left empty on purpose: drawn placeholder bars would be invented
    data, and the one thing a chart must never do is show a shape that is not a price. */
 .boot-plot {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -661,8 +662,45 @@ body.chart-ready .boot {
 }
 .boot-sym:empty { display: none; }
 
+
+/* THE BOOT TERMINAL.
+ *
+ * The skeleton says the shape of the thing is coming; the log says what the machine is doing
+ * about it. Naked mono text on the ground - no card, no box, no spinner: a boot log in a
+ * terminal is a list of facts, and facts do not need furniture. The one colour on the screen is
+ * the market's green on a finished stage (red on a failed one); everything else stays ink,
+ * because the colour law does not take a holiday during boot.
+ *
+ * Anchored just under the plot's centre: the watermark above it stays exactly where the canvas
+ * mark will paint, so the crossfade lands on position - the reference's own splash stacks its
+ * logo over its status line the same way. */
+.boot-term {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 34px);
+  transform: translateX(-50%);
+  width: 300px;
+  max-width: calc(100% - 40px);
+  font: var(--w-medium) var(--t-sm)/var(--lh-text) var(--mono);
+  color: var(--ink-faint);
+  user-select: none;
+}
+.boot-line { display: flex; align-items: baseline; column-gap: 10px; }
+.boot-cur { color: var(--buy); animation: boot-blink 1.1s steps(1) infinite; }
+.boot-k { color: var(--ink); }
+.boot-lead {
+  flex: 1 1 auto;
+  min-width: 24px;
+  border-bottom: 1px dotted var(--line);
+  transform: translateY(-3px);
+}
+.boot-line.done .boot-st.ok { color: var(--buy); }
+.boot-line.done .boot-st.bad { color: var(--sell); }
+@keyframes boot-blink { 50% { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   .boot-scan { animation: none; opacity: .35; }
+  .boot-cur { animation: none; }
   .boot { transition: none; }
 }
 
