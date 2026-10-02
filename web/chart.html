@@ -41,7 +41,40 @@
      the first paint is waiting for. -->
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/mobile-boot.js"></script>
+<script>
+window.__themewho = [];
+(function () {
+  var orig = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) {
+    if (k === 'orderflow.settings.v7' && String(v).indexOf('"theme":"TradingView"') !== -1) {
+      try { throw new Error('who'); } catch (e) {
+        window.__themewho.push(String(e.stack || '').split('\n').slice(1, 7).join(' | ').slice(0, 700));
+      }
+    }
+    return orig.call(this, k, v);
+  };
+})();
+</script>
 <script src="/theme-boot.js"></script>
+<!-- TEMP DIAGNOSTIC (21z.77b): records every theme/attr transition from t=0 - the Terminal
+     selection was being coerced somewhere in boot and nothing else could see when. -->
+<script>
+window.__themetrace = [];
+(function () {
+  var t0 = Date.now();
+  var last = '';
+  function snap() {
+    try {
+      var t = JSON.parse(localStorage.getItem('orderflow.settings.v7') || '{}').appearance || {};
+      var line = 'a=' + document.documentElement.getAttribute('data-appearance')
+        + ' theme=' + t.theme + ' chrome=' + t.chromeTheme;
+      if (line !== last) { window.__themetrace.push((Date.now() - t0) + 'ms ' + line); last = line; }
+    } catch (e) {}
+    if (Date.now() - t0 < 15000) setTimeout(snap, 100);
+  }
+  snap();
+})();
+</script>
 <link rel="stylesheet" href="/style.css?v=20261002p">                                          
 <!-- The control system: one flat face, four roles, three heights. Loads directly after the base
      sheet because it IS the base sheet's button half - see the header in controls.css. -->
@@ -52,7 +85,7 @@
 <link rel="stylesheet" href="/objects.css">
 <link rel="stylesheet" href="/rail.css">
 <link rel="stylesheet" href="/theme-familiar.css">
-<link rel="stylesheet" href="/theme-terminal.css?v=20261002u">
+<link rel="stylesheet" href="/theme-terminal.css?v=20261003an">
 <link rel="stylesheet" href="/theme-tv.css?v=20261002o">
 <link rel="stylesheet" href="/panel.css?v=20261002j">
 <link rel="stylesheet" href="/watchlist.css?v=20260921a">
@@ -327,6 +360,28 @@
 </nav>
 
 
-<script>window.__REL = '20261002s';</script>
+<script>window.__REL = '20261003th9';</script>
+<!-- TEMP BOOT DIAGNOSTIC (21z.76c, remove after the boot hang is found): forwards module-graph
+     errors to a readable global - the boot was hanging with nothing surfacing. -->
+<script>
+window.__bootErrs = [];
+window.addEventListener("error", function (e) {
+  window.__bootErrs.push("ERR " + (e.message || "?") + " @ " + String(e.filename || "").split("/").pop() + ":" + e.lineno);
+});
+window.addEventListener("unhandledrejection", function (e) {
+  window.__bootErrs.push("REJ " + String((e.reason && (e.reason.stack || e.reason.message)) || e.reason).slice(0, 400));
+});
+/* 21z.78c TEMP: who writes data-appearance? (the indicator-removal appearance flip) */
+(function () {
+  var orig = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (name, value) {
+    if (name === "data-appearance" && this === document.documentElement && value !== "terminal") {
+      window.__who = String(new Error().stack).slice(0, 900);
+    }
+    return orig.call(this, name, value);
+  };
+})();
+</script>
+<script type="module" src="/app.js?v=20261003th9"></script>
 </body>
 </html>
