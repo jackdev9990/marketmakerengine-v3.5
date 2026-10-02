@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Liquidity Charts — footprint charts for crypto perps</title>
-<meta name="description" content="Bid × ask inside every candle. Volume profiles, TPO, CVD, the resting order book and bar-by-bar replay on Bybit, Bitget, Binance and Hyperliquid. Free while in beta — no account, no card.">
+<meta name="description" content="Bid × ask inside every candle. Volume profiles, TPO, CVD, the order book heatmap and bar-by-bar replay on Bybit, Bitget, Binance and Hyperliquid. Free while in beta — no account, no card.">
 <link rel="icon" href="/img/mark-for-light-ui.svg" type="image/svg+xml">
 <meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="Liquidity Charts — footprint charts for crypto perps">
-<meta property="og:description" content="Bid × ask inside every candle. The resting order book on the record, big prints, levels and replay. Free while in beta.">
+<meta property="og:description" content="Bid × ask inside every candle. Volume profiles, TPO, CVD, the order book and replay on Bybit, Bitget, Binance and Hyperliquid. Free while in beta.">
 <meta property="og:image" content="https://liquiditycharts.xyz/img/og-image-1200x630.png">
 <meta name="twitter:card" content="summary_large_image">
 <style>
@@ -77,16 +77,19 @@ ul.pl li::marker{color:var(--faint);}
 .faq q{display:block;font-weight:600;color:var(--ink);margin:20px 0 3px;quotes:none;}
 .faq p{margin-bottom:0;}
 
-footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 44px;color:var(--faint);font-size:13px;}
-.frow{display:flex;align-items:center;justify-content:space-between;gap:12px 26px;flex-wrap:wrap;}
-.flogo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14px;color:var(--ink);}
-.flogo img{height:19px;}
-footer nav{display:flex;gap:20px;flex-wrap:wrap;}
-footer a{color:var(--dim);text-decoration:none;}
-footer a:hover{color:var(--ink);}
-.flegal{margin-top:14px;max-width:800px;line-height:1.55;}
+/* Footer: the full-width dark band, TC2000's - links left, the legal words right. */
+footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
+.fcols{display:grid;grid-template-columns:1fr 1.5fr;gap:24px 64px;}
+.flogo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;color:#fff;margin-bottom:16px;}
+.flogo img{height:22px;width:auto;}
+.flinks a{display:block;color:#cfcfcf;text-decoration:none;font-size:13.5px;margin:9px 0;}
+.flinks a:hover{color:#fff;}
+.flegal{font-size:13px;line-height:1.7;color:#a8a8a8;margin:0 0 12px;}
+.flegal b{color:#d6d6d6;font-weight:600;}
+.fbottom{border-top:1px solid #333;margin-top:30px;padding-top:18px;color:#8a8a8a;font-size:12.5px;}
 
 @media (max-width:860px){
+  .fcols{grid-template-columns:1fr;}
   .hero{grid-template-columns:1fr;gap:30px;padding:44px 0 40px;}
   h1{font-size:30px;}
   .util .door{padding:0 12px;}
@@ -155,7 +158,7 @@ footer a:hover{color:var(--ink);}
   </section>
 
   <section id="book">
-    <h2>The resting book, on the record</h2>
+    <h2>The order book heatmap</h2>
     <p>The venue's whole ladder is summed into price bins every ten seconds and written
       to a journal &mdash; fourteen days kept. An order that sits at a price for hours is a
       horizontal line that long, and the line ends the moment it is filled or pulled.</p>
@@ -196,7 +199,7 @@ footer a:hover{color:var(--ink);}
   </section>
 
   <section id="native">
-    <h2>Built like a tool, not a website</h2>
+    <h2>Native Windows software</h2>
     <p>Real menus, real dialogs, keyboard everything &mdash; the Windows grammar, not a web
       page pretending. The indicators sheet searches across every overlay and pane; the
       settings dialog reads like chart properties: labels left, controls right.</p>
@@ -243,38 +246,54 @@ footer a:hover{color:var(--ink);}
 
   <section id="faq" class="faq">
     <h2>Questions</h2>
-    <q>Is it really free?</q>
+    <p class="qq">Is it really free?</p>
     <p>Yes. During beta there is no paid tier anywhere and no account. If it ever
       charges, the people who used it during beta keep their access.</p>
-    <q>Do I need an account?</q>
+    <p class="qq">Do I need an account?</p>
     <p>No. Open the web app and chart. Your settings live in your browser's storage, on
       your own machine; there is no login and nothing is emailed.</p>
-    <q>Which exchanges are supported?</q>
+    <p class="qq">Which exchanges are supported?</p>
     <p>Bybit, Bitget, Binance and Hyperliquid perpetuals, with aggregated books where the
       venue provides one.</p>
-    <q>Does it run on Mac or Linux?</q>
+    <p class="qq">Does it run on Mac or Linux?</p>
     <p>The web app runs in any modern browser on any operating system. The desktop build
       is Windows 10/11 only.</p>
-    <q>Is it affiliated with the exchanges?</q>
+    <p class="qq">Is it affiliated with the exchanges?</p>
     <p>No. It's an independent charting tool. Market data belongs to the exchanges;
       charts are informational only and are not trading advice; trading futures involves
       substantial risk of loss.</p>
   </section>
 
-  <footer>
-    <div class="frow">
-      <div class="flogo"><img src="/img/mark-for-light-ui.svg" alt="">liquiditycharts</div>
-      <nav>
-        <a href="/manual.html">Manual</a>
-        <a href="https://app.liquiditycharts.xyz/">Web app</a>
-        <a href="/dl/LiquidityCharts-Setup-1.4.6.exe">Windows app</a>
-        <a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
-      </nav>
-    </div>
-    <p class="flegal">&copy; 2026 Liquidity Charts. Not affiliated with Bybit, Bitget,
-      Binance or Hyperliquid. Charts are informational only and are not trading advice;
-      trading futures involves substantial risk of loss.</p>
-  </footer>
 </div>
+
+<footer>
+  <div class="wrap">
+    <div class="fcols">
+      <div>
+        <div class="flogo"><img src="/img/mark-for-dark-ui.svg" alt="">liquiditycharts</div>
+        <div class="flinks">
+          <a href="/manual.html">Manual</a>
+          <a href="https://app.liquiditycharts.xyz/">Web app</a>
+          <a href="/dl/LiquidityCharts-Setup-1.4.6.exe">Windows app</a>
+          <a href="#new">What's new</a>
+          <a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+        </div>
+      </div>
+      <div>
+        <p class="flegal">Liquidity Charts is an independent charting tool and is not
+          affiliated with Bybit, Bitget, Binance or Hyperliquid. Market data belongs to
+          the exchanges.</p>
+        <p class="flegal">The information on this website is for discussion and
+          information purposes only. Charts are not trading advice; trading futures
+          involves substantial risk of loss. Any trading decision you make is solely
+          your responsibility.</p>
+        <p class="flegal">For questions, bug reports or data problems, contact
+          <b>support@liquiditycharts.xyz</b>.</p>
+      </div>
+    </div>
+    <div class="fbottom">&copy; 2026 Liquidity Charts. All product names, trademarks and
+      service marks are the property of their respective owners.</div>
+  </div>
+</footer>
 </body>
 </html>
