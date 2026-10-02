@@ -540,11 +540,12 @@ export function hitTest(x, y, g, opts = {}) {
     } else if (d.type === 'vline') {
       if (Math.abs(x - pts[0].x) <= GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'frvp') {
-      /* The two vertical boundaries, at ANY height. FRVP is drawn full-height and its anchor
-       * prices are ignored, so testing the rectangle between the anchors would make the shape
-       * grabbable only across whatever vertical band the drag happened to cover - which is not
-       * where it looks like it is. Edges rather than fill, for the same reason as a rectangle: a
-       * band that swallows every click over it makes the chart underneath unreachable. */
+      /* The two vertical boundaries, at ANY height. Testing the rectangle between the anchors
+         would make the shape grabbable only across whatever vertical band the drag happened to
+         cover - which is not where it looks like it is. Edges rather than fill, for the same
+         reason as a rectangle: a band that swallows every click over it makes the chart
+         underneath unreachable. (A V2 drawing's prices are its box now, but the EDGE grabs time
+         on either flavour; the corner handles carry the price.) */
       const xa = Math.min(pts[0].x, pts[1].x);
       const xb = Math.max(pts[0].x, pts[1].x);
       /* A BOUNDARY RESIZES THE RANGE. THE BODY MOVES IT.
@@ -842,6 +843,10 @@ function commit(type, points, g) {
     d.points = [...points, { t: points[1].t, price: stop }];
   }
   if (type === 'hray') d.extendRight = true;
+  /* Every NEW fixed-range profile is box-bounded (the reference's physics): the rectangle the two
+     anchors describe governs the tint, the row grid and which volume counts. Profiles drawn
+     before the flag keep their data-extent behaviour - see frvp.js boxExtentOf. */
+  if (type === 'frvp') d.frvpBoxV2 = true;
   /* A default template is what "every new one of these comes out like the last good one" means,
      and it is the reason the reference's Template menu has a Set default at all. Applied before
      the drawing is pushed, so the first frame it appears in already wears it - and never over the
@@ -1038,18 +1043,6 @@ export function pointerUp() {
   if (!state.drag) return false;
   state.drag = null;
   persist();
-  return true;
-}
-
-/** Kill a live draft - the rubber-band, the parked first anchor, all of it. Returns true when
- * there was something to kill, so the caller knows the right-click was a CANCEL and not a menu
- * request. Escape has always done this in onKey; this is the same cancel, exported for the
- * pointer path: half a measure out, right-click, and it is gone - and, critically, it does not
- * sit armed, so the next left click starts fresh where the hand is instead of committing the
- * dead draft from its old anchor. */
-export function cancelDraft() {
-  if (!state.draft) return false;
-  state.draft = null;
   return true;
 }
 
@@ -1690,6 +1683,12 @@ function frvpRailY(d, g) {
 }
 
 function applyFrvpRail(d, g, pts) {
+  /* A V2 DRAWING KEEPS ITS CORNERS. The rail exists because the anchors' prices were ignored -
+     handles that sat where they were dropped would hover at meaningless heights. A box-bounded
+     profile's prices MEAN something now: they are the box's top and bottom, so each handle sits
+     on its own corner, exactly like the reference's, and dragging it moves that corner in both
+     axes. */
+  if (d.frvpBoxV2 === true) return;
   const y = frvpRailY(d, g);
   if (y === null || !Number.isFinite(y)) return;
   for (let i = 0; i < pts.length; i++) pts[i] = { ...pts[i], y };
@@ -3224,7 +3223,14 @@ export function render(ctx, g, layer) {
         ctx.globalAlpha = 0.7;
         ctx.setLineDash([4, 3]);
       }
-      paintOne(ctx, { type: state.draft.type, points: pts, width: state.draft.type === 'brush' ? 3 : state.draft.type === 'highlight' ? 12 : 2 }, g, false);
+      /* The draft wears the flag a committed profile will carry, so the preview IS the picture
+         that arrives: box-bounded, corner-anchored, not a legacy ghost swapped for the real thing
+         the moment the button comes up. */
+      paintOne(ctx, {
+        type: state.draft.type, points: pts,
+        ...(raw ? { frvpBoxV2: true } : {}),
+        width: state.draft.type === 'brush' ? 3 : state.draft.type === 'highlight' ? 12 : 2,
+      }, g, false);
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }

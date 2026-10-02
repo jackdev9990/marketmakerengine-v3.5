@@ -132,13 +132,14 @@ export const DEFAULTS = {
    * he asked to match. Total stays one click away. */
   volume: 'Up/Down',
   vaPct: 70,
-  /* THE OWNER RUNS THE LEVELS OUT PAST THE RANGE, and asked for it by name: TradingView's
-     "Extend POI Right", his words "lines at vah and val and poc that like stick out to their
-     right side so i can see vah and val for standard deviation easier". Shipped false on the
-     argument that a fixed-range profile is a statement about a window rather than about the
-     future - but the statement is the profile's own, and the levels are how it is CARRIED
-     forward; a level that stops dead at the range edge cannot be read against later price. */
-  extendRight: true,
+  /* THE LEVELS END WHERE THE BOX ENDS - TradingView's own default, and 2026-10-02's ruling:
+     the owner put his own reference on the desk and asked for one-to-one, and his Inputs show
+     Extend Right unchecked, his VAH / VAL / POC lines stopping exactly at the box's right edge.
+     The lines had shipped running out to the plot's edge on his earlier ask ("lines at vah and
+     val and poc that like stick out to their right side"); the newer comparison wins, the switch
+     stays, and one click puts the levels back out across the chart for the standard-deviation
+     read he wanted them for. */
+  extendRight: false,
 
   /* ---- Style ---- */
   showProfile: true,
@@ -178,38 +179,39 @@ export const DEFAULTS = {
    * chart the old argument was never true anyway: the profile draws under the price, the
    * footprint's cluster boxes are opaque, and a band edge they cross is simply not visible.
    * The line is the only carrier the level has. */
-  /* THE PAIR IS NOW HIS PAIR. Owner, 2026-10-01: the default palette "is kind of not nice" and
-   * his reference runs red and orange - so the split ships AMBER for up volume and BRICK for
-   * down volume, muted outside the value area and full inside it. The old slate/steel ramp goes
-   * with the argument that carried it: a green/red pair would have fought the candles, but
-   * nothing else on this chart speaks amber, and the up/down mix was the one thing he asked the
-   * profile to say. The two ends stay far enough apart to read as two quantities in every mode
-   * that uses them. */
-  upColor: '#7a5226',
-  downColor: '#75302b',
-  vaUpColor: '#c8862f',
-  vaDownColor: '#c0463e',
+  /* THE PAIR IS THE REFERENCE'S PAIR, PIXEL FOR PIXEL. Owner, 2026-10-02, putting his
+   * TradingView on the desk: "i'm trying to make it 1 to 1 to theirs". Sampled off his own
+   * screenshot, the value area is a crimson-and-amber pair and the tails are the same two hues
+   * dropped to near-dark: up volume RED (drawn on top), down volume ORANGE beneath it, the two
+   * overlapping from the row's origin so every row reads as red out to the shorter side and
+   * orange on to the longer. The tails stay bright enough to clear the visibility floor the gate
+   * enforces on every ground the app ships (a hair above it on the neutral Exo darks, which is
+   * exactly where his reference sits too). */
+  upColor: '#6b2a30',
+  downColor: '#5c4a1a',
+  vaUpColor: '#cd333c',
+  vaDownColor: '#dc8616',
   /* THE LEVEL LINES: plain blue for the value-area edges, red for the POC - owner's words,
    * "value area low, value area high, plain blue; POC line color, red, by default". The blue is
-   * a hue the profile owns outright on this chart; the red sits brighter than the brick
-   * down-colour, so the line and the rows read as two weights of one family. The lines carry a
-   * WIDTH setting now (the horizontal line tool's own affordance, asked for here by name), and
-   * the VAH/VAL/POC names that shipped with them in 21z.36 default OFF - "it should just be
-   * lines", with the Style switch beside these rows for anyone who wants the words back. */
+   * sampled off his own reference (a royal blue, #3163d9 against its ground) and the lines ship
+   * SOLID now, because his are: the dashed default predated the picture he actually runs. The
+   * lines carry a WIDTH setting (the horizontal line tool's own affordance), and the VAH/VAL/POC
+   * names default OFF - "it should just be lines", with the Style switch beside these rows for
+   * anyone who wants the words back. */
   showVah: true,
-  vahColor: '#4d82d6',
-  vahStyle: 'Dashed',
+  vahColor: '#3163d9',
+  vahStyle: 'Solid',
   vahWidth: 1,
   showVal: true,
-  valColor: '#4d82d6',
-  valStyle: 'Dashed',
+  valColor: '#3163d9',
+  valStyle: 'Solid',
   valWidth: 1,
   levelNames: false,
-  /* The POC still ships as the busiest ROW painted in its own colour with the line at the exact
-     price. The row takes the red mixed toward the ground (the line keeps the full strength), so
-     the line pops and the row reads as lifted rather than as a fifth palette slot. */
+  /* The POC ships as the busiest ROW with the line at the exact price. The row needs no paint of
+     its own any more - in the reference the busiest row is simply the longest bar, and the line
+     is the loudest mark the level makes. */
   showPoc: true,
-  pocColor: '#f25c55',
+  pocColor: '#e13c4a',
   pocStyle: 'Solid',
   pocWidth: 1,
   showDevPoc: false,
@@ -218,7 +220,12 @@ export const DEFAULTS = {
   showDevVa: false,
   devVaColor: '#4a6d99',
   devVaStyle: 'Solid',
-  histogramBox: '#00000000',
+  /* THE BOX IS THE TOOL'S SURFACE. His reference draws the range as a panel: a slate fill a step
+     lighter and a step bluer than the chart behind it, under the rows, over the whole rectangle
+     the two anchors describe. Sampled, the shift is small on purpose - the box says "this is the
+     range" without shouting over the footprint. Shipped translucent so the candles keep a pulse
+     under it; the row gaps show it through, which is what separates the rows on his picture. */
+  histogramBox: '#2e3d554d',
 
   /* ---- Info label (the reference's "Show Info, Background") ---- */
   /* ON, because the reference ships it on: `tools.defaultLine.profile.showInfo` is true on ten of
@@ -250,12 +257,12 @@ export const DEFAULTS = {
   /* A CEILING IN PIXELS, on top of the percentage. The two are not the same control: the share of
      the box keeps two profiles comparable, the pixel cap stops a wide selection from painting a
      histogram half the plot across. The reference ships the cap; we ship both. */
-  /* ON, at 180. Off, the width is a share of the range and nothing else, and a share is the
-     wrong measure once the bars are opaque: drag a profile across four hundred bars and thirty
-     percent of it is a hundred and twenty bars of chart painted over. The share keeps two
-     profiles comparable on ordinary ranges; the cap is what stops a long one from becoming a
-     wall. Both are controls, and the cap is the reference's own. */
-  maxWidthOn: true,
+  /* OFF, 2026-10-02: the owner's reference has no pixel cap - the width is 30% of the box and
+     nothing else, and that is the tool he compared against and asked to match one-to-one. The
+     cap's own argument (a long range painting a wall of opaque bars) still exists for anyone
+     dragging across four hundred bars, so it stays as a switch; it just no longer speaks for
+     every profile that never chose it. */
+  maxWidthOn: false,
   /* 250, WHICH IS THE REFERENCE'S OWN NUMBER - `appearance.maxWidth` on the profile tool, with
      `limitWidth` true beside it. 180 was picked here by eye and it is the wrong side of the one
      number that was available to copy. */
@@ -574,8 +581,34 @@ export function rowStepFor(g, d, lo, hi) {
 
 /* --------------------------------------------------------------- the maths */
 
+/* THE BOX, IN PRICE.
+ *
+ * TradingView's profile is bounded by the RECTANGLE its two anchors describe: rows tile the box
+ * from its bottom edge to its top, and volume that traded outside the box's price extent does not
+ * enter the rows, the POC or the value area - the manual's own row-height formula runs from
+ * "Histogram Top - Histogram Bottom". Ours stored the anchors' prices and deliberately ignored
+ * them (a sloppy vertical drag cropping the profile was feared more than it was met). The owner's
+ * 2026-10-02 ruling is one-to-one with the reference, so profiles drawn from now on carry
+ * `frvpBoxV2` and the box governs: the tint fills the rectangle, the rows tile it, the volume
+ * outside it is excluded. Drawings from before the flag carry no opinion - they keep today's
+ * behaviour (the box is the range's own high and low), so nothing already on a chart silently
+ * crops, and redrawing one adopts the reference's physics.
+ *
+ * Null means "no box on this drawing" - legacy, or anchors without prices - and every caller
+ * falls back to the data extent, which keeps one behaviour in one place. */
+export function boxExtentOf(d) {
+  if (!d || d.frvpBoxV2 !== true || !d.points || d.points.length < 2) return null;
+  const a = Number(d.points[0].price);
+  const b = Number(d.points[1].price);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
 /**
  * Build the profile over `bars` on a price grid of `step`.
+ *
+ * `box` - a [lo, hi] price extent from boxExtentOf - bounds the profile the reference's way:
+ * cells outside it do not exist. Null keeps the whole range.
  *
  * `rows` runs HIGH to LOW, like every other profile in this codebase, so index 0 is the top of the
  * range. Each row carries the price of its LOW edge and four splits of the same volume:
@@ -587,8 +620,11 @@ export function rowStepFor(g, d, lo, hi) {
  * They answer different questions and both are worth having: up/down says "this level filled while
  * the market was rising", bid/ask says "this level filled because someone lifted the offer".
  */
-export function buildProfile(bars, step, vaPct) {
-  const cells = aggregateCells(bars);
+export function buildProfile(bars, step, vaPct, box = null) {
+  const bLo = box ? box[0] : -Infinity;
+  const bHi = box ? box[1] : Infinity;
+  const inBox = (p) => p >= bLo && p <= bHi;
+  const cells = aggregateCells(bars).filter((c) => inBox(c.price));
   if (!cells.length) return null;
 
   let lo = Infinity;
@@ -613,10 +649,12 @@ export function buildProfile(bars, step, vaPct) {
   }
   /* Up/down needs the BAR the cell came from, which the merged cell map has thrown away - so it
      is walked separately rather than inferred, because inferring it from the cell's own delta
-     would be a different number wearing the same name. */
+     would be a different number wearing the same name. Same box rule as the cells: a bar outside
+     the box does not exist. */
   for (const bar of bars) {
     const up = (bar.close ?? 0) >= (bar.open ?? 0);
     for (const c of bar.cells) {
+      if (!inBox(c.price)) continue;
       const b = buckets[idx(c.price)];
       const v = c.bidVol + c.askVol;
       if (up) b.upVol += v;
@@ -643,6 +681,7 @@ export function buildProfile(bars, step, vaPct) {
   let maxTotal = 0;
   let maxDelta = 0;
   let maxSide = 0;
+  let maxUD = 0;
   for (const r of rows) {
     totalVolume += r.total;
     totalDelta += r.delta;
@@ -654,6 +693,11 @@ export function buildProfile(bars, step, vaPct) {
        for. */
     if (r.bidVol > maxSide) maxSide = r.bidVol;
     if (r.askVol > maxSide) maxSide = r.askVol;
+    /* ...and one for the overlap pair, whose sides are the up/down (or bid/ask split by row) -
+       a different quantity from the ladder's columns, with its own maximum. The overlap modes
+       draw each side against THIS so no row can outgrow its own histogram. */
+    if (r.upVol > maxUD) maxUD = r.upVol;
+    if (r.downVol > maxUD) maxUD = r.downVol;
   }
 
   return {
@@ -668,6 +712,7 @@ export function buildProfile(bars, step, vaPct) {
     maxTotal: Math.max(1, maxTotal),
     maxDelta: Math.max(1, maxDelta),
     maxSide: Math.max(1, maxSide),
+    maxUD: Math.max(1, maxUD),
     totalVolume,
     totalDelta,
     totalTrades,
@@ -697,11 +742,11 @@ export const profileBuilds = () => builds;
  * ninety-nine frames in a hundred that hit the cache. The callers now find the range's INDEX
  * bounds, which costs a binary search and allocates nothing, and hand over a function that
  * builds the slice only if the answer is actually going to be computed. */
-function profileFor(getBars, step, vaPct, key) {
+function profileFor(getBars, step, vaPct, key, box = null) {
   const hit = profileCache.get(key);
   if (hit !== undefined) return hit;
   builds++;
-  const vp = buildProfile(getBars(), step, vaPct);
+  const vp = buildProfile(getBars(), step, vaPct, box);
   if (profileCache.size > 24) profileCache.clear();
   profileCache.set(key, vp);
   return vp;
@@ -738,8 +783,10 @@ function rangeIndices(bars, t0, t1) {
  * a new frame with nothing changed re-uses it rather than recomputing a thousand value areas.
  */
 const devCache = new Map();
-export function developingSeries(bars, step, vaPct, id) {
+export function developingSeries(bars, step, vaPct, id, box = null) {
   const pct = Math.max(0.05, Math.min(0.999, vaPct / 100));
+  const bLo = box ? box[0] : -Infinity;
+  const bHi = box ? box[1] : Infinity;
   const vaAt = (acc) => {
     const rows = [...acc.entries()].sort((a, b) => b[0] - a[0])
       .map(([price, total]) => ({ price, total }));
@@ -748,6 +795,7 @@ export function developingSeries(bars, step, vaPct, id) {
   };
   const fold = (acc, bar) => {
     for (const c of bar.cells) {
+      if (c.price < bLo || c.price > bHi) continue;
       const p = Math.floor(c.price / step) * step;
       acc.set(p, (acc.get(p) || 0) + c.bidVol + c.askVol);
     }
@@ -1078,12 +1126,17 @@ export function histogramLayout(d, g) {
   if (!span) return null;
   const [i0, i1] = span;
 
+  const box = boxExtentOf(d);
   let plo = Infinity;
   let phi = -Infinity;
-  for (let i = i0; i <= i1; i++) {
-    const b = all[i];
-    if (b.low < plo) plo = b.low;
-    if (b.high > phi) phi = b.high;
+  if (box) {
+    [plo, phi] = box;
+  } else {
+    for (let i = i0; i <= i1; i++) {
+      const b = all[i];
+      if (b.low < plo) plo = b.low;
+      if (b.high > phi) phi = b.high;
+    }
   }
   if (!Number.isFinite(plo) || !Number.isFinite(phi)) return null;
 
@@ -1096,8 +1149,8 @@ export function histogramLayout(d, g) {
   const n = i1 - i0 + 1;
   const step = rowStepFor(g, d, plo, phi, n);
   const last = all[i1];
-  const key = `${t0}|${t1}|${step}|${optOf(d, 'vaPct')}|${n}|${last.volume}|${last.timeEnd}`;
-  const vp = profileFor(() => all.slice(i0, i1 + 1), step, optOf(d, 'vaPct'), key);
+  const key = `${t0}|${t1}|${step}|${optOf(d, 'vaPct')}|${n}|${last.volume}|${last.timeEnd}|${box ? box[0] + '/' + box[1] : ''}`;
+  const vp = profileFor(() => all.slice(i0, i1 + 1), step, optOf(d, 'vaPct'), key, box);
   if (!vp) return null;
 
   const boxW = Math.max(2, x1 - x0);
@@ -1115,6 +1168,12 @@ export function histogramLayout(d, g) {
     bx1: Math.max(baseX, baseX + dir * maxW),
     by0: Math.min(g.yOf(vp.hi), g.yOf(vp.lo)),
     by1: Math.max(g.yOf(vp.hi), g.yOf(vp.lo)),
+    /* The BOX the anchors describe: the full span of the range, over the profile's price extent -
+       the tint rectangle, which is wider than the histogram and older drawings share it. */
+    fx0: vx0,
+    fx1: vx1,
+    fy0: Math.min(g.yOf(phi), g.yOf(plo)),
+    fy1: Math.max(g.yOf(phi), g.yOf(plo)),
   };
 }
 
@@ -1131,14 +1190,17 @@ export function occlusionRects(d, g) {
 
   const out = [];
   for (const r of vp.rows) {
-    /* The LADDER fills from both ends, so what it covers is the whole width wherever either
-       column reaches - taking the total's share of it would leave the far column's numbers
-       reported as clear when they are not. */
+    /* The overlap modes draw each side from the row's origin - the row's reach is the LONGER
+       side against the shared side scale - and the ladder fills from both ends, so what it covers
+       is the whole width wherever either column reaches. Taking the total's share of it would
+       leave the far column's numbers reported as clear when they are not. */
     const w = volume === 'Bid-Ask Ladder'
       ? Math.max((r.bidVol / vp.maxSide), (r.askVol / vp.maxSide)) * maxW
       : volume === 'Delta'
         ? (Math.abs(r.delta) / vp.maxDelta) * maxW
-        : (r.total / vp.maxTotal) * maxW;
+        : volume === 'Total'
+          ? (r.total / vp.maxTotal) * maxW
+          : Math.max(r.upVol, r.downVol) / vp.maxUD * maxW;
     if (w < 1) continue;
     const yT = g.yOf(r.price + step);
     const yB = g.yOf(r.price);
@@ -1259,6 +1321,13 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   }
   if (!Number.isFinite(plo) || !Number.isFinite(phi)) { lastLevels.delete(d.id); return; }
 
+  /* THE BOX GOVERNS, for a V2 drawing: the tint, the at-rest boundaries and the row grid all
+     bracket the rectangle the anchors describe, not the market's high and low. A legacy drawing
+     (no flag) keeps the data extent it has always used. */
+  const box = boxExtentOf(d);
+  const boundLo = box ? box[0] : plo;
+  const boundHi = box ? box[1] : phi;
+
   /* THE RANGE BOUNDARIES ARE ALWAYS THERE, AND THEY ARE AS TALL AS THE THING THEY BRACKET.
    *
    * They used to appear only while the drawing was hovered or selected, on the reasoning that
@@ -1282,10 +1351,14 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
    * be like the rectangle." The lines carry the affordance; nothing paints over the chart. */
   if (over && x1 >= 0 && x0 <= g.plotW) {
     const active = hovered || selected;
-    /* A margin, so the rules read as a bracket around the shape rather than as a box drawn
-       exactly on it - and enough of one that the top and bottom rows are inside, not on, it. */
-    const yA = active ? 0 : Math.max(0, Math.min(g.yOf(phi), g.yOf(plo)) - 10);
-    const yB = active ? g.priceH : Math.min(g.priceH, Math.max(g.yOf(phi), g.yOf(plo)) + 10);
+    /* A margin, so the legacy rules read as a bracket around the shape rather than as a box drawn
+       exactly on it. A V2 drawing needs none: its tint rectangle IS the box, and the rules sit on
+       its edges the way the reference's guides do. */
+    const boxLines = box !== null;
+    const yA = active ? 0
+      : Math.max(0, Math.min(g.yOf(boundHi), g.yOf(boundLo)) - (boxLines ? 0 : 10));
+    const yB = active ? g.priceH
+      : Math.min(g.priceH, Math.max(g.yOf(boundHi), g.yOf(boundLo)) + (boxLines ? 0 : 10));
     ctx.globalAlpha = dim * (active ? 0.7 : 0.26);
     ctx.strokeStyle = d.color || PALETTE.inkDim;
     /* On the device grid, both of them: a one-pixel dashed rule at a half-pixel offset is a
@@ -1305,10 +1378,10 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   }
 
 
-  const step = rowStepFor(g, d, plo, phi, bars.length);
+  const step = rowStepFor(g, d, boundLo, boundHi, bars.length);
   const last = bars[bars.length - 1];
-  const key = `${t0}|${t1}|${step}|${o.vaPct}|${bars.length}|${last.volume}|${last.timeEnd}`;
-  const vp = profileFor(() => bars, step, o.vaPct, key);
+  const key = `${t0}|${t1}|${step}|${o.vaPct}|${bars.length}|${last.volume}|${last.timeEnd}|${box ? box[0] + '/' + box[1] : ''}`;
+  const vp = profileFor(() => bars, step, o.vaPct, key, box);
   if (!vp) { lastLevels.delete(d.id); return; }
   const poc = o.rawPoc && Number.isFinite(vp.rawPoc) ? vp.rawPoc : vp.poc;
 
@@ -1351,24 +1424,48 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
      what makes a fixed-range profile a statement about a window rather than about the future. */
   const lineEnd = o.extendRight ? g.plotW : vx1;
 
-  /* ---- the histogram box, behind everything the profile draws ---- */
+  /* ---- the box, behind everything the profile draws ---- */
+  /* THE TINT IS THE RANGE ITSELF, not the histogram: the full span between the anchors, over the
+     box's price extent - the rectangle the reference draws and the thing that makes the tool read
+     as one object with a surface rather than as bars floating on the chart. The row gaps let it
+     through between the bars, which is the reference's own row separation. */
   if (under && o.showProfile && isVisible(o.histogramBox)) {
     ctx.globalAlpha = dim;
     ctx.fillStyle = rgba(o.histogramBox);
-    const yA = Math.round(g.yOf(vp.hi));
-    const yB = Math.round(g.yOf(vp.lo));
-    ctx.fillRect(Math.min(baseX, baseX + dir * maxW), yA, maxW, Math.max(1, yB - yA));
+    const yA = sn(g.yOf(boundHi));
+    const yB = sn(g.yOf(boundLo));
+    ctx.fillRect(vx0, yA, Math.max(1, vx1 - vx0), Math.max(1, yB - yA));
   }
 
   /* ---- rows ---- */
+  /* THE SURFACE THE GAPS SHOW. With the box on, a gap is a window onto the box - so the gap is
+     painted in the box's own composite over the chart ground, opaque, exactly the colour the tint
+     reads where nothing sits under it. Painting the raw translucent tint instead would let a
+     cluster cell's hue leak through the one place the eye reads as "between the bars", which is
+     the striping fault in miniature. With the box off (or transparent) the surface is the chart's
+     own ground, which is what the old one-pixel rule showed. */
+  let gapCol = PALETTE.bg;
+  if (isVisible(o.histogramBox)) {
+    const hs = String(o.histogramBox).replace('#', '');
+    const hn = parseInt(hs.slice(0, 6), 16);
+    const ha = hs.length >= 8 ? parseInt(hs.slice(6, 8), 16) / 255 : 1;
+    const bg = parseInt(String(PALETTE.bg || '#131722').replace('#', '').slice(0, 6), 16);
+    const ch = (sh) => Math.round((((hn >> sh) & 255) * ha) + (((bg >> sh) & 255) * (1 - ha)));
+    gapCol = '#' + [16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, '0')).join('');
+  }
   let pocRow = null;
   if (o.showProfile) {
     ctx.font = `10px ${PALETTE.uiNum || PALETTE.ui}`;
     ctx.textBaseline = 'middle';
     for (let ri = 0; ri < vp.rows.length; ri++) {
       const r = vp.rows[ri];
-      const yT = sn(g.yOf(r.price + step));
-      const yB = sn(g.yOf(r.price));
+      /* A V2 row is CUT TO THE BOX, like the reference's: the grid starts on the box's floor, so
+         the bottom row can straddle it by up to a step, and the top row can stand a fraction
+         above the ceiling when the box's height is not a whole number of rows. Clamped, the
+         silhouette ends where the tint ends - the box and the bars are one rectangle. */
+      let yT = sn(g.yOf(box ? Math.min(r.price + step, boundHi) : r.price + step));
+      let yB = sn(g.yOf(box ? Math.max(r.price, boundLo) : r.price));
+      if (yB - yT < hair) continue;
       if (yB < -2 || yT > g.priceH + 2) continue;
       /* A one-pixel gap is what makes a histogram read as ROWS rather than as a smeared area. It
          is skipped when the row cannot afford one - and, per the desktop app's "Remove cluster
@@ -1378,11 +1475,13 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
          being a comb cut into the silhouette, so it is dropped and fine profiles come out solid -
          which is what a fine profile is for. */
       const h = Math.max(hair, yB - yT);
-      /* The gap is ONE DEVICE PIXEL, not one CSS pixel. A CSS pixel is one and a half device
-         pixels on a scaled display, so the rule that separates two rows was itself drawn across
-         two rows of pixels at two different strengths - a soft grey band pretending to be a
-         hairline. This is the thinnest mark the screen can actually make. */
-      const rh = Math.max(hair, h - (!o.removeMargin && h >= 6 ? hair : 0));
+      /* THE GAP BETWEEN TWO ROWS IS THE BOX SHOWING THROUGH, and it breathes with the rows: a
+         twentieth of the row's height, capped at two device pixels. One flat device pixel was the
+         old rule, and on the tall rows of a zoomed-in range it vanished into nothing - the rows
+         fused into slabs, which is half of what "cheap" was. The reference's gaps are
+         proportional (about a fifth of the pitch, capped small), and so are these. */
+      const gapH = !o.removeMargin && h >= 4 ? Math.min(hair * 2, h * 0.18) : 0;
+      const rh = Math.max(hair, h - gapH);
       const inVa = !o.showVa || (r.price + step / 2 <= vp.vah && r.price + step / 2 >= vp.val);
       const isPoc = poc >= r.price && poc < r.price + step;
       if (isPoc) pocRow = { yT, rh, price: r.price };
@@ -1399,14 +1498,11 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
 
       /* THE RULE BETWEEN TWO ROWS IS PART OF THE PROFILE, NOT A WINDOW THROUGH IT.
        *
-       * The gap is left unpainted, which on a bare chart shows the background and reads as the
-       * hairline it is meant to be. On THIS chart it showed whatever cluster cell happened to be
-       * behind - so a profile drawn over a teal column came out striped with thin teal lines at
-       * every row boundary, which is not a rule between rows. It is a shape with holes in it.
-       * Painted in the chart's own ground, the gap reads the same everywhere the profile is put.
+       * The gap is painted in the box's own surface colour (gapCol above), which on a bare chart
+       * reads as the ground and on THIS chart can never take a cluster cell's hue. Painted in the
+       * chart's own ground, the gap reads the same everywhere the profile is put.
        * Only the gap, only as wide as the bar, and only when the profile is in FRONT: behind
        * price the candles showing through it are correct, because the profile is behind them. */
-      const gapH = h - rh;
       /* THE RULE SPANS THE WIDER OF THE TWO ROWS IT SEPARATES.
        *
        * Painted at its own row's width it left the step uncovered: where a short row sits above a
@@ -1420,11 +1516,15 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
        * genuinely outside the profile and has to stay a window onto the chart. */
       const nextRow = vp.rows[ri + 1];
       const adjacent = nextRow && Math.abs((r.price - step) - nextRow.price) < step * 0.01;
+      /* The reach a row paints to, in the mode's own unit - the overlap modes reach to the LONGER
+         side, and the rule between two rows has to span the same ink those rows actually lay
+         down, or the gap stops short of the bars it separates. */
       const runFor = (rr, which) => (
         which === 'bid' ? (rr.bidVol / vp.maxSide) * (maxW / 2)
           : which === 'ask' ? (rr.askVol / vp.maxSide) * (maxW / 2)
             : o.volume === 'Delta' ? (Math.abs(rr.delta) / vp.maxDelta) * maxW
-              : (rr.total / vp.maxTotal) * maxW
+              : o.volume === 'Total' ? (rr.total / vp.maxTotal) * maxW
+                : (Math.max(rr.upVol, rr.downVol) / vp.maxUD) * maxW
       );
       const rule = (px, which) => {
         if (gapH <= 0 || behind) return;
@@ -1433,7 +1533,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         if (pw < 1) return;
         const a = ctx.globalAlpha;
         ctx.globalAlpha = dim;
-        ctx.fillStyle = PALETTE.bg;
+        ctx.fillStyle = gapCol;
         bar(px, (which === 'ask' ? -dir : dir) * pw, yT + rh, gapH);
         ctx.globalAlpha = a;
       };
@@ -1485,23 +1585,24 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         rule(baseX, 'bid');
         rule(far, 'ask');
       } else {
-        /* Up/Down and Bid-Ask are the same picture over different numbers: the row's full length
-           is total volume and the split inside it is the balance. EACH SIDE RAMPS OVER ITS OWN
-           LENGTH when a gradient is on - one gradient stretched across both segments puts its
-           bright end inside whichever side happens to sit at the tip, so one half would read
-           bright and the other dark on every row regardless of what traded. */
+        /* Up/Down and Bid-Ask are the same picture over different numbers, and the picture is
+           THE REFERENCE'S OVERLAP: both sides measured from the row's ORIGIN against one shared
+           side scale, the down side laid first and the up side over it. A row therefore reads as
+           the up colour out to the shorter side with the down colour carrying on past it wherever
+           down won - which is exactly the mix the owner's TradingView draws, red from the origin
+           and orange forming the tip, row by row. (The old draw stacked the two sides end to end
+           against the row's TOTAL; same data, different silhouette, and not the one he compared
+           against.) Each side ramps over its own length when a gradient is on - one gradient
+           stretched across both puts its bright end inside whichever side sits at the tip. */
         const a = o.volume === 'Bid-Ask' ? r.askVol : r.upVol;
         const b = o.volume === 'Bid-Ask' ? r.bidVol : r.downVol;
-        const tot = a + b;
-        const wTot = (r.total / vp.maxTotal) * maxW;
-        const wA = tot ? (a / tot) * wTot : 0;
-        const wB = wTot - wA;
-        const mid = baseX + dir * wA;
-        ctx.fillStyle = barPaint(ctx, upCol, baseX, mid, yT, yT + rh, o);
+        const wA = (a / vp.maxUD) * maxW;
+        const wB = (b / vp.maxUD) * maxW;
+        ctx.fillStyle = barPaint(ctx, downCol, baseX, baseX + dir * wB, yT, yT + rh, o);
+        bar(baseX, dir * wB, yT, rh);
+        ctx.fillStyle = barPaint(ctx, upCol, baseX, baseX + dir * wA, yT, yT + rh, o);
         bar(baseX, dir * wA, yT, rh);
-        ctx.fillStyle = barPaint(ctx, downCol, mid, baseX + dir * wTot, yT, yT + rh, o);
-        bar(mid, dir * wB, yT, rh);
-        /* One run: the two segments are contiguous, so one rule spans them both. */
+        /* One run: both sides start at the same origin, so one rule spans the longer of them. */
         rule(baseX, 'main');
       }
 
@@ -1543,27 +1644,11 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
         }
       }
 
-      /* THE POC ROW IS MARKED, not just crossed.
-       *
-       * The POC price is a row's LOW EDGE - a real tick, which is what the axis tag has to say -
-       * so the line drawn at it sits on the boundary BELOW the busiest row and the eye attaches it
-       * to the wrong one. Moving the line to the row's middle would fix the picture and break the
-       * number, because the middle of a bucket is not a price anyone can trade. So the row itself
-       * is lifted towards the POC colour instead: the line still marks the exact price, and the
-       * wash says which bucket earned it. */
-      if (isPoc && o.showPoc && !o.pocBorder) {
-        /* PAINTED, not washed, and MIXED TOWARD THE GROUND: the POC red at full strength would
-           make the busiest row the loudest thing in the profile, one more saturated block beside
-           the rows it sums. The mix keeps the row in the line's family - visibly the price that
-           did the work, quiet enough that the line at full strength is the loudest mark the
-           level makes. */
-        ctx.globalAlpha = dim;
-        const wPoc = (r.total / vp.maxTotal) * maxW;
-        ctx.fillStyle = barPaint(ctx, mixHex(o.pocColor, 0.4), baseX, baseX + dir * wPoc, yT, yT + rh, o);
-        bar(baseX, dir * wPoc, yT, rh);
-        /* The POC row is repainted after its mode drew it, so its rule is repainted with it. */
-        rule(baseX, 'main');
-      }
+      /* THE POC ROW NEEDS NO PAINT OF ITS OWN. The old version washed the busiest row toward the
+         line's red, which made sense while the rows stacked to their total; in the reference's
+         picture the busiest row is simply the LONGEST bar - it wins the silhouette on its own -
+         and the line at the exact price is the loudest mark the level makes. What is kept is the
+         row's geometry, for the POC-border mode below. */
     }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
@@ -1649,7 +1734,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
        key carried it, so every tape update was a cache miss and a full rebuild - which is the
        cost the incremental series above exists to remove, and it would have removed nothing if
        the caller kept asking a different question every tick. */
-    const dev = developingSeries(bars, step, o.vaPct, `dev|${d.id}|${t0}|${t1}|${step}|${o.vaPct}`);
+    const dev = developingSeries(bars, step, o.vaPct,
+      `dev|${d.id}|${t0}|${t1}|${step}|${o.vaPct}|${box ? box[0] + '/' + box[1] : ''}`, box);
     const xAt = (i) => vx0 + ((i + 0.5) / bars.length) * (vx1 - vx0);
     const walk = (pick, col, style) => {
       ctx.strokeStyle = rgba(col);
@@ -1761,6 +1847,8 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   if (typeof window !== 'undefined') {
     window.__frvpDiag = {
       tick: g.tickSize, step, rows: vp.rows.length, bars: bars.length, i0, i1,
+      /* The box this paint was governed by (null = legacy, bounded by the data). */
+      box, boundLo, boundHi,
       /* Whether this paint landed on the device grid. The whole sharpening story hangs off it and
          it was never observable from outside, so nobody could tell whether it was reaching the
          screen at all. */

@@ -562,11 +562,10 @@ function openFrvpDialog(id, onChange) {
       page.appendChild(sub('Down Volume', swatch('downColor')));
       page.appendChild(sub('Value Area Up', swatch('vaUpColor')));
       page.appendChild(sub('Value Area Down', swatch('vaDownColor')));
-      page.appendChild(sub('Histogram Box', swatch('histogramBox')));
-      /* Off means the histogram draws over the candles. Worth reaching for on a footprint chart,
-         where the cluster boxes are opaque and a profile behind them cannot be seen at all. */
-      page.appendChild(sub('Behind price', flag('behindPrice')));
     }
+    /* THE LEVELS SIT BETWEEN THE COLOURS AND THE DEVELOPING PAIR, in the reference's own order -
+       VAH, VAL, POC, Developing POC, Developing VA, and the Histogram Box last of the picture
+       rows (2026-10-02: one-to-one with his TradingView, "same settings too"). */
     page.appendChild(levelRow('VAH', 'showVah', 'vahColor', 'vahStyle', 'vahWidth'));
     page.appendChild(levelRow('VAL', 'showVal', 'valColor', 'valStyle', 'valWidth'));
     page.appendChild(levelRow('POC', 'showPoc', 'pocColor', 'pocStyle', 'pocWidth'));
@@ -575,6 +574,12 @@ function openFrvpDialog(id, onChange) {
     page.appendChild(row('Level names', flag('levelNames')));
     page.appendChild(levelRow('Developing POC', 'showDevPoc', 'devPocColor', 'devPocStyle'));
     page.appendChild(levelRow('Developing VA', 'showDevVa', 'devVaColor', 'devVaStyle'));
+    if (get('showProfile')) {
+      page.appendChild(sub('Histogram Box', swatch('histogramBox')));
+      /* Off means the histogram draws over the candles. Worth reaching for on a footprint chart,
+         where the cluster boxes are opaque and a profile behind them cannot be seen at all. */
+      page.appendChild(sub('Behind price', flag('behindPrice')));
+    }
 
     page.appendChild(head('Info label'));
     page.appendChild(multi('Show Info, Background',
