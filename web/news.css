@@ -45,7 +45,7 @@
   height: var(--h-bar, 32px);
   flex: 0 0 auto;
   border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--panel-2);
 }
 
 .nw-title { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 0 0 auto; }
@@ -96,11 +96,11 @@
 .nw-cats::-webkit-scrollbar { display: none; }
 
 /* A category filter: the system's quiet role and the system's latch, at the dense height, cut as
-   a pill - the picker's softened corners carried onto the strip. Only what is local to this strip
-   is stated here. */
+   a flat box - the strip wears the terminal grammar, not the pill. Only what is local to this
+   strip is stated here. */
 .nw-cats .nw-chip {
-  border-radius: 999px;
-  padding: 0 11px;
+  border-radius: var(--r-sm);
+  padding: 0 10px;
   height: 26px;
 }
 
@@ -108,7 +108,7 @@
 
 /* The hairline, the corner, the ground and the focus are the field role - controls.css - carried
    by the wrapper here because this field sets its glyph BESIDE the text rather than behind it.
-   iOS-clean: a filled pill, quiet until focused, no frame to read as a form input. */
+   Native field: one flat hairline box, a frame you can read as a form input. */
 .nw-searchwrap {
   display: flex;
   align-items: center;
@@ -117,16 +117,16 @@
   height: 30px;
   color: var(--ink-faint);
   max-width: 200px;
-  background: var(--panel-2);
-  border: 1px solid transparent;
-  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
   transition: border-color var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
   /* Searching is occasional and the category chips are the filter people actually use, so when the
      header runs out of room this is what gives way - down to a field still wide enough to read a
      word or two of what was typed in it. */
   min-width: 116px;
 }
-.nw-searchwrap:hover { border-color: var(--line); }
+.nw-searchwrap:hover { border-color: var(--line-2); }
 .nw-searchwrap:focus-within { color: var(--ink-dim); border-color: var(--line-2); background: var(--panel); }
 
 .nw-search {
@@ -175,7 +175,7 @@
   color: var(--ink);
   background: var(--panel-3);
   border: 1px solid var(--line-2);
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   padding: 1px 8px;
 }
 
@@ -274,12 +274,12 @@
 }
 .nw-segbtn:last-child { border-right: 0; }
 
-/* An iOS switch: wider track, rounder knob, the desk's green when it means on. The travel is the
-   track minus the knob minus its insets - one number, stated once, the knob transition relies on. */
+/* A native toggle: squared track, square knob, the desk's green when it means on. The travel is
+   the track minus the knob minus its insets - one number, stated once, the knob transition relies on. */
 .nw-switch {
   width: 42px;
   height: 24px;
-  border-radius: 999px;
+  border-radius: 2px;
   border: 1px solid var(--line-2);
   background: var(--track);
   position: relative;
@@ -295,7 +295,7 @@
   left: 1px;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: 1px;
   background: var(--ink-dim);
   transition: transform var(--t-tap) var(--ease), background var(--t-tap) var(--ease);
 }
@@ -653,7 +653,7 @@
   color: var(--ink-dim);
   background: var(--panel-3);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   height: 17px;
   padding: 0 7px;
   cursor: pointer;
@@ -710,7 +710,7 @@
   color: var(--ink);
   background: var(--panel-3);
   border: 1px solid var(--line-2);
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   height: 24px;
   padding: 0 12px;
   cursor: pointer;

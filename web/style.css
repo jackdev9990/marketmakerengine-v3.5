@@ -2464,7 +2464,7 @@ body.bare-chart .panel-head { padding-right: 34px; }
 .tb-brand { display: flex; align-items: baseline; gap: 7px; padding: 0 14px; font-size: 12px; }
 .tb-name { font-weight: 600; letter-spacing: .01em; }
 .tb-reg { font-size: 10px; transform: translateY(-2px); color: #000; }
-.tb-dot { color: #000; }
+.tb-mark { width: 12px; height: 14px; flex: 0 0 auto; align-self: center; }
 .tb-ver { color: #000; font-variant-numeric: tabular-nums; }
 .tb-caption { margin-left: auto; display: flex; align-self: stretch; }
 .tb-cap {
