@@ -437,7 +437,11 @@ export function drawDom(ctx, book, geom, cfg) {
    * the ladder fills the column and every requote is visible. It stops being aligned with the
    * price axis, which is the honest trade and is what a DOM panel is for - so it labels its top
    * and bottom price, because a column off the chart's axis has to admit it. */
-  const rowTick = geom.tick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier);
+  /* THE SAME UNIT RULE the traded column got: the tick COUNT times the venue's price per tick.
+     The count alone read 80 as eighty DOLLARS - eight hundred venue ticks - and the ladder drew
+     every $0.10 level eighty dollars tall. */
+  const dvTick = Number(cfg.domVenueTick) > 0 ? Number(cfg.domVenueTick) : 1;
+  const rowTick = Math.max(dvTick, geom.tick * dvTick * Math.max(1, cfg.tickSync ? 1 : cfg.tickMultiplier));
   const memKey = `${book.symbol || '?'}|${cfg.domBarType}|${rowTick}`;
   const ownScale = cfg.domOwnScale !== false;
   let yOf = geom.yOf;
