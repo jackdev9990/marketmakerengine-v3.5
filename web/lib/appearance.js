@@ -384,7 +384,7 @@ const CHART_SETTINGS = {
     sessionMarker: '#404040',
     dayMarker: '#555555',
   },
-  /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look
+  /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look */
   Win32: {
     'chart.candleBodyOpacity': 100,
     /* The ramp's low end has to be VISIBLE on the ground it sits on. #fffdf0 on white is white:
