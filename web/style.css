@@ -451,7 +451,13 @@ input {
 :focus-visible:not(input, select, textarea) { outline: 1px solid var(--focus); outline-offset: -1px; }
 input[type="checkbox"]:focus-visible,
 input[type="radio"]:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
-::selection { background: var(--sel); }
+/* THE MARK HAS TO BE SEEABLE. The selection band was --sel - the selected GROUND token, a
+   neighbour of the background in every theme - so drag-selecting a number (the tick fields in
+   Select Period, any settings field) sat grey on grey and the owner could not tell what he had
+   marked. The band is the themed focus ink instead - neutral grey on the base and familiar
+   appearances, the reference's blue under TradingView - and the text flips to the primary ink,
+   which is exactly the pair each theme pairs with it (dark-on-grey, white-on-blue). */
+::selection { background: var(--focus); color: var(--primary-ink); }
 
 /* thin, quiet scrollbars instead of the OS defaults */
 * { scrollbar-width: thin; /* The same token the WebKit thumb uses two rules below, so the two engines agree and both
