@@ -126,7 +126,7 @@ function columnOf(v, pair) {
  * carries them, in the columns and in the search; a row that is not on the list is not
  * reachable, because a row that opens to broken data is worse than a row that is not there.
  * Widening SUPPORTED is the whole change when a new instrument starts working. */
-const SUPPORTED = new Set(['BTC', 'ETH', 'SOL']);
+export const SUPPORTED = new Set(['BTC', 'ETH', 'SOL']);
 
 function inScope(pair, v) {
   return SUPPORTED.has(pair.base);

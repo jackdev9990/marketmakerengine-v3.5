@@ -24,6 +24,7 @@ import {
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont, lighten,
 } from './lib/draw.js';
 import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002t';
+import { openQuickSymbol, keyboardFreeForSearch } from './lib/quick-symbol.js?v=20261002z3c';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -68,7 +69,7 @@ import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, ME
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, maxCount, limits, glideViewport, cancelGlide, holdBarWidth,
-} from './lib/viewport.js?v=20261002d';
+} from './lib/viewport.js?v=20261002ae';
 
 import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
@@ -2843,7 +2844,6 @@ async function loadBars(extraDaysBack = 0) {
     q.set('type', cfg('chart.barType').toLowerCase());
     q.set('param', String(cfg('chart.barParam') || 0));
   }
-  if (window.bootStage) bootStage('history');
   const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   if (seq !== loadSeq) return; // a newer request superseded this one
   S.loading = false;
@@ -2852,7 +2852,6 @@ async function loadBars(extraDaysBack = 0) {
        empty plot. It used to be written into the readout band as well, which is now the legend -
        two copies of one error, one of them in a band that no longer exists. */
     S.err = r.error;
-    if (window.bootStage) bootStage('history', 'failed');
     chrome();
     draw(); // keep the previous bars on screen rather than blanking the chart
     endLoadFade();
@@ -2864,7 +2863,6 @@ async function loadBars(extraDaysBack = 0) {
      "no data for this day", which looks like missing data rather than a dead app. */
   const anchorTs = S.vp.rightTs; // where the eye is, in TIME, before the array changes
   S.bars = Array.isArray(r.bars) ? r.bars : [];
-  if (window.bootStage) bootStage('history', (S.bars.length ? S.bars.length.toLocaleString('en-US') : '0') + ' bars');
   S.barsSeq++; // invalidates every memo derived from the loaded window
   /* The held TPO row rung belongs to the window it was chosen for: a rung that draws a readable
      row on BTC at $100 ticks is nonsense on a twenty-cent coin, and holding it across the switch
@@ -7463,7 +7461,6 @@ const bootStarted = performance.now();
     else if (t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
   }
 }
-if (window.bootStage) bootStage('modules', 'ok');
 /* NO ELAPSED COUNTER.
  *
  * It ticked ten times a second and read as instrumentation that shipped: a number counting up is
@@ -8594,10 +8591,8 @@ function startLive() {
   const q = new URLSearchParams({
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
   });
-  if (window.bootStage) bootStage('feed');
   liveSrc = new EventSource('/api/live?' + q);
   startOiRefresh();
-  liveSrc.onopen = () => { if (window.bootStage) bootStage('feed', 'live'); };
   liveSrc.onmessage = (ev) => {
     feedAt.trades = Date.now();
     let incoming;
@@ -10071,6 +10066,26 @@ cv.addEventListener('wheel', (e) => {
   }
   schedule();
 }, { passive: false });
+
+/* TYPE-TO-SEARCH, the reference's Change Symbol (owner, 2026-10-02, TC2000 screenshots: "I
+   click like any character on my keyboard, and I type maybe for example BTC, or Amazon, and
+   then it pops up like the stocks"). A printable key with no field, window or menu holding the
+   keyboard opens the box centred, seeded with that character; the box takes the keyboard from
+   there - typing filters, Enter takes the highlighted row, Esc backs out. Picking writes the
+   instrument to the ACTIVE chart tab through the same openInstrumentRow the symbol button uses.
+   Single-key shortcuts give way for this: the box IS what a printable key means now. */
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!keyboardFreeForSearch()) return;
+  if (!/^[a-z0-9]$/i.test(e.key)) return;
+  e.preventDefault();
+  openQuickSymbol({
+    pairs: S.pairs.length ? S.pairs : [],
+    current: { venue: S.venue, symbol: S.symbol },
+    seed: e.key,
+    onPick: (row) => openInstrumentRow(row),
+  });
+}, true);
 
 /* REMOVING A LOCKED DRAWING ASKS FIRST, from every door that can reach one - the object list's
  * trash, the Delete key behind a row selected there, and anything else that routes through
