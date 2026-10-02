@@ -2448,6 +2448,10 @@ body.bare-chart .panel-head { padding-right: 34px; }
    every top-level surface; phones (mobile.css's own query) keep their app
    look and drop it.
    ========================================================================== */
+/* APP-ONLY (owner, 2026-10-03: the strip on the WEBSITE has nothing to do with the website -
+   it is the app title bar). Hidden in a browser tab, shown when the page runs as an app
+   window (standalone / minimal-ui / fullscreen). */
+@media (display-mode: browser), (display-mode: tabbed) { .titlebar { display: none; } }
 .titlebar {
   position: relative;
   display: flex;
@@ -2463,9 +2467,9 @@ body.bare-chart .panel-head { padding-right: 34px; }
 }
 .tb-brand { display: flex; align-items: baseline; gap: 7px; padding: 0 14px; font-size: 12px; }
 .tb-name { font-weight: 600; letter-spacing: .01em; }
-.tb-reg { font-size: 10px; transform: translateY(-2px); color: #55555c; }
-.tb-dot { color: #86868c; }
-.tb-ver { color: #55555c; font-variant-numeric: tabular-nums; }
+.tb-reg { font-size: 10px; transform: translateY(-2px); color: #000; }
+.tb-dot { color: #000; }
+.tb-ver { color: #000; font-variant-numeric: tabular-nums; }
 .tb-caption { margin-left: auto; display: flex; align-self: stretch; }
 .tb-cap {
   width: 46px;
@@ -2478,7 +2482,11 @@ body.bare-chart .panel-head { padding-right: 34px; }
   cursor: default;
   padding: 0;
 }
-.tb-cap svg { width: 10px; height: 10px; }
+.tb-cap svg { display: none; }
+.tb-cap::after { font-family: 'Segoe MDL2 Assets', 'Segoe Fluent Icons'; font-size: 10px; }
+.tb-cap[aria-label='Minimize']::after { content: 'E921'; }
+.tb-cap[aria-label='Maximize']::after { content: 'E922'; }
+.tb-cap[aria-label='Close']::after { content: 'E8BB'; }
 .tb-cap:hover { background: #e4e4e8; }
 .tb-cap.tb-close:hover { background: #c42b1c; color: #fff; }
 .tb-cap:active { opacity: .8; }
