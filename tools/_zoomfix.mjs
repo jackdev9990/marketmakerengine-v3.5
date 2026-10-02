@@ -145,15 +145,24 @@ if (!dashCount) fail('arrow pointer killed the dashed crosshair guides');
 
 /* 9. the alert + only exists at the very edge now (never mid-CPR) */
 const plusHit = () => page.evaluate(() => (window.__plusHit ? window.__plusHit() : null));
-await page.mouse.move(g.left + g.W - 60, g.top + g.H * 0.35);
+await page.mouse.move(g.left + g.W - 10, g.top + g.H * 0.35);   // on the strip: the + stays drawn
+await page.waitForTimeout(350);
+const plotW = await page.evaluate(() => {
+  /* the + box is drawn at plotW-6 with a 24px hit box centred on it - derive plotW from a hit */
+  const h = window.__plusHit ? window.__plusHit() : null;
+  return h ? h.x + 12 + 6 : null;
+});
+console.log('plotW:', plotW);
+await page.mouse.move(g.left + plotW - 60, g.top + g.H * 0.35);
 await page.waitForTimeout(350);
 const far = await plusHit();
-await page.mouse.move(g.left + g.W - 10, g.top + g.H * 0.35);
+await page.mouse.move(g.left + plotW - 10, g.top + g.H * 0.35);
 await page.waitForTimeout(350);
 const near = await plusHit();
 console.log('plus at 60px-in:', JSON.stringify(far), '| at 10px-in:', JSON.stringify(near));
 if (far) fail('the alert + still appears 60px from the edge (mid-CPR hover)');
 if (!near) fail('the alert + did not appear at the edge');
+
 
 
 

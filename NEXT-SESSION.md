@@ -93,6 +93,29 @@ move left to right on the chart... I think OI and others may also do that."
   on/off), the left menu keeps changing the pointer glyph. Probe: setLineDash([3,4]) hooked
   pre-boot, cursorType 'arrow' seeded -> 66 guide strokes on one frame (was 0). 5891f28, LIVE
   20261002e.
+- THE DIAGONAL ON THE LAST CANDLE IS DEAD (owner: "remove the diagonal horizontal line that
+  sometimes gets placed on the last candle for some reason"): SEE THE CHART FIRST - _shot58.mjs
+  shoots his default at dpr3 (r21z58-*.png), then the canvas CONFESSED via a lineTo hook: a 1px
+  #e2857f (down-candle) stroke (1478,854.5)->(1475,841.5), four frames running, inside the axis
+  strip. It is the DELTA-DIVERGENCE swing pair (dbars.divOnMain, "Marks on main chart"), shipped
+  ON, firing dashed diagonals onto the newest bars whenever a signal forms - a feature he never
+  asked for reading as a glitch. Default now FALSE + one-time migration 'divMainOff' flips stored
+  installs; the setting stays for opting back in. (The parallel session's e2e04e7 landed the
+  automarker dash FOLD in the same window - the "dashed lines floating mid-chart at a wrong
+  price" half of his "automarkers glitched".)
+- THE ALERT + STOPS HOVERING MID-CPR: SEED_ZONE_PX 130 -> 28. The old band was a third of the CPR
+  column, so with the ratio up the + materialised mid-ladder and sat there while he read it
+  ("hovering in the middle of the CPR... it's weird"). 28px = a deliberate walk to the edge; the
+  + is pressable only while drawn, so the accidental-click surface shrinks too. Probe: null at
+  60px into the plot, hit at 10px. f04734d, LIVE 20261002g, PROBE GREEN 9/9.
+- SCREENSHOT FINDINGS (r21z58-*.png, keep): the live candle's full-height wick is LEGITIMATE at
+  that zoom (8-bar view, tall range); the gutter candle renders clean. REAL layout debt for the
+  native-look round: the cluster field ends mid-plot leaving a large empty band before the CPR
+  column; the right-side volume profile bars overprint the price-axis numerals; a stray small
+  time fragment ("4:48") printed under the last-price tag in one state.
+- EXO REFERENCE PHOTOS: exocharts.com exposes no screenshots to fetch (marketing text only,
+  /features and /video-guides 404). The native-look pass needs HIS screenshots dropped into the
+  workspace - asked for them explicitly.
 - SECONDS ON THE COORDINATES, the correction (owner: "also asked for the date to show ... 15:15:00,
   the 00 included in there yk on the coordinates"): 21z.53b read his original :00 report BACKWARDS
   and removed seconds from the statusbar clock when he wanted seconds ON THE CHART. Fixed:
