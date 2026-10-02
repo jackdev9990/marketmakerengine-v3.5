@@ -65,17 +65,23 @@
 
 .win-controls { display: flex; flex: 0 0 auto; }
 
-/* A window control: the system's quiet role, in the title bar's own metrics. */
+/* A window control: the system's quiet role, in the title bar's own metrics. The corner follows
+   the one radius like every other plate - a square hover fill inside a rounded window read as a
+   different grammar for no reason anybody could name. */
 .win-btn {
   width: 30px;
   height: var(--c-md);
-  border-radius: 0;
+  border-radius: var(--r);
   font: var(--t-md)/1 var(--ui);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.win-close:hover { color: var(--sell-hi); }
+/* THE FURNITURE ANSWERS THE POINTER - the design law's native hover fills: a light fill on the
+   min/max and collapse buttons, and the close keeps its red glyph over the same quiet plate.
+   Title-bar buttons with no hover fill at all read as dead labels until pressed. */
+.win-btn:hover { background: var(--sel); color: var(--ink); }
+.win-close:hover { background: var(--sel); color: var(--sell-hi); }
 
 .win-body {
   flex: 1 1 auto;
@@ -155,9 +161,13 @@
   font: var(--t-sm)/1 var(--ui);
   cursor: pointer;
   white-space: nowrap;
-  transition: color var(--t-tap) var(--ease);
+  transition: color var(--t-tap) var(--ease), background-color var(--t-tap) var(--ease);
 }
-.set-tab:hover { color: var(--ink-dim); }
+/* THE DIALOG'S OWN EDGE. The settings tabs sit at the top of the window the way the chart's tab
+   strip sits at the top of the app, and the owner standardised that edge's hover on the rail's
+   plate (2026-10-02: "top left side bottom right side so it all matches") - so a tab hovers as
+   the quiet plate, not as an ink lift alone. Latched tabs keep the underline and gain nothing. */
+.set-tab:hover:not(.on) { color: var(--ink); background: var(--sel); }
 .set-tab.on {
   color: var(--ink);
   /* Ink, not the accent: the active tab is the instrument picker's grammar - the white line under
@@ -1016,10 +1026,10 @@ kbd {
   border-radius: var(--r);
   cursor: pointer;
 }
-/* The list answers the cursor the way every other list of instruments here does: a faint ground,
-   not a lit band. Color alone on hover left the rows dead under the pointer - the eye had only
-   the name brightening to go by, four hundred rows of nothing until you were exactly on one. */
-.ip-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+/* The list answers the cursor on the same quiet plate as every other list row - the menus use
+   panel-3, the latches use sel, and this hover was a third answer (a 4% ink wash) that read as
+   no answer at all next to them. ON stays the stronger sel ground; hover is the list plate. */
+.ip-row:hover { background: var(--panel-3); }
 .ip-row:hover .ip-sym { color: var(--ink); }
 .ip-row.on { background: var(--sel); }
 .ip-row.on .ip-sym { color: var(--ink); }
@@ -2011,8 +2021,12 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   cursor: pointer;
 }
 /* Hover and keyboard select are the SAME state, deliberately: a list where the pointer highlights
-   one row and the arrow keys highlight another has two cursors in it. */
-.set-ac-row.on { background: var(--panel-3); }
+   one row and the arrow keys highlight another has two cursors in it. The hover half of that
+   sentence shipped missing - only the keyboard's row ever got the plate - so the search results
+   answered neither the pointer nor anything else. */
+.set-ac-row.on,
+.set-ac-row:hover { background: var(--panel-3); }
+.set-ac-row:hover .set-ac-label { color: var(--ink); }
 .set-ac-label {
   flex: 1 1 auto;
   min-width: 0;
