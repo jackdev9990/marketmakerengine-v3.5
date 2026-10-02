@@ -1,0 +1,40 @@
+# production — venue: clob-perp-1
+# schema v3 (see CHANGELOG 3.5.0). Hand-edits go through review; live changes
+# go through SDM, never a file push.
+
+environment: prod
+venue: clob-perp-1
+feed_url: wss://feed.clob-perp-1.internal/stream
+order_url: https://api.clob-perp-1.internal
+instruments_file: configs/instruments.yaml
+
+risk:
+  max_position: 12000           # base units, per instrument
+  max_order_notional: 250000    # quote ccy
+  max_open_notional: 2000000
+  fat_finger_bps: 150
+  soft_cap_fraction: 0.15
+  dedup_resting: true
+
+kill:
+  drawdown_usd: 50000
+  drawdown_window_s: 300
+  feed_stale_ms: 4000
+  cooldown_sec: 60
+
+quoting:
+  gamma: 0.28
+  kappa: 1.6
+  sigma_halflife_s: 45
+  skew_halflife_s: 240
+  skew_ticks_per_unit: 0.015
+  spread_floor_ticks: 3
+  spread_ceiling_ticks: 14
+  clip_qty: 250
+  vol_spike_sigma_mult: 2.2
+  sigma_floor: 0.00012
+  sigma_cap: 0.02
+
+session_dir: sessions
+metrics_port: 9100
+sdm_port: 7901
