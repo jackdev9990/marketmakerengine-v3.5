@@ -54,3 +54,7 @@
   background: #101010;
   border-bottom: 2px solid #00ff00;
 }
+
+/* THE PLUS IS THE REFERENCE'S SIGNATURE: a bright green + on the tab strip, the one place
+   the console green is allowed to act as a button colour. */
+:root[data-appearance='terminal'] .tabstrip .tab-add { color: #00ff00; }
