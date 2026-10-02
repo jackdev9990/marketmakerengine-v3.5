@@ -74,7 +74,7 @@ import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, ME
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, maxCount, limits, glideViewport, cancelGlide, holdBarWidth,
-} from './lib/viewport.js?v=20261002d';
+} from './lib/viewport.js?v=20261003roam';
 
 import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
@@ -4592,7 +4592,7 @@ function draw() {
    * every overlay, the last real bar is kept on screen when the slice would otherwise be empty.
    * The chart keeps its axes, its drawings and its scale, and the price simply sits at the far
    * left where it belongs. */
-  const bars = view.bars.length ? view.bars : SRC.slice(-1);
+  const bars = view.bars.length ? view.bars : (view.lead >= view.count ? SRC.slice(0, 1) : SRC.slice(-1));
   /* WHICH DAYS ARE ON SCREEN. Published from here because this is the only place that knows, and
      read by the big-trade loader: pan onto a day whose archive has not been fetched and it goes
      and fetches it, rather than the chart quietly showing an empty day. */
@@ -4742,7 +4742,11 @@ function draw() {
      flip of this remainder cancel exactly, so motion stays pixel-continuous across the boundary. */
   const panFrac = S.vp.right == null ? 0 : S.vp.right - Math.round(S.vp.right);
   const panOff = panFrac * bw;
-  const barX = (i) => i * bw + bw / 2 - panOff;
+  /* Leading blank: scrolled past the OLDEST bar, `lead` slots of nothing sit at the left of
+     the plot. barX is the one x map the frame shares - candles, axes, drawings, markers - so
+     the offset lands here once and every consumer inherits it. */
+  const xLead = (view.lead || 0) * bw;
+  const barX = (i) => xLead + i * bw + bw / 2 - panOff;
   /* Place a timestamp on the x axis: find its bar, then interpolate inside it. Trades land
      between bar boundaries, and rounding them to the bar centre would stack every print of a
      minute into one column. */
@@ -5034,7 +5038,7 @@ function draw() {
       if (!bars.length) return 0;
       const first = bars[0].timeStart;
       const last = bars[bars.length - 1].timeStart;
-      const at = (barSpaceX) => barSpaceX - panOff;
+      const at = (barSpaceX) => xLead + barSpaceX - panOff;
       if (ms < first) return at(((ms - first) / tfMs) * bw);
       if (ms > last) return at((bars.length - 1) * bw + ((ms - last) / tfMs) * bw);
       let lo = 0;
@@ -5048,7 +5052,7 @@ function draw() {
     },
     timeOfX: (x) => {
       if (!bars.length) return Date.now();
-      const i = (x + panOff) / bw;   // the exact inverse of xOfTime
+      const i = (x + panOff - xLead) / bw;   // the exact inverse of xOfTime
       const idx = Math.floor(i);
       const frac = i - idx;
       if (idx < 0) return bars[0].timeStart + i * tfMs;
@@ -5209,8 +5213,8 @@ function draw() {
      the span the view is LOOKING at, real bars plus future slots. */
   const futureTfMs = tfMinutes() * 60_000;
   const tt = timeTicks(bars, Math.max(4, Math.round(plotW / (PHONE ? 78 : 110))),
-    Math.max(0, view.count - view.bars.length),
-    { tfMs: futureTfMs, baseIdx: Math.max(0, view.to - view.from), spanMs: Math.max(1, view.count * futureTfMs) });
+    Math.max(0, view.count - view.bars.length - (view.lead || 0)),
+    { tfMs: futureTfMs, baseIdx: Math.max(0, view.to - view.from), spanMs: Math.max(1, view.count * futureTfMs), pastBars: view.lead || 0 });
   if (cfg('grid.showXGrid')) {
     ctx.strokeStyle = PALETTE.grid;
     ctx.setLineDash(gridDash);
@@ -5222,7 +5226,7 @@ function draw() {
          centre, or on a footprint the gridline for 13:00 runs down the middle of that bar's
          CELLS while the candle it labels stands half a slot to its left. */
       const x = Math.round(anchorX(t.index)) + 0.5;
-      if (x > barsW) continue;
+      if (x > barsW || x < 0) continue;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, L.timeY);
@@ -5766,7 +5770,7 @@ function draw() {
 
   const drawBar = (b, k, phase) => {
     b = easeLiveBar(b); // the forming bar settles instead of snapping - see liveEase
-    const geom = { ...geomBase, x: k * bw + gap / 2 - panOff, w: cw, cellH };
+    const geom = { ...geomBase, x: xLead + k * bw + gap / 2 - panOff, w: cw, cellH };
     let marks = null;
     if (showClusters) {
       try { marks = IND.stackedImbalances(b, imbOpts); } catch { marks = null; }
@@ -6581,7 +6585,7 @@ function draw() {
       /* The bar's ANCHOR, same as the price pane's pass above and the label below - the line, the
          candle it crosses and the timestamp under it are one object in three places. */
       const x = Math.round(anchorX(t.index)) + 0.5;
-      if (x > barsW) continue;
+      if (x > barsW || x < 0) continue;
       for (const pane of L.list) {
         ctx.beginPath();
         ctx.moveTo(x, pane.y);
@@ -6856,7 +6860,7 @@ function draw() {
       : (t) => Math.floor(t / 86_400_000);      // module absent: the behaviour that shipped
     for (let i = 1; i < bars.length; i++) {
       if (sessionDay(bars[i].timeStart) === sessionDay(bars[i - 1].timeStart)) continue;
-      const x = Math.round(i * bw) + 0.5;
+      const x = Math.round(xLead + i * bw) + 0.5;
       if (x > barsW) continue;
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -6926,7 +6930,7 @@ function draw() {
      the slashes, the labels dodging them - no-ops with it. */
   if (cfg('grid.gapMarks')) for (let i = 1; i < bars.length; i++) {
     if (bars[i].timeStart - bars[i - 1].timeStart <= tfGapMs) continue;
-    const gx = Math.round(i * bw) + 0.5;
+    const gx = Math.round(xLead + i * bw) + 0.5;
     if (gx > barsW) continue;
     if (gapXs.length && gx - gapXs[gapXs.length - 1] < 9) continue;
     gapXs.push(gx);
@@ -9144,7 +9148,7 @@ function hoverAt(x, y) {
   const view = slice(S.vp, SRC);
   const g = plotGeom();
   const bw = barWidth(S.vp, g.width, SRC.length);
-  const k = Math.floor((x - g.left) / bw);
+  const k = Math.floor((x - g.left - (view.lead || 0) * bw) / bw);
   const idx = view.from + k;
   const inPlot = x >= g.left && x <= g.left + g.width && idx >= view.from && idx <= view.to;
   const next = inPlot ? idx : null;

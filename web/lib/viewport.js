@@ -6,8 +6,9 @@ import { hhmmss, mmdd, isMidnight } from './timefmt.js';
  * plot always fills its pane exactly, at every zoom level and every window size, and there is no
  * way to end up with empty space on the right or bars running off the edge.
  *
- * Zooming changes visibleCount. Panning changes the right edge index. Both are clamped so the
- * chart can never be scrolled into nothing.
+ * Zooming changes visibleCount. Panning changes the right edge index. NEITHER edge is clamped
+ * to the data (owner, 2026-10-03: free roam like TradingView - the view may sit entirely in
+ * blank space past either end of the tape; only zoom has limits).
  */
 
 export const ZOOM = {
@@ -77,8 +78,13 @@ export function range(vp, total) {
   const maxRight = total - 1 + Math.floor(count * OVERSCROLL);
   const right = vp.right == null
     ? total - 1
-    : Math.max(count - 1, Math.min(Math.round(vp.right), maxRight));
-  return { from: Math.max(0, right - count + 1), to: Math.min(total - 1, right), count };
+    : Math.min(Math.round(vp.right), maxRight);
+  /* `from` wants to go negative when the view is scrolled past the OLDEST bar - the same free
+     roam the future side already has. `from` itself stays >= 0 (it is the global index of the
+     first real bar on screen, which every consumer assumes); the leading blank travels as
+     `lead`, in slots, and the draw offsets its x map by it. */
+  const rawFrom = right - count + 1;
+  return { from: Math.max(0, rawFrom), to: Math.min(total - 1, right), count, lead: Math.max(0, -rawFrom) };
 }
 
 export function slice(vp, bars) {
@@ -234,7 +240,7 @@ export function pan(vp, total, deltaBars) {
  *  where the edge IS before it can resist past it. */
 export function limits(vp, total) {
   const count = Math.max(1, Math.min(Math.round(vp.count), total || 1));
-  return { lo: count - 1, hi: (total || 1) - 1 + Math.floor(count * OVERSCROLL) };
+  return { lo: -Infinity, hi: (total || 1) - 1 + Math.floor(count * OVERSCROLL) }; // no floor: the past roams as freely as the future
 }
 
 export function clamp(vp, total) {
@@ -250,7 +256,9 @@ export function clamp(vp, total) {
      * ordinary path changes. */
     const slack = vp.slack || 0;
     const maxRight = total - 1 + Math.floor(count * OVERSCROLL) + slack;
-    vp.right = Math.max(count - 1 - slack, Math.min(vp.right, maxRight));
+    /* No lower bound: the floor at count-1 pinned the oldest bar to the left edge - the mirror
+       of the wall the future side already lost. */
+    vp.right = Math.min(vp.right, maxRight);
     // Re-pin to the live edge only once genuinely there. The old half-bar tolerance meant a small
     // rightward nudge near the edge snapped to live and stopped tracking the drag.
     /* NO auto-pinning here. Following the live edge is a DECISION - the lock control, the Now
@@ -378,6 +386,20 @@ export function timeTicks(bars, maxLabels = 12, futureBars = 0, future = null) {
       const k = Math.ceil((tsB - t0) / tf);
       if (k > futureBars) break;
       out.push({ index: base + k, ts: tsB, step });
+    }
+  }
+  /* And the PAST side of the same view: `future.pastBars` leading blank slots get ticks too,
+     extrapolated backwards from the oldest bar by the same tf, so the axis dates the blank on
+     both sides of the data. Slot indexes are negative (before bars[0]) and the caller maps
+     them with the same barX the candles use. */
+  if (future && future.pastBars > 0 && future.tfMs > 0) {
+    const tf = future.tfMs;
+    const t0 = bars[0].timeStart;
+    for (let b = Math.ceil(t0 / step) - 1; ; b--) {
+      const tsB = b * step;
+      const k = Math.ceil((tsB - t0) / tf);
+      if (k < -future.pastBars) break;
+      out.push({ index: k, ts: tsB, step });
     }
   }
   return out;
