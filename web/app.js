@@ -2844,7 +2844,6 @@ async function loadBars(extraDaysBack = 0) {
     q.set('type', cfg('chart.barType').toLowerCase());
     q.set('param', String(cfg('chart.barParam') || 0));
   }
-  if (window.bootStage) bootStage('history');
   const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   if (seq !== loadSeq) return; // a newer request superseded this one
   S.loading = false;
@@ -2853,7 +2852,6 @@ async function loadBars(extraDaysBack = 0) {
        empty plot. It used to be written into the readout band as well, which is now the legend -
        two copies of one error, one of them in a band that no longer exists. */
     S.err = r.error;
-    if (window.bootStage) bootStage('history', 'failed');
     chrome();
     draw(); // keep the previous bars on screen rather than blanking the chart
     endLoadFade();
@@ -2865,7 +2863,6 @@ async function loadBars(extraDaysBack = 0) {
      "no data for this day", which looks like missing data rather than a dead app. */
   const anchorTs = S.vp.rightTs; // where the eye is, in TIME, before the array changes
   S.bars = Array.isArray(r.bars) ? r.bars : [];
-  if (window.bootStage) bootStage('history', (S.bars.length ? S.bars.length.toLocaleString('en-US') : '0') + ' bars');
   S.barsSeq++; // invalidates every memo derived from the loaded window
   /* The held TPO row rung belongs to the window it was chosen for: a rung that draws a readable
      row on BTC at $100 ticks is nonsense on a twenty-cent coin, and holding it across the switch
@@ -7468,7 +7465,6 @@ const bootStarted = performance.now();
     else if (t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
   }
 }
-if (window.bootStage) bootStage('modules', 'ok');
 /* NO ELAPSED COUNTER.
  *
  * It ticked ten times a second and read as instrumentation that shipped: a number counting up is
@@ -8599,10 +8595,8 @@ function startLive() {
   const q = new URLSearchParams({
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
   });
-  if (window.bootStage) bootStage('feed');
   liveSrc = new EventSource('/api/live?' + q);
   startOiRefresh();
-  liveSrc.onopen = () => { if (window.bootStage) bootStage('feed', 'live'); };
   liveSrc.onmessage = (ev) => {
     feedAt.trades = Date.now();
     let incoming;
