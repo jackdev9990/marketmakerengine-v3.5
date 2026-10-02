@@ -315,6 +315,24 @@ if (!unread) ok('the painter consults every setting it declares');
 
   if (buildProfile([], 50, 68) === null) ok('an empty range builds no profile');
   else bad('an empty range builds no profile', 'buildProfile returned something');
+
+  /* THE BOX EXCLUDES WHAT IT EXCLUDES. A boxed profile is built from the cells inside the box
+     only - volume above the ceiling or below the floor does not enter a row, the POC or the value
+     area - and the rows it does build stay inside the box's own extent. */
+  {
+    const all = buildProfile(bars, 10, 68);
+    const boxed = buildProfile(bars, 10, 68, [64100, 64200]);
+    const sum = (vp) => (vp ? vp.rows.reduce((s, r) => s + r.total, 0) : NaN);
+    if (all && boxed && sum(boxed) < sum(all)) ok(`a box excludes the volume outside it (${Math.round(sum(boxed) / 1000)}k of ${Math.round(sum(all) / 1000)}k)`);
+    else bad('a box excludes the volume outside it', `boxed ${sum(boxed)} vs all ${sum(all)}`);
+    if (boxed && boxed.lo >= 64100 - 1e-9 && boxed.hi <= 64200 + 10 + 1e-9) {
+      ok('the boxed profile stays inside its box');
+    } else {
+      bad('the boxed profile stays inside its box', boxed ? `${boxed.lo}..${boxed.hi}` : 'no profile');
+    }
+    if (buildProfile(bars, 10, 68, [64101, 64104]) === null) ok('a box holding no volume builds no profile');
+    else bad('a box holding no volume builds no profile', 'buildProfile returned something');
+  }
 }
 
 /* ------------------------------------------------- the developing pair */
@@ -421,6 +439,13 @@ combos.push(['everything off', {
   frvpShowInfo: false, frvpShowVa: false, frvpShowPoc: false,
   frvpShowVah: false, frvpShowVal: false, frvpShowProfile: false,
 }]);
+/* THE BOX-BOUNDED DRAWINGS - the reference's physics, shipped 2026-10-02. The second one is a
+   deliberately shallow box so the bounded row grid and the box-clamped rows both get exercised. */
+combos.push(['box-bounded', { frvpBoxV2: true }]);
+combos.push(['box-bounded, thin box', {
+  frvpBoxV2: true, points: [{ t: T0, price: 64100 }, { t: T1, price: 64250 }],
+}]);
+combos.push(['box-bounded, right', { frvpBoxV2: true, frvpPlacement: 'Right' }]);
 
 for (const [label, extra] of combos) {
   const ctx = stubCtx();
@@ -825,21 +850,30 @@ for (const [label, extra] of combos) {
     xOfTime: (ms) => 300 + ((ms - T0) / (T1 - T0)) * 480,
   });
 
-  /* A range far wider than the pixel cap: 30% of it is well over 180px, so the cap is the term
-     that decides, which is exactly the case the hit test used to get wrong. */
-  const wide = drawing();
+  /* THE SHIPPED WIDTH IS THE SHARE AND NOTHING ELSE. The reference has no pixel cap and the
+     default follows it (2026-10-02, one-to-one), so a full-width range is grabbable exactly as
+     far as its bars reach. The cap is a switch, and turned on it must still bind. */
   const geomWide = geomFor(0.4, { xOfTime: (ms) => ((ms - T0) / (T1 - T0)) * 1180 });
-  const layWide = histogramLayout(wide, geomWide);
+  const layWide = histogramLayout(drawing(), geomWide);
   if (!layWide) {
-    bad('the pixel cap reaches the grabbable band', 'no layout for a full-width range');
+    bad('the shipped width is the share, uncapped', 'no layout for a full-width range');
   } else {
     const share = 1180 * (DEFAULTS.widthPct / 100);
     const bandW = layWide.bx1 - layWide.bx0;
-    if (bandW <= DEFAULTS.maxWidthPx + 0.5 && share > DEFAULTS.maxWidthPx) {
-      ok(`the pixel cap reaches the grabbable band (${Math.round(bandW)}px, not ${Math.round(share)})`);
+    if (!DEFAULTS.maxWidthOn && Math.abs(bandW - share) <= 1) {
+      ok(`the shipped width is the share, uncapped (${Math.round(bandW)}px = ${Math.round(share)})`);
     } else {
-      bad('the pixel cap reaches the grabbable band', `band ${bandW} vs share ${share}`);
+      bad('the shipped width is the share, uncapped',
+        `band ${bandW} vs share ${share}, cap on: ${DEFAULTS.maxWidthOn}`);
     }
+  }
+  const capped = drawing({ frvpMaxWidthOn: true, frvpMaxWidthPx: 60 });
+  const layCap = histogramLayout(capped, geomWide);
+  if (layCap && (layCap.bx1 - layCap.bx0) <= 60.5) {
+    ok(`the pixel cap still binds when it is on (${Math.round(layCap.bx1 - layCap.bx0)}px of ${Math.round(1180 * (DEFAULTS.widthPct / 100))})`);
+  } else {
+    bad('the pixel cap still binds when it is on',
+      layCap ? `band ${layCap.bx1 - layCap.bx0}` : 'no layout');
   }
 
   /* Everything the profile hides is inside the band the hit test offers: a rect outside it would
