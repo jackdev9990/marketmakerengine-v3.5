@@ -4358,7 +4358,7 @@ function navAction(id) {
   if (id === 'scrollLeft' || id === 'scrollRight') {
     const bars = Replay.visible(S.bars);
     const stepBars = Math.max(1, Math.round(S.vp.count * 0.2));
-    navGlide(bars.length, () => pan(S.vp, bars.length, id === 'scrollLeft' ? -stepBars : stepBars));
+    navGlide(bars.length, () => { pan(S.vp, bars.length, id === 'scrollLeft' ? -stepBars : stepBars); syncFollow(); });
     chrome();
     return;
   }
@@ -7854,6 +7854,23 @@ function setRight(value, why) {
     vpTrace = { why, at: Date.now(), from, to: value };
     globalThis.__vpTrace = vpTrace;
   }
+  syncFollow();
+}
+
+/* A GESTURE THAT LEAVES THE LIVE EDGE IS A DECISION TO STOP FOLLOWING IT.
+ *
+ * pan() and zoom() move vp.right without going through setRight, and followNow used to stay
+ * true after both - a flag saying "glued to live" over a view parked in the future blank. The
+ * next data reload then read the flag and walked the view home (restoreTabView's else branch,
+ * setRight(null, 'restore')), and the date watcher does the same at the UTC rollover: the owner
+ * pans right toward the space he asked for and the chart hauls him back to the last candle -
+ * "it stops me at the last candle on the left side of my screen". So the flag now says what the
+ * view does, and the camera is committed the moment the flag turns, so a reload already in
+ * flight restores the park instead of the stale pin. */
+function syncFollow() {
+  const was = S.followNow;
+  if (S.vp.right != null) S.followNow = false;
+  if (was !== S.followNow) commitViewSoon();
 }
 
 /* THE PHONE'S FLOATING "Now" CHIP IS GONE (owner's call: it sat in the way). The verb survives -
@@ -9802,6 +9819,7 @@ cv.addEventListener('wheel', (e) => {
       const px = e.deltaMode === 1 ? d * 16 : e.deltaMode === 2 ? d * plotW : d;
       const bw = Math.max(0.5, barWidth(S.vp, plotGeom().width, S.bars.length));
       pan(S.vp, S.bars.length, px / bw);
+      syncFollow();
       schedule();
     }
     return;
@@ -9833,6 +9851,7 @@ cv.addEventListener('wheel', (e) => {
     const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * plotW : e.deltaY;
     const bwPan = Math.max(0.5, barWidth(S.vp, plotGeom().width, S.bars.length));
     pan(S.vp, S.bars.length, px / bwPan);
+    syncFollow();
     schedule();
     return;
   }
@@ -9861,6 +9880,7 @@ cv.addEventListener('wheel', (e) => {
      zero at a hard one. The microscope stays a microscope to the very edge of every limit. */
   const countBefore = S.vp.count;
   zoom(S.vp, S.bars.length, out ? step : 1 / step, anchor);
+  syncFollow();   // an anchored zoom-in that un-pins has left the live edge - stop following it
   const fEff = countBefore > 0 ? S.vp.count / countBefore : 1;
   /* THE MICROSCOPE (21z.40, owner: XO's wheel zoom is "an even field, like a microscope ...
      everything is even, not like it becomes taller or stretches"). The default wheel zoom now
