@@ -8989,6 +8989,19 @@ cv.addEventListener('contextmenu', (e) => {
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
 
+  /* A RIGHT-CLICK DURING A HALF-DRAWN TOOL GESTURE IS A CANCEL. A measure goes down as a left
+     drag, and when the drag looks wrong the right button is the kill switch - not another menu.
+     The draft has to die HERE: left alive, it sat armed, and the next left click committed it
+     from its old anchor ("if I click left click again, it deploys the thing where I measured
+     it"). Escape has always cancelled; this is the same cancel on the button the hand is
+     already on, and the menu that would have opened is skipped - a cancel is not a menu
+     request. Right-button pointerdowns never got this far (the canvas handler returns on
+     e.button !== 0), so nothing else has touched the draft on the way in. */
+  if (Tools.cancelDraft()) {
+    schedule();
+    return;
+  }
+
   /* Remember where the right-click landed, so "Add alert" knows its price. */
   S.menuAt = S.toolGeom && y <= S.toolGeom.priceH ? S.toolGeom.priceOfY(y) : null;
   /* ...and which BAR, so "Replay from here" starts where the click was. Reading S.hover when

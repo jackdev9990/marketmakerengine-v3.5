@@ -1041,6 +1041,18 @@ export function pointerUp() {
   return true;
 }
 
+/** Kill a live draft - the rubber-band, the parked first anchor, all of it. Returns true when
+ * there was something to kill, so the caller knows the right-click was a CANCEL and not a menu
+ * request. Escape has always done this in onKey; this is the same cancel, exported for the
+ * pointer path: half a measure out, right-click, and it is gone - and, critically, it does not
+ * sit armed, so the next left click starts fresh where the hand is instead of committing the
+ * dead draft from its old anchor. */
+export function cancelDraft() {
+  if (!state.draft) return false;
+  state.draft = null;
+  return true;
+}
+
 /* ------------------------------------------------------------------ actions */
 
 /** The right-click menu for a drawing, matching the reference's own. */
