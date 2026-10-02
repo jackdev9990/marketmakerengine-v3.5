@@ -84,9 +84,16 @@ move left to right on the chart... I think OI and others may also do that."
   chart forever with the merge on by default). Plumbing + __chartNote stay; the toolbar chip
   still states the row height. Probe asserts __chartNote === '' zoomed out. LESSON: when he
   quotes a UI string back at you, grep for the string FIRST - it is a removal, not a request.
-- WAS-NOT-DONE note resolved: the "text I told you to remove yesterday" ambiguity above is this
-  narration; the 10-1 removals (4.63M hover label, VAH/VAL/POC edge words, verdict chip) were
-  already shipped.
+- SECONDS ON THE COORDINATES, the correction (owner: "also asked for the date to show ... 15:15:00,
+  the 00 included in there yk on the coordinates"): 21z.53b read his original :00 report BACKWARDS
+  and removed seconds from the statusbar clock when he wanted seconds ON THE CHART. Fixed:
+  timefmt.hhmmss() added; formatTick prints HH:MM:SS on every intraday tick (09:15:00 / 09:30:00,
+  midnight still a date); stamp() both styles carry seconds so the crosshair tag reads
+  "Fri, Oct 2, 10:30:00" (tv) / "10-02 10:30:00" (iso) - the stamp feeds drawing-dialog's alert
+  times, object-tree and replay-bar too, which only makes those lists more precise. The 110px
+  per-label budget holds an 8-char label. Probe asserts an HH:MM:SS axis label and a seconds
+  chip exist (prod: '09:15:00'... and 'Fri, Oct 2, 10:30:00'). timefmt.js is UNSTAMPED (etag,
+  the draw.js pattern); viewport stamp -> 20261002d, app.js?v + __REL -> 20261002d.
 
 # 21z.56 - the verdict chip dies and the pane titles come home to the gear (owner: "indicator at the bottom saying shorts out ... I never said to add something like that. Remove it immediately. And open interest text now at the bottom there is like more to the right. It should be like more to the left, closer to the gear wheel icon. CVD text is also more to the right. It should be closer to the left. Closer to the gear icon.")
 - THE VERDICT CHIP (panes.js drawOi, added 21z.35c on the owner's own mobile ask "wanna see if longs or shorts entering") is REMOVED ENTIRELY - the LONGS IN / SHORTS IN / SHORTS OUT / LONGS OUT chip block after paneFrame's headerEnd. He read it as an indicator saying "shorts out" that nobody had asked for; whatever it was meant to say, it said it wrong. The quadrant read lives in the git history if it is ever wanted back.
