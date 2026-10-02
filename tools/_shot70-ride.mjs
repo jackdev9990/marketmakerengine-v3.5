@@ -30,6 +30,13 @@ await page.addInitScript(() => {
     active: 0,
   }));
   window.__segs = [];
+  window.__plates = [];
+  const NAMES = /^(d|pd)(open|high|low|close|vwap|eq|poc|vah|val)/i;
+  const orig = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...r) {
+    try { const s = String(t); if (NAMES.test(s) && window.__plates.length < 600) window.__plates.push([s.slice(0, 10), Math.round(x), Math.round(y)]); } catch {}
+    return orig.call(this, t, x, y, ...r);
+  };
   const oSLD = CanvasRenderingContext2D.prototype.setLineDash;
   CanvasRenderingContext2D.prototype.setLineDash = function (p) { this.__dash = !!(p && p.length); return oSLD.call(this, p); };
   const oMT = CanvasRenderingContext2D.prototype.moveTo;
@@ -50,24 +57,12 @@ const at = (dx, dy) => ({ x: box.x + dx, y: box.y + dy });
 let bad = 0;
 const ok = (name, cond) => { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) bad = 1; };
 /* A dashed line is many 4px segments: group every dashed endpoint by row and take the row's
-   span. The leftmost row-span >= 120px wide is the auto-marker column dash (alerts are none on
-   a fresh tab; the crosshair hides when the pointer parks above the canvas). */
+   span (debug only). THE RIDE WITNESS is the marker name plates (fillText dVAH/pdPOC/...):
+   their x IS the column the owner sees move. */
 const park = () => page.mouse.move(box.x + box.w / 2, Math.max(0, box.y - 30));
-const leftStart = () => page.evaluate(() => {
-  const byY = new Map();
-  for (const [x, y] of window.__segs) {
-    const k = Math.round(y);
-    const e = byY.get(k) || [Infinity, -Infinity];
-    if (x < e[0]) e[0] = x;
-    if (x > e[1]) e[1] = x;
-    byY.set(k, e);
-  }
-  let best = null;
-  for (const [y, [a, b]] of byY) if (b - a >= 120 && a >= 300 && (best === null || a < best)) best = Math.round(a);
-  return best;
-});
-const clear = () => page.evaluate(() => { window.__segs.length = 0; });
-const measure = async () => { await park(); await clear(); await page.waitForTimeout(500); return leftStart(); };
+const plateX = () => page.evaluate(() => window.__plates.length ? Math.min(...window.__plates.map((p) => p[1])) : null);
+const clear = () => page.evaluate(() => { window.__segs.length = 0; window.__plates.length = 0; });
+const measure = async () => { await park(); await clear(); await page.waitForTimeout(600); return plateX(); };
 const drag = async (dx) => {
   const c = at(box.w * 0.45, box.h * 0.45);
   await page.mouse.move(c.x, c.y);
@@ -79,20 +74,36 @@ const drag = async (dx) => {
 
 /* 1. live */
 await park(); await clear(); await page.waitForTimeout(800);
-const X1 = await leftStart();
-console.log('X1 (live leftmost marker-dash start):', X1);
+const X1 = await plateX();
+console.log('X1 (live leftmost marker-plate x):', X1);
 ok('1. marker dashes visible at live', X1 != null);
 
 /* 2. drag LEFT 250 = into the future: the candle slides left, the dash rides it */
 await drag(-250);
-const X2 = await measure();
+let X2 = await measure();
+if (X2 == null) {
+  const rows = await page.evaluate(() => {
+    const byY = new Map();
+    for (const [x, y] of window.__segs) {
+      const k = Math.round(y);
+      const e = byY.get(k) || [Infinity, -Infinity];
+      if (x < e[0]) e[0] = x;
+      if (x > e[1]) e[1] = x;
+      byY.set(k, e);
+    }
+    return [...byY.entries()].map(([y, [a, b]]) => ({ y, a: Math.round(a), b: Math.round(b), w: Math.round(b - a) })).sort((p, q) => q.w - p.w).slice(0, 10);
+  });
+  const diag = await page.evaluate(() => ({ mrk: window.__mrkDiag ?? null, vp: (window.__vp && window.__vp()) || null, segs: window.__segs.length }));
+  console.log('DEBUG rows after future pan:', JSON.stringify(rows));
+  console.log('DEBUG diag:', JSON.stringify(diag).slice(0, 400));
+}
 console.log('X2 (after 250px left drag):', X2);
-ok('2. the dash start rides the candle left (was screen-pinned before)', X2 != null && X1 != null && Math.abs((X2 - X1) + 250) <= 45);
+ok('2. the plate rides the candle left (was screen-pinned before)', X2 != null && X1 != null && Math.abs((X2 - X1) + 250) <= 45);
 
 /* 3. drag back: it returns */
 await drag(250);
 const X3 = await measure();
-ok('3. the dash start returns with the tape', X3 != null && X1 != null && Math.abs(X3 - X1) <= 45);
+ok('3. the plate returns with the tape', X3 != null && X1 != null && Math.abs(X3 - X1) <= 45);
 
 /* 4. into history: the fold holds - nothing floats mid-plot */
 await drag(650);
