@@ -6515,10 +6515,13 @@ function draw() {
     ctx.font = `600 ${cfg('chart.indicatorLabelFontSize') || 11}px ${PALETTE.uiNum || PALETTE.ui}`;
     const m = {};
     for (const pane of L.list) {
-      /* Measure the label the chip actually DRAWS: on the phone every pane but FPBS draws a bare
-         gear (paneFrame carries the name), so counting the phantom label left a blank gap the
-         width of "Volume" between the gear and the header text. */
-      const lbl = PHONE ? (pane.id === 'fpbs' ? paneChipLabel(pane.id) : '') : paneChipLabel(pane.id);
+      /* Measure the label the chip actually DRAWS - and the draw site drops the word everywhere
+         but FPBS, on the phone AND on the desktop (paneFrame carries the name; P1#11, the name is
+         printed once). Counting the phantom full label here left the header title floating a
+         name-width right of the gear - owner, 2026-10-01: "Open Interest text ... is more to the
+         right. It should be ... closer to the gear wheel icon", same for CVD. This block and the
+         chip paint MUST mirror each other; any change there is a change here. */
+      const lbl = pane.id === 'fpbs' ? paneChipLabel(pane.id) : '';
       m[pane.id] = 2 + 22 + ctx.measureText(lbl).width + 8;
     }
     pg.chipW = m;
