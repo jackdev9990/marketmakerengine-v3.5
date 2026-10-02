@@ -56,7 +56,8 @@ window.__themewho = [];
 })();
 </script>
 <script src="/theme-boot.js"></script>
-<script>try { if (window.self !== window.top) document.documentElement.classList.add('framed'); } catch (e) {}</script>
+<script>try { if (window.self !== window.top) document.documentElement.classList.add('framed'); } catch (e) {}
+try { if (/[?&]app=1(&|$)/.test(location.search)) document.documentElement.classList.add('app-window'); } catch (e) {}</script>
 <!-- TEMP DIAGNOSTIC (21z.77b): records every theme/attr transition from t=0 - the Terminal
      selection was being coerced somewhere in boot and nothing else could see when. -->
 <script>
@@ -76,7 +77,7 @@ window.__themetrace = [];
   snap();
 })();
 </script>
-<link rel="stylesheet" href="/style.css?v=20261003ni">                                          
+<link rel="stylesheet" href="/style.css?v=20261003cb">                                          
 <!-- The control system: one flat face, four roles, three heights. Loads directly after the base
      sheet because it IS the base sheet's button half - see the header in controls.css. -->
 <link rel="stylesheet" href="/controls.css?v=20261002o">
@@ -106,6 +107,13 @@ window.__themetrace = [];
 <body class="panel">
 <div class="titlebar" role="banner">
   <div class="tb-brand"><img class="tb-mark" src="/mark-light.svg" alt="" width="12" height="14"><span class="tb-name">liquiditycharts</span><span class="tb-reg">®</span><span class="tb-ver">Version 1.4.6</span></div>
+<nav class="menubar" id="menubar" aria-label="Application menus">
+  <button type="button" data-menu="file">File</button>
+  <button type="button" data-menu="settings">Settings</button>
+  <button type="button" data-menu="data">Data</button>
+  <button type="button" data-menu="help">Help</button>
+</nav>
+
   <div class="tb-caption">
     <button class="tb-cap" type="button" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor" fill="none"/></svg></button>
     <button class="tb-cap" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></button>
@@ -366,7 +374,7 @@ window.__themetrace = [];
 </nav>
 
 
-<script>window.__REL = '20261003nc';</script>
+<script>window.__REL = '20261003cb';</script>
 <!-- TEMP BOOT DIAGNOSTIC (21z.76c, remove after the boot hang is found): forwards module-graph
      errors to a readable global - the boot was hanging with nothing surfacing. -->
 <script>
@@ -388,6 +396,6 @@ window.addEventListener("unhandledrejection", function (e) {
   };
 })();
 </script>
-<script type="module" src="/app.js?v=20261003zhh"></script>
+<script type="module" src="/app.js?v=20261003cb"></script>
 </body>
 </html>
