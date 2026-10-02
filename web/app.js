@@ -5473,43 +5473,20 @@ function draw() {
      mode is one tap away on the toolbar - if you know that is the problem. */
   const prevBlocked = chartNote;
   chartNote = '';
-  /* A PHONE OVERVIEW IS NOT A PROBLEM TO REPORT. The opening fit on a phone is about forty bars
-     on purpose, and at forty bars a cell is three pixels tall - so this advice fired on every
-     phone load, in amber, clipped at the right edge of a 390pt canvas mid-word. It is advice for
-     someone who has zoomed IN and still cannot get numbers, so that is when it speaks. */
-  const phoneOverview = PHONE && (S.vp?.count ?? 0) > 20;
   /* ASKED OF THE RENDERER, not re-derived here.
    *
-   * This used to carry its own copy of the width arithmetic - three glyphs at 6.2 pixels plus six
-   * of margin - and the renderer's own rule moved out from under it: the font now budgets from
-   * the widest value a bar actually holds, the margin is a share of the bar rather than six flat
-   * pixels, and a delta on a coloured cell can drop its sign. The note went on advising "cell
-   * numbers need ~25px bars, these are 14px - zoom in" over a chart with the numbers printed on
-   * it, which is worse than no advice.
-   *
-   * So the renderer counts what it drew and this reads that count. One frame behind, which for a
-   * six-second advisory is not a thing anyone can perceive - and being a frame stale is a far
-   * smaller error than being a formula out of date. */
-  const drewText = clusterTextDrawn;
+   * The note this counter fed is GONE (the chart does not narrate - see below), but the counter
+   * itself is still the renderer's per-frame tally and is reset here, once per frame. */
   clusterTextDrawn = 0;
-  if (showClusters && !phoneOverview && cfg('chart.textMode') !== 'None' && !drewText && !dense) {
-    const mode = cfg('chart.textMode');
-    const twoSided = mode === 'Bid-Ask' || mode === 'Imbalance';
-    chartNote = cellH < Math.max(cfg('chart.minClusterHeightForText'), 7)
-      ? `Cell numbers need taller rows — ${cellH.toFixed(1)}px now, zoom the price axis or raise Tick`
-      : twoSided
-        ? `${mode} needs wider bars than these ${bw.toFixed(0)}px — Volume or Delta fit here`
-        : `Cell numbers need wider bars than these ${bw.toFixed(0)}px — zoom in`;
-  }
-  /* NO "CLUSTERS HIDDEN" LINE (21z.49): the advice read like a scold - "zoom in" - for what is
-     usually just distance, and the owner called it "a weird text at the bottom... remove that
-     line". Delta Cluster no longer hides at any size (21w), and the modes that still step down
-     to plain candles degrade the way every chart does; neither needs a narrator. The
-     merged-ticks note stays: it describes what IS on screen rather than telling anyone what to
-     do. */
-  if (clusterMerged > 1) {
-    chartNote = `${clusterMerged} ticks per cluster row at this zoom`;
-  }
+  /* THE CHART DOES NOT NARRATE (owner, twice: "cell numbers need taller rows - remove this
+     text", then "100 ticks per cluster row at this zoom - remove this text"). Both advisories
+     that lived here are DEAD: the "Cell numbers need taller rows / needs wider bars - zoom in"
+     block and the merged-ticks note. The 21z.49 ruling removed the "Clusters hidden" scold on
+     the same words and kept the merged-ticks line as "describing what IS on screen"; he has now
+     named that line verbatim as clutter, and it would sit at the bottom of every zoomed-out
+     chart forever now that the merge ships on by default (21z.57). The row height is still
+     stated where a number belongs, in the toolbar chip; nothing here talks. The plumbing stays
+     (the renderer, the 6s timer, __chartNote) because it is shared. */
   if (chartNote !== prevBlocked && chartNote) chartNoteAt = Date.now();
   window.__chartNote = chartNote; // diagnostic: cheap, read-only, and the note is a product claim
   /* The markers, as a callable, because WHERE in the frame they are drawn is a setting.

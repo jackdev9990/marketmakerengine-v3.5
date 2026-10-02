@@ -35,7 +35,7 @@ await page.goto(`${BASE}/chart.html`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(3500);
 console.log('REL:', await page.evaluate(() => window.__REL));
-if ((await page.evaluate(() => window.__REL)) !== '20261002b') fail('REL is not 20261002b');
+if ((await page.evaluate(() => window.__REL)) !== '20261002c') fail('REL is not 20261002c');
 
 const g = await page.evaluate(() => {
   const c = document.querySelector('canvas').getBoundingClientRect();
@@ -93,6 +93,12 @@ console.log('diag:', JSON.stringify(d));
 if (!d) fail('no __clusDiag');
 else if (d.cellH < 7 && !(d.mergeK > 1)) fail(`rows did not merge under the text floor (cellH ${d.cellH}, mergeK ${d.mergeK})`);
 else if (d.cellH >= 7) console.log('note: cellH never fell under 7 in 16 notches; merge assert skipped');
+
+/* 6. the chart does not narrate: no advisory text at the bottom, ever (owner, twice) */
+const note = await page.evaluate(() => window.__chartNote);
+console.log('chartNote:', JSON.stringify(note));
+if (note) fail(`the chart is still narrating: "${note}"`);
+
 
 if (errs.length) fail('page errors: ' + errs.join(' | '));
 console.log(errs.length ? 'PROBE RED' : 'PROBE GREEN');
