@@ -9528,14 +9528,22 @@ cv.addEventListener('pointerdown', (e) => {
          itself lives in endDrag. */
       if (S.crossPin) {
         const rp = rectOf();
-        S.cursor = { x: e.clientX - rp.left, y: e.clientY - rp.top };
-        hoverAt(S.cursor.x, S.cursor.y);
-        drag = null;
-        samples = [];
-        touchHold = { x0: e.clientX, y0: e.clientY, active: true, timer: 0 };
-        schedule();
-        cv.setPointerCapture(e.pointerId);
-        return;
+        const px = e.clientX - rp.left;
+        /* A GRAB NEAR THE LINE MOVES THE CROSS. Anywhere else is a PLAIN PAN and the pinned
+           cross rides its own bar (the drag-apply path re-anchors it every frame) - the pin
+           must never make the chart feel dead under the finger (21z.82h, owner: "jittering
+           left to right... it won't move at the end of the chart"). */
+        if (Math.abs(px - (S.cursor ? S.cursor.x : -1e4)) <= 44) {
+          S.cursor = { x: px, y: e.clientY - rp.top };
+          hoverAt(S.cursor.x, S.cursor.y);
+          drag = null;
+          samples = [];
+          touchHold = { x0: e.clientX, y0: e.clientY, active: true, timer: 0 };
+          schedule();
+          cv.setPointerCapture(e.pointerId);
+          return;
+        }
+        /* far from the line: fall through - the ordinary pan seed below takes the press */
       }
       cancelTouchHold();
       const hx = e.clientX;
@@ -9757,6 +9765,21 @@ cv.addEventListener('pointermove', (e) => {
     S.vp.slack = drag.touch ? Math.abs(shown - Math.max(lim.lo, Math.min(shown, lim.hi))) + 1 : 0;
     setRight(shown, 'drag');
     clampTraced('app');
+    /* A PINNED CROSS RIDES ITS OWN BAR while the chart pans (21z.82h): the cursor is
+       re-anchored to the pinned bar's column every frame, so the cross moves 1:1 with the
+       chart - smooth, no dashes stepping bar to bar under a dragging finger. */
+    if (S.crossPin && S.crossPinBar != null && e.pointerType === 'touch') {
+      const SRCp = Replay.visible(S.bars);
+      const viewP = slice(S.vp, SRCp);
+      const k = S.crossPinBar - viewP.from;
+      if (k >= 0 && k <= viewP.to - viewP.from) {
+        const ax = g.left + k * bw + bw / 2;
+        if (!S.cursor || Math.abs(S.cursor.x - ax) > 0.5) {
+          S.cursor = { x: ax, y: S.cursor ? S.cursor.y : y };
+          hoverAt(ax, S.cursor.y);
+        }
+      }
+    }
 
     const dy = e.clientY - drag.y;
     if (dy !== 0) {
@@ -9975,6 +9998,7 @@ const endDrag = (e) => {
         S.cursor = { x: touchTap.x - r0.left, y: touchTap.y - r0.top };
         hoverAt(S.cursor.x, S.cursor.y);
       }
+      S.crossPinBar = S.hover;
       schedule();
     } else {
       dropCursor();
@@ -9987,6 +10011,7 @@ cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 const dropCursor = () => {
   S.crossPin = false;
+  S.crossPinBar = null;
   if (!S.cursor && S.hover == null && !S.markHover) return;
   S.hover = null;
   S.cursor = null;
