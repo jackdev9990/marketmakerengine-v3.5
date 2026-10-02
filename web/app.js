@@ -11161,6 +11161,11 @@ function openNewTabPage() {
     onInstrument: async (hooks) => {
       if (!S.pairs.length) await loadCatalogue();
       openInstrumentPicker(S.pairs, null, {
+        /* The liquidation map is Hyperliquid's map - the ladder is built from its liquidation
+           data, so a row from any other venue opened a chart dressed as a map with nothing on
+           it. The picker narrows to the venue that actually works there (owner: "only
+           hyperliquid works... why not remove those"). */
+        venues: hooks && hooks.liqMode ? ['hyperliquid'] : undefined,
         onCancel: hooks && hooks.onCancel,
         onPick(row) {
           unbare();

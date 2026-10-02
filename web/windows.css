@@ -108,6 +108,14 @@
 .win.collapsed .win-body,
 .win.collapsed .win-foot,
 .win.collapsed .win-grip { display: none; }
+/* COLLAPSE IS THE TITLE BAR, ALWAYS. The inline height the collapse handler sets can lose to
+   saved geometry on a window whose content paints past its box - the instrument picker shipped
+   880x160 in the saved geo while drawing around 520 - and the collapsed result was a head with
+   an empty void under it, which read as a BLANK shell (owner: "I click the minimize icon ...
+   it goes blank and then I click it again it restores it"). The class is the truth: collapsed
+   means this element is the head and nothing else, whatever the inline style says; restoring
+   drops the class and the inline height takes over again. */
+.win.collapsed { height: auto !important; min-height: 0 !important; }
 .win.maximised { border-radius: 0; }
 
 /* ------------------------------------------------------- settings window */

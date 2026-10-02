@@ -288,7 +288,14 @@ export function openInstrumentPicker(pairs, current, handlers) {
   if (PHONE) return openPhoneInstrumentPicker(pairs, current, handlers);
   let picked = false;
   artAsked = 0;      // a fresh window looks again for whatever was downloaded since the last one
-  let venueId = (current && current.venue) || 'bybit';
+  /* A CALLER MAY CLOSE THE DOOR TO JUST THE VENUES THAT WORK THERE. The liquidation map hands
+     venues: ['hyperliquid'] - its ladder is built from the Hyperliquid map, and a Bybit row in
+     that picker opened a chart with no liquidations on it (owner: "only hyperliquid works... why
+     not remove those and only have hyperliquid in there... we can add more later"). Null means
+     every served venue, as before. */
+  const only = (handlers && handlers.venues) || null;
+  let venueId = (current && current.venue) || (only ? only[0] : 'bybit');
+  if (only && !only.includes(venueId)) venueId = only[0];
   let cls = 'Crypto';
   let query = (handlers && handlers.query) || '';
   let favOnly = false;
@@ -327,6 +334,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
     });
     vrow.appendChild(star);
     for (const v of VENUES) {
+      if (only && !only.includes(v.id)) continue;
       const have = served.has(v.id);
       /* A venue with no feed is not a button: it filtered nothing, and thirteen pills in a
          seven-hundred-pixel row were how the far ones ended up cut off mid-word ("Coin" for
@@ -401,7 +409,7 @@ export function openInstrumentPicker(pairs, current, handlers) {
            carries the class, the message says which and switches to it. */
         const elsewhere = [];
         for (const v of VENUES) {
-          if (v.id === venueId || !served.has(v.id)) continue;
+          if (v.id === venueId || !served.has(v.id) || (only && !only.includes(v.id))) continue;
           const any = pairs.some((p) => p.venues.some((x) =>
             x.venueId === v.id && (x.assetClass || 'crypto') === wantClass));
           if (any) elsewhere.push(v);
