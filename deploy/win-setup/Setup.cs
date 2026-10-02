@@ -39,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.4.5.0")]
-[assembly: AssemblyFileVersion("1.4.5.0")]
+[assembly: AssemblyVersion("1.4.6.0")]
+[assembly: AssemblyFileVersion("1.4.6.0")]
 
 class Setup
 {
@@ -51,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.4.5";
+    public const string APP_VERSION = "1.4.6";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -1324,6 +1324,7 @@ class Setup
                         // command line names OUR profile before starting. His own browsing never
                         // matches, so it is untouched.
                         KillStaleProfileBrowser(profile);
+                        SeedProfilePreferences(profile, url, work);
                         var psi = new ProcessStartInfo
                         {
                             FileName = exe,
@@ -1333,6 +1334,7 @@ class Setup
                             Arguments = "--kiosk \"" + url + "\" --user-data-dir=\"" + profile + "\"" +
                                 " --no-first-run --no-default-browser-check --edge-kiosk-type=fullscreen" +
                                 " --hide-crash-restore-bubble --disable-session-crashed-bubble --noerrdialogs" +
+                                " --disable-features=msFirstRunExperience" +
                                 " --window-size=" + (work.Width - 80) + "," + (work.Height - 80) +
                                 " --window-position=-32000,-32000",
                             UseShellExecute = true
@@ -1382,6 +1384,49 @@ class Setup
                 catch (Exception ex) { NoBrowser("launch: " + ex.Message); }
             }) { IsBackground = true };
             t.Start();
+        }
+
+        /* THE PROFILE IS SEEDED BEFORE EVERY LAUNCH, while the sweep guarantees nothing owns it.
+         *
+         * The boot flash the owner reported ("Bing for a second on my second screen") is the
+         * kiosk window's FIRST PAINT, before the app URL commits - and Chromium CLAMPS the
+         * command line's off-screen -32000 position back onto the nearest monitor, so that
+         * paint landed on his second screen wearing the profile's start page. Two seeds make
+         * any early paint harmless: restore-on-startup points at OUR url, so a page that
+         * paints ahead of the navigation is the chart and never a start page; and the saved
+         * window placement is maximized on the PRIMARY work area, so a clamped window lands
+         * where the app is about to live anyway. msFirstRunExperience dies on the command
+         * line for the same reason - Edge's after-update start page is still a start page.
+         * Preferences is hand-written JSON on purpose: this profile is ours alone (the site's
+         * own state lives in Local Storage, a different directory), so overwriting it whole
+         * on every launch is deterministic where a merge would be a bug farm. */
+        void SeedProfilePreferences(string profile, string url, Rectangle work)
+        {
+            try
+            {
+                string dir = Path.Combine(profile, "Default");
+                Directory.CreateDirectory(dir);
+                string json =
+                    "{\n" +
+                    "  \"browser\": {\n" +
+                    "    \"show_home_button\": false,\n" +
+                    "    \"window_placement\": {\n" +
+                    "      \"maximized\": true,\n" +
+                    "      \"work_area_left\": " + work.Left + ", \"work_area_top\": " + work.Top + ",\n" +
+                    "      \"work_area_right\": " + work.Right + ", \"work_area_bottom\": " + work.Bottom + ",\n" +
+                    "      \"left\": " + work.Left + ", \"top\": " + work.Top + ",\n" +
+                    "      \"right\": " + work.Right + ", \"bottom\": " + work.Bottom + "\n" +
+                    "    }\n" +
+                    "  },\n" +
+                    "  \"homepage\": \"" + url + "\",\n" +
+                    "  \"homepage_is_newtabpage\": false,\n" +
+                    "  \"profile\": { \"exit_type\": \"Normal\", \"exited_cleanly\": true },\n" +
+                    "  \"session\": { \"restore_on_startup\": 4, \"startup_urls\": [ \"" + url + "\" ] }\n" +
+                    "}\n";
+                File.WriteAllText(Path.Combine(dir, "Preferences"), json);
+                log("profile seeded: startup " + url);
+            }
+            catch (Exception ex) { log("seed: " + ex.Message); }
         }
 
         /* Any browser process whose command line carries OUR profile path is a leftover kiosk
