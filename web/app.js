@@ -2498,6 +2498,30 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration: THE COLUMNS COME BACK (2026-10-02, owner: "cpl is not even there"). The
+   seam drag had left his stored CPL width at the wall and the per-tab switch at off, so the
+   column was on paper present and on screen absent. CPL returns on every tab, at a width a
+   ladder can be read at; anything deliberately widened stays wide. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.columns21z85')) {
+    const cpl = S.settings?.cpl?.fields;
+    if (cpl?.show) cpl.show.value = true;
+    if (cpl?.width && Number(cpl.width.value) < 90) cpl.width.value = 90;
+    try {
+      const store = JSON.parse(localStorage.getItem('orderflow.tabs.v2') || 'null');
+      if (store && Array.isArray(store.tabs)) {
+        for (const tb of store.tabs) {
+          tb.shown = tb.shown || {};
+          tb.shown['cpl.show'] = true;
+        }
+        localStorage.setItem('orderflow.tabs.v2', JSON.stringify(store));
+      }
+    } catch { /* tabs store unreadable: the settings side still applies */ }
+    localStorage.setItem('orderflow.migrated.columns21z85', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
     applyUiType(v(S.settings, 'appearance.uiScale'), v(S.settings, 'appearance.uiFont'));
