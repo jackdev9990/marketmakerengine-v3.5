@@ -1228,6 +1228,10 @@ const server = createServer((req, res) => {
     if (url.pathname === '/api/live') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
       const venue = url.searchParams.get('venue') ?? 'bybit';
+      /* The venue id for the tick table - the client sends venue; without this the
+         no-tick branch crashed with a ReferenceError and the live stream 500d (owner:
+         candles gone after an app restart - the boot live connect carried tick=0). */
+      const venueId = url.searchParams.get('venueId') ?? venue;
       const tickParam = Number(url.searchParams.get('tick') ?? 0);
       const tick = tickParam > 0 ? tickParam : serverTickFor(venueId, symbol);
       /* Rounded: a seconds timeframe arrives as a fractional minute (1s = 0.01666...), and
