@@ -2,7 +2,7 @@
   "name": "liquiditycharts",
   "short_name": "liquidity",
   "description": "Order flow, footprint and depth for every market this install records.",
-  "start_url": "/chart.html",
+  "start_url": "/splash.html",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

@@ -255,12 +255,68 @@
     <div class="boot-top"><span class="boot-scan"></span></div>
     <div class="boot-mid">
       <div class="boot-rail"></div>
-      <div class="boot-plot"><div class="boot-sym" id="bootSym"></div></div>
+      <div class="boot-plot"><div class="boot-sym" id="bootSym"></div><div class="boot-term" id="bootTerm"></div></div>
       <div class="boot-axis"></div>
     </div>
     <div class="boot-time"></div>
   </div>
 </div>
+
+<!--
+  The boot terminal.
+
+  The skeleton says the shape of the thing is coming; the log says what the machine is doing
+  about it. Lines print as their stages actually start and flip as they finish - workspace,
+  modules, history (with the bar count), feed - each written by the code that does the stage:
+  this script owns the first two, from localStorage and the module graph's arrival, and loadBars
+  and startLive report the rest. The block cursor sits on the line in flight; nothing spins,
+  counts, or estimates, because a boot log is a list of facts and the screen lifts on the first
+  frame regardless of how far the list got. Calls after the lift are ignored: the loader runs
+  all day, the log runs once. (21z.81; re-applied 21z.82 and 21z.84 - see the deploy war.)
+-->
+<script>
+(function () {
+  var log = document.getElementById('bootTerm');
+  if (!log) return;
+  var seen = {};
+  var cur = null;
+  window.bootStage = function (id, note) {
+    if (document.body.classList.contains('chart-ready')) return;
+    var ln = seen[id];
+    if (!ln) {
+      if (cur) cur.style.visibility = 'hidden';
+      ln = seen[id] = document.createElement('div');
+      ln.className = 'boot-line';
+      var c = document.createElement('span'); c.className = 'boot-cur'; c.textContent = '\u2588';
+      var k = document.createElement('span'); k.className = 'boot-k'; k.textContent = id;
+      var d = document.createElement('span'); d.className = 'boot-lead';
+      var s = document.createElement('span'); s.className = 'boot-st';
+      ln.appendChild(c); ln.appendChild(k); ln.appendChild(d); ln.appendChild(s);
+      log.appendChild(ln);
+      cur = c;
+    }
+    if (note != null) {
+      ln.lastChild.textContent = note;
+      ln.lastChild.className = 'boot-st ' + (note === 'failed' ? 'bad' : 'ok');
+      ln.className = 'boot-line done';
+      if (cur) cur.style.visibility = 'hidden';
+    } else if (cur) {
+      cur.style.visibility = 'visible';
+    }
+  };
+  /* The workspace line completes right here: the tab record is in localStorage, and reading it
+     is the whole of the stage. A brand-new empty tab says new - there was nothing to restore,
+     and a log that says ok when nothing happened is already lying. */
+  window.bootStage('workspace');
+  try {
+    var tabs = JSON.parse(localStorage.getItem('orderflow.tabs.v2') || 'null');
+    var t = tabs && tabs.tabs && tabs.tabs[tabs.active];
+    window.bootStage('workspace', t && !t.fresh ? 'ok' : 'new');
+  } catch (e) { window.bootStage('workspace', 'ok'); }
+  /* The module graph is the longest wait on a cold load - name it while it downloads. */
+  window.bootStage('modules');
+})();
+</script>
 
 <div class="stage">
   <aside class="rail" id="rail"></aside>
@@ -324,7 +380,7 @@
 </nav>
 
 
-<script>window.__REL = '20261002ah';;</script>
-<script type="module" src="/app.js?v=20261002ah"></script>
+<script>window.__REL = '20261002ai';;</script>
+<script type="module" src="/app.js?v=20261002ai"></script>
 </body>
 </html>
