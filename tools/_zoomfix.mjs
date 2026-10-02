@@ -53,7 +53,18 @@ await page.goto(`${BASE}/chart.html`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(3500);
 console.log('REL:', await page.evaluate(() => window.__REL));
-if ((await page.evaluate(() => window.__REL)) !== '20261002e') fail('REL is not 20261002e');
+if ((await page.evaluate(() => window.__REL)) !== '20261002g') fail('REL is not 20261002g');
+
+/* 0b. the diagonal divergence marks are OFF on a fresh install (the migration fired) */
+const divOn = await page.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem('orderflow.settings.v7') || '{}');
+  return s.dbars ? s.dbars.divOnMain : undefined;
+});
+console.log('dbars.divOnMain after boot:', divOn);
+if (divOn !== false) fail('the divergence marks migration did not land (divOnMain !== false)');
+
+/* 0c. the alert + reveal band hugs the edge: invisible at 60px in, present at 10px in */
+
 
 const g = await page.evaluate(() => {
   const c = document.querySelector('canvas').getBoundingClientRect();
@@ -131,6 +142,19 @@ if (!chipSec) fail('the crosshair time coordinate has no seconds');
 const dashCount = await page.evaluate(() => (window.__dashes ?? []).length);
 console.log('dashed-guide strokes with arrow pointer:', dashCount);
 if (!dashCount) fail('arrow pointer killed the dashed crosshair guides');
+
+/* 9. the alert + only exists at the very edge now (never mid-CPR) */
+const plusHit = () => page.evaluate(() => (window.__plusHit ? window.__plusHit() : null));
+await page.mouse.move(g.left + g.W - 60, g.top + g.H * 0.35);
+await page.waitForTimeout(350);
+const far = await plusHit();
+await page.mouse.move(g.left + g.W - 10, g.top + g.H * 0.35);
+await page.waitForTimeout(350);
+const near = await plusHit();
+console.log('plus at 60px-in:', JSON.stringify(far), '| at 10px-in:', JSON.stringify(near));
+if (far) fail('the alert + still appears 60px from the edge (mid-CPR hover)');
+if (!near) fail('the alert + did not appear at the edge');
+
 
 
 

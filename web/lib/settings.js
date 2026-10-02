@@ -512,7 +512,13 @@ export function defaults() {
         divLookback: num('Lookback (bars)', 120, 20, 500, 10,
           'How far back the previous swing may sit. Older pairs are stale structure, not '
           + 'divergence.'),
-        divOnMain: bool('Marks on main chart', true),
+        divOnMain: bool('Marks on main chart', false),
+  /* OFF BY DEFAULT (owner, 2026-10-02: "remove the diagonal horizontal line that sometimes gets
+     placed on the last candle for some reason"). That line is this feature: the delta-divergence
+     swing pair, dashed, in the down-candle colour, landing on the newest bars exactly when a
+     signal fires - which reads as a glitch if you never asked for it, and he never did (probe:
+     the canvas confessed a 1px #e2857f stroke (1478,854.5)->(1475,841.5) four frames running).
+     The setting stays for anyone who wants the marks back. */
         divLine: bool('Connect swings with a line', true),
         divNoRepaint: bool('Disable repaint', true,
           'Only swings whose confirming bars have all closed are read, so a mark that has '

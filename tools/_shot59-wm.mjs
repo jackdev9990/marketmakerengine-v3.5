@@ -1,0 +1,34 @@
+/* 21z.59: watermark stack probe - boot prod, screenshot the chart centre. */
+import { chromium } from 'playwright-core';
+import { readdirSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+const root = join(process.env.LOCALAPPDATA ?? '', 'ms-playwright');
+const dir = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))[0];
+const exe = join(root, dir, readdirSync(join(root, dir)).find((s) => s.startsWith('chrome-')), 'chrome.exe');
+const BASE = process.argv[2] ?? 'https://liquiditycharts.xyz';
+const browser = await chromium.launch({ executablePath: exe });
+const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+const errs = [];
+page.on('pageerror', (e) => errs.push(String(e).slice(0, 140)));
+mkdirSync(new URL('../_mrk/', import.meta.url), { recursive: true });
+const P = new URL('../_mrk/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+await page.goto(`${BASE}/chart.html`, { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
+await page.waitForTimeout(4000);
+const wm = await page.evaluate(() => {
+  const K = 'orderflow.settings.v7';
+  const s = JSON.parse(localStorage.getItem(K) || '{}');
+  s.chartSettings = s.chartSettings || {};
+  s.chartSettings.watermarkOpacity = 40;
+  s.chartSettings.watermarkSize = 130;
+  localStorage.setItem(K, JSON.stringify(s));
+  return { op: s.chartSettings.watermarkOpacity, size: s.chartSettings.watermarkSize };
+});
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
+await page.waitForTimeout(4000);
+await page.screenshot({ path: join(P, 'r21z59-watermark.png'), clip: { x: 200, y: 150, width: 1200, height: 600 } });
+console.log('watermark cfg:', JSON.stringify(wm));
+console.log('pageerrors:', errs.length ? errs.join(' | ') : 'none');
+await browser.close();
+if (errs.length) process.exit(1);

@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261001f';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261002g';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -1179,6 +1179,18 @@ try {
     saveSettings(S.settings);
   }
 } catch { /* private mode: the switches stay where they are */ }
+
+/* AND THE DIAGONAL GOES (owner, same report: "remove the diagonal horizontal line that sometimes
+   gets placed on the last candle"). The divergence marks shipped ON, so every stored install is
+   carrying a true this build now defaults to false - flip the stored one once, the same way the
+   OI verdict chip was unwound. The setting remains; ON is now a choice somebody makes. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.divMainOff')) {
+    setV(S.settings, 'dbars.divOnMain', false);
+    localStorage.setItem('orderflow.migrated.divMainOff', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the switch stays where it is */ }
 
 /* The two TPO statistics strips swapped which one ships on. Anyone still carrying the old pair -
    the volume block under the profile, no caption above it - is moved to the new one; anyone who
@@ -3603,7 +3615,13 @@ let paneHits = [];
  * drifting toward the axis surfaces the + before the hand arrives; bounded so a phone-width plot
  * does not dedicate a third of itself to the zone. Outside the band the + is not drawn, and an
  * undrawn + registers no hit box - cursorPlusHit is frame state, reset at draw start. */
-const SEED_ZONE_PX = 130;
+/* HOW CLOSE THE HAND HAS TO BE before the + exists. 130px was a third of the CPR column, so with
+ * the ratio up the + materialised in the MIDDLE of the ladder and hovered there while he read it
+ * (owner: "the place an alert button on the right side... hovering in the middle of the CPR...
+ * it's weird"). 28px is a deliberate walk to the edge: the + appears when the hand arrives, not
+ * while it is still reading the chart. The + is pressable only while drawn, so the tighter band
+ * also shrinks the accidental-click surface he complained about at 21z.52b. */
+const SEED_ZONE_PX = 28;
 let cursorPlusHit = null;
 let paneDrag = null;
 /* How near the seam counts as ON it, for the grab and for the cursor alike. TWELVE now: the owner
@@ -5142,20 +5160,17 @@ function draw() {
    * share of the pane rather than in points, so it stays proportionate in a small panel. */
   function drawWatermark() {
     if (!cfg('chart.showWatermark')) return;
-    /* One line (P1#10), and since 21u it carries the VENUE again on that line - "watermark
-       should say BTCUSD BYBIT, it's just BTCUSD". The short form is the reference's exact mark:
-       `BTCUSD Bybit`. The long form keeps period and tick for screenshots that need to say
-       exactly which chart this was, and now leads with the venue too.
+    /* 21z.59: THE STACK - owner: "Bybit should sit under and more centered, not on the right
+       side of it; it should sit in the middle center and then the other one in the middle
+       center under it." The short form is two centred lines now: the SYMBOL alone on top, the
+       VENUE alone - smaller, on the same centre axis - close under it. This retires the 21u
+       arrangement on purpose: that one ported the reference's mark (venue hanging off the
+       symbol's right edge, because centring both lines "read as a generic title block"), but
+       the owner has now named the centred stack himself, and his words outrank the reference.
+       The long form keeps period and tick for screenshots that need to say exactly which chart
+       this was, unchanged on its one line; no venue means the plain centred symbol, as before.
        Centred over the BARS, not the plot - the CPL gutter would otherwise pull it off-centre
-       whenever the composite is showing. */
-
-    /* THE REFERENCE'S WATERMARK, PORTED - layout first, then the face.
-     *
-     * What makes it read as Exocharts is not the letterforms, it is the ARRANGEMENT, and this had
-     * it wrong: both lines were centred on the same axis. In the reference the venue hangs off the
-     * RIGHT EDGE of the symbol - "Bybit" ends where the D of BTCUSD ends - and it sits close under
-     * it, roughly a tenth of the symbol's size away rather than a fifth. Centring the second line
-     * is what made ours read as a generic title block.
+       whenever the composite is showing.
      *
      * The face is Segoe UI first. The rest of this product deliberately does NOT wear the
      * operating system's typography - that was most of what "cheap" looked like - but this one
@@ -5173,9 +5188,6 @@ function draw() {
     const snap = (v) => Math.round(v * dpr) / dpr;
 
     const venue = venueLabel(S.venue);
-    const line1 = cfg('chart.watermarkShort')
-      ? (venue ? `${S.symbol} ${venue}` : S.symbol)
-      : `${S.symbol}${venue ? ` ${venue}` : ''} ${periodLabel()} tick x${tickMult()}`;
     const size = snap(Math.max(12, Math.min(cfg('chart.watermarkSize'), L.price.h * 0.4)));
     /* P1#10: half the alpha it asked for - a watermark is texture, not a label. */
     const ink = withAlpha(PALETTE.ink, ((cfg('chart.watermarkOpacity') || 7) / 100) * 0.5);
@@ -5183,14 +5195,40 @@ function draw() {
     ctx.save();
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = ink;
-
-    ctx.font = `400 ${size}px ${WM_FONT}`;
-    const m1 = ctx.measureText(line1);
-    const cap = m1.actualBoundingBoxAscent || size * 0.72;
-    const top = L.price.h / 2 - cap / 2;
-    const cx = snap(barsW / 2);
     ctx.textAlign = 'center';
-    ctx.fillText(line1, cx, snap(top + cap));
+    const cx = snap(barsW / 2);
+
+    if (!cfg('chart.watermarkShort') || !venue) {
+      /* The long form, or a venue-less symbol: the single information line, as shipped. */
+      const line1 = cfg('chart.watermarkShort')
+        ? S.symbol
+        : `${S.symbol}${venue ? ` ${venue}` : ''} ${periodLabel()} tick x${tickMult()}`;
+      ctx.font = `400 ${size}px ${WM_FONT}`;
+      const m1 = ctx.measureText(line1);
+      const cap = m1.actualBoundingBoxAscent || size * 0.72;
+      const top = L.price.h / 2 - cap / 2;
+      ctx.fillText(line1, cx, snap(top + cap));
+    } else {
+      /* The stack: symbol over venue, both on the one centre axis, the pair centred in the pane.
+         The venue runs 60% of the symbol's size and sits a sixth of it below the baseline -
+         close under, clearly a subtitle, exactly the "under it, middle center" he named. */
+      const vsize = snap(Math.round(size * 0.6));
+      ctx.font = `400 ${size}px ${WM_FONT}`;
+      const m1 = ctx.measureText(S.symbol);
+      const cap1 = m1.actualBoundingBoxAscent || size * 0.72;
+      ctx.font = `400 ${vsize}px ${WM_FONT}`;
+      const m2 = ctx.measureText(venue);
+      const cap2 = m2.actualBoundingBoxAscent || vsize * 0.72;
+      const gap = size * 0.16;
+      const blockH = cap1 + gap + cap2;
+      const top = L.price.h / 2 - blockH / 2;
+      const b1 = snap(top + cap1);
+      const b2 = snap(top + cap1 + gap + cap2);
+      ctx.font = `400 ${size}px ${WM_FONT}`;
+      ctx.fillText(S.symbol, cx, b1);
+      ctx.font = `400 ${vsize}px ${WM_FONT}`;
+      ctx.fillText(venue, cx, b2);
+    }
     ctx.restore();
   }
 
