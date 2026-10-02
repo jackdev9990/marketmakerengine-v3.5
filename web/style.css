@@ -2496,3 +2496,31 @@ body.bare-chart .panel-head { padding-right: 34px; }
 
 /* The framed chart never draws its own title bar - the shell strip above it is the bar. */
 .framed .titlebar { display: none; }
+
+/* THE CLASSIC MENU BAR - File Settings Data Help under the title bar (owner, 2026-10-03:
+   1:1 TC2000 - the reference most recognizable native element). Re-land: the deploy war
+   rolled this block while the markup survived. */
+.menubar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 24px;
+  height: 24px;
+  background: #1e1e1e;
+  border-bottom: 1px solid #2d2d2d;
+  padding: 0 8px;
+  gap: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.menubar button {
+  font: 12px 'Segoe UI', 'Segoe UI Variable Text', system-ui, sans-serif;
+  color: #d3d3d3;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 2px 10px;
+  cursor: default;
+}
+.menubar button:hover { background: #2d2d2d; color: #fff; }
+.menubar button:active { background: #4384bf; color: #fff; }
+@media (max-width: 640px) and (pointer: coarse) { .menubar { display: none; } }
