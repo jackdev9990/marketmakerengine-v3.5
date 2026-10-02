@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261002g';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261002t';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -21,9 +21,9 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
-  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont, lighten,
+  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002a';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002t';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -234,6 +234,7 @@ const S = {
   rektSizeKey: null,
   book: null,
   rekt: [],
+  rektFrom: null,
   hover: null,
   cursor: null,
   loading: false,
@@ -1274,7 +1275,7 @@ try {
   }
 } catch { /* private mode: the old placement simply stays */ }
 
-/* One-shot migration: THE AUTO PROFILE TAKES THE TRADINGVIEW LOOK (21z.64, owner: "I'm trying
+/* One-shot migration: THE AUTO PROFILE TAKES THE TRADINGVIEW LOOK (21z.76, owner: "I'm trying
  * to have a good volume profile like the one that you can add on TradingView. Not the fixed
  * range, the other one."). The right-hand profile's Type shipped as the Bid-Ask split, whose
  * two dimmed columns read as grey furniture; the four-colour up/down histogram inside the
@@ -2399,6 +2400,82 @@ try {
         }
       }
       localStorage.setItem('orderflow.migrated.softPair21z49', '1');
+      if (touched) saveSettings(S.settings);
+    }
+  }
+} catch { /* private mode: the default simply stays */ }
+
+/* One-shot migration: THE VIVID PAIR, BACK (2026-10-02). The owner ran the chart beside his
+ * reference and reversed 21z.49 in his own words: "candles color up, down, mono 22C55EFF /
+ * EF4444FF ... candle border up, down, mono 22C55EFF / F04132FF - can u do this on candles
+ * colors and vol indicators and all other ones that we run red green on, don't do the faded".
+ * Every value the soft pass shipped (by default OR through the softPair21z49 migration) moves
+ * back to the vivid pair, and the borders take his second pair. FPBS rows take the reference's
+ * own stat colours (his quote, verbatim, in fpbsRowDefaults), the limit prints stand down so
+ * the bubbles are the market sweeps his reference draws, and the bubble readout is gone -
+ * those three live in app.js's own groups below. Anything genuinely hand-picked stays. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.vividPair21z68')) {
+    const MOVE = {
+      buy: [['#4fc08d', '#22c55e']],
+      sell: [['#e2857f', '#ef4444']],
+      candleUp: [['#4fc08d', '#22c55e']],
+      candleDown: [['#e2857f', '#ef4444']],
+      volUp: [['#4fc08d', '#22c55e']],
+      volDown: [['#e2857f', '#ef4444']],
+      imbBuy: [['#4fc08d', '#22c55e']],
+      imbSell: [['#e2857f', '#ef4444']],
+      rektLong: [['#e2857f', '#ef4444']],
+      rektShort: [['#4fc08d', '#22c55e']],
+      btPaneBuy: [['#4fc08d', '#22c55e']],
+      btPaneSell: [['#e2857f', '#ef4444']],
+      oiDown: [['#e2857f', '#ef4444']],
+      'cluster.colorHighPos': [['#4fc08d', '#22c55e']],
+      'cluster.colorHighNeg': [['#e2857f', '#ef4444']],
+      'macd.upColor': [['#4fba96', '#22c55e']],
+      'macd.downColor': [['#dd7a74', '#ef4444']],
+    };
+    const fields = S.settings?.colors?.fields;
+    if (fields) {
+      let touched = false;
+      for (const [key, pairs] of Object.entries(MOVE)) {
+        const target = key.includes('.')
+          ? (() => { const [g, k] = key.split('.'); return S.settings?.[g]?.fields?.[k]; })()
+          : fields[key];
+        if (!target) continue;
+        const hit = pairs.find(([old]) => target.value === old);
+        if (hit) { target.value = hit[1]; touched = true; }
+      }
+      /* THE FPBS ROWS, recoloured in place by what they show: volume and the candle delta in
+         the reference's blue-over-salmon, a Max. delta source in green-over-grey, a Min. delta
+         source in grey-over-red, anything else in the vivid pair. */
+      const rows = S.settings?.fpbs?.fields?.rowSpec?.value;
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          if (!row) continue;
+          if (row.type === 'Volume') { row.bgUp = '#3c4cd1'; row.bgDown = '#3c4cd1'; touched = true; }
+          else if (row.type === 'Delta' && row.source === 'Max. delta') { row.bgUp = '#3bcd3b'; row.bgDown = '#bebebe'; touched = true; }
+          else if (row.type === 'Delta' && row.source === 'Min. delta') { row.bgUp = '#b5b5b5'; row.bgDown = '#c22c2c'; touched = true; }
+          else if (row.type === 'Delta') { row.bgUp = '#3c4cd1'; row.bgDown = '#fd8484'; touched = true; }
+          else if (row.bgUp === '#7ed3a0' || row.bgUp === '#7d9bf0') { row.bgUp = '#22c55e'; touched = true; }
+          else if (row.bgDown === '#eb9a94') { row.bgDown = '#ef4444'; touched = true; }
+        }
+      }
+      /* THE BUBBLES ARE MARKET ORDERS. The limit-print panel was this product's own invention -
+         the reference draws aggregated market sweeps - and the owner read the word LIMIT off a
+         bubble and called it wrong. One panel shows what his reference shows; the other stays a
+         switch away. */
+      const bt = S.settings?.btLimit?.fields;
+      if (bt?.show && bt.show.value === true) { bt.show.value = false; touched = true; }
+      const bm = S.settings?.btMarket?.fields;
+      if (bm?.show && bm.show.value === false) { bm.show.value = true; touched = true; }
+      /* AND THE ZOOM ANCHOR: "zoom in and out is locking onto the candle and jumping... it
+         tracks left to right" is the edge-anchored zoom, and the C key sits one accidental
+         press away from it. Cursor anchoring is how both references zoom; the toggle cost a
+         hand a smooth chart without it knowing. One move back, once. */
+      const zc = S.settings?.grid?.fields?.zoomToCursor;
+      if (zc && zc.value === false) { zc.value = true; touched = true; }
+      localStorage.setItem('orderflow.migrated.vividPair21z68', '1');
       if (touched) saveSettings(S.settings);
     }
   }
@@ -3987,14 +4064,9 @@ function drawLegend(ctx, originX, plotW, plotH) {
   /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
      text at readable zoom. A gradient of the chart's own ground under the top of the plot
      gives the legend its air without a box: zero chrome, no border, and the candles keep
-     their shapes beneath it.
-     21z.74: the top edge goes OPAQUE and one step of light UP - pixel-sampled off the owner's
-     live Exocharts, whose stat strip is a flat #171717 band on the #010101 plot (a defined
-     strip nothing behind it bleeds through, not a fade). lighten() derives it from the canvas,
-     so the one-step relationship holds on every theme. Still fades out to nothing: a strip,
-     not a box. */
+     their shapes beneath it. */
   const scrim = ctx.createLinearGradient(0, 0, 0, 96);
-  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
+  scrim.addColorStop(0, withAlpha(PALETTE.bg, 0.78));
   scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
   ctx.fillStyle = scrim;
   ctx.fillRect(originX, 0, plotW, 96);
@@ -5115,6 +5187,7 @@ function draw() {
    * thousand-point series every frame to prove it would cost more than it protects. */
   toolGeom.oiSeries = S.oi;
   toolGeom.rekt = S.rekt;
+  toolGeom.rektFrom = S.rektFrom;
   /* ...and where the pointer is. The profile's row readout that read it is gone (owner,
    * 2026-10-01: the hover highlight was an effect he did not want), but the pointer stays for
    * the next drawing that needs to answer a question about the exact place it is asked about. */
@@ -5409,7 +5482,7 @@ function draw() {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
-        /* THE FIXED-RANGE PROFILE'S OWN PALETTE (21z.64): the auto profile reads the four
+        /* THE FIXED-RANGE PROFILE'S OWN PALETTE (21z.76): the auto profile reads the four
            up/down colours from the same place the drawn tool does, so both answers of "volume
            profile" wear one set of colours. frvp.js owns the values; draw.js falls back to the
            old grey when this is absent. */
@@ -5765,9 +5838,8 @@ function draw() {
           : (SRC.length - 1) - S.vp.right;
         const lastX = (geomBase.left ?? 0) + barsW + OVERSHOOT_BARS * bw;
         markerTags = MRK.drawMarkers(ctx, levels,
-          /* bw rides along for the 21z.64 fold threshold: the fold waits out half a bar, so a
-             float of a billionth of a bar past the live edge - invisible on any screen - can
-             never fold the markers on a chart that reads as live. */
+          /* bw rides along so the marker fold threshold can be stated in pixels of bar and
+             survive any future retune - the fold itself fires at the touch moment, 2px. */
           { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX, bw }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
@@ -6227,7 +6299,11 @@ function draw() {
   S.markHits = markHits;
   if (S.markHover && BT.drawMarkTip) {
     const hit = markHits.find((m) => m.key === S.markHover);
-    if (hit) {
+    /* THE BUBBLES SPEAK FOR THEMSELVES. Owner, 2026-10-02, hovering a bubble: "it says limit
+       sadly... it should be market sell... they shouldn't even be a hover pop up on them. It
+       should just be a bubble." The readout now belongs to the liquidation marks alone - a
+       print's circle is drawn exactly where it happened and needs no second voice on the cursor. */
+    if (hit && hit.kind === 'liq') {
       try {
         BT.drawMarkTip(ctx, { ...geomBase, barsW }, hit, fontStack(cfg('chart.font')));
       } catch { /* a readout must never take the chart down */ }
@@ -8755,7 +8831,13 @@ async function loadRektHistory() {
   const from = addDays(S.date, -(S.windowBack - 1));
   const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, from, to: S.date });
   const r = await fetch('/api/rekt/history?' + q).then((x) => x.json()).catch(() => null);
-  if (!r || !Array.isArray(r.rekt) || !r.rekt.length) return;
+  if (!r) return;
+  /* The earliest recorded day rides along: the fixed-range label prints an honest zero for an
+     in-era range with no liquidations of a side, and only a dash for a range that ends before
+     recording began. Kept even on an empty answer, because EMPTY and BEFORE-THE-ERA are the
+     two different dashes this label has to tell apart. */
+  S.rektFrom = r.first ? Date.parse(r.first + 'T00:00:00Z') : null;
+  if (!Array.isArray(r.rekt) || !r.rekt.length) return;
 
   /* Merge rather than replace: the live stream may already have delivered prints the recorder
    * also wrote, and the seed it sends on connect overlaps the tail of the file. Keyed on time,
@@ -9841,7 +9923,17 @@ const endDrag = (e) => {
     if (a && !moved) alertDialog(a);
     return;
   }
-  if (Tools.pointerUp()) schedule();
+  if (Tools.pointerUp()) {
+    schedule();
+    /* A DRAWING COMMIT CAN TURN DATA ON. Placing a fixed-range profile arms its info label, and
+       the label reads two series - open interest and recorded liquidations - that are loaded only
+       when something wants them. The dialog paths re-synced on apply; the drag-release path, the
+       one every placement actually uses, only scheduled a repaint, so a fresh profile printed
+       dashes for OI and the rekt rows until something else happened to re-sync. Both loaders are
+       keyed, so these are two map lookups when nothing changed. */
+    syncFeeds();
+    syncOi();
+  }
   if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   const wasDragging = !!drag;
@@ -10034,8 +10126,17 @@ cv.addEventListener('wheel', (e) => {
      factor, countAfter/countBefore: exactly `step` in the open, a fraction at a soft wall, and
      zero at a hard one. The microscope stays a microscope to the very edge of every limit. */
   const countBefore = S.vp.count;
+  const wasFollowing = S.followNow;
+  /* THE LAST BAR IS NOT A STEERING WHEEL (the reference's feel, restated 2026-10-02: zooming
+     should be "super smooth in and out and not jump and tweak left to right"). While the chart
+     follows live, a zoom whose cursor stands on the newest bar and a half keeps following -
+     the live edge stays glued where it was, exactly as an edge-anchored zoom would behave -
+     instead of un-pinning and letting the newest candle walk off the right edge while the
+     tape runs. A cursor anywhere else steers, as it should. */
+  const onLastBar = anchor >= 1 - 1.5 / Math.max(1, countBefore);
   zoom(S.vp, S.bars.length, out ? step : 1 / step, anchor);
   syncFollow();   // an anchored zoom-in that un-pins has left the live edge - stop following it
+  if (wasFollowing && onLastBar) { S.vp.right = null; S.followNow = true; commitViewSoon(); }
   const fEff = countBefore > 0 ? S.vp.count / countBefore : 1;
   /* THE MICROSCOPE (21z.40, owner: XO's wheel zoom is "an even field, like a microscope ...
      everything is even, not like it becomes taller or stretches"). The default wheel zoom now

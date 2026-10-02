@@ -77,15 +77,17 @@ const deep = run(W * 3);
 /* 21z.64: the camera can sit a billionth of a bar past the live edge and STAY there - a drag
    released a hair short of home leaves float residue, and it reads as live on any screen. */
 const residue = run(W + 0.000001);
-/* and with a bar width in hand, the fold waits out half a bar: the frame cutting the candle. */
-const halfIn = run(W + 12, 40);
-const halfPast = run(W + 30, 40);
+/* 21z.76b: the fold threshold is TWO PIXELS - the touch moment. One pixel inside the frame the
+   markers hold; five out they are folded. The half-bar cut put the pop mid-pan (his "twitch,
+   slight jump... when my right side of the screen touches the last candle"). */
+const touchIn = run(W + 1, 40);
+const touchPast = run(W + 5, 40);
 console.log('live   :', JSON.stringify(live));
 console.log('future :', JSON.stringify(future));
 console.log('history:', JSON.stringify(hist));
 console.log('deep   :', JSON.stringify(deep));
 console.log('residue:', JSON.stringify(residue));
-console.log('halfIn :', JSON.stringify(halfIn), ' halfPast:', JSON.stringify(halfPast));
+console.log('touchIn:', JSON.stringify(touchIn), ' touchPast:', JSON.stringify(touchPast));
 const okLive = live.count > 0 && live.min0 > 500 && live.min0 < 700 && live.max1 >= W - 2;
 /* 21z.70: the column RIDES THE LAST CANDLE - x0 = lastX - 0.55*plotW - so the live band moved
    from the screen column (0.55W) to one span left of the candle (0.45W). */
@@ -122,10 +124,9 @@ console.log(okPlates ? 'ok  history: every marker plate docks at the frame' : 'F
    draws the live picture, not the docked one. The threshold-zero fold docked the markers on a
    chart nobody could tell from live. */
 const okResidue = residue.count > 0 && residue.min0 > 500 && residue.min0 < 700 && residue.max1 >= W - 2;
-/* With a bar width, half a bar of overshoot is the boundary: inside it the dash holds, past it
-   the fold fires. */
-const okHalf = halfIn.count > 0 && halfPast.count === 0;
+/* THE TOUCH MOMENT: one pixel of overshoot still draws live; five pixels are folded. */
+const okTouch = touchIn.count > 0 && touchPast.count === 0;
 console.log(okResidue ? 'ok  residue: sub-pixel overshoot draws live' : 'FAIL residue folds at the live edge');
-console.log(okHalf ? 'ok  fold threshold: holds inside half a bar, folds past it' : 'FAIL fold threshold');
+console.log(okTouch ? 'ok  fold threshold: holds at the touch, folds past it' : 'FAIL fold threshold');
 console.log(okRide ? 'ok  future: plates ride the candle, right side of it' : 'FAIL future plates off the candle');
-console.log(okLive && okFuture && okHist && okFold && okPlates && okResidue && okHalf && okRide ? 'CHK20X PASS' : 'CHK20X FAIL');
+console.log(okLive && okFuture && okHist && okFold && okPlates && okResidue && okTouch && okRide ? 'CHK20X PASS' : 'CHK20X FAIL');

@@ -492,19 +492,16 @@ export function drawMarkers(ctx, levels, geom, cfg) {
          late in history, and a live chart sat permanently inside the future branch. frameX is
          loop-invariant, so it is computed once above (with the tip plate's anchor). */
       const overshoot = geom.lastX - frameX;
-      /* THE FOLD WAITS FOR THE CANDLE TO ACTUALLY LEAVE (21z.64). It fired at ANY overshoot
-         greater than zero - and the camera can sit a billionth of a bar past the live edge and
-         STAY there (a drag released a hair short of home leaves float residue; the readout says
-         live, the pixels say live, and one streamed bar later the residue is a real bar). At
-         threshold zero that state folded the markers on a chart nobody could tell from live:
-         probes caught plates docked at the frame with the dashes gone at right = total - 1 -
-         0.00000009 - his "there's like a little bug so they're like 70 percent right now".
-         So the fold now waits out half a bar (the frame cuts the candle) - a whole pixel even
-         at the deepest zoom, so float noise can never reach it - and the boundary move, when
-         it comes, takes a deliberate half-candle of pan: they hold at the frame for a bit,
-         then they fold, which is the order he described. Callers that send no bar width
-         (the headless gates) get the old one-pixel answer. */
-      const foldAt = Number.isFinite(geom.bw) && geom.bw > 0 ? Math.max(1, geom.bw * 0.5) : 1;
+      /* THE FOLD FIRES AT THE FRAME, not half a bar into the pan (21z.76b, owner: "a twitch,
+         slight jump... when my right side of the screen touches the last candle"). An earlier
+         cut of this threshold waited out half a bar - and moved the pop to MID-PAN: the candle
+         half-out of the frame, the markers stepping while the hand is mid-drag, CPR or no CPR.
+         The pre-20o fold he lived with for a year popped at the TOUCH moment, when the candle
+         is still visually on the frame, and that is where the threshold sits again: two pixels.
+         Two pixels are still a thousand times the float residue a released drag leaves near the
+         live edge - the tombstone this threshold exists to swallow - so the residue state reads
+         as live, and the fold lands where it always did. */
+      const foldAt = 2;
       if (overshoot < 0) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
