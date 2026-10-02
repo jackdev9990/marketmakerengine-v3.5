@@ -1274,6 +1274,22 @@ try {
   }
 } catch { /* private mode: the old placement simply stays */ }
 
+/* 21z.102: the CPL column goes white (owner: "CPL white, POC stays yellow"). Its bar colour
+   shipped as the VWAP colour - palette gold in some themes, base blue later, near-white ink once
+   - for long enough that every saved install carries one of those frozen in storage, because
+   saveSettings writes the whole tree rather than only touched keys. Only the exact values the
+   column ever shipped with move; a colour anyone picked by hand stays where its owner put it. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.cplWhite21z102')) {
+    if (['#fbc200', '#7aa2f7', '#edbf62', '#9db1f0', '#2962ff', '#1f4fa8', '#d7dee8']
+      .includes(v(S.settings, 'cpl.color'))) {
+      setV(S.settings, 'cpl.color', '#ffffff');
+    }
+    localStorage.setItem('orderflow.migrated.cplWhite21z102', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the column keeps whatever colour it has */ }
+
 /* The TPO overlay's furniture, aligned with the reference install now that a whole tab opens on
    it: the POC is marked on its own profile rather than rayed across the chart (POC Ray is off
    there), and poor highs are something you go looking for rather than a dotted cap on every

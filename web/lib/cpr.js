@@ -39,6 +39,33 @@ export function barsForPeriod(bars, period, session) {
  * Both columns (CPR and CPL) are drawn by this one function, so the cap is symmetric. */
 const PROFILE_HEADROOM = 0.76;
 
+/* THE DOM SIZE CURVE (owner, 2026-10-03: "almost every bar hits the maximum length... I cannot
+ * tell 4 million from 18 million"). A resting-order bar's width used to be LINEAR against the
+ * 90th-percentile size on screen, clamped at the top - so every level at or above ordinary depth
+ * drew the same full-length bar and the ladder read as identical horizontal lines.
+ *
+ * Width is now a fixed function of ABSOLUTE size (USD of resting orders), so a given size always
+ * draws at the same fraction of the column whatever else is on screen, and scrolling or new data
+ * cannot make other bars grow or shrink:
+ *
+ *     frac(size) = DOM_BAR_CAP * (1 - exp(-(size / DOM_BAR_REF) ** DOM_BAR_POWER))
+ *
+ * The cap is an asymptote rather than a clamp: bars keep growing slightly forever but flatten
+ * out approaching it and never reach it, so no bar ever spans the column or touches the far
+ * edge. POWER < 1 spreads the range a trader actually compares instead of a straight line.
+ * Anchors, as a fraction of the maximum bar span: 100K -> 2% (a visible stub), 500K -> 8%,
+ * 1M -> 13%, 4M -> 37%, 10M -> 63%, 18M -> 80%, 30M -> 90%, 100M -> 97%. Tune here, nowhere
+ * else; the column's width setting still scales the whole span proportionally. */
+const DOM_BAR_CAP = 0.97;    // asymptote: the widest bar approaches but never reaches this
+const DOM_BAR_REF = 9.5e6;   // the resting size that draws at ~61% of the maximum span
+const DOM_BAR_POWER = 0.85;  // < 1 spreads the 0.1M-20M comparison range
+
+/** The fraction (0..DOM_BAR_CAP) of the maximum bar span a resting size draws at. */
+const domBarFrac = (size) => {
+  const s = Number(size) > 0 ? Number(size) : 0;
+  return DOM_BAR_CAP * (1 - Math.exp(-((s / DOM_BAR_REF) ** DOM_BAR_POWER)));
+};
+
 export function drawCpr(ctx, profile, geom, cfg) {
   if (!cfg.show || !profile || !profile.rows.length) return;
   const { yOf, gutterX, gutterW } = geom;
@@ -414,14 +441,6 @@ function domView(key, rawLo, rawHi, rowTick) {
   return { lo, hi };
 }
 
-/* The bar-width reference DECAYS rather than tracking the instant maximum: a large order that
-   blinks in and out cannot rescale the whole column, and when it genuinely leaves, the widths
-   recover over about a second instead of snapping. */
-function domPeak(key, now) {
-  const prev = domMemory.get(key)?.peak ?? 0;
-  return Math.max(now, prev * 0.93);
-}
-
 export function drawDom(ctx, book, geom, cfg) {
   if (!cfg.show || !book) return;
   const bidRows = book.b ?? [];
@@ -536,23 +555,11 @@ export function drawDom(ctx, book, geom, cfg) {
   }
   const drawRows = [...folded.values()];
 
-  /* THE WIDTH REFERENCE IS A HIGH QUANTILE, NOT THE MAXIMUM.
-   *
-   * Scaling to the largest resting order means one whale quote decides the width of every other
-   * row: at a 5,000 lot against a book of 40-130, every ordinary level collapses to a single
-   * pixel and the ladder becomes one bar and a hundred hairlines. That is not what the column is
-   * for - the point of a DOM is reading the SHAPE of ordinary depth, and noticing when something
-   * abnormal parks in it.
-   *
-   * So ordinary depth sets the scale and anything above it simply maxes out: the whale is still
-   * unmistakable - it is the row pinned to full width - while the rows around it stay readable.
-   * The reference is smoothed by the same decay, so a big order arriving or leaving cannot snap
-   * the whole column to a new width. */
-  const sizes = drawRows.map((r) => r.size).sort((x, y) => x - y);
-  const q = sizes[Math.min(sizes.length - 1, Math.floor(sizes.length * 0.9))] || 1;
-  const peak = domPeak(memKey, q);
-  const maxSize = peak;
-  domMemory.set(memKey, { view: scaleSpan ? { lo: scaleSpan.lo, hi: scaleSpan.hi } : undefined, peak });
+  /* Widths come from the absolute size curve at the top of this file - nothing is measured
+     against the rows on screen anymore, so the peak-decay that steadied a screen-relative
+     reference has nothing to steady and is retired with it. The view memory above still holds
+     the price axis steady, which is the half of the memory that was about position, not width. */
+  domMemory.set(memKey, { view: scaleSpan ? { lo: scaleSpan.lo, hi: scaleSpan.hi } : undefined });
   const half = cfg.domBarType === 'DOM Split bid/ask' ? gutterW / 2 : gutterW;
 
   for (const r of drawRows) {
@@ -572,7 +579,7 @@ export function drawDom(ctx, book, geom, cfg) {
     /* Whole pixels. A hairline ladder is the one place a fractional width shows: at 1-2px a
        half-pixel spreads the row over two columns at partial alpha, so a hundred rows of book
        read as a grey wash rather than as a hundred rows. */
-    const w = Math.max(1, Math.min(half - 2, Math.round((r.size / maxSize) * (half - 2))));
+    const w = Math.max(1, Math.min(half - 2, Math.round(domBarFrac(r.size) * (half - 2))));
     let x;
     if (cfg.domBarType === 'DOM Split bid/ask') {
       /* Mirrored at the spine - the owner's "one pointing left, one pointing right". Both

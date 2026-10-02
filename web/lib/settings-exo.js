@@ -1234,7 +1234,11 @@ function cplGroup() {
         width: num('Indicator width', 90, 20, 400, 5),
         textType: pick('Text type', 'None', CPR_TEXT_TYPES),
         shortNumbers: bool('Short numbers', true),
-        color: color('Profile colour', C.vwap),
+        /* WHITE, as its own setting (owner, 2026-10-03: the CPL was yellow, it must be white, the
+           POC stays yellow). This default used to be C.vwap, which dressed the whole column in
+           the VWAP gold so it read as one wide POC. The POC colour below is a separate field and
+           is deliberately not moved; changing one must never change the other. */
+        color: color('Profile colour', '#ffffff'),
         colorDeltaPos: color('Delta + colour', C.buy),
         colorDeltaNeg: color('Delta - colour', C.sell),
         textColor: color('Text colour', C.ink),
