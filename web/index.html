@@ -14,7 +14,7 @@
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
-<link rel="stylesheet" href="/style.css?v=20261003nm">
+<link rel="stylesheet" href="/style.css?v=20261003tb">
 <!-- The control system: one flat face, four roles, three heights. Loads directly after the base
      sheet because it IS the base sheet's button half - see the header in controls.css. -->
 <link rel="stylesheet" href="/controls.css?v=20261002m">
@@ -48,14 +48,11 @@
 </style>
 </head>
 <body class="shell">
-<div class="titlebar" role="banner">
-  <div class="tb-brand"><img class="tb-mark" src="/mark-light.svg" alt="" width="12" height="14"><span class="tb-name">liquiditycharts</span><span class="tb-reg">®</span><span class="tb-ver">Version 1.4.6</span></div>
-  <div class="tb-caption">
-    <button class="tb-cap" type="button" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor" fill="none"/></svg></button>
-    <button class="tb-cap" type="button" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor"/></svg></button>
-    <button class="tb-cap tb-close" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" stroke="currentColor" fill="none"/></svg></button>
-  </div>
-</div>
+<!--
+  NO TITLE BAR. The window caption belongs to the OS (owner, 2026-10-03: the page drew its
+  own strip over the launcher's and read as two stacked bars). The native frame draws the
+  name and the caption buttons; the shell grid starts at the top of the content.
+-->
 
 <!--
   The window shell. It owns the panel grid and the status bar; each panel in the grid is a full

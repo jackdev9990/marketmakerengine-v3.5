@@ -39,8 +39,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Footprint orderflow charts - installer and launcher")]
 [assembly: AssemblyCompany("Liquidity Charts")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Liquidity Charts")]
-[assembly: AssemblyVersion("1.4.6.0")]
-[assembly: AssemblyFileVersion("1.4.6.0")]
+[assembly: AssemblyVersion("1.4.7.0")]
+[assembly: AssemblyFileVersion("1.4.7.0")]
 
 class Setup
 {
@@ -51,7 +51,7 @@ class Setup
     const string FALLBACK_URL = "https://liquiditycharts.xyz/chart.html";
 
     // Release plumbing: bump APP_VERSION, run build.cmd, upload the exe + version.txt together.
-    public const string APP_VERSION = "1.4.6";
+    public const string APP_VERSION = "1.4.7";
     const string SITE = "https://liquiditycharts.xyz";
     const string VERSION_URL = SITE + "/dl/version.txt";
     const string DOWNLOAD_URL = SITE + "/dl/LiquidityCharts-Setup.exe";
@@ -120,11 +120,11 @@ class Setup
 
             if (runningInstalled) CleanOld();     // sweep a .old the previous update could not delete
 
-            // THE APP WINDOW IS OURS NOW (owner: the browser's white caption had to go): a
-            // borderless black frame with the version centred at the top, an update chip when the
-            // site is newer, and minimize / close buttons drawn by the same hand as the rest of
-            // the app. The site runs in its own browser window planted as a child under the strip.
-            // Every step is guarded - if the embed refuses, the host opens the site the old way.
+            // THE APP WINDOW IS A NORMAL FRAMED WINDOW (owner, 2026-10-03: the custom strip
+            // stacked on the OS's caption and read as two title bars): the OS frame draws the
+            // caption, the name and the system buttons. The site runs in its own browser window
+            // planted as a child that fills the client area. Every step is guarded - if the
+            // embed refuses, the host says so and closes cleanly.
             // THE LOGIN GATE (owner: "build so the auth window like a login screen before it
             // opens the main app"): a small native window asks for the PIN - created on first
             // run, asked for on every launch. Nothing loads until it says OK; closing it quits.
@@ -767,17 +767,17 @@ class Setup
         catch { }
     }
 
-    // ---- the app window: a frame of our own ----------------------------------
+    // ---- the app window: the OS frame -------------------------------------
     //
-    // The site in browser app mode read as software, but the frame around it was the browser's -
-    // white, with a caption nobody chose. The frame is OURS now: a borderless black window whose
-    // top strip carries the version centred, an update chip when the site is newer, and
-    // minimize / close buttons drawn by the same hand as the rest of the app. The site's own
-    // browser window - launched with a profile of its own, so its process and its window are
-    // findable - is stripped of its caption and planted as a child under the strip. Drag, snap,
-    // maximize and double-click on the strip behave like a real caption because the strip IS one
-    // (a HTCAPTION hit). Anything refusing at any step ends in a clear message and a clean
-    // exit - NEVER the default browser, whose own start page is what read as "opens in Bing".
+    // (owner, 2026-10-03: the app drew its own title strip and the window showed two stacked
+    // bars - "this looks glitched".) The window is a NORMAL FRAMED WINDOW now: the OS draws
+    // the caption, the app name and the minimize/maximize/close buttons, exactly like every
+    // other app on the machine. Nothing in here draws, restyles or imitates any part of the
+    // frame. The site's own browser window - launched with a profile of its own, so its
+    // process and its window are findable - is stripped of ITS caption and planted as a
+    // child filling the whole client area, so the page starts directly under the native
+    // title bar. Anything refusing at any step ends in a clear message and a clean exit -
+    // NEVER the default browser, whose own start page is what read as "opens in Bing".
 
     /* THE LOGIN GATE - owner: "build so the auth window like a login screen before it opens the
        main app". A small native window asks for the PIN: created on first run (typed twice),
@@ -930,24 +930,16 @@ class Setup
 
     class AppHost : Form
     {
-        int BAR_H = 32;            // native caption height, scaled to the display DPI on Load
-        float BTN_W = 46f;         // native caption-button width, DPI-scaled on Load
-        float dpiS = 1f;           // DPI scale (96dpi = 1)
         const int GWL_STYLE = -16;
         const int WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000;
         const int WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000, WS_SYSMENU = 0x00080000;
         const int WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
         const int WS_POPUP = unchecked((int)0x80000000);
         const int SWP_NOZORDER = 0x0004, SWP_SHOWWINDOW = 0x0040, SWP_FRAMECHANGED = 0x0020;
-        const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
         const int WM_CLOSE = 0x0010;
 
         static readonly Color BAR_BG = Color.FromArgb(20, 20, 20);
-        static readonly Color BAR_LINE = Color.FromArgb(42, 42, 42);
         static readonly Color INK = Color.FromArgb(232, 232, 232);
-        static readonly Color CAPTION_HOVER = Color.FromArgb(31, 255, 255, 255); // native light fill on dark
-        static readonly Color CLOSE_HOVER = Color.FromArgb(196, 43, 28);         // native Win11 close hover
-        static readonly Color TEAL = Color.FromArgb(38, 166, 154);
 
         delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -961,13 +953,10 @@ class Setup
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
-        [DllImport("user32.dll")] static extern bool ReleaseCapture();
-        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
         [DllImport("user32.dll")] static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr hWnd);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int val, int size);
 
         readonly Action<string> log;
         readonly string url;
@@ -975,36 +964,32 @@ class Setup
         Process browser;
         IntPtr child = IntPtr.Zero;
         string updateVer;          // site's version once it is newer than ours, else null
-        bool updateApplied;        // the new exe is swapped in; the chip now asks for a restart
-        RectangleF rMin, rMax, rClose, rChip;   // hot regions on the strip, recomputed on paint
-        bool overMin, overMax, overClose, overChip;
+        bool updateApplied;        // the new exe is swapped in; a native prompt asks for the restart
         ProgressBar marquee;             // the loading box's native "working" indicator
 
         public AppHost(string url, bool installed, Action<string> log)
         {
             this.url = url; this.installed = installed; this.log = log;
             var work = Screen.PrimaryScreen.WorkingArea;
-            FormBorderStyle = FormBorderStyle.None;
+            /* A NORMAL FRAMED WINDOW (owner, 2026-10-03 - no frameless mode, no custom chrome):
+               the caption, the name and the system buttons are the OS's, in the OS's font.
+               It starts as a small FixedDialog - a standard progress dialog face - carrying
+               THE LOADING BOX (owner: "build a proper loading screen... a spinning circle and
+               something clean and native looking"): the kit mark, "Starting Liquidity
+               Charts", the version and a NATIVE marquee progress bar (the working indicator
+               Windows itself uses; a hand-spun circle would be a fake). When the chart is
+               actually ready, Adopt turns the same window into the resizable app frame - one
+               continuous launch. */
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
             StartPosition = FormStartPosition.Manual;
-            /* THE LOADING BOX (owner: "build a proper loading screen... a spinning circle and
-               something clean and native looking", auth-style): the window starts as a small
-               borderless box - the kit mark, "Starting Liquidity Charts", the version and a
-               NATIVE marquee progress bar (the working indicator Windows itself uses; a
-               hand-spun circle would be a fake). When the chart is actually ready, Adopt
-               grows this same window into the app frame - one continuous launch. */
             Bounds = new Rectangle(work.X + (work.Width - 420) / 2, work.Y + (work.Height - 280) / 2, 420, 280);
             BackColor = BAR_BG;
             Text = "Liquidity Charts";
-            Icon = AppIcon();          // the taskbar + hover thumbnail carry the kit mark, all sizes
+            Icon = AppIcon();          // the taskbar, caption and hover thumbnail carry the kit mark
             DoubleBuffered = true;
             Load += (s, e) =>
             {
-                // native metrics: everything on the strip scales with the display DPI, exactly
-                // like a real caption; Win11 gets its rounded window corners back
-                try { using (var g = CreateGraphics()) dpiS = g.DpiX / 96f; } catch { }
-                BAR_H = (int)Math.Round(32 * dpiS);
-                BTN_W = 46f * dpiS;
-                try { int round = 2; DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
                 marquee = new ProgressBar
                 {
                     Style = ProgressBarStyle.Marquee,
@@ -1027,26 +1012,16 @@ class Setup
             poll.Start();
         }
 
-        // ---- the strip -------------------------------------------------------
-
-        RectangleF UpdateChipRect(Graphics g)
-        {
-            if (updateVer == null) return RectangleF.Empty;
-            using (var f = new Font("Segoe UI", 9f))
-            {
-                string t = updateApplied ? "restart to update" : "update v" + updateVer;
-                var sz = TextRenderer.MeasureText(t, f);
-                return new RectangleF(ClientSize.Width - 3 * BTN_W - sz.Width - 18, (BAR_H - sz.Height) / 2f, sz.Width, sz.Height);
-            }
-        }
+        // ---- the loading box face ---------------------------------------------
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             var g = e.Graphics;
             g.Clear(BAR_BG);
-            // THE LOADING BOX paints its own face and nothing else; the strip only exists once
-            // the window has grown into the app frame around the chart.
+            // THE LOADING BOX paints its own face; once the browser child is adopted it covers
+            // the whole client area, so there is nothing else to draw. NO STRIP: the caption
+            // above belongs to the OS and is never drawn, restyled or imitated here.
             if (child == IntPtr.Zero)
             {
                 float cx = ClientSize.Width / 2f;
@@ -1063,74 +1038,16 @@ class Setup
                     TextRenderer.DrawText(g, "v" + APP_VERSION, f,
                         new Point((int)(cx - sz.Width / 2f), 194), Color.FromArgb(150, 150, 150));
                 }
-                return;
-            }
-            using (var pen = new Pen(BAR_LINE))
-                g.DrawLine(pen, 0, BAR_H - 1, ClientSize.Width, BAR_H - 1);
-
-            // the mark (three candles) + the name and the version, dead centre, where a title
-            // belongs. TextRenderer, not DrawString - GDI text is what native captions use.
-            string title = "liquiditycharts  v" + APP_VERSION;
-            /* NATIVE TYPE (owner, next to Exocharts: ours "is not as bold or big" as theirs should
-               be - he wants quieter). The system title is Segoe UI 9pt REGULAR on the caption
-               height; ours was Semibold 9.75 on a 38px bar and read as a banner. The mark scales
-               down with it so the row keeps one optical size. */
-            Font titleFont = BrandFont(); bool ownedTf = titleFont == null;
-            if (ownedTf) titleFont = new Font("Segoe UI", 9f);
-            {
-                var sz = TextRenderer.MeasureText(title, titleFont);
-                float logoW = 20 * dpiS, gap = 8 * dpiS;
-                float x0 = (ClientSize.Width - (logoW + gap + sz.Width)) / 2f;
-                DrawLogo(g, x0, BAR_H / 2f, 0.85f * dpiS);
-                TextRenderer.DrawText(g, title, titleFont, new Point((int)(x0 + logoW + gap), (int)((BAR_H - sz.Height) / 2f)), INK);
-            }
-            if (ownedTf) titleFont.Dispose();
-
-            rMin = new RectangleF(ClientSize.Width - 3 * BTN_W, 0, BTN_W, BAR_H);
-            rMax = new RectangleF(ClientSize.Width - 2 * BTN_W, 0, BTN_W, BAR_H);
-            rClose = new RectangleF(ClientSize.Width - BTN_W, 0, BTN_W, BAR_H);
-            rChip = UpdateChipRect(g);
-
-            // THE UPDATE NUDGE - owner: "just small grey clean native windows text typography,
-            // update v1.4.14 - just say update or in yellow orange ish, same place". No button
-            // chrome any more: quiet amber text in plain Segoe UI, the way Windows itself
-            // announces an update, where the old teal chip sat. Brightens on hover.
-            if (!rChip.IsEmpty)
-            {
-                using (var f = new Font("Segoe UI", 9f))
-                {
-                    string t = updateApplied ? "restart to update" : "update v" + updateVer;
-                    TextRenderer.DrawText(g, t, f, new Point((int)rChip.X, (int)rChip.Y),
-                        overChip ? Color.FromArgb(255, 205, 66) : Color.FromArgb(255, 185, 0));
-                }
-            }
-
-            // THE CAPTION BUTTONS, drawn the way Windows itself draws them - Segoe MDL2 Assets
-            // glyphs (the same font every native caption uses), the native light hover fill, the
-            // native red close hover with a white glyph. DESIGN RULE: system controls are never
-            // hand-drawn stand-ins.
-            if (overMin) using (var b = new SolidBrush(CAPTION_HOVER)) g.FillRectangle(b, rMin);
-            if (overMax) using (var b = new SolidBrush(CAPTION_HOVER)) g.FillRectangle(b, rMax);
-            if (overClose) using (var b = new SolidBrush(CLOSE_HOVER)) g.FillRectangle(b, rClose);
-            /* NATIVE GLYPH SIZE: the system draws the caption glyphs in a 10px box (7.5pt - GDI
-               fonts are in POINTS and scale with the DPI-aware process). At 10pt they rendered
-               ~13px and read oversized next to every other app on the desk. */
-            using (var f = new Font("Segoe MDL2 Assets", 7.5f))
-            {
-                var tf = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
-                TextRenderer.DrawText(g, "\uE921", f, Rectangle.Round(rMin), INK, tf);
-                TextRenderer.DrawText(g, WindowState == FormWindowState.Maximized ? "\uE923" : "\uE922", f,
-                    Rectangle.Round(rMax), INK, tf);
-                TextRenderer.DrawText(g, "\uE8BB", f, Rectangle.Round(rClose), overClose ? Color.White : INK, tf);
             }
         }
 
         /* THE BRAND MARK, straight from the kit's own pixels (the owner's Brand-Kit: immutable -
-           never restyle, never recolour). v1.3.6 redrew the SVG vector-for-vector, but at strip
-           size the six volume pills are ~1px each and GDI arcs turned them to mush - the mark
+           never restyle, never recolour). v1.3.6 redrew the SVG vector-for-vector, but at small
+           sizes the six volume pills are ~1px each and GDI arcs turned them to mush - the mark
            read "off". The kit ships pre-rendered transparent marks for exactly this; drawing
            one with bicubic interpolation is pixel-identical to the official icons. s=1f draws
-           the mark ~22px tall (the strip uses 0.85f*dpiS, the splash 4f). */
+           the mark ~22px tall (the loading box draws it at 2.7f). It appears in the boot face
+           and the app icon only - NEVER in the caption, which is the OS's. */
         internal static void DrawLogo(Graphics g, float x, float mid, float s)
         {
             Bitmap m = s > 1.5f ? MarkBig() : MarkSmall();
@@ -1143,7 +1060,7 @@ class Setup
 
         /* The kit's transparent marks, embedded at build time (/res:mark-32.png,lc.mark32.png
            /res:mark-256.png,lc.mark256.png). GDI+ keeps the stream alive inside the Bitmap and
-           an assembly resource stream lives for the process - so, like BrandFont, these are
+           an assembly resource stream lives for the process, so these are
            cached once and NEVER disposed. */
         static Bitmap _markSmall, _markBig;
         static Bitmap MarkSmall()
@@ -1163,120 +1080,10 @@ class Setup
             return new Bitmap(rs);
         }
 
-        /* THE WORDMARK FACE (kit type lock): Bricolage Grotesque 500, embedded at build time
-           (/res:BricolageGrotesque-Medium.ttf,lc.bricolage.ttf). Segoe UI falls back if the
-           resource is ever missing - the strip still reads, it just loses the face. */
-        static Font _brandFont;
-        static Font BrandFont()
-        {
-            if (_brandFont != null) return _brandFont;
-            try
-            {
-                using (var rs = System.Reflection.Assembly.GetExecutingAssembly()
-                    .GetManifestResourceStream("lc.bricolage.ttf"))
-                {
-                    if (rs != null)
-                    {
-                        var data = new byte[rs.Length];
-                        int read = 0;
-                        while (read < data.Length) { int n = rs.Read(data, read, data.Length - read); if (n <= 0) break; read += n; }
-                        var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal(data.Length);
-                        try
-                        {
-                            System.Runtime.InteropServices.Marshal.Copy(data, 0, ptr, data.Length);
-                            var pfc = new System.Drawing.Text.PrivateFontCollection();
-                            pfc.AddMemoryFont(ptr, data.Length);
-                            if (pfc.Families.Length > 0)
-                                _brandFont = new Font(pfc.Families[0], 9f, FontStyle.Regular);
-                        }
-                        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(ptr); }
-                    }
-                }
-            }
-            catch { /* fall back to Segoe UI below */ }
-            return _brandFont;
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            if (e.Y > BAR_H)
-            {
-                if (overMin || overMax || overClose || overChip)
-                { overMin = overMax = overClose = overChip = false; Invalidate(); }
-                return;
-            }
-            bool m = rMin.Contains(e.Location), x = rMax.Contains(e.Location),
-                  c = rClose.Contains(e.Location), u = rChip.Contains(e.Location);
-            Cursor = u ? Cursors.Hand : Cursors.Default;
-            if (m != overMin || x != overMax || c != overClose || u != overChip)
-            {
-                overMin = m; overMax = x; overClose = c; overChip = u;
-                Invalidate(new Rectangle((int)(ClientSize.Width - 3 * BTN_W - 8), 0, (int)(3 * BTN_W + 8), BAR_H));
-                if (!rChip.IsEmpty) Invalidate(new Rectangle((int)rChip.X - 4, 0, (int)rChip.Width + 12, BAR_H));
-            }
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            overMin = overMax = overClose = overChip = false;
-            Cursor = Cursors.Default;
-            Invalidate();
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left || e.Y > BAR_H) return;
-            if (rClose.Contains(e.Location)) { Close(); return; }
-            if (rMin.Contains(e.Location)) { WindowState = FormWindowState.Minimized; return; }
-            if (rMax.Contains(e.Location))
-            {
-                WindowState = WindowState == FormWindowState.Maximized
-                    ? FormWindowState.Normal : FormWindowState.Maximized;
-                Invalidate();
-                return;
-            }
-            if (rChip.Contains(e.Location)) { UpdateClicked(); return; }
-            // the rest of the strip IS a caption: drag, Aero snap, double-click maximize all come free
-            ReleaseCapture();
-            SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
-        }
-
-        protected override void OnMouseDoubleClick(MouseEventArgs e)
-        {
-            base.OnMouseDoubleClick(e);
-            if (e.Button == MouseButtons.Left && e.Y <= BAR_H && !rClose.Contains(e.Location)
-                && !rMin.Contains(e.Location) && !rMax.Contains(e.Location) && !rChip.Contains(e.Location))
-                WindowState = WindowState == FormWindowState.Maximized
-                    ? FormWindowState.Normal : FormWindowState.Maximized;
-        }
-
-        void UpdateClicked()
-        {
-            if (!installed) { try { Process.Start(DOWNLOAD_URL); } catch { } return; }
-            if (updateApplied)
-            {
-                if (MessageBox.Show("Liquidity Charts was updated to v" + updateVer +
-                        ".\nRestart now to apply it?", "Liquidity Charts",
-                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                {
-                    try { Process.Start(InstalledExe); } catch { }
-                    Close();
-                }
-                return;
-            }
-            // found but not yet swapped: swap now, then the chip asks for a restart
-            var t = new Thread(() =>
-            {
-                SwapInNewVersion();
-                BeginInvoke((Action)(() => { updateApplied = true; Invalidate(); }));
-            }) { IsBackground = true };
-            t.Start();
-        }
-
         // ---- the update check ------------------------------------------------
+        // NO CHIP any more (the strip is gone; the caption is the OS's). The swap still
+        // happens silently the moment a newer version is seen; the restart ask is a plain
+        // NATIVE Yes/No dialog - the way Windows itself asks - and it asks once per run.
 
         void CheckForUpdate()
         {
@@ -1288,9 +1095,25 @@ class Setup
                     if (remote == null) return;
                     Version r, l;
                     if (!Version.TryParse(remote, out r) || !Version.TryParse(APP_VERSION, out l) || r <= l) return;
-                    if (installed) { SwapInNewVersion(); updateApplied = true; }
-                    BeginInvoke((Action)(() => { updateVer = remote; Invalidate(); }));
-                    log("update chip: site v" + remote);
+                    if (updateApplied) return;      // swap + ask once per run, not on every poll
+                    if (installed)
+                    {
+                        SwapInNewVersion();
+                        updateApplied = true;
+                    }
+                    updateVer = remote;
+                    log("update: site v" + remote + (installed ? ", swapped in" : " (not installed - no swap)"));
+                    if (installed)
+                        BeginInvoke((Action)(delegate
+                        {
+                            if (MessageBox.Show("Liquidity Charts was updated to v" + updateVer +
+                                    ".\nRestart now to apply it?", "Liquidity Charts",
+                                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                            {
+                                try { Process.Start(InstalledExe); } catch { }
+                                Close();
+                            }
+                        }));
                 }
                 catch (Exception ex) { log("update check: " + ex.Message); }
             }) { IsBackground = true };
@@ -1330,7 +1153,8 @@ class Setup
                             FileName = exe,
                             // KIOSK, not app mode: app mode draws Chromium's own caption INSIDE the
                             // window, and no style strip removes a client-drawn bar. Kiosk has none -
-                            // the page is the whole window, so our strip is the only bar there is.
+                            // the page is the whole window, and the ONLY bar anywhere is the host
+                            // window's native OS caption above the client area.
                             Arguments = "--kiosk \"" + url + "\" --user-data-dir=\"" + profile + "\"" +
                                 " --no-first-run --no-default-browser-check --edge-kiosk-type=fullscreen" +
                                 " --hide-crash-restore-bubble --disable-session-crashed-bubble --noerrdialogs" +
@@ -1542,7 +1366,12 @@ class Setup
                 child = h;
                 // THE MORPH: the loading box grows into the app frame now that the chart is
                 // actually here - the swap reads as one continuous launch, splash to software.
+                // The frame turns into a normal resizable OS window: the caption above the
+                // client area is the system's, from here to the close.
                 var work = Screen.PrimaryScreen.WorkingArea;
+                FormBorderStyle = FormBorderStyle.Sizable;
+                MaximizeBox = true;
+                WindowState = FormWindowState.Normal;
                 Bounds = new Rectangle(work.X + (work.Width - 1600) / 2,
                     work.Y + (work.Height - 900) / 2, 1600, 900);
                 if (marquee != null) marquee.Visible = false;
@@ -1563,16 +1392,18 @@ class Setup
                     SetFocus(h);
                 }
                 catch (Exception ex) { log("focus: " + ex.Message); }
-                Invalidate();
                 log("browser embedded");
             }
             catch (Exception ex) { log("adopt: " + ex.Message); }
         }
 
+        /* The browser child fills the whole CLIENT area - ClientSize already excludes the
+           native caption, so the page starts exactly below the OS title bar with nothing
+           stacked above it. */
         void PlaceChild()
         {
             if (child == IntPtr.Zero) return;
-            SetWindowPos(child, IntPtr.Zero, 0, BAR_H, ClientSize.Width, ClientSize.Height - BAR_H,
+            SetWindowPos(child, IntPtr.Zero, 0, 0, ClientSize.Width, ClientSize.Height,
                 (uint)(SWP_NOZORDER | SWP_SHOWWINDOW | SWP_FRAMECHANGED));
         }
 
@@ -1580,7 +1411,6 @@ class Setup
         {
             base.OnResize(e);
             PlaceChild();
-            Invalidate();
         }
 
         /* THE KEYS, PART TWO. While the chart holds the OS focus this form sees nothing; if

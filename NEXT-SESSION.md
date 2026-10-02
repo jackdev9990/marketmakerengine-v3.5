@@ -1,3 +1,18 @@
+## 2026-10-03, ZCode lane: 21z.100 - ONE BAR, THE NATIVE ONE (owner order: the app drew its own strip over the OS caption - "two title bars stacked, this looks glitched"; native Windows title bar ONLY)
+
+Both custom bars are GONE. Web: .titlebar markup deleted from index.html + chart.html, all
+.tb-* / .titlebar / .app-window / .framed CSS + the ?app=1 + framed head scripts deleted with
+it; the classic menu bar (.appmenubar, id=menubar - app.js wiring untouched) moved out of the
+deleted strip to the top of body, so page content starts at the menu bar like Notepad. EXE
+(1.4.7): AppHost is a NORMAL FRAMED WINDOW - FixedDialog loading box, FormBorderStyle.Sizable
++ native caption at Adopt; the entire owner-drawn strip (brand mark + centred title + fake
+min/max/close + update chip + drag-by-face) deleted; child fills the whole client area at 0,0;
+update nudge = one native Yes/No restart dialog, swap once per run; Bricolage font + its
+/res dropped from build.cmd. Title = the window Text property only ("Liquidity Charts").
+STAMPS SPENT: style ?v=20261003tb both pages, __REL cd -> tb (chart.html). Exe 1.4.7 built,
+/dl/ + site/index.html SHA updated. The 21z.88-90 "frameless launcher + in-page strip" plan
+is SUPERSEDED - do not re-land either bar.
+
 ## 2026-10-03, ZCode lane: 21z.97 - THE STRIP WEARS THE MARK + NEWS STOPS iOS-CLEAN
 
 The strip (app-only per your 21z.90) now carries the light-UI OrdeFlow mark LEFT of the name

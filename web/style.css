@@ -2439,67 +2439,17 @@ body.bare-chart .panel-head { padding-right: 34px; }
 }
 
 /* =========================================================================
-   THE TITLE BAR - the product's own native strip, TC2000-style (owner,
-   2026-10-02: "TC2000 has a white strip at the top, native style too" +
-   "it says TC2000 (R) - Version 25.0.9511.21172 ... i need to 1 to 1 that").
-   White native strip: product name + (R) + version at the left, the three
-   caption buttons at the right with native hover fills (light fill on
-   min/max, #C42B1C with a white glyph on close) per the DESIGN LAW. Sits on
-   every top-level surface; phones (mobile.css's own query) keep their app
-   look and drop it.
+   NO TITLE BAR (owner, 2026-10-03): the window caption belongs to the OS.
+   The launcher frames the window natively and the OS draws the name and the
+   caption buttons; neither page draws a strip, so nothing is stacked or
+   duplicated at the top of the content. The classic menu bar below is the
+   first band of the app, exactly like Notepad's.
    ========================================================================== */
-.titlebar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 0 0 32px;
-  height: 32px;
-  background: #ffffff;
-  color: #000;
-  border-bottom: 1px solid #d6d6da;
-  user-select: none;
-  -webkit-user-select: none;
-  z-index: 70;
-}
-.tb-brand { display: flex; align-items: baseline; gap: 5px; padding: 0 12px; font-size: 12px; font-family: 'Segoe UI', 'Segoe UI Variable Text', system-ui, sans-serif; }
-.tb-name { font-weight: 400; letter-spacing: normal; }
-.tb-reg { font-size: 10px; transform: translateY(-2px); color: #000; }
-.tb-mark { width: 16px; height: 18px; flex: 0 0 auto; align-self: center; }
-.tb-ver { color: #000; font-variant-numeric: tabular-nums; }
-.tb-caption { margin-left: auto; display: flex; align-self: stretch; }
-.tb-cap {
-  width: 46px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  color: #000;
-  cursor: default;
-  padding: 0;
-}
-.tb-cap svg { display: none; }
-.tb-cap::after { font-family: 'Segoe MDL2 Assets', 'Segoe Fluent Icons'; font-size: 10px; }
-.tb-cap[aria-label='Minimize']::after { content: 'E921'; }
-.tb-cap[aria-label='Maximize']::after { content: 'E922'; }
-.tb-cap[aria-label='Close']::after { content: 'E8BB'; }
-.tb-cap:hover { background: #e4e4e8; }
-.tb-cap.tb-close:hover { background: #c42b1c; color: #fff; }
-.tb-cap:active { opacity: .8; }
-/* Phones keep their own app look - no desktop strip on the phone. */
-@media (max-width: 640px) and (pointer: coarse) { .titlebar { display: none; } }
-/* APP-ONLY (owner, 2026-10-03: the strip on the WEBSITE has nothing to do with the
-   website - it is the app title bar). AFTER the base rule so the cascade wins: hidden in a
-   browser tab, shown when the page runs as an app window. */
-@media (display-mode: browser), (display-mode: tabbed) { .titlebar { display: none; } }
 
-
-/* The framed chart never draws its own title bar - the shell strip above it is the bar. */
-.framed .titlebar { display: none; }
-
-/* THE CLASSIC MENU BAR - File Settings Data Help under the title bar (owner, 2026-10-03:
-   1:1 TC2000 - the reference most recognizable native element). Re-land: the deploy war
-   rolled this block while the markup survived. */
+/* THE CLASSIC MENU BAR - File Settings Data Help, the first band of the app
+   content (owner, 2026-10-03: 1:1 TC2000 - the reference most recognizable
+   native element). Re-land: the deploy war rolled this block while the
+   markup survived. */
 .appmenubar {
   display: flex;
   align-items: center;

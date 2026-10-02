@@ -15,7 +15,7 @@ set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
 
 "%CSC%" /nologo /target:winexe /out:LiquidityCharts-Setup.exe /win32icon:app.ico ^
-  /r:System.dll /r:System.Core.dll /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /res:BricolageGrotesque-Medium.ttf,lc.bricolage.ttf /res:mark-32.png,lc.mark32.png /res:mark-256.png,lc.mark256.png /res:app.ico,lc.app.ico Setup.cs
+  /r:System.dll /r:System.Core.dll /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /res:mark-32.png,lc.mark32.png /res:mark-256.png,lc.mark256.png /res:app.ico,lc.app.ico Setup.cs
 if errorlevel 1 ( echo BUILD FAILED & exit /b 1 )
 
 rem CODE SIGNING - the one real fix for the SmartScreen / Defender popups (owner to buy the
