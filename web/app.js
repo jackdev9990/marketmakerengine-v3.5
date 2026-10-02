@@ -1906,6 +1906,26 @@ try {
     }
     } /* phone branch */
 
+/* One-shot migration: THE CLOCK AUTO-DETECTS (owner, 2026-10-02: "make so the system auto
+   detects users time zone and places the correct one"). Every install still holding the
+   shipped 'UTC' default moves to the zone the BROWSER reports - by name when it is one the
+   dropdown keeps (America/Chicago, Europe/Berlin, ...), as 'Local' when it is not. A
+   hand-picked zone - anything but the shipped default - is untouched: someone who
+   deliberately charts in UTC stays in UTC. The Session setting is untouched: the day
+   boundaries are venue facts, not a display preference. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.tzDetect')) {
+    if (v(S.settings, 'data.chartTimezone') === 'UTC') {
+      let detected = '';
+      try { detected = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* no Intl: stay */ }
+      if (detected && detected !== 'UTC') {
+        setV(S.settings, 'data.chartTimezone', TF.ZONES.includes(detected) ? detected : 'Local');
+      }
+    }
+    localStorage.setItem('orderflow.migrated.tzDetect', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
     localStorage.setItem('orderflow.migrated.familiarDefault', '1');
     saveSettings(S.settings);
   }
