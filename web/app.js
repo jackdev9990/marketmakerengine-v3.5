@@ -1874,7 +1874,26 @@ try {
        since the TradingView rounds carry. Only an explicit Light or a non-default chrome counts as
        a hand-pick and stays. */
     const theme = v(S.settings, 'appearance.theme');
-    const chromeTheme = v(S.settings, 'appearance.chromeTheme');
+    const chromeTheme = v(S.settings, 'appearance.chromeTheme');if (PHONE) {
+
+      /* THE PHONE KEEPS ITS OWN LOOK (owner, 2026-10-02: the mobile app website gets "not that
+
+         terminal look there"). The mobile was designed around the soft pair: phones on the
+
+         shipped pair stay on it, and phones a previous round moved to Familiar go back - only
+
+         the DESKTOP takes the terminal direction. */
+
+      if (theme === 'Familiar' && chromeTheme === 'Exo Dark') {
+
+        setV(S.settings, 'appearance.theme', 'TradingView');
+
+        setV(S.settings, 'appearance.chromeTheme', 'TradingView Dark');
+
+      }
+
+    } else {
+
     const onShipped = theme === 'TradingView'
       && (chromeTheme === 'TradingView Dark' || chromeTheme === 'Dark');
     if (onShipped) {
@@ -1885,6 +1904,8 @@ try {
       localStorage.removeItem('orderflow.chromeNative');
       localStorage.removeItem('orderflow.appearance.v1');
     }
+    } /* phone branch */
+
     localStorage.setItem('orderflow.migrated.familiarDefault', '1');
     saveSettings(S.settings);
   }
@@ -3963,14 +3984,9 @@ function legendHeadLines() {
   const n = cfg('chart.shortNumbers') ? short : (x) => full(x);
   const sgn = (v) => (v >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
 
-  /* Title row: instrument, period, venue. The venue and period are the quiet half - they change
-     rarely and the toolbar states them too - so only the symbol takes weight. */
-  const title = [
-    { s: S.symbol || '', c: I, w: 600, pri: 1 },
-    { s: periodLabel(), c: F, pri: 2 },
-    { s: venueLabel(S.venue), c: F, pri: 3 },
-  ].filter((x) => x.s);
-
+  /* NO TITLE ROW (owner: "no need to have BTCUSD 15m Bybit and then OHLC lower -
+     just have OHLC and delta buy sell etc"). The instrument, period and venue live in the
+     toolbar a few pixels above; the legend is the NUMBERS. */
   const ohlc = [];
   if (cfg('chart.showTopInfoOhlc')) {
     ohlc.push(
@@ -4014,23 +4030,17 @@ function legendHeadLines() {
     );
   }
 
-  return [title, ohlc, flow].filter((line) => line.length);
+  return [ohlc, flow].filter((line) => line.length);
 }
 
 function drawLegend(ctx, originX, plotW, plotH) {
   legendHits = [];
-  /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
-     text at readable zoom. A gradient of the chart's own ground under the top of the plot
-     gives the legend its air without a box: zero chrome, no border, and the candles keep
-     their shapes beneath it. */
-  const scrim = ctx.createLinearGradient(0, 0, 0, 96);
-  /* 21z.74: the top edge goes OPAQUE and one step of light UP - the owner live Exocharts stat
-     strip is a flat defined band (#171717 on the #010101 plot), nothing behind it bleeds
-     through. Derived from the canvas so the one-step relationship holds on every theme. */
-  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
-  scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
-  ctx.fillStyle = scrim;
-  ctx.fillRect(originX, 0, plotW, 96);
+  /* P1#1: the per-row chips below are the whole legend ground (21z.79 RE-LAND, owner: the gray
+     band "should be only on the text and the size of the text ... not the other stuff at the
+     top", and "i just want there.s no effect"). A full-width scrim here - first a 0.78 fade,
+     then an opaque band - covered the whole top of the plot to reach three rows of text at
+     the left edge. The chips reach the same glyphs with a plate exactly their size that melts
+     out over 26px: gridlines never strike through a number, nothing else is touched. */
   /* THE LEGEND'S GROUND, WITHOUT THE BOX (21z.47, owner: "auto markers ... they're glitched").
    *
    * Each row also painted its own OPAQUE plate of ground - one fillRect per row, text-width
@@ -4093,8 +4103,9 @@ function drawLegend(ctx, originX, plotW, plotH) {
    * lines exactly as they were; lifting the finger folds them back. Desktop is untouched. */
   let head = legendHeadLines();
   if (PHONE && S.hover == null && !S.cursor && head.length) {
-    const close = (head[1] || []).filter((seg) => (seg.pri || 1) === 1);
-    head = [[...head[0].filter((seg) => (seg.pri || 1) < 3), ...close, ...(head[2] || []).slice(0, 4)]];
+    const ohlcL = head[0] || [];
+    const flowL = head[1] || [];
+    head = [[...ohlcL.filter((seg) => (seg.pri || 1) < 3), ...flowL.slice(0, 4)]];
   }
   if (cfg('chart.showBottomInfo')) {
     for (const line of head) {
