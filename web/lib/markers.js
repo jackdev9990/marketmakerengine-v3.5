@@ -448,10 +448,9 @@ export function drawMarkers(ctx, levels, geom, cfg) {
      * period, which is the point - the tags line up whatever periods happen to be on. That is the
      * shipped answer; the other two are one button away on the Markers page, and a period may
      * still be given the whole width on its own. */
+    const periodAnchored = cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function';
     s.x0 = s.P.extendLeft ? 0
-      : (cfg.lineStart === 'Where each period began' && typeof geom.startX === 'function'
-        ? geom.startX(s.period)
-        : columnX);
+      : (periodAnchored ? geom.startX(s.period) : columnX);
     /* 20x: THE TIP LEAVES THE COLUMN WHEN THE CANDLE DOES. The 20o column is the dash's HOME -
      * pinned live it spans column -> axis, visible, name plate clear of the axis's own price
      * chips. But the owner lived with the candle-anchored dash for a year and wants it back:
@@ -475,16 +474,20 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       if (overshoot < 0) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
+      } else if (overshoot > 0 && !periodAnchored) {
+        /* INTO HISTORY, THE DASH FOLDS FLAT AT THE FRAME - the pre-20o behaviour he lived with
+           for a year, back again (21z.57). 21z.50 held the dash at its column start instead,
+           and a line pinned to the SCREEN while the candles slide under it floats mid-chart
+           over tape the level says nothing about - his "dashed lines sit in the wrong place,
+           floating mid-chart, at a wrong price". The peel before that was rejected for
+           GLIDING (a plate halfway along a retracting line is at neither end; the glide was
+           the fifth round of "it moves when I scroll"). The fold is instant and honest: no
+           line, and name and price dock together at the frame (labelBox clamps them there);
+           back at live the dash reopens to its column, continuous at the boundary, so nothing
+           jumps under the hand. A period-anchored start ('Where each period began') already
+           rides the bars it spans, so it is left alone. */
+        s.x0 = plotRight;
       }
-      /* INTO HISTORY, THE DASH DOES NOT MOVE (21z.50, owner: "the label and the horizontal line
-         is moving with me"). The 20x peel slid the dash's left end right one pixel per pixel the
-         candle had sunk past the frame, plates riding the retracting tip - so every scroll back
-         in time dragged line and name across the chart until both folded away at the frame. That
-         was the fifth round of "the label is in the wrong place / it moves when I scroll": a
-         plate halfway along a retracting line is at neither end, and a line that glides under a
-         still hand reads broken. A level is a fact about a PRICE, not about the live edge -
-         scrolled into history the dash keeps its column start and simply runs off the right
-         edge with the bars it spans, exactly as it looked at live. */
     }
     s.x1 = plotRight;
   }

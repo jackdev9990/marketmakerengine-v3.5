@@ -1,10 +1,11 @@
-/* _chk20x: the automarker dash follows the candle (20x), with the 21i SMOOTH PEEL in history:
- * the dash's left end slides right 1:1 with the candle's sunken depth (plates riding it, full
- * ink - no fade), reaching zero length exactly as its end touches the frame.
+/* _chk20x: the automarker dash follows the candle (20x), with the 21z.57 FOLD in history:
+ * the dash folds flat at the frame the moment the candle sinks past it - no line, plates
+ * docked at the frame (the pre-20o behaviour he lived with for a year; the 21z.50 hold-still
+ * floated mid-chart, the 20x peel glided - both his words, both gone).
  *   live     (lastX = plotW)   -> dash starts at its column (0.55 * plotW), visible
  *   future   (lastX < column)  -> dash's left tip rides the candle
- *   history  (lastX > plotW)   -> dash peeling: shorter than live, still reaching the frame
- *   deep     (candle far past) -> dash fully retracted at the frame
+ *   history  (lastX > plotW)   -> dash FOLDED: no line anywhere in the plot
+ *   deep     (candle far past) -> still folded
  */
 import { periodLevels } from '../web/lib/levels.js';
 import { drawMarkers, buildMarkerConfig } from '../web/lib/markers.js';
@@ -79,14 +80,13 @@ console.log('deep   :', JSON.stringify(deep));
 const okLive = live.count > 0 && live.min0 > 640 && live.min0 < 800 && live.max1 >= W - 2;
 /* the tip carries a name plate, so the first visible dash segment starts one plate past the tip */
 const okFuture = future.count > 0 && future.min0 <= W * 0.3 + 100 && future.min0 < live.min0 - 100 && future.max1 >= W - 2;
-/* peeling: the dash is shorter than at live (its left end slid right with the sunken candle)
- * but still reaches the frame. The peel is 1:1 with the overshoot: 0.4 screens sunk on a dash
- * homed at 0.55 puts the tip near 0.95 of the plot. */
-const okHist = hist.count > 0 && hist.min0 > live.min0 + 100 && hist.min0 < W - 4 && hist.max1 >= W - 2;
-/* fully peeled: enough sunken candle that the dash has nothing left at the frame */
+/* folded: the candle has sunk past the frame, so the dash is GONE - no line pinned to the
+ * screen floating mid-chart over history the level says nothing about (21z.57). */
+const okHist = hist.count === 0;
+/* still folded deeper in - the fold is a state, not a transition that wears out */
 const okFold = deep.count === 0;
 console.log(okLive ? 'ok  live dash at the column' : 'FAIL live dash');
 console.log(okFuture ? 'ok  future: tip rides the candle, dash stretches to the axis' : 'FAIL future stretch');
-console.log(okHist ? 'ok  history: dash peeling, shorter than live, still at the frame' : 'FAIL history peel');
-console.log(okFold ? 'ok  deep history: dash fully retracted at the frame' : 'FAIL deep retraction');
+console.log(okHist ? 'ok  history: dash folded flat at the frame, nothing floating' : 'FAIL history fold');
+console.log(okFold ? 'ok  deep history: still folded' : 'FAIL deep fold');
 console.log(okLive && okFuture && okHist && okFold ? 'CHK20X PASS' : 'CHK20X FAIL');
