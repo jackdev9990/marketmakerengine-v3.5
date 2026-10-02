@@ -133,3 +133,21 @@
 :root[data-appearance='terminal'] .ip-row:hover .ip-sym,
 :root[data-appearance='terminal'] .ip-row:hover .tk-quote { color: #fff; }
 :root[data-appearance='terminal'] .ip-row.on { background: #123a52; }
+
+/* ==========================================================================
+   THE FOUR EDGES, TC2000 (owner, 2026-10-02: "make it look more like TC2000
+   in the top tab, left tab, bottom tab, right tab"). The reference draws its
+   chrome bands PURE BLACK - toolbar, tab strip, status bar, rail - separated
+   by hairlines, with the panel headers (#1e1e1e) as the only lighter bands.
+   The old #1e1e1e band grounds made the edges read as gray strips; black
+   bands around a black plot with hairlines is the console.
+   ========================================================================== */
+:root[data-appearance='terminal'] .bar,
+:root[data-appearance='terminal'] .tabstrip,
+:root[data-appearance='terminal'] .statusbar,
+:root[data-appearance='terminal'] .rail {
+  background: #000;
+}
+
+/* The plus signs the strip: the reference greens it. */
+:root[data-appearance='terminal'] .tabstrip .tab-add { color: #00ff00; }
