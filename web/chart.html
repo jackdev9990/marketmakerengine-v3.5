@@ -89,7 +89,6 @@ window.__themetrace = [];
 <link rel="stylesheet" href="/theme-tv.css?v=20261002o">
 <link rel="stylesheet" href="/panel.css?v=20261002j">
 <link rel="stylesheet" href="/watchlist.css?v=20260921a">
-<link rel="stylesheet" href="/trade.css?v=20260917ab">
 <link rel="stylesheet" href="/accounts.css">
 <link rel="stylesheet" href="/ticket.css?v=20260917ab">
 <link rel="stylesheet" href="/news.css?v=20260926a">
@@ -212,12 +211,10 @@ window.__themetrace = [];
        same grammar as its neighbours - a bare word here was the one control on the row that
        read as a typo rather than a verb. The corner brackets say "drag a range" before the
        label is read. -->
-  <button id="frvpBtn" class="ctl"><span class="ic" data-ic="dprange"></span><span class="lbl">FRVP</span></button>
   <button id="alertBtn" class="ctl"><span class="ic" data-ic="bell"></span><span class="lbl">Alert</span></button>
   <!-- The door to the trade column. It sits beside Alert rather than off in the window group
        because it is a chart verb: it acts on the instrument on screen, and what it opens is a
        column of the workspace. Off by default and it stays that way until it is pressed. -->
-  <button id="tradeBtn" class="ctl"><span class="ic" data-ic="wallet"></span><span class="lbl">Trade</span></button>
   <button id="replayTopBtn" class="ctl"><span class="ic" data-ic="rewind"></span><span class="lbl">Replay</span></button>
 
   <span class="div"></span>
@@ -368,7 +365,7 @@ window.__themetrace = [];
 </nav>
 
 
-<script>window.__REL = '20261003zh';</script>
+<script>window.__REL = '20261003zhh';</script>
 <!-- TEMP BOOT DIAGNOSTIC (21z.76c, remove after the boot hang is found): forwards module-graph
      errors to a readable global - the boot was hanging with nothing surfacing. -->
 <script>
@@ -390,6 +387,6 @@ window.addEventListener("unhandledrejection", function (e) {
   };
 })();
 </script>
-<script type="module" src="/app.js?v=20261003zh"></script>
+<script type="module" src="/app.js?v=20261003zhh"></script>
 </body>
 </html>

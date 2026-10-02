@@ -123,7 +123,7 @@ export const MARKER_SESSIONS = ['All sessions', 'Session 1', 'Session 2', 'Sessi
  * answers and was not a choice anybody had made - it was where the first version happened to put
  * it. The right edge is where the price axis is, so it is where a label collides with the axis
  * tags; the left end is empty on most charts. */
-export const MARKER_LABEL_SIDES = ['Last candle', 'Right end', 'Left end'];
+export const MARKER_LABEL_SIDES = ['Last candle', 'Center', 'Right end', 'Left end'];
 export const MARKER_LABEL_ALIGNS = ['Above the line', 'On the line', 'Below the line'];
 
 /* ====================================================================== TPO */

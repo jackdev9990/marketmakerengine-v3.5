@@ -28,16 +28,17 @@ export const POS_DEFAULT = 'Default';
 export const POS_VALUES = [
   POS_DEFAULT,
   'Left above', 'Left on', 'Left below',
+  'Center above', 'Center on', 'Center below',
   'Right above', 'Right on', 'Right below',
 ];
 
-const SIDES = [['Left', 'left'], ['Right', 'right']];
+const SIDES = [['Left', 'left'], ['Center', 'center'], ['Right', 'right']];
 const ALIGNS = [['above', 'above the line'], ['on', 'on the line'], ['below', 'below the line']];
 
 /** 'Right below' -> { side: 'right', align: 'below' }; anything unknown reads as the default. */
 export function readPos(value) {
   if (typeof value !== 'string') return null;
-  const m = /^(Left|Right) (above|on|below)$/.exec(value);
+  const m = /^(Left|Center|Right) (above|on|below)$/.exec(value);
   if (!m) return null;
   return { side: m[1].toLowerCase(), align: m[2] };
 }
@@ -47,7 +48,7 @@ export function posLabel(value) {
   const p = readPos(value);
   if (!p) return 'Following the default';
   const align = ALIGNS.find(([k]) => k === p.align)[1];
-  return `${p.side === 'left' ? 'Left' : 'Right'} end, ${align}`;
+  return p.side === 'center' ? `Center, ${align}` : `${p.side === 'left' ? 'Left' : 'Right'} end, ${align}`;
 }
 
 /**
@@ -76,7 +77,7 @@ export function posField(value, onChange, opts = {}) {
         const on = at.side === side && at.align === align;
         const cell = el('button', `pf-cell${on ? ' on' : ''}${on && inherited ? ' inherit' : ''}`);
         cell.type = 'button';
-        const v = `${side === 'left' ? 'Left' : 'Right'} ${align}`;
+        const v = `${side === 'left' ? 'Left' : side === 'center' ? 'Center' : 'Right'} ${align}`;
         cell.title = on && inherited
           ? `Following the default: ${posLabel(shown)}`
           : posLabel(v);

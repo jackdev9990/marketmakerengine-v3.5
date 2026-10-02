@@ -252,6 +252,7 @@ export function labelBox(x0, x1, y, w, cfg) {
   const bw = grid.snap(w + PAD_X * 2);
   const bh = tagHeight(cfg.fontSize, grid);
   const left = cfg.labelSide === 'Left end';
+  const center = cfg.labelSide === 'Center';
   /* Tagged to the END OF THE LINE, not to the edge of the pane. With "extend left" off the line
      starts halfway across, and a label pinned to x=0 would float in empty space with nothing
      under it - which is the bug this parameterisation exists to make impossible. */
@@ -284,6 +285,7 @@ export function labelBox(x0, x1, y, w, cfg) {
   const anchor = tip && Number.isFinite(cfg.tipX) ? Math.min(cfg.tipX, x1) : x1;
   const bx = left ? Math.min(x1 - bw, Math.max(0, Math.min(x0, x1 - bw)) + PLATE_NUDGE_X)
     : tip ? Math.min(x1 - bw, Math.max(0, anchor + PLATE_STEP_X))
+    : center ? Math.max(0, Math.min(x1 - bw, (x0 + x1) / 2 - bw / 2))
     : x1 - bw;
   /* Above and below SIT ON the line - the box's edge lands on it, so the tag hangs off the level
      rather than floating near it. Astride is centred on it. */
@@ -299,7 +301,7 @@ export function labelBox(x0, x1, y, w, cfg) {
     bh,
     tx: sx + PAD_X,
     ty: sy + bh / 2,   // the box's centre line; the drawn baseline is set off it - see capBaseline
-    side: left ? 'left' : 'right',
+    side: left ? 'left' : center ? 'center' : 'right',
   };
 }
 
@@ -331,10 +333,11 @@ export function capBaseline(box, cap, fontSize, grid) {
  * @param {string} align  'Above the line' | 'On the line' | 'Below the line'
  */
 export function resolvePos(value, side, align) {
-  const m = /^(Left|Right) (above|on|below)$/.exec(String(value ?? ''));
+  const m = /^(Left|Center|Right) (above|on|below)$/.exec(String(value ?? ''));
   if (m) return { side: m[1].toLowerCase(), align: m[2] };
   return {
-    side: side === 'Left end' ? 'left' : side === 'Last candle' ? 'tip' : 'right',
+    side: side === 'Left end' ? 'left' : side === 'Last candle' ? 'tip'
+      : side === 'Center' ? 'center' : 'right',
     align: align === 'On the line' ? 'on' : align === 'Below the line' ? 'below' : 'above',
   };
 }
@@ -679,7 +682,8 @@ export function drawMarkers(ctx, levels, geom, cfg) {
     const box = labelBox(x0, x1In, y, w, {
       grid,
       fontSize: cfg.fontSize,
-      labelSide: g.side === 'left' ? 'Left end' : g.side === 'tip' ? 'Last candle' : 'Right end',
+      labelSide: g.side === 'left' ? 'Left end' : g.side === 'tip' ? 'Last candle'
+        : g.side === 'center' ? 'Center' : 'Right end',
       /* THE TIP IS THE NEWEST CANDLE (21z.64b) - see candleX above. 21z.3 anchored it to the
          line's own left end (21y had passed min(lastX, frameX), the candle, and the plate could
          sail off its column-parked line when the chart scrolled); 21z.70 then put the line's

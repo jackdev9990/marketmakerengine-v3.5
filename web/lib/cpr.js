@@ -157,7 +157,7 @@ export function drawCpr(ctx, profile, geom, cfg) {
     if (r.total > band.best) { band.best = r.total; band.poc = r.price; }
   }
 
-  for (const r of bands) {
+  for (const r of bands.values()) {
     if (threshold && valueOf(r) < threshold) continue;
     const rMid = (r.lo + r.hi) / 2;
     const yTop = yOf(r.lo);
