@@ -62,9 +62,9 @@ mcfg.rounded = false;
 const levels = periodLevels(bars, { valueAreaPct: 0.68, tickSize: 10, rawPoc: mcfg.rawPoc });
 const H = 700;
 const W = 1200;
-const run = (lastX, bw) => {
+const run = (lastX, bw, useCfg) => {
   const { ctx, out } = recorder();
-  drawMarkers(ctx, levels, { yOf: (p) => H / 2 - ((p - 64000) / 60000) * H, barsW: W, plotW: W, clipTop: 0, clipBottom: H, dpr: 1.5, reserved: [], lastX, bw }, mcfg);
+  drawMarkers(ctx, levels, { yOf: (p) => H / 2 - ((p - 64000) / 60000) * H, barsW: W, plotW: W, clipTop: 0, clipBottom: H, dpr: 1.5, reserved: [], lastX, bw }, useCfg || mcfg);
   const dashes = out.lines.filter((l) => l.dashed && l.x1 - l.x0 > 4);
   const min0 = Math.min(...dashes.map((l) => l.x0));
   const max1 = Math.max(...dashes.map((l) => l.x1));
@@ -129,4 +129,14 @@ const okTouch = touchIn.count > 0 && touchPast.count === 0;
 console.log(okResidue ? 'ok  residue: sub-pixel overshoot draws live' : 'FAIL residue folds at the live edge');
 console.log(okTouch ? 'ok  fold threshold: holds at the touch, folds past it' : 'FAIL fold threshold');
 console.log(okRide ? 'ok  future: plates ride the candle, right side of it' : 'FAIL future plates off the candle');
-console.log(okLive && okFuture && okHist && okFold && okPlates && okResidue && okTouch && okRide ? 'CHK20X PASS' : 'CHK20X FAIL');
+/* 21z.76f: THE RAY RUNS THE OTHER WAY - a tip-labelled level's line STARTS at its plate (at
+   the candle) and runs rightward to the axis; nothing draws behind the tape. At lastX = 0.3W
+   the dashes must begin at the candle and reach the axis; at live (harness plotW == frameX)
+   the ray has no room and draws nothing. Left-end labels keep the run from the column, which
+   okFuture still asserts. */
+const tipFut = run(W * 0.3, null, mcfgTip);
+const tipLive = run(W, null, mcfgTip);
+console.log('tipFut :', JSON.stringify(tipFut), ' tipLive:', JSON.stringify(tipLive));
+const okRay = tipFut.count > 0 && tipFut.min0 >= W * 0.3 && tipFut.max1 >= W - 2 && tipLive.count === 0;
+console.log(okRay ? 'ok  ray runs the other way: tip dashes start at the candle, reach the axis' : 'FAIL tip ray direction');
+console.log(okLive && okFuture && okHist && okFold && okPlates && okResidue && okTouch && okRide && okRay ? 'CHK20X PASS' : 'CHK20X FAIL');
