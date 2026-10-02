@@ -14,6 +14,7 @@
  */
 
 import { defaults } from './settings.js';
+import { PHONE } from './device.js';
 
 /* The reference tool ships a themes panel over the FlatLaf/IntelliJ packs - Nord, Dracula,
  * Gruvbox, Solarized, One Dark, Monokai, Material and friends. Those are open, widely published
@@ -473,7 +474,7 @@ export function loadAppearance() {
      familiarDefault migration, by the same both-halves rule the TradingView rounds used. */
   try {
     const v = localStorage.getItem(KEY);
-    return THEMES.includes(v) ? v : 'Familiar';
+    return THEMES.includes(v) ? v : (PHONE ? 'TradingView' : 'Familiar');
   } catch {
     return 'Familiar';
   }

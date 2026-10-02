@@ -1297,12 +1297,12 @@ export function menuFor(id) {
   if (!d) return null;
   const twoPoint = d.points.length >= 2;
   return [
-    { label: 'Settings…', action: 'settings' },
+    { label: 'Settings…', action: 'settings', icon: 'settings' },
     { sep: true },
     { label: 'Lock', action: 'lock', checked: !!d.locked },
     { label: 'Hide', action: 'hide', checked: !!d.hidden },
-    { label: 'Clone', action: 'clone' },
-    { label: 'Delete', action: 'delete', tone: 'danger' },
+    { label: 'Clone', action: 'clone', icon: 'copy' },
+    { label: 'Delete', action: 'delete', tone: 'danger', icon: 'remove' },
     { sep: true },
     ...(['hline', 'hray', 'trend', 'arrow'].includes(d.type) ? [
       { label: d.label ? 'Edit text…' : 'Add text…', action: 'textEdit' },

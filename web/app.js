@@ -1875,6 +1875,16 @@ try {
        a hand-pick and stays. */
     const theme = v(S.settings, 'appearance.theme');
     const chromeTheme = v(S.settings, 'appearance.chromeTheme');
+    if (PHONE) {
+      /* THE PHONE KEEPS ITS OWN LOOK (owner, 2026-10-02: the mobile app website gets "not that
+         terminal look there"). The mobile was designed around the soft pair: phones on the
+         shipped pair stay on it, and phones a previous round moved to Familiar go back - only
+         the DESKTOP takes the terminal direction. */
+      if (theme === 'Familiar' && chromeTheme === 'Exo Dark') {
+        setV(S.settings, 'appearance.theme', 'TradingView');
+        setV(S.settings, 'appearance.chromeTheme', 'TradingView Dark');
+      }
+    } else {
     const onShipped = theme === 'TradingView'
       && (chromeTheme === 'TradingView Dark' || chromeTheme === 'Dark');
     if (onShipped) {
@@ -1885,6 +1895,7 @@ try {
       localStorage.removeItem('orderflow.chromeNative');
       localStorage.removeItem('orderflow.appearance.v1');
     }
+    } /* phone branch */
     localStorage.setItem('orderflow.migrated.familiarDefault', '1');
     saveSettings(S.settings);
   }
