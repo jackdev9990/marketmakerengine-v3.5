@@ -137,22 +137,25 @@ export function drawCpr(ctx, profile, geom, cfg) {
      drawing every cell of a band stacked to the band's full height, 80 deep in the worst case.
      One band, one bar, one number: the tallest row wins the length, deltas and trades sum, and
      the band holds the POC if any row inside it was the busiest. */
-  const bands = [];
-  let band = null;
+  /* BANDS ARE GRID LINES, NOT A WALK. Grouping by break-on-distance chains: a ladder that
+     descends gradually is always within one rowTick of its own running low, so one band swallowed
+     the whole descent and painted the column one solid colour - the cheapest thing a profile can
+     look like. Each row is quantised to its absolute band on the price grid instead, so a band
+     is a fixed $rowTick slice of the ladder and the shape is the ladder's real shape. */
+  const bands = new Map();
   for (const r of profile.rows) {
-    if (!band || r.price < band.lo - rowTick) {
-      if (band) bands.push(band);
-      band = { hi: r.price + rowTick, lo: r.price, total: 0, delta: 0, trades: 0,
+    const key = Math.floor(r.price / rowTick);
+    let band = bands.get(key);
+    if (!band) {
+      band = { hi: (key + 1) * rowTick, lo: key * rowTick, total: 0, delta: 0, trades: 0,
         poc: null, best: -1 };
+      bands.set(key, band);
     }
-    band.lo = Math.min(band.lo, r.price);
     band.total += r.total;
     band.delta += r.delta;
     band.trades += r.trades || 0;
-    if (r.total > band.best) { band.best = r.total; band.poc = r.price === profile.poc ? r.price : band.poc; }
-    if (r.price === profile.poc) band.poc = r.price;
+    if (r.total > band.best) { band.best = r.total; band.poc = r.price; }
   }
-  if (band) bands.push(band);
 
   for (const r of bands) {
     if (threshold && valueOf(r) < threshold) continue;
