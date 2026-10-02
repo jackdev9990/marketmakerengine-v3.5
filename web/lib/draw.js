@@ -115,7 +115,7 @@ function rgbOf(color) {
  * moment it paints, so pushing user colours into it repaints the whole chart with no other wiring.
  * `buyHi` / `sellHi` are derived rather than exposed, because two separate controls for a colour
  * and its highlight is a setting nobody wants to keep in sync by hand. */
-function lighten(hex, amount) {
+export function lighten(hex, amount) {
   const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return hex;
   const n = parseInt(m[1], 16);
