@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt, sideProfilePalette as frvpSidePalette } from './lib/frvp.js?v=20261002o';
+import { optOf as frvpOpt } from './lib/frvp.js?v=20261002n';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -1274,22 +1274,6 @@ try {
   }
 } catch { /* private mode: the old placement simply stays */ }
 
-/* One-shot migration: THE AUTO PROFILE TAKES THE TRADINGVIEW LOOK (21z.64, owner: "I'm trying
- * to have a good volume profile like the one that you can add on TradingView. Not the fixed
- * range, the other one."). The right-hand profile's Type shipped as the Bid-Ask split, whose
- * two dimmed columns read as grey furniture; the four-colour up/down histogram inside the
- * value area is the Volume Profile type, and it is the picture both his references draw.
- * Installs holding the OLD default walk across - which is every install that never visited
- * this dropdown, his among them. A Type chosen on purpose after this runs sticks, as with
- * every migration; the settings tree carries the same answer as its own default now. */
-try {
-  if (!localStorage.getItem('orderflow.migrated.vpFourColour21z64')) {
-    if (v(S.settings, 'profile.mode') === 'Bid-Ask Profile') setV(S.settings, 'profile.mode', 'Volume Profile');
-    localStorage.setItem('orderflow.migrated.vpFourColour21z64', '1');
-    saveSettings(S.settings);
-  }
-} catch { /* private mode: the old type simply stays */ }
-
 /* The TPO overlay's furniture, aligned with the reference install now that a whole tab opens on
    it: the POC is marked on its own profile rather than rayed across the chart (POC Ray is off
    there), and poor highs are something you go looking for rather than a dotted cap on every
@@ -1863,6 +1847,36 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
+/* One-shot migration, third round: the owner called the direction on 2026-10-02 - the terminal
+ * look leads ("more in the looks of exo charts ... more like an instrumental tool and not clean
+ * like mmt"), so the shipped pair is Familiar + Exo Dark. Installs still holding the OLD shipped
+ * pair ('TradingView' + 'TradingView Dark') move once, by the same both-halves rule as the rounds
+ * above: either half hand-picked means the person chose it and stays where they are.
+ * TradingView Light is a deliberate pick and never moves. The theme's own store goes with the
+ * move, or it wins on the next boot - the lesson the win32 round recorded. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.familiarDefault')) {
+    /* TWO old shipped chrome states move: 'TradingView Dark' (the pair the first two rounds
+       installed) and plain 'Dark' - the chrome default nobody picks, which is what installs booted
+       since the TradingView rounds carry. Only an explicit Light or a non-default chrome counts as
+       a hand-pick and stays. */
+    const theme = v(S.settings, 'appearance.theme');
+    const chromeTheme = v(S.settings, 'appearance.chromeTheme');
+    const onShipped = theme === 'TradingView'
+      && (chromeTheme === 'TradingView Dark' || chromeTheme === 'Dark');
+    if (onShipped) {
+      setV(S.settings, 'appearance.theme', 'Familiar');
+      setV(S.settings, 'appearance.chromeTheme', 'Exo Dark');
+      localStorage.removeItem('orderflow.chromeVars');
+      localStorage.removeItem('orderflow.appearance.attr');
+      localStorage.removeItem('orderflow.chromeNative');
+      localStorage.removeItem('orderflow.appearance.v1');
+    }
+    localStorage.setItem('orderflow.migrated.familiarDefault', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the default simply stays */ }
+
 /* One-shot migration: marker levels stop being rounded off their own row.
  *
  * The three tick controls round the POC and value-area edges to a multiple of the chart's row
@@ -2250,9 +2264,11 @@ try {
     localStorage.setItem('orderflow.migrated.nlSplit', '1');
     saveSettings(S.settings);
   }
+  /* RETIRED 2026-10-02, the direction is Familiar again: this round used to rewrite
+     Familiar -> Win32 and 'Exo Dark' -> 'Windows', which now fights the shipped look - an install
+     that picks Familiar would be dragged off it on the next boot. The key stays set so the round
+     still counts as run and none of it re-fires. */
   if (!localStorage.getItem('orderflow.migrated.win32')) {
-    if (v(S.settings, 'appearance.theme') === 'Familiar') setV(S.settings, 'appearance.theme', 'Win32');
-    if (v(S.settings, 'appearance.chromeTheme') === 'Exo Dark') setV(S.settings, 'appearance.chromeTheme', 'Windows');
     localStorage.setItem('orderflow.migrated.win32', '1');
     localStorage.removeItem('orderflow.appearance.v1');   // the theme's own store, or it wins on the next boot
     saveSettings(S.settings);
@@ -5372,11 +5388,6 @@ function draw() {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
-        /* THE FIXED-RANGE PROFILE'S OWN PALETTE (21z.64): the auto profile reads the four
-           up/down colours from the same place the drawn tool does, so both answers of "volume
-           profile" wear one set of colours. frvp.js owns the values; draw.js falls back to the
-           old grey when this is absent. */
-        colours: typeof frvpSidePalette === 'function' ? frvpSidePalette() : null,
       });
     } catch (e) { overlayError('Volume profile', e); }
   }
@@ -5728,10 +5739,7 @@ function draw() {
           : (SRC.length - 1) - S.vp.right;
         const lastX = (geomBase.left ?? 0) + barsW + OVERSHOOT_BARS * bw;
         markerTags = MRK.drawMarkers(ctx, levels,
-          /* bw rides along for the 21z.64 fold threshold: the fold waits out half a bar, so a
-             float of a billionth of a bar past the live edge - invisible on any screen - can
-             never fold the markers on a chart that reads as live. */
-          { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX, bw }, mcfg) || [];
+          { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
         /* Baseline: every level at one colour rather than none at all. This runs only when the
