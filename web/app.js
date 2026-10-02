@@ -3022,6 +3022,7 @@ async function loadBars(extraDaysBack = 0) {
          text it is drawing actually needs. */
       cv.clientWidth || 0, phoneOverview ? 9 : (wantsText ? (twoCol ? 58 : 36) : 5),
     );
+    (globalThis.__fitLog = globalThis.__fitLog || []).push({ fit: S.vp.count, tick: cfg("chart.tickSize"), w: cv.clientWidth, bars: S.bars.length });
     /* The tick is NOT auto-raised any more.
      *
      * It was, and the result was the complaint that killed it: forty-dollar rows, six of them to a
@@ -3963,14 +3964,9 @@ function legendHeadLines() {
   const n = cfg('chart.shortNumbers') ? short : (x) => full(x);
   const sgn = (v) => (v >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
 
-  /* Title row: instrument, period, venue. The venue and period are the quiet half - they change
-     rarely and the toolbar states them too - so only the symbol takes weight. */
-  const title = [
-    { s: S.symbol || '', c: I, w: 600, pri: 1 },
-    { s: periodLabel(), c: F, pri: 2 },
-    { s: venueLabel(S.venue), c: F, pri: 3 },
-  ].filter((x) => x.s);
-
+  /* NO TITLE ROW (owner: "no need to have BTCUSD 15m Bybit and then OHLC lower -
+     just have OHLC and delta buy sell etc"). The instrument, period and venue live in the
+     toolbar a few pixels above; the legend is the NUMBERS. */
   const ohlc = [];
   if (cfg('chart.showTopInfoOhlc')) {
     ohlc.push(
@@ -4014,26 +4010,46 @@ function legendHeadLines() {
     );
   }
 
-  return [title, ohlc, flow].filter((line) => line.length);
+  return [ohlc, flow].filter((line) => line.length);
 }
 
 function drawLegend(ctx, originX, plotW, plotH) {
   legendHits = [];
-  /* THE TINT COVERS THE TEXT, NOT THE CORNER (21z.82, owner: "the gray tinted area at the
-     top... covers the text... not the other stuff at the top, like the empty area").
-     Two things used to lay ground here and one of them was wrong for the ask. The SCRIM was a
-     full-width gradient across the top 96 pixels of the plot - air over the words and a haze
-     over every empty pixel to their right; it is GONE. What carries the ground now is the
-     chip below: one rectangle per row, exactly as wide as its text, the plate a text
-     selection lays down - which is the comparison he drew ("the same way that you hold down
-     left click over a text... a square rectangle, but gray tint"). Solid, because the job is
-     "easier to see the text": a gridline or a marker dash passing behind a row now reads as
-     BEHIND it instead of striking through the glyphs. 21z.47 replaced these very rectangles
-     with fades because the boxes cut passing dashes at their edges; the tint he is pointing
-     at now is the scrim, and the rectangle is the shape he wants it in. */
+  /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
+     text at readable zoom. A gradient of the chart's own ground under the top of the plot
+     gives the legend its air without a box: zero chrome, no border, and the candles keep
+     their shapes beneath it. */
+  const scrim = ctx.createLinearGradient(0, 0, 0, 96);
+  /* 21z.74: the top edge goes OPAQUE and one step of light UP - the owner live Exocharts stat
+     strip is a flat defined band (#171717 on the #010101 plot), nothing behind it bleeds
+     through. Derived from the canvas so the one-step relationship holds on every theme. */
+  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
+  scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
+  ctx.fillStyle = scrim;
+  ctx.fillRect(originX, 0, plotW, 96);
+  /* THE LEGEND'S GROUND, WITHOUT THE BOX (21z.47, owner: "auto markers ... they're glitched").
+   *
+   * Each row also painted its own OPAQUE plate of ground - one fillRect per row, text-width
+   * wide - so the legend read as a stack of hard dark squares, and every chart line that
+   * passed under it STOPPED at the box edge: a marker dash visibly cut by the "CPR" row and
+   * resuming on its other side, a cluster number half-swallowed by the "Auto Markers" plate.
+   * On a quiet chart the plates were invisible (ground on ground); pan the columns under the
+   * legend and they popped in as gray rectangles - the thing he has been pointing at.
+   *
+   * The plate's job was real - a gridline through the glyphs reads as a strikethrough - so the
+   * ground stays, but as a fade: solid under the glyphs, then out to nothing over a short
+   * tail. Nothing has an edge to catch the eye, and a dash under the legend dims instead of
+   * breaking. One helper, because the head lines and the overlay rows need the same shape. */
+  const CHIP_FADE = 26;
   function legendChip(x, y, h, solidW) {
-    ctx.fillStyle = withAlpha(lighten(PALETTE.bg, 0.09), 0.92);
-    ctx.fillRect(x, y, solidW, h);
+    const w = solidW + CHIP_FADE;
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    const plateau = solidW / w;
+    g.addColorStop(0, withAlpha(PALETTE.bg, 0.9));
+    g.addColorStop(plateau, withAlpha(PALETTE.bg, 0.9));
+    g.addColorStop(1, withAlpha(PALETTE.bg, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
   }
   let y = 26;
   const maxW = Math.max(120, plotW - originX - 16);
@@ -4073,8 +4089,9 @@ function drawLegend(ctx, originX, plotW, plotH) {
    * lines exactly as they were; lifting the finger folds them back. Desktop is untouched. */
   let head = legendHeadLines();
   if (PHONE && S.hover == null && !S.cursor && head.length) {
-    const close = (head[1] || []).filter((seg) => (seg.pri || 1) === 1);
-    head = [[...head[0].filter((seg) => (seg.pri || 1) < 3), ...close, ...(head[2] || []).slice(0, 4)]];
+    const ohlcL = head[0] || [];
+    const flowL = head[1] || [];
+    head = [[...ohlcL.filter((seg) => (seg.pri || 1) < 3), ...flowL.slice(0, 4)]];
   }
   if (cfg('chart.showBottomInfo')) {
     for (const line of head) {
