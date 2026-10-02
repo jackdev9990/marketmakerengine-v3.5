@@ -25,7 +25,7 @@ import { defaults } from './settings.js';
  * behaves: its theme list changes the application, and "Override Theme Colors" is a separate
  * switch for the chart's own palette.
  */
-export const THEMES = ['TradingView', 'TradingView Light', 'Familiar', 'Own identity', 'Win32'];
+export const THEMES = ['TradingView', 'TradingView Light', 'Familiar', 'Terminal', 'Own identity', 'Win32'];
 
 const KEY = 'orderflow.appearance.v1';
 
@@ -320,9 +320,71 @@ const CHART_SETTINGS = {
     'mrkWeek.vahLine': '#2563eb', 'mrkWeek.vahLabel': '#2563eb',
     'mrkWeek.valLine': '#2563eb', 'mrkWeek.valLabel': '#2563eb',
   },
+  /* TERMINAL carries the same Exo level families (the LAYOUT he knows) over the raw-primary
+     ground - TC2000 has no level-marker feature of its own to copy. */
+  Terminal: {
+    'chart.candleBodyOpacity': 100,
+    'va.pocFill': false,
+    'va.pocBorder': true,
+    'va.pocBorderFullSpan': true,
+    'va.outsideVaOpacity': 60,
+    'cluster.autoLowColor': true,
+    'cluster.colorLow': '#c8c8c8',
+    'cluster.colorHighPos': '#00ff00',
+    'cluster.colorHighNeg': '#ff0000',
+    'cluster.boxBorderColor': '#404040',
+    'cluster.boxBorderOpacity': 70,
+    'cluster.fadeToOpacity': false,
+    'mrkDay.color': '#69cf57',
+    'mrkDay.openLine': '#69cf57', 'mrkDay.openLabel': '#69cf57',
+    'mrkDay.highLine': '#69cf57', 'mrkDay.highLabel': '#69cf57',
+    'mrkDay.lowLine': '#69cf57', 'mrkDay.lowLabel': '#69cf57',
+    'mrkDay.pocLine': '#69cf57', 'mrkDay.pocLabel': '#69cf57',
+    'mrkDay.vahLine': '#69cf57', 'mrkDay.vahLabel': '#69cf57',
+    'mrkDay.valLine': '#69cf57', 'mrkDay.valLabel': '#69cf57',
+    'mrkPrevDay.color': '#09adc4',
+    'mrkPrevDay.openLine': '#09adc4', 'mrkPrevDay.openLabel': '#09adc4',
+    'mrkPrevDay.highLine': '#09adc4', 'mrkPrevDay.highLabel': '#09adc4',
+    'mrkPrevDay.lowLine': '#09adc4', 'mrkPrevDay.lowLabel': '#09adc4',
+    'mrkPrevDay.pocLine': '#09adc4', 'mrkPrevDay.pocLabel': '#09adc4',
+    'mrkPrevDay.vahLine': '#09adc4', 'mrkPrevDay.vahLabel': '#09adc4',
+    'mrkPrevDay.valLine': '#09adc4', 'mrkPrevDay.valLabel': '#09adc4',
+    'mrkWeek.color': '#2563eb',
+    'mrkWeek.highLine': '#2563eb', 'mrkWeek.highLabel': '#2563eb',
+    'mrkWeek.lowLine': '#2563eb', 'mrkWeek.lowLabel': '#2563eb',
+    'mrkWeek.vahLine': '#2563eb', 'mrkWeek.vahLabel': '#2563eb',
+    'mrkWeek.valLine': '#2563eb', 'mrkWeek.valLabel': '#2563eb',
+  },
+  /* TERMINAL. The TC2000 console grammar, pixel-sampled off the owner's screenshot (2026-10-02):
+     pure #000 ground everywhere, RAW primaries on data - #00ff00 green, #ff0000 red, the literal
+     console palette - a #2d2d2d grid, #404040 hairlines, and nothing soft anywhere. The level
+     families stay the Exo ones (green day, cyan prev-day, blue week) because the LAYOUT he knows
+     is Exocharts; only the cosmetics wear TC2000. POC and VWAP take the tan #edbf62 his OHLC
+     readout carries; CVD the light blue #62bfed. */
+  Terminal: {
+    background: '#000000',
+    grid: '#2d2d2d',
+    buy: '#00ff00',
+    sell: '#ff0000',
+    candleUp: '#00ff00',
+    candleDown: '#ff0000',
+    volUp: '#00ff00',
+    volDown: '#ff0000',
+    poc: '#edbf62',
+    pocFill: '#edbf62',
+    imbBuy: '#00ff00',
+    imbSell: '#ff0000',
+    vwap: '#edbf62',
+    cvd: '#62bfed',
+    oi: '#4682b4',
+    oiUp: '#62bfed',
+    oiDown: '#ff0000',
+    rektLong: '#ff0000',
+    rektShort: '#00ff00',
+    sessionMarker: '#404040',
+    dayMarker: '#555555',
+  },
   /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look
-     legible: one quantity, one ramp. Text is black-on-cream, so the numbers are readable at 10px
-     without the near-white wash the dark themes need. */
   Win32: {
     'chart.candleBodyOpacity': 100,
     /* The ramp's low end has to be VISIBLE on the ground it sits on. #fffdf0 on white is white:
@@ -367,6 +429,7 @@ const APPEARANCE_ATTR = {
   TradingView: 'tv',
   'TradingView Light': 'tv',
   Familiar: 'familiar',
+  Terminal: 'terminal',
   'Own identity': 'own',
   Win32: 'own',
 };
@@ -509,6 +572,10 @@ export const CHROME_THEMES = {
   'Exo Dark':          ['#1e1e1e', '#232323', '#292929', '#dfdfe0', '#a9a9aa', '#363636'],
   'Exo Darker':        ['#141516', '#1b1c1d', '#2a2b2c', '#dfdfe0', '#9a9a9b', '#242526'],
   'Exo Light':         ['#f2f2f2', '#e8e8e8', '#d0d0d0', '#1f1f1f', '#5a5a5a', '#dcdcdc'],
+  /* THE TC2000 CONSOLE (owner's screenshot, 2026-10-02): pure black frames, #1e1e1e header
+     bands, #404040 hairlines, and the selection is the one Windows blue the reference spends -
+     SteelBlue #4682b4, here as a quiet #0a5fb4 plate. */
+  'Terminal Black':    ['#000000', '#1e1e1e', '#404040', '#e8e8e8', '#9a9a9a', '#0a5fb4'],
   Darcula:             ['#2b2b2b', '#3c3f41', '#4e5254', '#bbbbbb', '#808080', '#4b6eaf'],
   Dracula:             ['#282a36', '#343746', '#44475a', '#f8f8f2', '#a1a3ad', '#44475a'],
   Nord:                ['#2e3440', '#3b4252', '#434c5e', '#eceff4', '#a6adbb', '#434c5e'],
