@@ -40,7 +40,8 @@ function recorder() {
       }
       path = [];
     },
-    fill() {}, fillText() {},
+    fill() {},
+    fillText(t, x, y) { (out.texts ??= []).push([String(t), x, y]); },
   };
   for (const k of ['fillStyle', 'strokeStyle', 'lineWidth', 'font', 'textAlign', 'textBaseline', 'globalAlpha']) ctx[k] = '';
   return { ctx, out };
@@ -85,8 +86,16 @@ const okFuture = future.count > 0 && future.min0 <= W * 0.3 + 100 && future.min0
 const okHist = hist.count === 0;
 /* still folded deeper in - the fold is a state, not a transition that wears out */
 const okFold = deep.count === 0;
+/* AND THE PLATES DOCK: in the headless history state every marker name must sit flush at the
+ * frame (the fold clamps labelBox there). A plate left at the column while its line is gone
+ * is the old float wearing a new hat. */
+const deepState = (() => { const { ctx, out } = recorder(); drawMarkers(ctx, levels, { yOf: (p) => H / 2 - ((p - 64000) / 60000) * H, barsW: W, plotW: W, clipTop: 0, clipBottom: H, dpr: 1.5, reserved: [], lastX: W * 1.15 }, mcfg); return out; })();
+const names = (deepState.texts ?? []).filter(([t]) => /^(dHigh|dLow|dOpen|dVAH|dVAL|dPOC)/.test(t));
+const okPlates = names.length > 0 && names.every(([, x]) => x >= W - 220);
+console.log('history plates:', names.map(([t, x]) => `${t}@${Math.round(x)}`).join('  ') || '(none)');
 console.log(okLive ? 'ok  live dash at the column' : 'FAIL live dash');
 console.log(okFuture ? 'ok  future: tip rides the candle, dash stretches to the axis' : 'FAIL future stretch');
 console.log(okHist ? 'ok  history: dash folded flat at the frame, nothing floating' : 'FAIL history fold');
 console.log(okFold ? 'ok  deep history: still folded' : 'FAIL deep fold');
-console.log(okLive && okFuture && okHist && okFold ? 'CHK20X PASS' : 'CHK20X FAIL');
+console.log(okPlates ? 'ok  history: every marker plate docks at the frame' : 'FAIL history plates float');
+console.log(okLive && okFuture && okHist && okFold && okPlates ? 'CHK20X PASS' : 'CHK20X FAIL');
