@@ -22,7 +22,7 @@
   /* ONE RADIUS: zero. */
   --r: 0px;
   --r-sm: 0px;
-  --r-surface: 2px;
+  --r-surface: 0px;
   /* THE WINDOWS BLUE, spent the way the reference spends it: the picked row, the focused
      field. The plate itself stays a dark steel so hover remains quiet; the bright steel is
      for focus and the accent marks. */
@@ -151,3 +151,15 @@
 
 /* The plus signs the strip: the reference greens it. */
 :root[data-appearance='terminal'] .tabstrip .tab-add { color: #00ff00; }
+
+/* SHARPER EVERYWHERE (owner, 2026-10-02: the menus read square-with-round-edges and the
+   geometry needs to be more square, sharper edges, like TC2000). Surfaces whose radius does
+   not come from the tokens go square too: the context menu, its submenus, every popover. */
+:root[data-appearance='terminal'] .ctxmenu,
+:root[data-appearance='terminal'] .ctxsub,
+:root[data-appearance='terminal'] .dw-pop,
+:root[data-appearance='terminal'] .set-ac,
+:root[data-appearance='terminal'] .railtip,
+:root[data-appearance='terminal'] .win {
+  border-radius: 0;
+}
