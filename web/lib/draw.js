@@ -28,9 +28,9 @@ export const PALETTE = {
      value another theme owns as not hand-picked). buyHi/sellHi stay the lighter steps of the same
      hues - they carry SIGNED TEXT, so contrast against the ground is their job. POC stays the
      reference's yellow #fff978 - the one colour he has named with affection twice. */
-  buy: '#22c55e',
+  buy: '#4fc08d',
   buyHi: '#8fdcb4',
-  sell: '#ef4444',
+  sell: '#e2857f',
   sellHi: '#f0b3ae',
   poc: '#fff978',
   pocHi: '#e0d652',
@@ -46,14 +46,8 @@ export const PALETTE = {
   oiDown: '#e2857f',
   nl: '#4fc08d',
   ns: '#e2857f',
-  candleUp: '#22c55e',
-  candleDown: '#ef4444',
-  /* THE BORDER PAIR (owner, 2026-10-02, quoting his reference verbatim): "candle border up,
-     down, mono 22C55EFF / F04132FF". The outline runs one step hotter than the body on the way
-     down and the same green on the way up - and a candle's wick is its border here, so one pair
-     owns wick and outline both. */
-  candleBorderUp: '#22c55e',
-  candleBorderDown: '#f04132',
+  candleUp: '#4fc08d',
+  candleDown: '#e2857f',
   volUp: '#4fc08d',
   volDown: '#e2857f',
   pocFill: '#fff978',
@@ -115,7 +109,9 @@ function rgbOf(color) {
  * moment it paints, so pushing user colours into it repaints the whole chart with no other wiring.
  * `buyHi` / `sellHi` are derived rather than exposed, because two separate controls for a colour
  * and its highlight is a setting nobody wants to keep in sync by hand. */
-function lighten(hex, amount) {
+/* Exported for the shell's legend band (app.js drawLegend) - the stat strip's ground is the
+ * canvas one step of light up, the same derivation everywhere. */
+export function lighten(hex, amount) {
   const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return hex;
   const n = parseInt(m[1], 16);
@@ -1850,7 +1846,6 @@ export function drawCandle(ctx, bar, geom, cfg) {
   const { x, w, yOf } = geom;
   const up = bar.close >= bar.open;
   const col = up ? PALETTE.candleUp : PALETTE.candleDown;
-  const border = up ? PALETTE.candleBorderUp : PALETTE.candleBorderDown;
   const mono = PALETTE.inkDim;
   const bodyAlpha = clamp((cfg.candleBodyOpacity ?? 85) / 100, 0.05, 1);
   const borderW = Math.max(1, cfg.candleBorderWidth ?? 1);
@@ -1945,7 +1940,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
 
   switch (mode) {
     case 'Color Candle':
-      wick(border);
+      wick(col);
       ctx.fillStyle = col;
       ctx.globalAlpha = bodyAlpha * slimAlpha;
       ctx.fillRect(bx, bodyTop, bw, bodyH);
@@ -1963,14 +1958,14 @@ export function drawCandle(ctx, bar, geom, cfg) {
       // the candle has to stay legible on top of a dense cluster grid, so the body gets a narrow
       // centred column rather than the full cell width, and the wick is drawn at full contrast
       const cwid = Math.max(3, Math.min(9, w * 0.13));
-      wick(border);
+      wick(col);
       ctx.fillStyle = PALETTE.bg;
       ctx.globalAlpha = 0.28;
       /* Color Box: the one candle type that is nothing but a rectangle, so its edges are the
          whole mark. */
       ctx.fillRect(bSnap(cx - cwid / 2), bodyTop, bSnap(cx + cwid / 2) - bSnap(cx - cwid / 2), bodyH);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = border;
+      ctx.strokeStyle = col;
       ctx.lineWidth = thin + 0.5;
       const obx = crispStroke(cx - cwid / 2, bDpr, 1);
       const obr = crispStroke(cx + cwid / 2, bDpr, 1);
@@ -1980,7 +1975,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
       break;
     }
     case 'Flat Candle':
-      ctx.strokeStyle = border;
+      ctx.strokeStyle = col;
       ctx.lineWidth = thin;
       ctx.beginPath();
       ctx.moveTo(x, yC);
@@ -1999,8 +1994,8 @@ export function drawCandle(ctx, bar, geom, cfg) {
       ctx.strokeRect(bx + 0.5, yH + 0.5, bw - 1, yL - yH - 1);
       break;
     case 'OHCL':
-      wick(border);
-      ctx.strokeStyle = border;
+      wick(col);
+      ctx.strokeStyle = col;
       ctx.lineWidth = thin;
       ctx.beginPath();
       ctx.moveTo(x, yO);
@@ -2010,7 +2005,7 @@ export function drawCandle(ctx, bar, geom, cfg) {
       ctx.stroke();
       break;
     case 'OC':
-      ctx.strokeStyle = border;
+      ctx.strokeStyle = col;
       ctx.lineWidth = thin;
       ctx.beginPath();
       ctx.moveTo(x, yO);
@@ -2020,13 +2015,13 @@ export function drawCandle(ctx, bar, geom, cfg) {
       ctx.stroke();
       break;
     case 'HL':
-      wick(border);
+      wick(col);
       break;
     case 'Embed': {
       // Manual: with a one-sided cluster the candle sits on the LEFT as an OC; with a two-sided
       // cluster it is drawn centred as a full OHLC.
       if (isOneSided(cfg.clusterMode)) {
-        ctx.strokeStyle = border;
+        ctx.strokeStyle = col;
         ctx.lineWidth = thin;
         const ex = x + Math.min(10, w * 0.18);
         ctx.beginPath();
@@ -2036,8 +2031,8 @@ export function drawCandle(ctx, bar, geom, cfg) {
         ctx.lineTo(x + Math.min(20, w * 0.34), yC);
         ctx.stroke();
       } else {
-        wick(border);
-        ctx.strokeStyle = border;
+        wick(col);
+        ctx.strokeStyle = col;
         ctx.lineWidth = thin;
         ctx.strokeRect(cx - Math.min(9, w * 0.16), bodyTop + 0.5, Math.min(18, w * 0.32), bodyH - 1);
       }
@@ -2045,12 +2040,12 @@ export function drawCandle(ctx, bar, geom, cfg) {
     }
     case 'Exo Candle':
     default:
-      wick(border);
+      wick(col);
       ctx.fillStyle = col;
       ctx.globalAlpha = up ? 0.28 : 0.34;
       ctx.fillRect(x, bodyTop, w, bodyH);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = border;
+      ctx.strokeStyle = col;
       ctx.lineWidth = thin;
       ctx.strokeRect(x + 0.5, bodyTop + 0.5, w - 1, bodyH - 1);
       break;

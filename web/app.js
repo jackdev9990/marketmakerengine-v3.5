@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261002t';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261002g';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -21,9 +21,9 @@ import { setTicker } from './lib/ticker.js';
 import {
   PALETTE, applyPalette, fontStack, short, full, shadeBasis, drawClusters, drawClusterText, drawCandle, drawPoc,
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
-  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont,
+  mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont, lighten,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002t';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002a';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -2388,76 +2388,6 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
-/* One-shot migration: THE VIVID PAIR, BACK (2026-10-02). The owner ran the chart beside his
- * reference and reversed 21z.49 in his own words: "candles color up, down, mono 22C55EFF /
- * EF4444FF ... candle border up, down, mono 22C55EFF / F04132FF - can u do this on candles
- * colors and vol indicators and all other ones that we run red green on, don't do the faded".
- * Every value the soft pass shipped (by default OR through the softPair21z49 migration) moves
- * back to the vivid pair, and the borders take his second pair. FPBS rows take the reference's
- * own stat colours (his quote, verbatim, in fpbsRowDefaults), the limit prints stand down so
- * the bubbles are the market sweeps his reference draws, and the bubble readout is gone -
- * those three live in app.js's own groups below. Anything genuinely hand-picked stays. */
-try {
-  if (!localStorage.getItem('orderflow.migrated.vividPair21z68')) {
-    const MOVE = {
-      buy: [['#4fc08d', '#22c55e']],
-      sell: [['#e2857f', '#ef4444']],
-      candleUp: [['#4fc08d', '#22c55e']],
-      candleDown: [['#e2857f', '#ef4444']],
-      volUp: [['#4fc08d', '#22c55e']],
-      volDown: [['#e2857f', '#ef4444']],
-      imbBuy: [['#4fc08d', '#22c55e']],
-      imbSell: [['#e2857f', '#ef4444']],
-      rektLong: [['#e2857f', '#ef4444']],
-      rektShort: [['#4fc08d', '#22c55e']],
-      btPaneBuy: [['#4fc08d', '#22c55e']],
-      btPaneSell: [['#e2857f', '#ef4444']],
-      oiDown: [['#e2857f', '#ef4444']],
-      'cluster.colorHighPos': [['#4fc08d', '#22c55e']],
-      'cluster.colorHighNeg': [['#e2857f', '#ef4444']],
-      'macd.upColor': [['#4fba96', '#22c55e']],
-      'macd.downColor': [['#dd7a74', '#ef4444']],
-    };
-    const fields = S.settings?.colors?.fields;
-    if (fields) {
-      let touched = false;
-      for (const [key, pairs] of Object.entries(MOVE)) {
-        const target = key.includes('.')
-          ? (() => { const [g, k] = key.split('.'); return S.settings?.[g]?.fields?.[k]; })()
-          : fields[key];
-        if (!target) continue;
-        const hit = pairs.find(([old]) => target.value === old);
-        if (hit) { target.value = hit[1]; touched = true; }
-      }
-      /* THE FPBS ROWS, recoloured in place by what they show: volume and the candle delta in
-         the reference's blue-over-salmon, a Max. delta source in green-over-grey, a Min. delta
-         source in grey-over-red, anything else in the vivid pair. */
-      const rows = S.settings?.fpbs?.fields?.rowSpec?.value;
-      if (Array.isArray(rows)) {
-        for (const row of rows) {
-          if (!row) continue;
-          if (row.type === 'Volume') { row.bgUp = '#3c4cd1'; row.bgDown = '#3c4cd1'; touched = true; }
-          else if (row.type === 'Delta' && row.source === 'Max. delta') { row.bgUp = '#3bcd3b'; row.bgDown = '#bebebe'; touched = true; }
-          else if (row.type === 'Delta' && row.source === 'Min. delta') { row.bgUp = '#b5b5b5'; row.bgDown = '#c22c2c'; touched = true; }
-          else if (row.type === 'Delta') { row.bgUp = '#3c4cd1'; row.bgDown = '#fd8484'; touched = true; }
-          else if (row.bgUp === '#7ed3a0' || row.bgUp === '#7d9bf0') { row.bgUp = '#22c55e'; touched = true; }
-          else if (row.bgDown === '#eb9a94') { row.bgDown = '#ef4444'; touched = true; }
-        }
-      }
-      /* THE BUBBLES ARE MARKET ORDERS. The limit-print panel was this product's own invention -
-         the reference draws aggregated market sweeps - and the owner read the word LIMIT off a
-         bubble and called it wrong. One panel shows what his reference shows; the other stays a
-         switch away. */
-      const bt = S.settings?.btLimit?.fields;
-      if (bt?.show && bt.show.value === true) { bt.show.value = false; touched = true; }
-      const bm = S.settings?.btMarket?.fields;
-      if (bm?.show && bm.show.value === false) { bm.show.value = true; touched = true; }
-      localStorage.setItem('orderflow.migrated.vividPair21z68', '1');
-      if (touched) saveSettings(S.settings);
-    }
-  }
-} catch { /* private mode: the default simply stays */ }
-
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
     applyUiType(v(S.settings, 'appearance.uiScale'), v(S.settings, 'appearance.uiFont'));
@@ -4041,9 +3971,14 @@ function drawLegend(ctx, originX, plotW, plotH) {
   /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
      text at readable zoom. A gradient of the chart's own ground under the top of the plot
      gives the legend its air without a box: zero chrome, no border, and the candles keep
-     their shapes beneath it. */
+     their shapes beneath it.
+     21z.74: the top edge goes OPAQUE and one step of light UP - pixel-sampled off the owner's
+     live Exocharts, whose stat strip is a flat #171717 band on the #010101 plot (a defined
+     strip nothing behind it bleeds through, not a fade). lighten() derives it from the canvas,
+     so the one-step relationship holds on every theme. Still fades out to nothing: a strip,
+     not a box. */
   const scrim = ctx.createLinearGradient(0, 0, 0, 96);
-  scrim.addColorStop(0, withAlpha(PALETTE.bg, 0.78));
+  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
   scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
   ctx.fillStyle = scrim;
   ctx.fillRect(originX, 0, plotW, 96);
@@ -6268,11 +6203,7 @@ function draw() {
   S.markHits = markHits;
   if (S.markHover && BT.drawMarkTip) {
     const hit = markHits.find((m) => m.key === S.markHover);
-    /* THE BUBBLES SPEAK FOR THEMSELVES. Owner, 2026-10-02, hovering a bubble: "it says limit
-       sadly... it should be market sell... they shouldn't even be a hover pop up on them. It
-       should just be a bubble." The readout now belongs to the liquidation marks alone - a
-       print's circle is drawn exactly where it happened and needs no second voice on the cursor. */
-    if (hit && hit.kind === 'liq') {
+    if (hit) {
       try {
         BT.drawMarkTip(ctx, { ...geomBase, barsW }, hit, fontStack(cfg('chart.font')));
       } catch { /* a readout must never take the chart down */ }
