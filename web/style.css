@@ -2448,10 +2448,6 @@ body.bare-chart .panel-head { padding-right: 34px; }
    every top-level surface; phones (mobile.css's own query) keep their app
    look and drop it.
    ========================================================================== */
-/* APP-ONLY (owner, 2026-10-03: the strip on the WEBSITE has nothing to do with the website -
-   it is the app title bar). Hidden in a browser tab, shown when the page runs as an app
-   window (standalone / minimal-ui / fullscreen). */
-@media (display-mode: browser), (display-mode: tabbed) { .titlebar { display: none; } }
 .titlebar {
   position: relative;
   display: flex;
@@ -2492,6 +2488,11 @@ body.bare-chart .panel-head { padding-right: 34px; }
 .tb-cap:active { opacity: .8; }
 /* Phones keep their own app look - no desktop strip on the phone. */
 @media (max-width: 640px) and (pointer: coarse) { .titlebar { display: none; } }
+/* APP-ONLY (owner, 2026-10-03: the strip on the WEBSITE has nothing to do with the
+   website - it is the app title bar). AFTER the base rule so the cascade wins: hidden in a
+   browser tab, shown when the page runs as an app window. */
+@media (display-mode: browser), (display-mode: tabbed) { .titlebar { display: none; } }
+
 
 /* The framed chart never draws its own title bar - the shell strip above it is the bar. */
 .framed .titlebar { display: none; }
