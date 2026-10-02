@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt } from './lib/frvp.js?v=20261002n';
+import { optOf as frvpOpt, sideProfilePalette as frvpSidePalette } from './lib/frvp.js?v=20261002o';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -1273,6 +1273,22 @@ try {
     saveSettings(S.settings);
   }
 } catch { /* private mode: the old placement simply stays */ }
+
+/* One-shot migration: THE AUTO PROFILE TAKES THE TRADINGVIEW LOOK (21z.64, owner: "I'm trying
+ * to have a good volume profile like the one that you can add on TradingView. Not the fixed
+ * range, the other one."). The right-hand profile's Type shipped as the Bid-Ask split, whose
+ * two dimmed columns read as grey furniture; the four-colour up/down histogram inside the
+ * value area is the Volume Profile type, and it is the picture both his references draw.
+ * Installs holding the OLD default walk across - which is every install that never visited
+ * this dropdown, his among them. A Type chosen on purpose after this runs sticks, as with
+ * every migration; the settings tree carries the same answer as its own default now. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.vpFourColour21z64')) {
+    if (v(S.settings, 'profile.mode') === 'Bid-Ask Profile') setV(S.settings, 'profile.mode', 'Volume Profile');
+    localStorage.setItem('orderflow.migrated.vpFourColour21z64', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the old type simply stays */ }
 
 /* The TPO overlay's furniture, aligned with the reference install now that a whole tab opens on
    it: the POC is marked on its own profile rather than rayed across the chart (POC Ray is off
@@ -5356,6 +5372,11 @@ function draw() {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
+        /* THE FIXED-RANGE PROFILE'S OWN PALETTE (21z.64): the auto profile reads the four
+           up/down colours from the same place the drawn tool does, so both answers of "volume
+           profile" wear one set of colours. frvp.js owns the values; draw.js falls back to the
+           old grey when this is absent. */
+        colours: typeof frvpSidePalette === 'function' ? frvpSidePalette() : null,
       });
     } catch (e) { overlayError('Volume profile', e); }
   }
@@ -5707,7 +5728,10 @@ function draw() {
           : (SRC.length - 1) - S.vp.right;
         const lastX = (geomBase.left ?? 0) + barsW + OVERSHOOT_BARS * bw;
         markerTags = MRK.drawMarkers(ctx, levels,
-          { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX }, mcfg) || [];
+          /* bw rides along for the 21z.64 fold threshold: the fold waits out half a bar, so a
+             float of a billionth of a bar past the live edge - invisible on any screen - can
+             never fold the markers on a chart that reads as live. */
+          { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX, bw }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
         /* Baseline: every level at one colour rather than none at all. This runs only when the

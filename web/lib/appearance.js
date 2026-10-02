@@ -369,11 +369,15 @@ export function withAppearanceDefaults(base, name) {
 }
 
 export function loadAppearance() {
+  /* THE DIRECTION (owner, 2026-10-02): the terminal look leads - "more in the looks of exo
+     charts ... more like an instrumental tool and not clean like mmt". A fresh install lands in
+     the reference grammar and decides from there; existing installs move once, in app.js's
+     familiarDefault migration, by the same both-halves rule the TradingView rounds used. */
   try {
     const v = localStorage.getItem(KEY);
-    return THEMES.includes(v) ? v : 'TradingView';
+    return THEMES.includes(v) ? v : 'Familiar';
   } catch {
-    return 'TradingView';
+    return 'Familiar';
   }
 }
 
