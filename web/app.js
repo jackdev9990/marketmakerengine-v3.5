@@ -9100,6 +9100,12 @@ let pinch = null;
  * - nothing ever parks. Armed only for a plain press on the chart (not on legend rows, pane
  * buttons, levels or an armed tool), cancelled the moment the finger travels. */
 let touchHold = null;
+/* THE MOBILE CROSSHAIR PIN (21z.82c, owner: "deploy the crosshair and then it will stay there
+ * and then I can use my finger to move around the crosshair... and then when I click fast it
+ * disappears - like TradingView mobile touch"). A fast tap deploys the cross PINNED; a carry
+ * moves it; another fast tap dismisses it; a pan (no pin), a pinch and a platform cancel leave
+ * the old rules alone. */
+let touchTap = null;
 const TOUCH_HOLD_MS = 380;
 const TOUCH_HOLD_SLOP = 12;
 const cancelTouchHold = () => {
@@ -9296,6 +9302,7 @@ cv.addEventListener('pointerdown', (e) => {
   /* The first thing any new touch does is cancel the old glide. A chart still coasting when you
      put a finger on it is a chart that ignored you. */
   stopGlide();
+  touchTap = null;
   samples = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
 
   /* Arm the hold. Touch only - a mouse already hovers, and making a desktop user press and wait
@@ -9303,12 +9310,15 @@ cv.addEventListener('pointerdown', (e) => {
   globalThis.__dbgDown = e.pointerType + ':' + e.button;
   /* the 20n probe: is a crosshair deployed right now? */
   globalThis.__crossState = () => !!S.cursor;
+  globalThis.__crossPin = () => !!S.crossPin;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), count: S.vp.count };
     drag = null;
     cancelTouchHold();
+    touchTap = null;
+    dropCursor();   /* two fingers are a zoom: the pinned cross steps aside for the gesture */
     return;
   }
   closeMenus();
@@ -9498,6 +9508,22 @@ cv.addEventListener('pointerdown', (e) => {
        the axes) consumed the press on purpose. The timer deploys the cross; the first slop of
        travel cancels it and the press goes on being the pan it looked like. */
     if (e.pointerType === 'touch') {
+      touchTap = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      /* THE PIN OWNS THE FINGER: a touch with a crosshair deployed carries the cross from
+         wherever it lands instead of panning - the chart holds still under the finger, the
+         way the reference mobile chart behaves once its crosshair is out. The tap toggle
+         itself lives in endDrag. */
+      if (S.crossPin) {
+        const rp = rectOf();
+        S.cursor = { x: e.clientX - rp.left, y: e.clientY - rp.top };
+        hoverAt(S.cursor.x, S.cursor.y);
+        drag = null;
+        samples = [];
+        touchHold = { x0: e.clientX, y0: e.clientY, active: true, timer: 0 };
+        schedule();
+        cv.setPointerCapture(e.pointerId);
+        return;
+      }
       cancelTouchHold();
       const hx = e.clientX;
       const hy = e.clientY;
@@ -9530,8 +9556,12 @@ cv.addEventListener('pointermove', (e) => {
      still - a readout you cannot steer is a dialog, not a crosshair. */
   if (touchHold) {
     if (!touchHold.active) {
-      if (Math.hypot(e.clientX - touchHold.x0, e.clientY - touchHold.y0) > TOUCH_HOLD_SLOP) cancelTouchHold();
+      if (Math.hypot(e.clientX - touchHold.x0, e.clientY - touchHold.y0) > TOUCH_HOLD_SLOP) {
+        cancelTouchHold();
+        if (touchTap) touchTap.moved = true;
+      }
     } else {
+      if (touchTap) touchTap.moved = true;
       const r = rectOf();
       const cx = e.clientX - r.left;
       const cy = e.clientY - r.top;
@@ -9913,16 +9943,37 @@ const endDrag = (e) => {
   timeDrag = null;
   paneDrag = null;
   applyCursor();
-  /* A TAP IS NOT A HOVER. pointerdown plants the cross at the touch and an ordinary lift used
-     to leave it standing - a dashed vertical parked on the live candle with nothing to dismiss
-     it ("it's a glitch", verbatim). The readout path always cleaned up; the plain tap and the
-     pan do now as well. A desktop mouse keeps its cross: the pointer is still over the chart. */
-  if (e && e.pointerType === 'touch') dropCursor();
+  /* THE MOBILE CROSSHAIR (21z.82c, owner: "deploy the crosshair and then it will stay there
+     and then I can use my finger to move around the crosshair... and then when I click fast it
+     disappears - like TradingView mobile touch"). A FAST tap toggles the pin: deploy when none
+     stands, dismiss when one does. A hold-deploy pins too - "deploy and stay" is the whole
+     ask, so a lift after the hold is not a tap. A pan, a carry and a platform cancel change
+     nothing: the pin keeps the cross where its finger left it. The desktop mouse keeps its
+     cross exactly as it always has. */
+  if (e && e.pointerType === 'touch') {
+    const tap = touchTap && !touchTap.moved && e.type === 'pointerup'
+      && (performance.now() - touchTap.t) < TOUCH_HOLD_MS;
+    if (S.crossPin) {
+      if (tap) dropCursor();
+    } else if (tap || (!wasDragging && S.cursor)) {
+      S.crossPin = true;
+      if (!S.cursor) {
+        const r0 = rectOf();
+        S.cursor = { x: touchTap.x - r0.left, y: touchTap.y - r0.top };
+        hoverAt(S.cursor.x, S.cursor.y);
+      }
+      schedule();
+    } else {
+      dropCursor();
+    }
+  }
+  touchTap = null;
   if (wasDragging) maybeLoadMore();
 };
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 const dropCursor = () => {
+  S.crossPin = false;
   if (!S.cursor && S.hover == null && !S.markHover) return;
   S.hover = null;
   S.cursor = null;
