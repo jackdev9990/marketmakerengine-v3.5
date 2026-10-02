@@ -25,7 +25,7 @@ marched on - the cache tombstone again. CURE: app.js?v and the viewport.js impor
 to 20261003roam, __REL tb -> roam, so every client refetches the whole current generation.
 
 NEW CODE (this commit): the LEFT wall is gone as well - TradingView-style free roam past BOTH ends.
-viewport.js: range() drops the count-1 floor and reports  (leading blank slots;  stays
+viewport.js: range() drops the count-1 floor and reports lead (leading blank slots; from stays
 >= 0 so every consumer's semantics hold), limits().lo = -Infinity, clamp() has no lower bound,
 timeTicks extrapolates PAST-side ticks via future.pastBars (negative slot indexes). app.js: barX
 carries xLead once (candles, axes, drawings, markers, big-trade panels all inherit), drawBar
