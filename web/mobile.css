@@ -1564,14 +1564,9 @@
   .fl-price { overflow: visible; }
   .fl-row.hot .fl-price, .fl-row.whale .fl-price { color: var(--ink-dim); }
 
-  /* AND THE CLOCK IS ALWAYS PRINTED HERE.
-   *
-   * The desktop hides the stamp on a row whose minute matches the one above it - a cascade is
-   * twenty rows stamped 19:15 and a column of twenty identical numbers is a fact stated once -
-   * and gives it back on HOVER. There is no hover on a phone, so that row's time was simply not
-   * reachable: a fact the feed holds, printed nowhere, with no gesture that reveals it. Quiet
-   * rather than absent. */
-  .fl-row.same-min .fl-time { opacity: 0.45; }
+  /* AND THE CLOCK IS ALWAYS PRINTED HERE - on the phone it always was, because there is no hover
+     to bring a hidden stamp back; the desktop now matches it, so the class this 45% dim rode on
+     is gone and the stamp simply prints at full strength like every other cell. */
 
   /* THE FEED'S FILTER IS A SHEET ON A PHONE, AND EVERY CONTROL IN IT IS A TARGET.
    *

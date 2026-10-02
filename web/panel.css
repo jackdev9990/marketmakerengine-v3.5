@@ -978,33 +978,31 @@ body.view-page .bar { display: none; }
   /* EIGHT COLUMNS, not nine: the marker track went with the emoji.
 
      THE GROUND IS THE SIZE, mixed from one number the row carries - see --fl-heat in
-     flows-view.js. SQUARED, and that part took a look at the rendered feed to get right. The ramp
-     itself is honest - log of notional, see heatOf - but painting it straight put a $70K print,
-     which is an ordinary Tuesday, on a solid dark band: at the feed's own $50K floor the ramp
-     already starts a third of the way up, so nearly every row arrived pre-shouted and the size
-     that mattered had nothing left to be louder than. Squaring holds the bottom two thirds quiet
-     and spends the ink where the ramp is nearly full - $50K lands at 9%, $100K at 18%, $377K at
-     45%, and a million at all of it.
+     flows-view.js. THE GROUND IS THE SIZE, mixed from one number the row carries - see --fl-heat in
+     flows-view.js. WHITE-TO-COLOUR, LINEAR - owner, 2026-10-02: "can we do white to red? So
+     white meaning it's the lowest and red is like one million and above... when the amount is
+     big, it's like a darker green or darker red. And when the amount is small, there's like a
+     light green white mix, light red white-ish mix." He was reading the OLD ground, which was
+     SQUARED and capped at sixteen per cent - built the day the ramp read as a candy stripe, when
+     squaring held ordinary prints quiet and the sixteen kept a whale from becoming a banner. The
+     cost of that restraint was exactly what he named: from the $50K floor to a quarter million
+     every row sat in the same two-to-nine-per-cent band, which on a dark panel reads as one
+     light red-ish wash - nothing could be told apart, so nothing could be read.
 
-     AND SIXTEEN PER CENT AT THE TOP, NOT SEVENTY-EIGHT. This is the change that took the feed from
-     reading as conditional formatting to reading as a tape. At 78 a large print was a solid block
-     of brand colour with white text on it - a notification banner - and because the ramp starts a
-     third of the way up at the feed's own floor, a screen of ordinary prints was a candy stripe of
-     red and green bands. Nothing could be louder than anything else because everything already
-     was.
-
-     The reference terminal this is measured against paints NO row grounds at all: its colour lives
-     on the numbers and in 3px bars, and its tables are hairlines on one near-black. Sixteen keeps
-     the one thing a wash is genuinely good for - a million dollars is visible from across the room
-     - and gives up the part that was decoration. A whale lands at 16%, $377K at 9%, $100K at 4%
-     and the $50K floor at under 2%, which is to say: invisible until it matters. */
-  background: color-mix(in srgb, var(--sell) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
+     The new ground spends the ink he asked for: LINEAR against the log ramp (each doubling still
+     worth the same step), from the floor's four per cent - a whited mix, barely there - through
+     $100K at nine, $250K at seventeen, $500K at twenty-seven, to the million at fifty-eight: a
+     dark, saturated band, the colour he calls "red". The whale ink over it was already white
+     (weightOf flips the coin and the size at $250K), the million's own backdrop effect is
+     untouched, and the reference terminal's no-grounds taste loses to the owner's explicit ask
+     for a ramp he can read across the room. */
+  background: color-mix(in srgb, var(--sell) calc(var(--fl-heat, 0) * 58%), transparent);
   /* The whale's backdrop is absolutely positioned inside this, and the cells sit over it. */
   position: relative;
   isolation: isolate;
 }
 .fl-row.up {
-  background: color-mix(in srgb, var(--buy) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
+  background: color-mix(in srgb, var(--buy) calc(var(--fl-heat, 0) * 58%), transparent);
 }
 .fl-row > * { position: relative; z-index: 1; }
 /* THE LEADING EDGE, at full strength from the first pixel of heat. The ground says how big; this
@@ -1017,13 +1015,18 @@ body.view-page .bar { display: none; }
    colour on the way in and put it back on the way out, so passing the cursor down a run of them made
    every row flash from red to grey and back - the size of a print is not something that should
    change because the mouse went past it. A box-shadow overlay leaves the tint underneath, and
-   inset_0 after the edge rule keeps the leading bar visible on the row being pointed at. */
+   inset_0 after the edge rule keeps the leading bar visible on the row being pointed at.
+
+   THE WASH IS THE ROW'S OWN SIDE, NOT GREY - owner, 2026-10-02: "make the hover effect better
+   because right now it's like a gray hover effect." --sel read as a dead grey plate dropped over
+   a live row; fourteen per cent of the row's own colour lifts it in the direction it already
+   points, so the cursor lands on the print instead of on a hole in the feed. */
 .fl-row:hover {
-  box-shadow: inset 0 0 0 100vmax var(--sel),
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--sell) 14%, transparent),
     inset 2px 0 0 color-mix(in srgb, var(--sell-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 .fl-row.up:hover {
-  box-shadow: inset 0 0 0 100vmax var(--sel),
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--buy) 14%, transparent),
     inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 
@@ -1274,10 +1277,9 @@ body.view-page .bar { display: none; }
 .fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; text-align: right; }
 .fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
   font-size: var(--t-sm); opacity: 0.8; }
-/* The repeated minute is hidden, not removed: the cell holds its column so the rows above and
-   below stay on the same grid, and pointing at the row brings its stamp back. */
-.fl-row.same-min .fl-time { opacity: 0; }
-.fl-row.same-min:hover .fl-time { opacity: 0.55; }
+/* THE STAMP IS ON EVERY ROW - owner, 2026-10-02: timestamps "on all of them". The same-minute
+   suppression (opacity 0 here, 0.55 back on hover) is gone with the class that drove it; the
+   cell always held its column, so the grid is untouched. */
 
 /* ------------------------------------------------------ how big it was, as ink
 

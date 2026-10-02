@@ -425,7 +425,6 @@ export function renderFlows(host, handlers = {}) {
     host, rows: [], seen: new Set(), scroller, stack, empty, src: null,
     min: loadMin(), coins: loadCoins(), kinds: loadKinds(), symbols: [], labels: new Map(), unseen: 0,
     stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null, painted: false,
-    lastStamp: '',
     /* Which assets have art is remembered page-wide and across reloads; see lib/logo-cache.js. */
     logoTimer: null, offArt: null, dead: false,
   };
@@ -990,20 +989,13 @@ export function renderFlows(host, handlers = {}) {
     if (state.stack.dataset.lastDay !== day) {
       state.stack.dataset.lastDay = day;
       state.stack.appendChild(el('div', 'fl-day', dayLabel(day)));
-      state.lastStamp = '';
     }
     const node = rowEl(p);
-    /* THE CLOCK ONLY SPEAKS WHEN IT CHANGES.
-     *
-     * A cascade is twenty rows stamped 19:15, and printing that twenty times down the right edge
-     * makes a column out of a fact that was true once. Chat logs have always done this and every
-     * professional tape does it: the minute is stated when it turns over, and the rows underneath
-     * belong to it. The cell keeps its place in the grid either way, so nothing shifts - and the
-     * stamp comes back on hover, because a row you are pointing at should be able to say when it
-     * happened without you counting upwards. */
-    const stamp = hhmm(p.ts);
-    if (stamp === state.lastStamp) node.classList.add('same-min');
-    state.lastStamp = stamp;
+    /* THE CLOCK IS ON EVERY ROW - owner, 2026-10-02: "It's not showing a timestamp on all of
+       them. It should show timestamps on all of them." The chat-log suppression (a repeat minute
+       hid the stamp until hover) read the wire as a transcript; he reads it as a tape, and a tape
+       states the time on every line. state.lastStamp and the same-min class are gone with it -
+       the cell always held its column, so the grid never depended on the hiding. */
     state.stack.appendChild(node);
     return node;
   };
@@ -1039,7 +1031,6 @@ export function renderFlows(host, handlers = {}) {
       : null;
     state.stack.textContent = '';
     state.stack.dataset.lastDay = '';
-    state.lastStamp = '';
     state.stack.appendChild(older);
     state.painted = false;
     if (!shown.length) {
