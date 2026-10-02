@@ -1543,67 +1543,56 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 
 /* ---------------------------------------------------------- send feedback */
 
-/* ---------------------------------------------- feedback (HyperDiscipline port)
+/* ---------------------------------------------- feedback
 
-   Its values, not ours: 22/600 title, a 14/500 question, fields that carry a 1px box-SHADOW ring
-   rather than a border (so focus brightens the ring instead of shifting the box), 10px field radius
-   against an 8px button, and the reference's own cyan send. Its copy too - "How should we reach out
-   to you?", "X, Telegram, or email * (Required)", "Tell us what you think", "Thanks. We'll read
-   it." - because the wording is as much of the thing as the type is. */
-.fb-root { display: flex; flex-direction: column; padding: 24px 22px 22px; }
-.fb-title {
-  font-size: var(--t-2xl);
-  font-weight: var(--w-semi);
-  letter-spacing: var(--tr-tight);
-  color: #e4e1e9;
-  line-height: var(--lh-tight);
-  margin-bottom: 18px;
-}
+   The window's title bar already says "Send feedback", so the body carries no heading of its
+   own. The fields wear the app's field grammar - the .fld-input face from style.css: the
+   ground as the fill, a hairline border, the control corner, focus in --focus - so a dialog
+   field and a settings field are the same object. Every colour is a token, which the old
+   HyperDiscipline port's frozen hexes were not: under a light chrome they baked dark-ink
+   greys onto the light ground. Copy stays dry: "Contact", "What happened?", "Message sent." */
+.fb-root { display: flex; flex-direction: column; padding: 18px 20px 16px; }
 .fb-label {
   display: block;
-  font-size: var(--t-lg);
+  font-size: var(--t-md);
   font-weight: var(--w-medium);
-  color: #e4e1e9;
-  margin-bottom: 8px;
+  color: var(--ink-dim);
+  margin-bottom: 6px;
 }
 .fb-input {
   width: 100%;
-  height: 40px;
-  padding: 0 12px;
-  background: transparent;
-  border: none;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
-  border-radius: var(--r-surface);
-  color: #e4e1e9;
-  font-size: var(--t-input-touch);
+  height: 38px;
+  padding: 0 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--ink);
+  font-size: var(--t-lg);
   font-family: inherit;
   outline: none;
-  transition: box-shadow var(--t-pop) var(--ease);
   box-sizing: border-box;
 }
-.fb-input:focus { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
-.fb-input:disabled { opacity: .6; }
-.fb-input::placeholder { color: #86868d; }
+.fb-input:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+.fb-input:disabled { opacity: .35; cursor: not-allowed; }
+.fb-input::placeholder { color: var(--ink-faint); }
 .fb-text {
   height: auto;
-  min-height: 132px;
-  margin-top: 14px;
-  padding: 12px 14px;
+  min-height: 128px;
+  margin-top: 12px;
+  padding: 8px 10px;
   line-height: var(--lh-text);
   resize: none;
 }
-.fb-input + .fb-label { margin-top: 14px; }
 .fb-error {
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: var(--t-md);
-  color: #ff7a8a;
+  color: var(--sell-hi);
   line-height: var(--lh-text);
-  text-align: center;
 }
 .fb-error[hidden] { display: none; }
-.fb-done { padding: 16px 0 6px; }
-.fb-done-title { font-size: var(--t-md); color: #e4e1e9; line-height: var(--lh-text); }
-.fb-done-sub { margin-top: 6px; font-size: var(--t-sm); color: #8f8e8e; line-height: var(--lh-text); }
+.fb-done { padding: 12px 0 4px; }
+.fb-done-title { font-size: var(--t-lg); color: var(--ink); line-height: var(--lh-text); }
+.fb-done-sub { margin-top: 4px; font-size: var(--t-sm); color: var(--ink-faint); line-height: var(--lh-text); }
 .btn:disabled, .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn.primary:disabled:hover { background: var(--primary); border-color: var(--primary); }
 

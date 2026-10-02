@@ -89,29 +89,28 @@ export function openFeedback(getContext) {
   if (isOpen(WIN_ID)) { focusWindow(WIN_ID); return; }
 
   const root = el('div', 'fb-root');
-  /* The reference carries its own title INSIDE the sheet rather than relying on the frame's, at
-     22/600 - the frame's title bar is chrome, this is the first line of the thing you came to do. */
-  root.appendChild(el('div', 'fb-title', 'Feedback'));
+  /* NO HEADING INSIDE THE SHEET: the window's own title bar already says "Send feedback", and a
+     second title thirty pixels below it is chrome said twice - the exact texture that reads
+     generated. The body starts straight in with the form. */
 
-  const contactLabel = el('label', 'fb-label', 'How should we reach out to you?');
+  const contactLabel = el('label', 'fb-label', 'Contact');
   contactLabel.htmlFor = 'fb-contact';
   const contact = el('input', 'fb-input');
   contact.id = 'fb-contact';
   contact.type = 'text';
   contact.autocomplete = 'off';
   contact.spellcheck = false;
-  contact.placeholder = 'X, Telegram, or email * (Required)';
+  contact.placeholder = 'email, X, or Telegram';
   contact.maxLength = 200;
 
-  /* The reference asks ONE question and lets the textarea's placeholder carry the second - two
-     bold questions stacked is a form, one is a conversation. The label element stays for the
-     textarea's htmlFor binding and is simply empty. */
+  /* ONE label; the textarea's placeholder carries the rest - a question mark on every line is a
+     form interviewing you. The label element stays for the textarea's htmlFor binding, empty. */
   const bodyLabel = el('span');
   bodyLabel.htmlFor = 'fb-body';
   const body = el('textarea', 'fb-input fb-text');
   body.id = 'fb-body';
-  body.rows = 7;
-  body.placeholder = 'Tell us what you think…';
+  body.rows = 6;
+  body.placeholder = 'What happened?';
   body.maxLength = 4000;
 
   const err = el('div', 'fb-error');
@@ -120,14 +119,13 @@ export function openFeedback(getContext) {
   root.append(contactLabel, contact, bodyLabel, body, err);
 
   const foot = el('div', 'set-foot');
-  const hint = el('span', 'kb-hint', 'Bugs and requests land with the person who builds this.');
   const spacer = el('span', 'spacer');
-  const cancel = el('button', 'btn', 'Cancel');
+  const cancel = el('button', 'btn ghost', 'Cancel');
   cancel.type = 'button';
   cancel.addEventListener('click', () => closeWindow(WIN_ID));
   const sendBtn = el('button', 'btn primary', 'Send');
   sendBtn.type = 'button';
-  foot.append(hint, spacer, cancel, sendBtn);
+  foot.append(spacer, cancel, sendBtn);
 
   let sending = false;
   const refresh = () => {
@@ -157,8 +155,8 @@ export function openFeedback(getContext) {
       root.innerHTML = '';
       const done = el('div', 'fb-done');
       done.append(
-        el('div', 'fb-done-title', 'Thanks. We’ll read it.'),
-        el('div', 'fb-done-sub', `Ticket #${r.id}. If you left a way to reach you, you’ll hear back there.`),
+        el('div', 'fb-done-title', 'Message sent.'),
+        el('div', 'fb-done-sub', `Ticket #${r.id}. We’ll reply at the contact you left.`),
       );
       root.appendChild(done);
       foot.innerHTML = '';
@@ -186,10 +184,10 @@ export function openFeedback(getContext) {
     title: 'Send feedback',
     body: root,
     foot,
-    /* Taller: the reference's fields are 40px and its textarea six rows at 16px with a 1.55
-       leading, which does not fit a 372px sheet without the send button falling off. */
-    w: 460,
-    h: 470,
+    /* 440x400: one label, two fields, a foot - the heading and the hint line are gone, so the
+       window loses the hundred pixels of chrome that used to pad them. */
+    w: 440,
+    h: 400,
     resizable: false,
   });
   setTimeout(() => softFocus(contact), 0);
