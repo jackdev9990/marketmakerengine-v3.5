@@ -3,97 +3,95 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Liquidity Charts — footprint charts for crypto perps</title>
 <meta name="description" content="Bid × ask inside every candle. Volume profiles, TPO, CVD, the resting order book and bar-by-bar replay on Bybit, Bitget, Binance and Hyperliquid. Free while in beta — no account, no card.">
-<link rel="icon" href="/img/mark-for-dark-ui.svg" type="image/svg+xml">
-<meta name="theme-color" content="#141414">
+<link rel="icon" href="/img/mark-for-light-ui.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="Liquidity Charts — footprint charts for crypto perps">
 <meta property="og:description" content="Bid × ask inside every candle. The resting order book on the record, big prints, levels and replay. Free while in beta.">
 <meta property="og:image" content="https://liquiditycharts.xyz/img/og-image-1200x630.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/ibm-plex-mono-latin-400.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* Self-hosted Plex — the faces the terminal ships with. No third-party requests. */
-@font-face{font-family:'IBM Plex Sans';src:url(/fonts/ibm-plex-sans-latin-wght.woff2) format('woff2-variations');font-weight:300 700;font-display:swap;font-style:normal;}
-@font-face{font-family:'IBM Plex Mono';src:url(/fonts/ibm-plex-mono-latin-400.woff2) format('woff2');font-weight:400;font-display:swap;}
-@font-face{font-family:'IBM Plex Mono';src:url(/fonts/ibm-plex-mono-latin-500.woff2) format('woff2');font-weight:500;font-display:swap;}
-
-:root{--bg:#141414;--panel:#1b1b1e;--line:#252529;--line2:#2f2f34;
-  --ink:#f2f2f2;--dim:#a8a8a8;--faint:#7a7a7a;}
+/* Native and plain: Segoe where Windows has it, Plex as the fallback face.
+   White ground, near-black ink, hairlines only where the browser draws them. */
+:root{--ink:#1a1a1a;--body:#3d3d3d;--dim:#6b6b6b;--faint:#8a8a8a;
+  --line:#e5e5e5;--edge:#d9d9d9;}
 *{margin:0;padding:0;box-sizing:border-box;}
-body{background:var(--bg);color:var(--ink);
-  font:15px/1.62 'IBM Plex Sans',system-ui,sans-serif;
-  -webkit-font-smoothing:antialiased;}
-a{color:inherit;}
+body{background:#fff;color:var(--ink);
+  font:16px/1.6 'Segoe UI',-apple-system,'IBM Plex Sans',system-ui,sans-serif;}
+a{color:var(--ink);}
 img{display:block;}
-.wrap{max-width:980px;margin:0 auto;padding:0 24px;}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px;}
 
-/* Header: the product name, its build, and the two doors. */
-.bar{display:flex;align-items:center;gap:10px;height:52px;border-bottom:1px solid var(--line);}
-.logo{display:flex;align-items:center;gap:10px;text-decoration:none;}
-.logo img{height:24px;width:auto;}
-.logo b{font-weight:600;font-size:15px;}
-.ver{color:var(--faint);font-size:12px;font-family:'IBM Plex Mono',monospace;}
-.bar .sp{flex:1;}
-.bar nav{display:flex;align-items:center;gap:2px;margin-right:8px;}
-.bar nav a{color:var(--dim);text-decoration:none;font-size:13.5px;padding:6px 10px;}
-.bar nav a:hover{color:var(--ink);}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:0 14px;height:32px;
-  border:1px solid var(--line2);font-size:13px;font-weight:500;color:var(--ink);
-  text-decoration:none;white-space:nowrap;background:transparent;}
-.btn:hover{background:var(--panel);}
-.btn.pri{background:var(--ink);border-color:var(--ink);color:#141414;}
-.btn.pri:hover{background:#fff;}
-.btn.big{height:38px;padding:0 20px;font-size:14px;}
+/* Utility bar: name on the left, the three doors on the right, divided like TC2000's. */
+.util{border-bottom:1px solid var(--line);}
+.util .row{display:flex;align-items:center;gap:0;height:64px;}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;margin-right:auto;}
+.logo img{height:26px;width:auto;}
+.logo b{font-weight:700;font-size:17px;letter-spacing:.01em;}
+.util .door{display:flex;align-items:center;gap:8px;color:var(--body);text-decoration:none;
+  font-size:14px;padding:0 22px;border-left:1px solid var(--line);height:26px;}
+.util .door:hover{color:#000;}
+.util .door:last-child{border-right:1px solid var(--line);}
 
-/* Hero */
-.hero{padding:52px 0 20px;}
-h1{font-size:34px;line-height:1.18;font-weight:600;max-width:640px;margin-bottom:16px;}
-.lead{color:var(--dim);max-width:640px;margin-bottom:26px;}
-.lead b{color:var(--ink);font-weight:500;}
-.ctas{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
-.plat{color:var(--faint);font-size:13px;margin-bottom:36px;}
-.shot{border:1px solid var(--line);}
+/* Main nav: small caps links over a hairline, the app link on the right. */
+.nav{border-bottom:1px solid var(--line);}
+.nav .row{display:flex;align-items:center;height:46px;gap:34px;}
+.nav a{color:var(--body);text-decoration:none;font-size:12.5px;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;}
+.nav a:hover{color:#000;}
+.nav .app{margin-left:auto;font-weight:600;}
+
+/* Hero: headline left, the real chart right, one dark button. */
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;
+  padding:64px 0 56px;}
+h1{font-size:40px;line-height:1.15;font-weight:600;margin-bottom:18px;}
+.lead{color:var(--body);max-width:46ch;margin-bottom:26px;}
+.ctas{display:flex;align-items:center;gap:22px;flex-wrap:wrap;}
+.btn{display:inline-block;background:#1f1f1f;color:#fff;text-decoration:none;
+  font-size:14.5px;font-weight:600;padding:11px 24px;border-radius:3px;}
+.btn:hover{background:#000;}
+.plainlink{font-size:14.5px;font-weight:600;color:var(--body);text-decoration:none;
+  border-bottom:1px solid var(--edge);padding-bottom:1px;}
+.plainlink:hover{color:#000;border-color:var(--ink);}
+.shot{border:1px solid var(--edge);border-radius:4px;overflow:hidden;background:#fff;}
 .shot img{width:100%;height:auto;}
-.cap{color:var(--faint);font-size:12.5px;margin:8px 0 0;}
+.cap{color:var(--faint);font-size:13px;margin:10px 2px 0;}
 
-/* Sections: dense prose, a shot where one exists, no dividers. */
-section{padding:34px 0 6px;}
-h2{font-size:17px;font-weight:600;margin-bottom:10px;}
-section p{color:var(--dim);max-width:720px;margin-bottom:12px;}
-section p b, section li b{color:var(--ink);font-weight:500;}
-section .shot{margin:20px 0 6px;}
-ul.pl{list-style:none;max-width:720px;}
-ul.pl li{color:var(--dim);padding:9px 0 9px 18px;position:relative;border-bottom:1px solid var(--line);}
-ul.pl li::before{content:'';position:absolute;left:2px;top:17px;width:7px;height:1px;background:var(--faint);}
-ul.pl li:last-child{border-bottom:0;}
+/* Sections: plain headings and prose. Nothing boxed. */
+section{padding:26px 0 10px;}
+h2{font-size:22px;font-weight:600;margin-bottom:12px;}
+section p{color:var(--body);max-width:74ch;margin-bottom:12px;}
+section p b, section li b{color:var(--ink);font-weight:600;}
+section .shot{margin:18px 0 4px;}
+ul.pl{list-style:disc;color:var(--body);max-width:74ch;padding-left:22px;margin:8px 0 12px;}
+ul.pl li{margin:7px 0;padding-left:4px;}
+ul.pl li::marker{color:var(--faint);}
 
 /* Download */
-.dl{border:1px solid var(--line);background:var(--panel);padding:20px 22px;max-width:720px;margin-top:18px;}
-.dl .row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
-.dl .name{font-weight:500;}
-.dl .meta{color:var(--faint);font-size:12.5px;font-family:'IBM Plex Mono',monospace;}
-.dl p{font-size:13.5px;margin:10px 0 0;}
+.dlrow{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:14px 0 10px;}
+.dlmeta{color:var(--dim);font-size:13.5px;}
 
-/* FAQ: plain questions, plain answers. */
-.faq q{display:block;font-weight:500;color:var(--ink);margin:22px 0 4px;quotes:none;}
+/* FAQ */
+.faq q{display:block;font-weight:600;color:var(--ink);margin:20px 0 3px;quotes:none;}
 .faq p{margin-bottom:0;}
 
-footer{border-top:1px solid var(--line);margin-top:44px;padding:26px 0 42px;color:var(--faint);font-size:12.5px;}
+footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 44px;color:var(--faint);font-size:13px;}
 .frow{display:flex;align-items:center;justify-content:space-between;gap:12px 26px;flex-wrap:wrap;}
-.flogo{display:flex;align-items:center;gap:9px;font-weight:600;font-size:13px;color:var(--ink);}
-.flogo img{height:18px;}
-footer nav{display:flex;gap:18px;flex-wrap:wrap;}
+.flogo{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14px;color:var(--ink);}
+.flogo img{height:19px;}
+footer nav{display:flex;gap:20px;flex-wrap:wrap;}
 footer a{color:var(--dim);text-decoration:none;}
 footer a:hover{color:var(--ink);}
-.flegal{margin-top:14px;max-width:760px;line-height:1.55;}
+.flegal{margin-top:14px;max-width:800px;line-height:1.55;}
 
-@media (max-width:760px){
-  .bar nav{display:none;}
-  h1{font-size:27px;}
-  .ctas .btn{flex:1;justify-content:center;}
+@media (max-width:860px){
+  .hero{grid-template-columns:1fr;gap:30px;padding:44px 0 40px;}
+  h1{font-size:30px;}
+  .util .door{padding:0 12px;}
+  .util .door:first-of-type{border-left:0;}
+  .nav .row{gap:20px;}
   .frow{flex-direction:column;align-items:flex-start;}
 }
 </style>
@@ -101,36 +99,41 @@ footer a:hover{color:var(--ink);}
 <body>
 <div class="wrap">
 
-  <header class="bar">
-    <a class="logo" href="/"><img src="/img/mark-for-dark-ui.svg" alt=""><b>liquiditycharts</b></a>
-    <span class="ver">1.4.6</span>
-    <span class="sp"></span>
-    <nav>
-      <a href="#book">Order book</a>
-      <a href="#markets">Markets</a>
-      <a href="#download">Download</a>
-      <a href="/manual.html">Manual</a>
-    </nav>
-    <a class="btn pri" href="https://app.liquiditycharts.xyz/">Open app</a>
-    <a class="btn" href="#download">Windows app</a>
-  </header>
+  <div class="util"><div class="row">
+    <a class="logo" href="/"><img src="/img/mark-for-light-ui.svg" alt=""><b>liquiditycharts</b></a>
+    <a class="door" href="https://app.liquiditycharts.xyz/">Web app</a>
+    <a class="door" href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+    <a class="door" href="#download">Download</a>
+  </div></div>
+
+  <div class="nav"><div class="row">
+    <a href="#footprint">Features</a>
+    <a href="#book">Order book</a>
+    <a href="#markets">Markets</a>
+    <a href="#new">What's new</a>
+    <a href="/manual.html">Manual</a>
+    <a class="app" href="https://app.liquiditycharts.xyz/">Open the app &rarr;</a>
+  </div></div>
 
   <div class="hero">
-    <h1>Footprint charts for crypto perps.</h1>
-    <p class="lead"><b>Bid &times; ask inside every candle</b> &mdash; with volume profiles, TPO,
-      CVD, the resting order book, big prints and bar-by-bar replay. Bybit, Bitget,
-      Binance and Hyperliquid. Free while it's in beta: no account, no card.</p>
-    <div class="ctas">
-      <a class="btn pri big" href="https://app.liquiditycharts.xyz/">Open the web app</a>
-      <a class="btn big" href="/dl/LiquidityCharts-Setup-1.4.6.exe">Download for Windows</a>
+    <div>
+      <h1>Footprint charts for crypto&nbsp;perps.</h1>
+      <p class="lead"><b>Bid &times; ask inside every candle</b> &mdash; with volume profiles,
+        TPO, CVD, the resting order book and bar-by-bar replay, on Bybit, Bitget, Binance
+        and Hyperliquid. Free while it's in beta: no account, no card.</p>
+      <div class="ctas">
+        <a class="btn" href="https://app.liquiditycharts.xyz/">Open the web app</a>
+        <a class="plainlink" href="#download">Download for Windows</a>
+      </div>
     </div>
-    <p class="plat">The web app is the whole product. The Windows app is the same chart in its own window.</p>
-    <div class="shot">
-      <img src="/img/app-shot.png" alt="BTCUSDT perp on Bybit: a 15-minute footprint chart
-        with bid and ask numbers in every candle, session levels and CVD">
+    <div>
+      <div class="shot">
+        <img src="/img/app-shot.png" alt="BTCUSDT perp on Bybit: a 15-minute footprint
+          chart with bid and ask numbers in every candle, session levels and CVD">
+      </div>
+      <p class="cap">BTCUSDT perp on Bybit, 15-minute footprint. Session levels and the
+        day's value area ride the axis; volume and delta sit underneath.</p>
     </div>
-    <p class="cap">BTCUSDT perp on Bybit, 15-minute footprint. Session levels and the day's
-      value area are carried on the axis; volume and delta sit in the bottom pane.</p>
   </div>
 
   <section id="footprint">
@@ -201,17 +204,14 @@ footer a:hover{color:var(--ink);}
     <h2>Download</h2>
     <p>The web app needs nothing: <a href="https://app.liquiditycharts.xyz/">app.liquiditycharts.xyz</a>,
       any modern browser, always the current version.</p>
-    <div class="dl">
-      <div class="row">
-        <span class="name">Liquidity Charts for Windows</span>
-        <span class="meta">1.4.6 &middot; 742 KB &middot; Windows 10/11</span>
-        <a class="btn pri" href="/dl/LiquidityCharts-Setup-1.4.6.exe">Download</a>
-      </div>
-      <p>Installs per-user &mdash; no admin rights &mdash; and updates itself. The installer is
-        not code-signed yet, so Windows SmartScreen shows its standard warning for
-        unfamiliar programs: <b>More info &rarr; Run anyway</b>. If you'd rather not click
-        past a warning, the web app is the same chart and installs nothing.</p>
+    <div class="dlrow">
+      <a class="btn" href="/dl/LiquidityCharts-Setup-1.4.6.exe">Download for Windows</a>
+      <span class="dlmeta">LiquidityCharts-Setup-1.4.6.exe &middot; 742 KB &middot; Windows 10/11</span>
     </div>
+    <p>Installs per-user &mdash; no admin rights &mdash; and updates itself. The installer is
+      not code-signed yet, so Windows SmartScreen shows its standard warning for
+      unfamiliar programs: <b>More info &rarr; Run anyway</b>. If you'd rather not click
+      past a warning, the web app is the same chart and installs nothing.</p>
   </section>
 
   <section id="free">
@@ -257,7 +257,7 @@ footer a:hover{color:var(--ink);}
 
   <footer>
     <div class="frow">
-      <div class="flogo"><img src="/img/mark-for-dark-ui.svg" alt="">liquiditycharts</div>
+      <div class="flogo"><img src="/img/mark-for-light-ui.svg" alt="">liquiditycharts</div>
       <nav>
         <a href="/manual.html">Manual</a>
         <a href="https://app.liquiditycharts.xyz/">Web app</a>
