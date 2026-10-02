@@ -80,3 +80,16 @@
   letter-spacing: var(--tr-ticker);
   font-variant-numeric: tabular-nums;
 }
+
+/* THE TAB PANEL JOINS THE NATIVE FACE (owner, 2026-10-03: "that 200 native core ... in the
+   top tab panel as well"). Measured off his TC2000 photo: flat text on the black band, state
+   shown by a fill and nothing else, dead-square corners, regular weight. The caption strip
+   and the classic menu bar already wear this face - the tab band was the last holdout up
+   top. Figures and tickers stay in the product's own stacks: furniture is Segoe, data is not. */
+:root[data-appearance='familiar'] .tabstrip {
+  font-family: 'Segoe UI', 'Segoe UI Variable Text', system-ui, sans-serif;
+}
+:root[data-appearance='familiar'] .tab {
+  border-radius: 0;
+  font-weight: 400;
+}
