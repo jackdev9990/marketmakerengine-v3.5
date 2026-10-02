@@ -2463,7 +2463,7 @@ body.bare-chart .panel-head { padding-right: 34px; }
 }
 .tb-brand { display: flex; align-items: baseline; gap: 7px; padding: 0 14px; font-size: 12px; }
 .tb-name { font-weight: 600; letter-spacing: .01em; }
-.tb-reg { font-size: 8.5px; transform: translateY(-3px); color: #55555c; }
+.tb-reg { font-size: 10px; transform: translateY(-2px); color: #55555c; }
 .tb-dot { color: #86868c; }
 .tb-ver { color: #55555c; font-variant-numeric: tabular-nums; }
 .tb-caption { margin-left: auto; display: flex; align-self: stretch; }
@@ -2484,3 +2484,6 @@ body.bare-chart .panel-head { padding-right: 34px; }
 .tb-cap:active { opacity: .8; }
 /* Phones keep their own app look - no desktop strip on the phone. */
 @media (max-width: 640px) and (pointer: coarse) { .titlebar { display: none; } }
+
+/* The framed chart never draws its own title bar - the shell strip above it is the bar. */
+.framed .titlebar { display: none; }
