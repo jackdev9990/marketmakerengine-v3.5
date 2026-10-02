@@ -9982,7 +9982,10 @@ const dropCursor = () => {
 };
 cv.addEventListener('pointerleave', () => {
   endDrag();
-  dropCursor();
+  /* A TOUCH pointer fires pointerleave the moment it lifts - that is what a touch pointer
+     leaving means - so this path must NOT eat the pin the tap just deployed. A mouse is the
+     pointer this guard was written for: over the chart it keeps its cross, gone means gone. */
+  if (!S.crossPin) dropCursor();
 });
 /* A CROSSHAIR LEFT BEHIND BY A POINTER THAT NEVER LEFT.
  *
