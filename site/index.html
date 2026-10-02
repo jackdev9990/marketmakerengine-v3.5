@@ -13,157 +13,268 @@
 <meta property="og:image" content="https://liquiditycharts.xyz/img/og-image-1200x630.png">
 <meta name="twitter:card" content="summary_large_image">
 <style>
-/* Native and plain: Segoe where Windows has it, Plex as the fallback face.
-   White ground, near-black ink, hairlines only where the browser draws them. */
-:root{--ink:#1a1a1a;--body:#3d3d3d;--dim:#6b6b6b;--faint:#8a8a8a;
-  --line:#e5e5e5;--edge:#d9d9d9;}
+/* TC2000's measured grammar: Lato, slate #414959 on white, #fcfcfc bands,
+   pill buttons, uppercase 1px-tracked nav, borderless feature rows. */
+@font-face{font-family:'Lato';src:url(/img/fonts/lato-300.woff2) format('woff2');font-weight:300;font-style:normal;font-display:swap;}
+@font-face{font-family:'Lato';src:url(/img/fonts/lato-400.woff2) format('woff2');font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:'Lato';src:url(/img/fonts/lato-700.woff2) format('woff2');font-weight:700;font-style:normal;font-display:swap;}
+:root{--slate:#414959;--slate-dark:#333b49;--ink:#242424;--body:#3d3d3d;--dim:#6b6b6b;--faint:#8a8a8a;
+  --line:#e5e5e5;--edge:#d9d9d9;--band:#fcfcfc;--foot:#202020;--foot-ink:#d5d5d5;}
 *{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
 body{background:#fff;color:var(--ink);
-  font:16px/1.6 'Segoe UI',-apple-system,'IBM Plex Sans',system-ui,sans-serif;}
+  font:16px/1.6 'Lato','Segoe UI',-apple-system,'IBM Plex Sans',system-ui,sans-serif;}
 a{color:var(--ink);}
 img{display:block;}
-.wrap{max-width:1120px;margin:0 auto;padding:0 28px;}
+.wrap{max-width:1170px;margin:0 auto;padding:0 24px;}
+section{scroll-margin-top:118px;}
 
-/* Utility bar: name on the left, the three doors on the right, divided like TC2000's. */
-.util{border-bottom:1px solid var(--line);}
-.util .row{display:flex;align-items:center;gap:0;height:64px;}
+/* Header: utility row over a hairline, then the uppercase nav row.
+   Sticky like TC2000's, with their thin shadow. */
+.hdr{position:sticky;top:0;z-index:40;background:#fff;
+  box-shadow:rgba(0,0,0,.08) 0 1px 6px,rgba(0,0,0,.01) 0 4px 8px;}
+.util .row{display:flex;align-items:center;height:62px;}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;margin-right:auto;}
 .logo img{height:26px;width:auto;}
-.logo b{font-weight:700;font-size:17px;letter-spacing:.01em;}
-.logo sup, .flogo sup{font-size:9px;font-weight:600;color:var(--dim);
+.logo b{font-weight:700;font-size:17px;letter-spacing:.01em;color:var(--slate);}
+.logo sup,.flogo sup{font-size:9px;font-weight:400;color:var(--dim);
   vertical-align:super;margin-left:2px;letter-spacing:0;}
-.flogo sup{color:#8a8a8a;}
-.util .door{display:flex;align-items:center;gap:8px;color:var(--body);text-decoration:none;
-  font-size:14px;padding:0 22px;border-left:1px solid var(--line);height:26px;}
+.util .door{display:flex;align-items:center;gap:8px;color:var(--slate);text-decoration:none;
+  font-size:14px;font-weight:400;letter-spacing:.02em;padding:0 22px;
+  border-left:1px solid var(--line);height:26px;}
 .util .door:hover{color:#000;}
 .util .door:last-child{border-right:1px solid var(--line);}
 
-/* Main nav: small caps links over a hairline, the app link on the right. */
-.nav{border-bottom:1px solid var(--line);}
-.nav .row{display:flex;align-items:center;height:46px;gap:34px;}
-.nav a{color:var(--body);text-decoration:none;font-size:12.5px;font-weight:600;
+.nav{border-top:1px solid #f0f0f0;}
+.nav .row{display:flex;align-items:center;height:52px;gap:38px;}
+.nav a{color:var(--slate);text-decoration:none;font-size:13px;font-weight:700;
   letter-spacing:.08em;text-transform:uppercase;}
-.nav a:hover{color:#000;}
-.nav .app{margin-left:auto;font-weight:600;}
-/* Hover menus: a white rounded sheet under the trigger, a caret on grouped items.
-   The invisible bridge keeps the menu open across the gap; focus-within for keys. */
+.nav a:hover{color:var(--slate-dark);text-decoration:underline;text-underline-offset:6px;}
+.nav .app{margin-left:auto;}
+/* Hover menus: white sheet under the trigger, the invisible bridge keeps it
+   open across the gap; focus-within for keys. Item metrics off TC2000's
+   dropdown (7px 16px, 14px slate). */
 .nav .grp{display:flex;align-items:center;height:100%;position:relative;}
 .nav .grp>a::after{content:'';display:inline-block;margin-left:7px;vertical-align:2px;
   border:3.5px solid transparent;border-top-color:#9a9a9a;}
-.nav .grp:hover>a,.nav .grp:focus-within>a{color:#000;}
-.nav .menu{position:absolute;top:100%;left:-12px;min-width:224px;background:#fff;
-  border:1px solid var(--edge);border-radius:7px;padding:6px;
-  box-shadow:0 10px 28px rgba(0,0,0,.10);
+.nav .grp:hover>a,.nav .grp:focus-within>a{color:var(--slate-dark);text-decoration:none;}
+.nav .menu{position:absolute;top:100%;left:-12px;min-width:230px;background:#fff;
+  border:1px solid var(--edge);border-radius:6px;padding:6px;
+  box-shadow:rgba(0,0,0,.14) 0 2px 2px,rgba(0,0,0,.12) 0 3px 1px -2px,rgba(0,0,0,.2) 0 1px 5px;
   opacity:0;visibility:hidden;transform:translateY(6px);
   transition:opacity .13s ease,transform .13s ease,visibility .13s;z-index:30;}
 .nav .menu::before{content:'';position:absolute;left:0;right:0;top:-12px;height:12px;}
 .nav .grp:hover .menu,.nav .grp:focus-within .menu{opacity:1;visibility:visible;transform:translateY(0);}
-.nav .menu a{display:block;padding:8px 12px;border-radius:5px;text-transform:none;
-  letter-spacing:0;font-size:13.5px;font-weight:400;color:var(--body);white-space:nowrap;}
-.nav .menu a:hover{background:#f4f4f4;color:#000;}
+.nav .menu a{display:block;padding:7px 16px;border-radius:4px;text-transform:none;
+  letter-spacing:0;font-size:14px;font-weight:400;color:var(--slate);white-space:nowrap;}
+.nav .menu a:hover{background:#f4f4f4;color:#000;text-decoration:none;}
+.menu-btn{display:none;margin-left:auto;background:none;border:0;cursor:pointer;
+  font:700 13px/1 'Lato','Segoe UI',sans-serif;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--slate);padding:10px 0 10px 24px;}
+.mnav{display:none;}
 
-/* Hero: headline left, the real chart right, one dark button. */
-.hero{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;
-  padding:64px 0 56px;}
-h1{font-size:40px;line-height:1.15;font-weight:600;margin-bottom:18px;}
-.lead{color:var(--body);max-width:46ch;margin-bottom:26px;}
-.ctas{display:flex;align-items:center;gap:22px;flex-wrap:wrap;}
-.btn{display:inline-block;background:#1f1f1f;color:#fff;text-decoration:none;
-  font-size:14.5px;font-weight:600;padding:11px 24px;border-radius:3px;}
-.btn:hover{background:#000;}
-.plainlink{font-size:14.5px;font-weight:600;color:var(--body);text-decoration:none;
+/* Hero: headline left, the real chart right, one slate pill + one plain link. */
+.hero{display:grid;grid-template-columns:1.02fr 1fr;gap:56px;align-items:center;
+  padding:76px 0 72px;}
+h1{font-size:clamp(34px,3.6vw,47px);line-height:1.12;font-weight:700;
+  color:var(--slate);margin-bottom:20px;letter-spacing:-.005em;}
+.lead{color:var(--body);font-size:17px;line-height:1.65;max-width:46ch;margin-bottom:30px;}
+.ctas{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+.btn{display:inline-block;background:var(--slate);color:#fff;text-decoration:none;
+  font-size:15px;font-weight:700;letter-spacing:.02em;line-height:1;
+  padding:13px 30px;border-radius:999px;border:1px solid var(--slate);
+  transition:background .15s ease,border-color .15s ease;}
+.btn:hover{background:var(--slate-dark);border-color:var(--slate-dark);}
+.btn.ghost{background:transparent;color:var(--slate);}
+.btn.ghost:hover{background:var(--slate);color:#fff;}
+.plainlink{font-size:15px;font-weight:700;color:var(--body);text-decoration:none;
   border-bottom:1px solid var(--edge);padding-bottom:1px;}
 .plainlink:hover{color:#000;border-color:var(--ink);}
-.shot{border:1px solid var(--edge);border-radius:4px;overflow:hidden;background:#fff;}
+.shot{border:1px solid var(--edge);border-radius:4px;overflow:hidden;background:#fff;
+  box-shadow:rgba(0,0,0,.08) 0 1px 6px,rgba(0,0,0,.01) 0 4px 8px;}
 .shot img{width:100%;height:auto;}
-.cap{color:var(--faint);font-size:13px;margin:10px 2px 0;}
+.cap{color:var(--faint);font-size:13px;line-height:1.5;margin:10px 2px 0;}
 
-/* Sections: plain headings and prose. Nothing boxed. */
-section{padding:26px 0 10px;}
-h2{font-size:22px;font-weight:600;margin-bottom:12px;}
-section p{color:var(--body);max-width:74ch;margin-bottom:12px;}
-section p b, section li b{color:var(--ink);font-weight:600;}
-section .shot{margin:18px 0 4px;}
+/* Version strip: Exo's announcement slot in TC2000's quiet #fcfcfc band. */
+.strip{background:var(--band);border-top:1px solid #f0f0f0;border-bottom:1px solid #f0f0f0;}
+.strip .row{display:flex;align-items:baseline;justify-content:center;gap:10px;
+  flex-wrap:wrap;padding:15px 0;font-size:14.5px;color:var(--body);}
+.strip a{color:var(--slate);font-weight:700;text-decoration:none;border-bottom:1px solid var(--edge);}
+.strip a:hover{border-color:var(--slate);}
+
+/* Sections: plain slate headings, generous pitch between blocks. */
+.sec{padding:84px 0 0;}
+.sec.tight{padding-top:64px;}
+h2{font-size:26px;line-height:1.15;font-weight:700;color:var(--slate);margin-bottom:14px;}
+h3{font-size:18px;line-height:1.3;font-weight:700;color:var(--slate);margin-bottom:8px;}
+.sec>p,.coltext p{color:var(--body);font-size:15.5px;max-width:74ch;margin-bottom:12px;}
+.sec p b,li b{color:var(--ink);font-weight:700;}
 ul.pl{list-style:disc;color:var(--body);max-width:74ch;padding-left:22px;margin:8px 0 12px;}
-ul.pl li{margin:7px 0;padding-left:4px;}
+ul.pl li{margin:7px 0;padding-left:4px;font-size:15.5px;}
 ul.pl li::marker{color:var(--faint);}
 
-/* Download */
-.dlrow{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:14px 0 10px;}
-.dlmeta{color:var(--dim);font-size:13.5px;}
+/* Wide showcase: the footprint band, full-width real capture. */
+.showcase{margin:26px 0 4px;}
 
-/* FAQ */
-.faq .qq{font-weight:600;color:var(--ink);margin:20px 0 3px;}
-.faq p{margin-bottom:0;}
+/* Feature rows: two columns, image and text, alternating sides. */
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:56px 64px;align-items:center;
+  padding:44px 0;}
+.frow .shot{margin:0;}
+.frow .cap{margin-bottom:0;}
 
-/* Footer: the full-width dark band, TC2000's - links left, the legal words right. */
-footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
-.fcols{display:grid;grid-template-columns:1fr 1.5fr;gap:24px 64px;}
-.flogo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;color:#fff;margin-bottom:16px;}
+/* Toolkit: six plain tiles on the #fcfcfc band, no boxes. */
+.toolkit{background:var(--band);border-top:1px solid #f0f0f0;border-bottom:1px solid #f0f0f0;
+  margin-top:84px;padding:76px 0 84px;}
+.tgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:52px 64px;margin-top:36px;}
+.tile svg{display:block;margin-bottom:14px;}
+.tile p{color:var(--body);font-size:15px;}
+
+/* Download: the two ways to run it, split by a hairline. */
+.dlcols{display:grid;grid-template-columns:1fr 1fr;gap:40px 72px;margin-top:30px;}
+.dlcol{padding-top:6px;}
+.dlcol+.dlcol{border-left:1px solid var(--line);padding-left:72px;margin-left:-72px;}
+.dlcol p{color:var(--body);font-size:15.5px;margin-bottom:12px;max-width:52ch;}
+.dlmeta{color:var(--dim);font-size:13.5px;margin:12px 0 6px;}
+.small{color:var(--dim);font-size:13.5px;line-height:1.6;margin-top:14px;max-width:52ch;}
+
+/* Final band: the free statement on slate, white pills. */
+.band{background:var(--slate);margin-top:96px;padding:84px 0;}
+.band .wrap{text-align:center;}
+.band h2{color:#fff;margin-bottom:14px;}
+.band p{color:var(--foot-ink);max-width:62ch;margin:0 auto 30px;font-size:15.5px;}
+.band .btn{background:#fff;color:var(--slate);border-color:#fff;}
+.band .btn:hover{background:#eceef1;color:var(--slate-dark);}
+.band .btn.ghost{background:transparent;color:#fff;}
+.band .btn.ghost:hover{background:rgba(255,255,255,.12);color:#fff;}
+
+/* What's new + FAQ. */
+.newgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;margin-top:8px;}
+.newgrid li{margin:9px 0;}
+.faqgrid{display:grid;grid-template-columns:1fr 1fr;gap:26px 64px;margin-top:26px;}
+.faq .qq{font-weight:700;color:var(--slate);margin:0 0 4px;font-size:15.5px;}
+.faq p{margin-bottom:0;font-size:15px;max-width:60ch;}
+
+/* Footer: TC2000's dark band — links left third, legal right two-thirds. */
+footer{background:var(--foot);color:var(--foot-ink);padding:60px 0 30px;}
+.fcols{display:grid;grid-template-columns:1fr 2fr;gap:24px 72px;}
+.flogo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;
+  color:#fff;margin-bottom:18px;}
 .flogo img{height:22px;width:auto;}
-.flinks a{display:block;color:#cfcfcf;text-decoration:none;font-size:13.5px;margin:9px 0;}
+.flinks a{display:block;color:var(--foot-ink);text-decoration:none;font-size:15px;
+  font-weight:300;line-height:1.5;margin:0 0 9px;}
 .flinks a:hover{color:#fff;}
-.flegal{font-size:13px;line-height:1.7;color:#a8a8a8;margin:0 0 12px;}
-.flegal b{color:#d6d6d6;font-weight:600;}
-.fbottom{border-top:1px solid #333;margin-top:30px;padding-top:18px;color:#8a8a8a;font-size:12.5px;}
+.flegal{font-size:13.5px;line-height:1.63;color:var(--foot-ink);font-weight:300;margin:0 0 12px;}
+.flegal b{color:#e8e8e8;font-weight:400;}
+.fbottom{margin-top:25px;color:#fff;font-size:15px;font-weight:300;}
 
+@media (max-width:1020px){
+  .tgrid{grid-template-columns:repeat(2,1fr);gap:44px 48px;}
+  .dlcol+.dlcol{padding-left:48px;margin-left:-48px;}
+}
 @media (max-width:860px){
-  .fcols{grid-template-columns:1fr;}
-  .hero{grid-template-columns:1fr;gap:30px;padding:44px 0 40px;}
-  h1{font-size:30px;}
+  .hero{grid-template-columns:1fr;gap:36px;padding:56px 0 48px;}
+  .frow{grid-template-columns:1fr;gap:26px;padding:36px 0;}
+  .dlcols{grid-template-columns:1fr;gap:32px;}
+  .dlcol+.dlcol{border-left:0;padding-left:0;margin-left:0;}
+  .faqgrid,.newgrid{grid-template-columns:1fr;gap:22px;}
+  .fcols{grid-template-columns:1fr;gap:36px;}
   .util .door{padding:0 12px;}
   .util .door:first-of-type{border-left:0;}
-  .nav .row{gap:20px;}
-  .frow{flex-direction:column;align-items:flex-start;}
+  .nav .row{gap:22px;}
+}
+@media (max-width:720px){
+  .nav .row{display:none;}
+  .menu-btn{display:block;}
+  .mnav{display:none;border-top:1px solid #f0f0f0;background:#fff;padding:10px 0 16px;}
+  .mnav.open{display:block;}
+  .mnav a{display:block;padding:11px 0;font-size:14px;letter-spacing:.08em;
+    text-transform:uppercase;font-weight:700;color:var(--slate);text-decoration:none;}
+  .mnav a:hover{color:#000;}
+  .mnav .msub a{font-size:14px;font-weight:400;text-transform:none;letter-spacing:0;
+    color:var(--body);padding:7px 0 7px 16px;}
 }
 @media (max-width:600px){
   .util .row{height:54px;}
   .util .door{padding:0 10px;font-size:13px;}
   .util .door[href^="mailto"]{display:none;}
-  .nav{display:none;}
+  .tgrid{grid-template-columns:1fr;gap:36px;}
+  .band .ctas{justify-content:center;}
 }
 </style>
 </head>
 <body>
-<div class="wrap">
 
-  <div class="util"><div class="row">
-    <a class="logo" href="/"><img src="/img/mark-for-light-ui.svg" alt=""><b>liquiditycharts<sup>&reg;</sup></b></a>
-    <a class="door" href="https://app.liquiditycharts.xyz/">Web app</a>
-    <a class="door" href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
-    <a class="door" href="#download">Download</a>
-  </div></div>
+<div class="hdr">
+  <div class="wrap">
 
-  <div class="nav"><div class="row">
-    <div class="grp"><a href="#footprint">Overview</a>
-      <div class="menu">
+    <div class="util"><div class="row">
+      <a class="logo" href="/"><img src="/img/mark-for-light-ui.svg" alt=""><b>liquiditycharts<sup>&reg;</sup></b></a>
+      <a class="door" href="https://app.liquiditycharts.xyz/">Web app</a>
+      <a class="door" href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+      <a class="door" href="#download">Download</a>
+    </div></div>
+
+    <div class="nav"><div class="row">
+      <div class="grp"><a href="#footprint">Overview</a>
+        <div class="menu">
+          <a href="#footprint">The footprint</a>
+          <a href="#book">The order book heatmap</a>
+          <a href="#markets">Markets &amp; venues</a>
+          <a href="#levels">Levels, profiles &amp; replay</a>
+          <a href="#native">Native Windows software</a>
+          <a href="#new">What's new</a>
+        </div>
+      </div>
+      <div class="grp"><a href="#download">Download</a>
+        <div class="menu">
+          <a href="/dl/LiquidityCharts-Setup-1.4.7.exe">For Windows &mdash; 1.4.7</a>
+          <a href="#mac">For Mac &mdash; in the Dock</a>
+          <a href="https://app.liquiditycharts.xyz/">The web app</a>
+        </div>
+      </div>
+      <div class="grp"><a href="#faq">Support</a>
+        <div class="menu">
+          <a href="/manual.html">The manual</a>
+          <a href="/manual.html#pick">Pick an instrument</a>
+          <a href="/manual.html#chart">Read the chart</a>
+          <a href="/manual.html#markers">Levels and auto-markers</a>
+          <a href="#faq">Questions</a>
+          <a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+        </div>
+      </div>
+      <a class="app" href="https://app.liquiditycharts.xyz/">Open the app &rarr;</a>
+    </div></div>
+
+  </div>
+  <div class="wrap">
+    <button class="menu-btn" id="menubtn" aria-expanded="false" aria-controls="mnav">Menu</button>
+    <nav class="mnav" id="mnav" aria-label="Site">
+      <a href="#footprint">Overview</a>
+      <div class="msub">
         <a href="#footprint">The footprint</a>
         <a href="#book">The order book heatmap</a>
         <a href="#markets">Markets &amp; venues</a>
         <a href="#levels">Levels, profiles &amp; replay</a>
         <a href="#native">Native Windows software</a>
-        <a href="#new">What's new</a>
       </div>
-    </div>
-    <div class="grp"><a href="#download">Download</a>
-      <div class="menu">
+      <a href="#download">Download</a>
+      <div class="msub">
         <a href="/dl/LiquidityCharts-Setup-1.4.7.exe">For Windows &mdash; 1.4.7</a>
         <a href="#mac">For Mac &mdash; in the Dock</a>
         <a href="https://app.liquiditycharts.xyz/">The web app</a>
       </div>
-    </div>
-    <div class="grp"><a href="#faq">Support</a>
-      <div class="menu">
+      <a href="#faq">Support</a>
+      <div class="msub">
         <a href="/manual.html">The manual</a>
-        <a href="/manual.html#pick">Pick an instrument</a>
-        <a href="/manual.html#chart">Read the chart</a>
-        <a href="/manual.html#markers">Levels and auto-markers</a>
         <a href="#faq">Questions</a>
         <a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
       </div>
-    </div>
-    <a class="app" href="https://app.liquiditycharts.xyz/">Open the app &rarr;</a>
-  </div></div>
+      <a href="https://app.liquiditycharts.xyz/">Open the app &rarr;</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
 
   <div class="hero">
     <div>
@@ -186,7 +297,19 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
     </div>
   </div>
 
-  <section id="footprint">
+</div>
+
+<div class="strip">
+  <div class="wrap"><div class="row">
+    <span><b>Version 1.4.7 is out</b> &mdash; the native title bar, Range bars sized in
+      ticks, and the Terminal appearance.</span>
+    <a href="#new">What's new &rarr;</a>
+  </div></div>
+</div>
+
+<div class="wrap">
+
+  <section id="footprint" class="sec">
     <h2>The footprint</h2>
     <p>Every bar carries bid &times; ask on every price row. Eight cluster types, twelve
       candle styles, imbalances marked at 2.5&times;, POC and value area dimmed. Any tick
@@ -196,94 +319,203 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
       round ladder, volume is conserved exactly, and the cell numbers never merge &mdash;
       a printed figure is always one tick. A strip under each bar carries the footprint
       statistics: volume, delta, CVD, POC, range, trades.</p>
-  </section>
-
-  <section id="book">
-    <h2>The order book heatmap</h2>
-    <p>The venue's whole ladder is summed into price bins every ten seconds and written
-      to a journal &mdash; fourteen days kept. An order that sits at a price for hours is a
-      horizontal line that long, and the line ends the moment it is filled or pulled.</p>
-    <p id="dom">The map's two controls are shares of the book rather than fractions of the
-      biggest wall in it, so a quarter is a quarter whether or not a whale is on screen.
-      The DOM and the tape dock beside the chart as their own panel.</p>
-    <div class="shot">
-      <img src="/img/book.png" alt="The depth ladder docked to the right of the footprint
-        chart, with the recorded book drawn in the chart's right gutter">
+    <div class="shot showcase">
+      <img src="/img/footprint-zoom.png" alt="A zoomed footprint candle: bid and ask
+        volume on every price row, the imbalance diagonal and the statistics strip">
     </div>
-    <p class="cap">The DOM docked right. The blue and red rows in the gutter are the
-      recorded resting book; the spread and the book imbalance read along its top and foot.</p>
+    <p class="cap">Zoomed in, the ladder reads tick by tick; the diagonal is where the
+      imbalances sit.</p>
   </section>
 
-  <section id="markets">
-    <h2>Four venues, one chart</h2>
-    <p>Bybit, Bitget, Binance and Hyperliquid perpetuals &mdash; live trades, the depth
-      ladder and open interest straight from each venue. The picker searches everything
-      by name; stars sync into the watchlist on the left rail.</p>
-    <ul class="pl">
-      <li id="bybit"><b>Bybit</b> &mdash; inverse and linear perpetuals, and spot.</li>
-      <li id="bitget"><b>Bitget</b> &mdash; perpetuals.</li>
-      <li id="binance"><b>Binance</b> &mdash; USDT-M and COIN-M futures, and spot.</li>
-      <li id="hyperliquid"><b>Hyperliquid</b> &mdash; perpetuals.</li>
-    </ul>
-    <div class="shot">
-      <img src="/img/markets.png" alt="The instrument picker: venue filters for Bybit,
-        Bitget, Binance and Hyperliquid, and inverse and linear contract columns">
+  <section id="book" class="sec">
+    <div class="frow">
+      <div>
+        <h2>The order book heatmap</h2>
+        <p>The venue's whole ladder is summed into price bins every ten seconds and written
+          to a journal &mdash; fourteen days kept. An order that sits at a price for hours is a
+          horizontal line that long, and the line ends the moment it is filled or pulled.</p>
+        <p id="dom">The map's two controls are shares of the book rather than fractions of the
+          biggest wall in it, so a quarter is a quarter whether or not a whale is on screen.
+          The DOM and the tape dock beside the chart as their own panel.</p>
+      </div>
+      <div>
+        <div class="shot">
+          <img src="/img/book.png" alt="The depth ladder docked to the right of the footprint
+            chart, with the recorded book drawn in the chart's right gutter">
+        </div>
+        <p class="cap">The DOM docked right. The blue and red rows in the gutter are the
+          recorded resting book; the spread and the book imbalance read along its top and foot.</p>
+      </div>
     </div>
   </section>
 
-  <section id="levels">
-    <h2>Levels, profiles, replay</h2>
-    <ul class="pl">
-      <li><b>Auto-markers</b> &mdash; previous day and week high, low and close, drawn for
-        you; while a period is still young its line retracts smoothly as you scroll back.</li>
-      <li><b>TPO profiles</b> with initial balance and single prints; CPR and CPL columns
-        against the axis.</li>
-      <li><b>VWAP</b> with one, two and three standard-deviation bands; liquidation
-        estimates and naked POCs marked where they belong.</li>
-      <li><b>Replay</b> rebuilds recorded history bar by bar. <b>Range bars</b> are built
-        print by print off the tape and sized in ticks &mdash; a Range 40 is forty ticks.</li>
-    </ul>
-  </section>
-
-  <section id="native">
-    <h2>Native Windows software</h2>
-    <p>Real menus, real dialogs, keyboard everything &mdash; the Windows grammar, not a web
-      page pretending. The indicators sheet searches across every overlay and pane; the
-      settings dialog reads like chart properties: labels left, controls right.</p>
-    <div class="shot">
-      <img src="/img/indicators.png" alt="The indicators window: a search field, category
-        tabs and the full list of markers, panes, overlays and order-flow tools">
+  <section id="markets" class="sec">
+    <div class="frow">
+      <div>
+        <div class="shot">
+          <img src="/img/markets.png" alt="The instrument picker: venue filters for Bybit,
+            Bitget, Binance and Hyperliquid, and inverse and linear contract columns">
+        </div>
+      </div>
+      <div>
+        <h2>Four venues, one chart</h2>
+        <p>Bybit, Bitget, Binance and Hyperliquid perpetuals &mdash; live trades, the depth
+          ladder and open interest straight from each venue. The picker searches everything
+          by name; stars sync into the watchlist on the left rail.</p>
+        <ul class="pl">
+          <li id="bybit"><b>Bybit</b> &mdash; inverse and linear perpetuals, and spot.</li>
+          <li id="bitget"><b>Bitget</b> &mdash; perpetuals.</li>
+          <li id="binance"><b>Binance</b> &mdash; USDT-M and COIN-M futures, and spot.</li>
+          <li id="hyperliquid"><b>Hyperliquid</b> &mdash; perpetuals.</li>
+        </ul>
+      </div>
     </div>
   </section>
 
-  <section id="download">
-    <h2>Download</h2>
-    <p>The web app needs nothing: <a href="https://app.liquiditycharts.xyz/">app.liquiditycharts.xyz</a>,
-      any modern browser, always the current version.</p>
-    <div class="dlrow">
-      <a class="btn" href="/dl/LiquidityCharts-Setup-1.4.7.exe">Download for Windows</a>
-      <span class="dlmeta">LiquidityCharts-Setup-1.4.7.exe &middot; 656 KB &middot; Windows 10/11</span>
+</div>
+
+<div class="toolkit">
+  <div class="wrap">
+    <section id="levels" style="scroll-margin-top:118px;">
+      <h2>Levels, profiles, replay</h2>
+      <p>Everything that draws against price is automatic where it can be, and tunable
+        where it can't. Each tool below is an entry in the indicators sheet, searchable,
+        with its own settings page.</p>
+      <div class="tgrid">
+        <div class="tile">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <path d="M3 8h20M3 18h20" stroke="#414959" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M8 13h4l2-2 2 4 2-2" stroke="#414959" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+          </svg>
+          <h3>Auto-markers</h3>
+          <p>Previous day and week high, low and close, drawn for you. While a period is
+            still young its line retracts smoothly as you scroll back.</p>
+        </div>
+        <div class="tile">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <path d="M4 22V10M9 22V4M14 22v-8M19 22V12M24 22V7" stroke="#414959" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <h3>TPO profiles</h3>
+          <p>Time-at-price profiles with initial balance and single prints; CPR and CPL
+            columns against the axis.</p>
+        </div>
+        <div class="tile">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <path d="M3 16c4 0 5-9 9-9s5 5 11 5" stroke="#414959" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M3 21c4 0 5-4 9-4s5 2 11 2" stroke="#414959" stroke-width="1.2" stroke-dasharray="3 3" stroke-linecap="round"/>
+          </svg>
+          <h3>VWAP and bands</h3>
+          <p>VWAP with one, two and three standard-deviation bands, session-anchored.</p>
+        </div>
+        <div class="tile">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <path d="M3 7h20M3 19h20" stroke="#414959" stroke-width="1.2" stroke-dasharray="3 3" stroke-linecap="round"/>
+            <circle cx="10" cy="13" r="3" stroke="#414959" stroke-width="1.6"/>
+            <path d="M19 10v6M16 13h6" stroke="#414959" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <h3>Liquidation estimates and naked POCs</h3>
+          <p>Estimated liquidation levels and unretested points of control, marked where
+            they belong.</p>
+        </div>
+        <div class="tile">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <circle cx="13" cy="13" r="10" stroke="#414959" stroke-width="1.6"/>
+            <path d="M10.5 9.5l7 3.5-7 3.5z" stroke="#414959" stroke-width="1.6" stroke-linejoin="round"/>
+          </svg>
+          <h3>Replay</h3>
+          <p>Rebuilds recorded history bar by bar, so yesterday can be traded again
+            today.</p>
+        </div>
+        <div class="tile">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <path d="M3 13h5l2-6 3 12 3-9 2 3h5" stroke="#414959" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+          </svg>
+          <h3>Range bars</h3>
+          <p>Built print by print off the tape and sized in ticks &mdash; a Range 40 is
+            forty ticks.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <section id="native" class="sec">
+    <div class="frow">
+      <div>
+        <h2>Native Windows software</h2>
+        <p>Real menus, real dialogs, keyboard everything &mdash; the Windows grammar, not a web
+          page pretending. The indicators sheet searches across every overlay and pane; the
+          settings dialog reads like chart properties: labels left, controls right.</p>
+        <p>The desktop app updates itself: the chart comes from the site on every launch, and
+          the small launcher checks for its own updates too. No reinstalls, ever.</p>
+      </div>
+      <div>
+        <div class="shot">
+          <img src="/img/indicators.png" alt="The indicators window: a search field, category
+            tabs and the full list of markers, panes, overlays and order-flow tools">
+        </div>
+      </div>
     </div>
-    <p>Installs per-user &mdash; no admin rights &mdash; and updates itself. The installer is
-      not code-signed yet, so Windows SmartScreen shows its standard warning for
-      unfamiliar programs: <b>More info &rarr; Run anyway</b>. If you'd rather not click
-      past a warning, the web app is the same chart and installs nothing.</p>
-    <p id="mac"><b>On a Mac,</b> the web app is the Mac version. Safari's <b>File &rarr; Add to Dock</b>
-      turns it into a standalone app with its own window and Dock icon; Chrome and Edge
-      do the same with <b>Install page as app</b>. A native macOS build is planned.</p>
   </section>
 
-  <section id="free">
-    <h2>Free, while it's in beta</h2>
-    <p>It's a beta and it changes most days. Everything on this page is open to everyone,
-      and there is no payment page on this site to find. One day, when it's finished, it
-      may cost money; the people who charted on it while it was being built will keep
-      their access.</p>
+  <section id="download" class="sec tight">
+    <h2>Two ways to run it</h2>
+    <p>Both are the same chart, the same data, the same settings. Pick by where you want
+      it to live.</p>
+    <div class="dlcols">
+      <div class="dlcol">
+        <h3>The Windows app</h3>
+        <p>Its own window, real menus, a native title bar with the version in it. Installs
+          per-user &mdash; no admin rights &mdash; and updates itself.</p>
+        <div class="ctas">
+          <a class="btn" href="/dl/LiquidityCharts-Setup-1.4.7.exe">Download for Windows</a>
+        </div>
+        <p class="dlmeta">LiquidityCharts-Setup-1.4.7.exe &middot; 656 KB &middot; Windows 10/11</p>
+        <p class="small">The installer is not code-signed yet, so Windows SmartScreen shows its
+          standard warning for unfamiliar programs: <b>More info &rarr; Run anyway</b>. If
+          you'd rather not click past a warning, the web app is the same chart and installs
+          nothing.</p>
+      </div>
+      <div class="dlcol">
+        <h3>The web app</h3>
+        <p>Nothing to install: any modern browser, always the current version, settings in
+          your browser's storage on your own machine.</p>
+        <div class="ctas">
+          <a class="btn ghost" href="https://app.liquiditycharts.xyz/">Open the web app</a>
+        </div>
+        <p class="small" id="mac"><b>On a Mac,</b> the web app is the Mac version. Safari's
+          <b>File &rarr; Add to Dock</b> turns it into a standalone app with its own window and
+          Dock icon; Chrome and Edge do the same with <b>Install page as app</b>. A native
+          macOS build is planned.</p>
+      </div>
+    </div>
   </section>
 
-  <section id="new">
+</div>
+
+<div class="band">
+  <div class="wrap">
+    <section id="free" style="scroll-margin-top:118px;">
+      <h2>Free, while it's in beta</h2>
+      <p>It's a beta and it changes most days. Everything on this page is open to everyone,
+        and there is no payment page on this site to find. One day, when it's finished, it
+        may cost money; the people who charted on it while it was being built will keep
+        their access.</p>
+      <div class="ctas" style="justify-content:center;">
+        <a class="btn" href="https://app.liquiditycharts.xyz/">Open the web app</a>
+        <a class="btn ghost" href="/dl/LiquidityCharts-Setup-1.4.7.exe">Download for Windows</a>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <section id="new" class="sec tight">
     <h2>What's new</h2>
-    <ul class="pl">
+    <ul class="pl newgrid">
       <li>A native title bar, TC2000-style, with the build version in it.</li>
       <li>Range bars built print by print off the tape, sized in ticks.</li>
       <li>Big trades grouped at the exact millisecond, live flow included.</li>
@@ -294,25 +526,37 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
     <p>The chart updates itself; an open tab reloads when the build changes.</p>
   </section>
 
-  <section id="faq" class="faq">
+  <section id="faq" class="faq sec tight" style="padding-bottom:84px;">
     <h2>Questions</h2>
-    <p class="qq">Is it really free?</p>
-    <p>Yes. During beta there is no paid tier anywhere and no account. If it ever
-      charges, the people who used it during beta keep their access.</p>
-    <p class="qq">Do I need an account?</p>
-    <p>No. Open the web app and chart. Your settings live in your browser's storage, on
-      your own machine; there is no login and nothing is emailed.</p>
-    <p class="qq">Which exchanges are supported?</p>
-    <p>Bybit, Bitget, Binance and Hyperliquid perpetuals, with aggregated books where the
-      venue provides one.</p>
-    <p class="qq">Does it run on Mac or Linux?</p>
-    <p>The web app runs in any modern browser on any operating system &mdash; on macOS,
-      Safari's <b>File &rarr; Add to Dock</b> gives it to you as a standalone app. The
-      desktop build is Windows 10/11 only.</p>
-    <p class="qq">Is it affiliated with the exchanges?</p>
-    <p>No. It's an independent charting tool. Market data belongs to the exchanges;
-      charts are informational only and are not trading advice; trading futures involves
-      substantial risk of loss.</p>
+    <div class="faqgrid">
+      <div>
+        <p class="qq">Is it really free?</p>
+        <p>Yes. During beta there is no paid tier anywhere and no account. If it ever
+          charges, the people who used it during beta keep their access.</p>
+      </div>
+      <div>
+        <p class="qq">Do I need an account?</p>
+        <p>No. Open the web app and chart. Your settings live in your browser's storage, on
+          your own machine; there is no login and nothing is emailed.</p>
+      </div>
+      <div>
+        <p class="qq">Which exchanges are supported?</p>
+        <p>Bybit, Bitget, Binance and Hyperliquid perpetuals, with aggregated books where the
+          venue provides one.</p>
+      </div>
+      <div>
+        <p class="qq">Does it run on Mac or Linux?</p>
+        <p>The web app runs in any modern browser on any operating system &mdash; on macOS,
+          Safari's <b>File &rarr; Add to Dock</b> gives it to you as a standalone app. The
+          desktop build is Windows 10/11 only.</p>
+      </div>
+      <div>
+        <p class="qq">Is it affiliated with the exchanges?</p>
+        <p>No. It's an independent charting tool. Market data belongs to the exchanges;
+          charts are informational only and are not trading advice; trading futures involves
+          substantial risk of loss.</p>
+      </div>
+    </div>
   </section>
 
 </div>
@@ -346,5 +590,19 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
       service marks are the property of their respective owners.</div>
   </div>
 </footer>
+
+<script>
+(function(){
+  var b = document.getElementById('menubtn'), m = document.getElementById('mnav');
+  b.addEventListener('click', function(){
+    var open = m.classList.toggle('open');
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  m.addEventListener('click', function(e){
+    if (e.target.closest('a')) { m.classList.remove('open');
+      b.setAttribute('aria-expanded','false'); }
+  });
+})();
+</script>
 </body>
 </html>

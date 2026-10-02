@@ -3,49 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Manual - Liquidity Charts</title>
 <meta name="description" content="How to use Liquidity Charts: venues, the footprint chart, levels and markers, the trade ticket, workspaces.">
 <link rel="icon" href="/img/mark-for-light-ui.svg" type="image/svg+xml">
-<meta name="theme-color" content="#141414">
+<meta name="theme-color" content="#ffffff">
 <style>
 /* The landing's faces and palette - the manual reads as the same product. */
-@font-face{font-family:'IBM Plex Sans';src:url(/fonts/ibm-plex-sans-latin-wght.woff2) format('woff2-variations');font-weight:300 700;font-display:swap;font-style:normal;}
+@font-face{font-family:'Lato';src:url(/img/fonts/lato-400.woff2) format('woff2');font-weight:400;font-style:normal;font-display:swap;}
+@font-face{font-family:'Lato';src:url(/img/fonts/lato-700.woff2) format('woff2');font-weight:700;font-style:normal;font-display:swap;}
 @font-face{font-family:'IBM Plex Mono';src:url(/fonts/ibm-plex-mono-latin-400.woff2) format('woff2');font-weight:400;font-display:swap;}
 @font-face{font-family:'IBM Plex Mono';src:url(/fonts/ibm-plex-mono-latin-500.woff2) format('woff2');font-weight:500;font-display:swap;}
 :root {
+  --slate: #414959;
   --bg: #ffffff; --panel: #f6f6f6;
-  --ink: #1a1a1a; --dim: #4a4a4a; --faint: #8a8a8a;
+  --ink: #242424; --dim: #4a4a4a; --faint: #8a8a8a;
   --line: #e5e5e5; --line2: #d9d9d9;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { background: var(--bg); color: var(--ink);
-  font: 15.5px/1.65 'Segoe UI', -apple-system, 'IBM Plex Sans', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.65 'Lato', 'Segoe UI', -apple-system, 'IBM Plex Sans', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; }
 .wrap { max-width: 820px; margin: 0 auto; padding: 0 24px; }
-.bar { display: flex; align-items: center; gap: 11px; height: 58px;
+.bar { display: flex; align-items: center; gap: 11px; height: 62px;
   border-bottom: 1px solid var(--line); }
-.bar .mark { height: 27px; width: auto; }
-.bar b { font-size: 16px; font-weight: 600; }
+.bar .mark { height: 26px; width: auto; }
+.bar b { font-size: 17px; font-weight: 700; color: var(--slate); }
 .bar .spacer { flex: 1; }
-.bar a { color: var(--dim); text-decoration: none; font-size: 14px; padding: 7px 11px; }
-.bar a:hover { color: var(--ink); background: var(--panel); }
+.bar a { color: var(--slate); text-decoration: none; font-size: 14px; padding: 7px 11px; }
+.bar a:hover { color: #000; background: var(--panel); }
 /* phone: keep brand and nav labels on one line */
 @media (max-width: 600px) {
   .bar { gap: 6px; }
   .bar b { white-space: nowrap; }
   .bar a { white-space: nowrap; }
 }
-h1 { font-size: 30px; letter-spacing: -.01em; font-weight: 600; padding: 38px 0 6px; }
-p.standfirst { color: var(--dim); margin-bottom: 34px; }
-h2 { font-size: 20px; margin: 44px 0 10px; padding-top: 26px; border-top: 1px solid var(--line); }
-p, li { color: #3d3d3d; margin-bottom: 10px; }
+h1 { font-size: 34px; letter-spacing: -.005em; line-height: 1.15; font-weight: 700;
+  color: var(--slate); padding: 44px 0 8px; }
+p.standfirst { color: var(--dim); margin-bottom: 38px; font-size: 17px; line-height: 1.6; }
+h2 { font-size: 21px; line-height: 1.25; font-weight: 700; color: var(--slate);
+  margin: 48px 0 12px; padding-top: 28px; border-top: 1px solid var(--line); }
+p, li { color: #3d3d3d; margin-bottom: 10px; font-size: 15.5px; }
 ul { padding-left: 22px; margin-bottom: 14px; }
 li { margin-bottom: 6px; }
-b { color: var(--ink); }
+b { color: var(--ink); font-weight: 700; }
 .k { font: 12.5px/1 'IBM Plex Mono', ui-monospace, Consolas, monospace; background: var(--panel);
   border: 1px solid var(--line2); padding: 3px 8px; white-space: nowrap; }
 .note { border-left: 2px solid var(--line2); padding: 2px 0 2px 16px; color: var(--dim); }
+footer { margin-top: 56px; padding: 22px 0 40px; border-top: 1px solid var(--line);
+  color: var(--faint); font-size: 13px; }
 </style>
 </head>
 <body>
