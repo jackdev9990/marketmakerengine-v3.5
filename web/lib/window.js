@@ -201,6 +201,8 @@ export function openWindow(opts) {
   /* A BARE sheet owns its own header - the search-first picker paints its search pill where
      the title bar would sit, so a win-head would be a second header above it. */
   if (opts.bare) node.classList.add('win-bare');
+  /* An extra class for windows that carry their own face (the feedback window's native skin). */
+  if (opts.cls) node.classList.add(opts.cls);
 
   const head = el('div', 'win-head');
   const titleEl = el('span', 'win-title', title);

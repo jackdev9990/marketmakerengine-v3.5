@@ -8122,13 +8122,7 @@ function paintChrome() {
   renderStatusBar({
     sbSession: `Session <b>${cfg('data.session')}</b>`,
     sbVolume: `Volume <b>${vis && vis.bars.length ? short(vis.bars.reduce((a, b) => a + b.volume, 0)) : '--'}</b>`,
-    sbTrades: `Trades <b>${vis && vis.bars.length ? full(vis.bars.reduce((a, b) => a + b.trades, 0)) : '--'}</b>`,
     sbTz: Replay.isOn() ? `REPLAY ${Replay.cursor()}/${S.bars.length}` : tzLabel(),
-    /* PROVENANCE ONLY. The two chart-state lines that used to be given first priority here -
-       "clusters hidden", "cell numbers need taller rows" - were written into a SHELL element from
-       the chart's own document, so getElementById found nothing and neither was ever seen. They
-       live on the canvas now, next to the thing they are about; see chartNote. */
-    sbSource: S.windowNote || S.srcLabel || '',
   });
 }
 
@@ -8137,22 +8131,21 @@ function paintChrome() {
 const replayBar = createReplayBar(Replay, () => ({ bars: S.bars }));
 if ($('replayBar')) $('replayBar').appendChild(replayBar.el);
 
-/* The shell's status bar: session, the day's volume and trade count, the day's liquidation
- * notional, and a UTC clock. These labels sat in the shell's footer from the day it was built
- * and nothing ever sent them a value, so five words of chrome promised readouts that never
- * came. Everything here is computed from what the chart already holds; it is the DAY on screen
- * (S.date), not the visible range, because that is what a session readout means. */
+/* The shell's status bar: session, the day's volume, and the clock. 21z.101 cut the bar to
+ * the five items the owner named - connection, session, volume, timezone, feedback - so the
+ * trades count, tick chip, TPO toggles and source note are gone from here; each still lives
+ * where it is set (FPBS behind the indicators gear, period on the chart header, TPO layers in
+ * Settings). Everything here is computed from what the chart already holds; it is the DAY on
+ * screen (S.date), not the visible range, because that is what a session readout means. */
 function statusFields() {
   const dayMs = 86_400_000;
   const day0 = S.date ? Date.parse(S.date + 'T00:00:00Z') : NaN;
   const inDay = (ts) => Number.isFinite(day0) && ts >= day0 && ts < day0 + dayMs;
   let vol = 0;
-  let trades = 0;
   /* Replay: the day's totals are the day SO FAR - bars past the cursor have not happened yet. */
   for (const b of Replay.visible(S.bars)) {
     if (!inDay(b.timeStart)) continue;
     vol += b.volume || 0;
-    trades += b.trades || 0;
   }
   /* HH:MM, not HH:MM:SS (21z.53). The clock chip read like the crosshair's time readout, and
      its always-rolling seconds were the ":00" tail the owner kept reading as a broken field -
@@ -8163,10 +8156,6 @@ function statusFields() {
   /* The chevron is drawn, not typed: the '⌄' glyph sat at whatever baseline the font chose,
      which is the kind of detail a trained eye reads as generated. */
   const CHEV = '<span class="sb-chev"></span>';
-  const barLabel = periodLabel();
-  /* Either door onto a profile counts: the dedicated TPO chart, or the TPO overlay switched on
-     over candles. The layer toggles belong to the profile, not to the mode that opened it. */
-  const tpoDrawn = cfg('tpo.chartMode') === true || cfg('tpo.show') === true;
 
   /* A CHART READOUT ON A PAGE WITH NO CHART IS NOT A READOUT.
    *
@@ -8188,25 +8177,6 @@ function statusFields() {
   return {
     sbSession: chartOnly(`Session <b>${esc(cfg('data.session') || 'UTC')}${S.date ? ' ' + S.date : ''}</b>${CHEV}`),
     sbVolume: chartOnly(`Volume <b>${vol ? short(vol) : '--'}</b>`),
-    sbTrades: chartOnly(`Trades <b>${trades ? trades.toLocaleString() : '--'}</b>`),
-    /* The same label-and-value grammar as every other readout in the bar. The bracketed
-       "[Tick: 100, Bar: 15m]" form read as debug output that shipped. */
-    /* THE ROW HEIGHT IN MONEY, beside the multiplier. Both numbers describe the same thing and
-       only one of them is comparable to anything: x40 means nothing without knowing what one
-       tick is on this instrument, and every tool that draws a footprint picks its own. Two charts
-       set to "40" can be drawing $4.00 rows and $0.40 rows, and a ladder compared across that
-       gap disagrees on every rung while both are right. The dollar figure was already in the
-       tooltip; a number you have to hover for is a number nobody checks. */
-    sbTick: chartOnly(`Tick <b>${tickMult()}</b> <span class="sb-sub">${esc(rowHeightLabel())}</span> · <b>${esc(barLabel)}</b>`),
-    /* THE PROFILE'S LAYERS, reported only while a profile is on screen.
-       `on` rides alongside the label so the bar can show which of the three are live without the
-       chart having to send a second message or the shell having to read the settings tree. An
-       empty string means "this chart has no profile", and the chip hides. */
-    ...(tpoDrawn ? {
-      sbSingle: { html: 'Single P.', on: cfg('tpoSingle.show') === true },
-      sbIb: { html: 'Initial B.', on: cfg('tpoIb.show') === true },
-      sbVp: { html: 'Volume P.', on: cfg('tpoVp.show') === true },
-    } : { sbSingle: '', sbIb: '', sbVp: '' }),
     /* ONE CONTROL, not two that say UTC thirty pixels apart.
      *
      * The bar carried a Chart View Timezone chip reading "UTC v" and, immediately after it, a

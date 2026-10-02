@@ -14,11 +14,11 @@
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/mobile-boot.js"></script>
 <script src="/theme-boot.js"></script>
-<link rel="stylesheet" href="/style.css?v=20261003tb">
+<link rel="stylesheet" href="/style.css?v=20261003sb1">
 <!-- The control system: one flat face, four roles, three heights. Loads directly after the base
      sheet because it IS the base sheet's button half - see the header in controls.css. -->
 <link rel="stylesheet" href="/controls.css?v=20261002m">
-<link rel="stylesheet" href="/windows.css?v=20261002j">
+<link rel="stylesheet" href="/windows.css?v=20261003sb1">
 <link rel="stylesheet" href="/picker.css">
 <link rel="stylesheet" href="/replay.css">
 <link rel="stylesheet" href="/objects.css">
@@ -26,7 +26,7 @@
 <!-- appearance themes: layout is shared, palette and type switch together -->
 <link rel="stylesheet" href="/theme-familiar.css">
 <link rel="stylesheet" href="/theme-terminal.css?v=20261003ao">
-<link rel="stylesheet" href="/theme-tv.css?v=20261002m">
+<link rel="stylesheet" href="/theme-tv.css?v=20261003sb1">
 <link rel="stylesheet" href="/panels.css">
 <link rel="stylesheet" href="/panel.css?v=20261002j">
 <link rel="stylesheet" href="/watchlist.css">
@@ -77,6 +77,12 @@
 <!-- Every readout is a control, as the reference's status bar is: hover lifts it, click acts.
      Session and Chart Timezone are dropdowns, the tick/bar chip opens Select Period, and the
      day's numbers open the settings of the thing they measure. -->
+<!-- 21z.103 THE BAR CARRIES FIVE ITEMS (owner order: connection, session, volume, timezone,
+     feedback - nothing else). Removed: Trades (the FPBS settings it opened live behind the
+     indicators gear), the tick/row-height/period chip (Select Period lives on the chart
+     header's period button), the three TPO layer toggles (Settings -> the TPO sections), the
+     source/archive note, and the build id (the update beacon still runs - it just no longer
+     prints itself in the bar). -->
 <footer class="statusbar">
   <!-- The connection, bottom LEFT, first thing in the bar.
        It sat in the toolbar for a while, which is where a chart control belongs and this is not
@@ -88,47 +94,24 @@
     title="Session &mdash; sets the day boundary used by session CVD, profiles and TPO splits. Click to change.">Session</button>
   <button class="sb" id="sbVolume" type="button"
     title="Traded volume for the day on screen. Click for DBars / CVD settings.">Volume</button>
-  <button class="sb" id="sbTrades" type="button"
-    title="Trades for the day on screen. Click for Footprint Bar Statistics settings.">Trades</button>
-  <!-- THE PROFILE'S LAYERS, where the reference terminal keeps them: three toggles in the status
-       bar rather than three trips into a settings tree. They appear only on a chart that is
-       drawing a profile - a toggle for a layer nothing is showing is a control that does nothing,
-       and the bar is short enough that an inert chip in it is noticed. -->
-  <button class="sb sb-toggle" id="sbSingle" type="button" hidden
-    title="Single prints - rows one TPO wide. Click to show or hide them."></button>
-  <button class="sb sb-toggle" id="sbIb" type="button" hidden
-    title="Initial balance - the range of the session's first candles. Click to show or hide."></button>
-  <button class="sb sb-toggle" id="sbVp" type="button" hidden
-    title="Volume profile beside the TPO profile. Click to show or hide."></button>
-  <button class="sb" id="sbTick" type="button"
-    title="Tick multiplier and bar period. Click to open Select Period."></button>
-  <!-- The clock IS the timezone control. It stood beside a separate "UTC v" chip that opened the
-       same menu - two buttons, the same word twice, thirty pixels apart. See the note in app.js. -->
+  <!-- The clock IS the timezone control - one button, not a chip sitting beside a clock.
+       See the note in app.js. -->
   <button class="sb" id="sbTz" type="button"
     title="Chart view timezone. This sets the visual time axis only - it does not affect candle start or session calculations."></button>
-  <!-- THE BAR ANSWERS LEFT AND RIGHT. The facts and the controls keep the left edge, where a
-       scan starts; the spacer hands the rest of the row to the meta cluster - feedback and the
-       build id - anchored at the right corner. They sat LEFT of the spacer before, so the bar's
-       content died a third of the way in and the right half read as a row that was never
-       finished; a bar whose right end is simply empty is the cheapest tell a chrome has. -->
+  <!-- THE BAR ANSWERS LEFT AND RIGHT: the readouts keep the left edge, where a scan starts;
+       the spacer hands the rest of the row to Send feedback, anchored at the right corner. -->
   <span class="spacer"></span>
-  <!-- The glyph is filled in from the icon set - see shell.js. It was drawn INLINE here, at a
-       2px stroke on a 24 box, which is a Feather-family bubble in a row of hairline outlines:
-       the one icon in this product that came from nowhere. -->
   <button class="sb-btn" id="sbFeedback" type="button" title="Report a bug or ask for something">
     Send feedback
   </button>
-  <span class="sb dim build" id="sbBuild" hidden></span>
-  <!-- Frame rate, bar count and feed latency. Hidden unless asked for.
-       A status bar reading "FPS 2" is the first thing a visitor sees and it reads as broken, not
-       as instrumented - the number is only ever wanted when something is already wrong, and the
-       person who wants it can ask. `?debug` in the URL, or orderflow.debug=1 in localStorage. -->
+  <!-- Frame rate, bar count and feed latency. Instrumentation, not product: off unless asked
+       for (?debug in the URL, or orderflow.debug=1 in localStorage), so the bar a visitor sees
+       is the five items above and nothing else. -->
   <span class="sb dim diag" id="statFps">FPS <b>--</b></span>
   <span class="sb dim diag" id="statBars">BARS <b>--</b></span>
   <span class="sb dim diag" id="statLat">LAT <b>--</b></span>
-  <span class="sb dim" id="sbSource"></span>
 </footer>
 
-<script type="module" src="/shell.js?v=20261001e"></script>
+<script type="module" src="/shell.js?v=20261003sb1"></script>
 </body>
 </html>

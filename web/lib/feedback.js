@@ -181,6 +181,8 @@ export function openFeedback(getContext) {
 
   openWindow({
     id: WIN_ID,
+    /* 21z.103: the native Windows skin - see the .win-feedback block in windows.css. */
+    cls: 'win-feedback',
     title: 'Send feedback',
     body: root,
     foot,

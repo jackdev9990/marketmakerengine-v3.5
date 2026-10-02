@@ -598,14 +598,16 @@ input[type="number"] {
 /* The menu bar's rules lived here. There is no menu bar: see the note in index.html. `.conn`
    stayed, because the feed readout moved into the panel toolbar rather than disappearing. */
 
-.conn { display: inline-flex; gap: 10px; align-items: center; flex: 0 0 auto; padding-left: 4px; }
+.conn { display: inline-flex; align-items: center; flex: 0 0 auto; }
 .conn i {
   font-style: normal;
-  color: var(--ink-faint);
+  color: var(--ink-dim);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: var(--t-xs);
+  gap: 7px;
+  font-size: inherit;
+  height: 18px;
+  padding: 0 9px;
 }
 /* A dot in BOTH states, coloured for the one it is in.
  *
@@ -617,17 +619,37 @@ input[type="number"] {
 .conn i { color: var(--ink-dim); }
 .conn i.up { color: var(--ink-dim); }
 .conn i.down { color: var(--sell-hi); }
+/* 21z.103 THE CONNECTION BALL (owner order): a glossy 3D orb, the classic native-Windows
+   status sphere, drawn in pure CSS so it stays crisp at any scale. A radial body with the
+   light toward the upper-left, a small soft specular, and an inset rim that darkens the
+   lower edge - and nothing else: no glow, no halo, no animation. The one deliberate
+   gradient in the chrome; the flat-colour law is about decoration, and this is an
+   instrument. 12px on a whole pixel, centred against the 11px text. */
 .conn i::before {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: currentColor;
   flex: 0 0 auto;
+  background:
+    radial-gradient(circle 2.6px at 4.2px 3.4px,
+      rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .5) 45%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(circle at 38% 32%,
+      #9fe8ae 0%, #57c977 26%, #1fa14c 58%, #0c6b2c 84%, #08491f 100%);
+  box-shadow: inset 0 -1px 1px rgba(0, 0, 0, .55);
 }
-.conn i.up::before { background: var(--buy-hi); }
+/* The broken feed gets the same polished sphere in its own colour - the state logic is
+   untouched, only the dot it lights. */
+.conn i.down::before {
+  background:
+    radial-gradient(circle 2.6px at 4.2px 3.4px,
+      rgba(255, 255, 255, .9) 0%, rgba(255, 255, 255, .45) 45%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(circle at 38% 32%,
+      #f0b3ac 0%, #d96356 26%, #b3261e 58%, #7c1710 84%, #560d08 100%);
+  box-shadow: inset 0 -1px 1px rgba(0, 0, 0, .55);
+}
 
-.stat-sep { width: 1px; height: 12px; background: var(--line); margin: 0 8px; flex: 0 0 auto; }
+.stat-sep { width: 1px; height: 12px; background: #333; margin: 0 2px 0 6px; flex: 0 0 auto; }
 
 /* Frame rate, bar count and latency: instrumentation, not product. Off unless asked for, because
    the first readout a visitor sees should not be one that says "2". */
@@ -845,16 +867,21 @@ input[type="number"] {
 
 /* ------------------------------------------------------------- status bar */
 
+/* 21z.103 THE BAR GOES BLACK AND NATIVE (owner order): pure #000 like the darkest panels,
+   a crisp 1px hairline above it, the Segoe face every Windows status bar wears, square
+   corners, no gradient and no shadow on the bar itself. It reads as the window's own
+   furniture now, not a panel that happens to sit at the bottom. */
 .statusbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 0;
   height: var(--h-status);
-  padding: 0 9px;
-  background: var(--panel);
-  border-top: 1px solid var(--line);
-  font-size: var(--t-xs);
-  color: var(--ink-faint);
+  padding: 0 4px;
+  background: #000;
+  border-top: 1px solid #333;
+  font-family: "Segoe UI", "Segoe UI Variable Text", "Plex Sans", system-ui, sans-serif;
+  font-size: var(--t-sm);
+  color: var(--ink-dim);
   white-space: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
@@ -872,23 +899,16 @@ input[type="number"] {
   align-items: center;
   gap: 5px;
   height: 18px;
-  padding: 0 6px;
+  padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: var(--r);
+  border-radius: 0;
   background: transparent;
   color: var(--ink-faint);
   font: inherit;
   cursor: pointer;
 }
 .sb-btn:hover { color: var(--ink); }
-.sb-btn svg { width: 11px; height: 11px; }
 .sb b { color: var(--ink-dim); font-weight: var(--w-medium); }
-/* A TOGGLE IN THE BAR READS AS ON THE WAY THE INDICATOR STRIP DOES: the label brightens to the
-   full ink and takes a rule under it. No pill, no dot, no colour - the bar is the quietest row on
-   the screen and a lit chip in it would be the loudest thing in the window. */
-.sb-toggle { color: var(--ink-faint); border-bottom: 1px solid transparent; padding-bottom: 1px; }
-.sb-toggle:hover { color: var(--ink-dim); }
-.sb-toggle.on { color: var(--ink); border-bottom-color: var(--line-2); }
 /* #39424e was a blue-slate from the old palette: on the neutral ground it was the one colour in
    the bar that belonged to no family, and at that darkness a feed message printed into it was
    effectively invisible. The meta register is the faint ink, same as the build stamp beside it. */
@@ -897,14 +917,20 @@ input[type="number"] {
    and a chevron on the two that open dropdowns - the reference's own status bar grammar. */
 button.sb {
   height: 18px;
-  padding: 0 6px;
-  margin: 0 -2px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--r);
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+/* 21z.103: pressed reads as a fill, not a flash - one quiet ground a step under hover,
+   exactly how a native bar item goes down. */
+.statusbar button.sb:active,
+.statusbar .sb-btn:active {
+  background: #262626;
+  color: var(--ink);
 }
 button.sb:hover { color: var(--ink); }
 button.sb:hover b { color: var(--ink); }
@@ -922,15 +948,6 @@ button.sb:hover b { color: var(--ink); }
 }
 button.sb:hover .sb-chev { border-color: var(--ink); }
 
-/* A qualifier that rides with a value rather than competing with it: the row height in money
-   beside the tick multiplier. One weight down and one step back in colour, so the readout still
-   reads as "Tick 40" at a glance and answers "forty of what" without being hovered. */
-.sb-sub {
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-  margin-left: 3px;
-}
-button.sb:hover .sb-sub { color: var(--ink-dim); }
 
 /* ------------------------------------------------------------------- tabs */
 

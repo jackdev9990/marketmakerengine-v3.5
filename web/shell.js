@@ -645,8 +645,8 @@ function removePane(id) {
  * The bar speaks for the focused CHART - connection, the day's numbers, the profile layer
  * toggles - and the page a fresh tab opens on has no chart. What stood under the chooser was
  * the PREVIOUS chart's readouts: the panel posts status only while it has something to say, so
- * the bar went stale rather than empty - "Connected", the TPO toggles, the clock, Send feedback
- * and the build id, all describing a chart that is no longer on screen.
+ * the bar went stale rather than empty - "Connected", the clock, Send feedback, all
+ * describing a chart that is no longer on screen.
  *
  * The shell reads the one fact it needs straight off the focused frame (same origin): the frame
  * wears `view-page` AND the page carries no `.panel-head` - which is what separates the chooser
@@ -738,26 +738,13 @@ addEventListener('message', (e) => {
 {
   let bootSeen = null;
   let pill = null;
-  const chip = document.getElementById('sbBuild');
-  const ago = (iso) => {
-    const m = Math.round((Date.now() - Date.parse(iso)) / 60_000);
-    if (!Number.isFinite(m)) return '';
-    if (m < 60) return `${m} min ago`;
-    if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
-    return `${Math.round(m / 1440)} days ago`;
-  };
   const check = async () => {
     try {
       const r = await fetch('/api/version');
       if (!r.ok) return;
-      const { boot, build, builtAt } = await r.json();
-      /* The corner stamp, the reference exchanges' own grammar: the short id visible, the
-         deploy time on hover. It doubles as the human face of the update beacon. */
-      if (chip && build) {
-        chip.hidden = false;
-        chip.textContent = build;
-        chip.title = builtAt ? `Built ${ago(builtAt)}` : 'Development build';
-      }
+      const { boot } = await r.json();
+      /* 21z.103: the build id no longer prints itself in the bar (owner order). The beacon's
+         real work is the boot check below - the update card still fires on a build change. */
       if (!boot) return;
       if (bootSeen == null) { bootSeen = boot; return; }
       if (boot !== bootSeen && !pill) {
@@ -1292,15 +1279,15 @@ const feedbackContext = () => {
   return f?.pane?.title ? { panel: f.pane.title } : {};
 };
 const sbFeedback = document.getElementById('sbFeedback');
-sbFeedback?.prepend(lucide('chat', 13));
+/* No icon in the bar (21z.103): a native status-bar item is text at the bar's own size, the
+   same as every other item beside it. */
 sbFeedback?.addEventListener('click', () => openFeedback(feedbackContext));
 
 /* ------------------------------------------------------- status bar controls
  *
  * The readouts act, as the reference's do. Session and Chart Timezone open dropdowns ABOVE the
- * bar; the tick/bar chip opens Select Period; the day's numbers open the settings of the thing
- * they measure. A pick is sent to the FOCUSED panel, which owns the settings tree - the shell
- * only reads the current value to place the check mark. */
+ * bar; Volume opens the DBars settings. A pick is sent to the FOCUSED panel, which owns the
+ * settings tree - the shell only reads the current value to place the check mark. */
 const chipMenu = (btn, entries, onPick) => {
   const r = btn.getBoundingClientRect();
   // showMenuAt clamps to the viewport, so anchoring at the chip's top lands the menu above the bar
@@ -1328,16 +1315,7 @@ const zoneMenu = (btn) => {
     (z) => sendSet('data.chartTimezone', z));
 };
 wireChip('sbTz', zoneMenu);
-wireChip('sbTick', () => sendToFocused('period'));
-/* The layer toggles. The shell reads the CURRENT value out of the same stored tree the chip was
-   drawn from and sends the opposite, which is the pattern every other chip here uses - the panel
-   owns the settings and the shell only ever asks it to change one. */
-const wireLayer = (id, path) => wireChip(id, () => sendSet(path, !currentSetting(path)));
-wireLayer('sbSingle', 'tpoSingle.show');
-wireLayer('sbIb', 'tpoIb.show');
-wireLayer('sbVp', 'tpoVp.show');
 wireChip('sbVolume', () => sendToFocused('settings:dbars'));
-wireChip('sbTrades', () => sendToFocused('settings:fpbs'));
 
 render();
 setFocus(firstPane().id);

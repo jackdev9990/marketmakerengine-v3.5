@@ -1,3 +1,35 @@
+## 2026-10-03, ZCode lane: 21z.103 - THE STATUS BAR GOES BLACK, NATIVE, FIVE ITEMS (owner order)
+
+Owner pass, presentation only - no chart logic touched. THE BAR: pure #000 with a crisp 1px
+#333 top border, square, flat, no gradient/shadow on the bar itself, the Segoe face at 11px,
+one size for every item. FIVE ITEMS ONLY (landmark: `THE BAR CARRIES FIVE ITEMS` in index.html):
+conn + Session + Volume + Tz-clock + Send feedback, dividers via .stat-sep, right cluster =
+feedback alone. REMOVED FROM THE BAR (each kept where it is set): Trades (FPBS settings remain
+behind the indicators gear / settings:fpbs), the Tick/row-height/period chip (Select Period
+remains on the chart header tfBtn + phone picker), the TPO layer toggles sbSingle/sbIb/sbVp
+(Settings -> TPO sections own them), sbSource (source/archive-clamped note - it no longer has a
+surface; if that warning matters again it must move onto the canvas like chartNote), and
+sbBuild (the update beacon still polls /api/version and still fires the up-card - it just does
+not print the build id; the ago() helper went with it). statFps/statBars/statLat stay (debug-
+only, .diag hidden without ?debug). THE CONNECTION BALL (landmark: `THE CONNECTION BALL` in
+style.css): the flat 6px dot is a 12px glossy CSS sphere - radial body light-UL to deep-DR, a
+soft specular top-left, an inset bottom rim; .down gets the same sphere in red. State logic in
+chrome.js renderStatus untouched. FEEDBACK GOES NATIVE (landmark: `THE FEEDBACK WINDOW GOES
+NATIVE` in windows.css): window.js gained opts.cls, feedback.js passes win-feedback; scoped
+:root:not([data-mobile]) block gives it #000 surface, square corners, 1px #4a4a4a borders, flat
+#1e1e1e title strip, flat square buttons (ghost bordered), black-face hairline fields, focus =
+1px border-color swap, no pop animation. Same fields/submit/ticket flow. The bar button lost its
+chat glyph (text-only, like every other item). REMOVED-UI GREPS for the war audits: served
+index.html must NOT carry sbTrades/sbTick/sbBuild/sbSource/sbSingle/sb-toggle; app.js must not
+carry `sbTrades:` / `sbTick:` field sends; keep `THE BAR CARRIES FIVE ITEMS`. Stamps spent, do
+not reuse: style/windows/theme-tv/shell.js -> 20261003sb1 (both pages), app.js + __REL
+dsize -> 20261003sb1. Gates: verify:shell/hidden/undef green; css/type/buttons/fields/dialogs/
+imports fail ONLY on the pre-existing hunks (verified byte-identical on pre-change bytes).
+Note: tools/_clstatus.mjs reads #sbSource and tools/_polish4.mjs clicks #sbTick - both are one-
+off probes, not gates; update them if you re-run them. MOBILE: phones keep their sheet (the
+native skin is :not([data-mobile]) scoped); the bar itself is black on phones too (mobile.css
+never styled .statusbar).
+
 ## 2026-10-03, ZCode lane: 21z.100 - ONE BAR, THE NATIVE ONE (owner order: the app drew its own strip over the OS caption - "two title bars stacked, this looks glitched"; native Windows title bar ONLY)
 
 Both custom bars are GONE. Web: .titlebar markup deleted from index.html + chart.html, all

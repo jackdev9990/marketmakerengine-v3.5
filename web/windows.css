@@ -1603,6 +1603,41 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
 .fb-done { padding: 12px 0 4px; }
 .fb-done-title { font-size: var(--t-lg); color: var(--ink); line-height: var(--lh-text); }
 .fb-done-sub { margin-top: 4px; font-size: var(--t-sm); color: var(--ink-faint); line-height: var(--lh-text); }
+
+/* 21z.103 THE FEEDBACK WINDOW GOES NATIVE (owner order): the iOS-clean softness - rounded
+   corners, the panel gray, the floating shadow, the pop - is replaced by the Windows dialog
+   grammar: a black surface, square corners, crisp 1px borders, a flat title strip, flat
+   square buttons, and fields with flat black faces and hairline frames. Same fields, same
+   submit, only the skin. Scoped to the window's own class so every other window keeps its
+   face; phones keep their sheet, which is the platform's own native. */
+:root:not([data-mobile]) .win.win-feedback {
+  animation: none;
+  border-radius: 0;
+  background: #000;
+  border: 1px solid #4a4a4a;
+  box-shadow: none;
+  font-family: "Segoe UI", "Segoe UI Variable Text", "Plex Sans", system-ui, sans-serif;
+}
+:root:not([data-mobile]) .win-feedback .win-head,
+:root:not([data-mobile]) .win-feedback.focused .win-head {
+  background: #1e1e1e;
+  border-bottom: 1px solid #4a4a4a;
+}
+:root:not([data-mobile]) .win-feedback .win-foot {
+  background: #000;
+  border-top: 1px solid #333;
+}
+:root:not([data-mobile]) .win-feedback .fb-input {
+  border-radius: 0;
+  background: #000;
+  border: 1px solid #555;
+}
+:root:not([data-mobile]) .win-feedback .fb-input:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+}
+:root:not([data-mobile]) .win-feedback .set-foot .btn { border-radius: 0; }
+:root:not([data-mobile]) .win-feedback .set-foot .btn.ghost { border: 1px solid #555; }
 .btn:disabled, .btn.primary:disabled { opacity: .45; cursor: not-allowed; }
 .btn.primary:disabled:hover { background: var(--primary); border-color: var(--primary); }
 
