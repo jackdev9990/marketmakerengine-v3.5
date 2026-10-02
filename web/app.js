@@ -6,7 +6,7 @@
  * still runs if one of them is missing.
  */
 
-import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261002t';
+import { loadSettings, saveSettings, defaults as settingDefaults, v, setV, TIMEFRAMES, SPAN_OF_TF, fpbsRowDefaults } from './lib/settings.js?v=20261002g';
 import * as SESS from './lib/session-time.js';
 import { applyAppearance, loadAppearance, applyChromeTheme, applyUiType } from './lib/appearance.js';
 import { openShortcuts, handleKey } from './lib/shortcuts.js';
@@ -23,15 +23,21 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont, lighten,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002t';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002a';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
+import {
+  openTradePanel, closeTradePanel, syncTradePanel, tradePanelOpen,
+  tradePanelSetPrice, tradePanelCancelOrder, tradePanelMoveOrder,
+} from './lib/trade/panel.js';
+import * as TradeLines from './lib/trade/lines.js';
+import { renderLines } from './lib/trade/lines-draw.js';
 import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi, drawMacd, drawStoch } from './lib/oscillators.js';
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt, sideProfilePalette as frvpSidePalette } from './lib/frvp.js?v=20261002y';
+import { optOf as frvpOpt } from './lib/frvp.js?v=20261002n';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -228,8 +234,6 @@ const S = {
   rektSizeKey: null,
   book: null,
   rekt: [],
-  rektFrom: null,
-  rektFrom: null,
   hover: null,
   cursor: null,
   loading: false,
@@ -1269,22 +1273,6 @@ try {
     saveSettings(S.settings);
   }
 } catch { /* private mode: the old placement simply stays */ }
-
-/* One-shot migration: THE AUTO PROFILE TAKES THE TRADINGVIEW LOOK (21z.76, owner: "I'm trying
- * to have a good volume profile like the one that you can add on TradingView. Not the fixed
- * range, the other one."). The right-hand profile's Type shipped as the Bid-Ask split, whose
- * two dimmed columns read as grey furniture; the four-colour up/down histogram inside the
- * value area is the Volume Profile type, and it is the picture both his references draw.
- * Installs holding the OLD default walk across - which is every install that never visited
- * this dropdown, his among them. A Type chosen on purpose after this runs sticks, as with
- * every migration; the settings tree carries the same answer as its own default now. */
-try {
-  if (!localStorage.getItem('orderflow.migrated.vpFourColour21z64')) {
-    if (v(S.settings, 'profile.mode') === 'Bid-Ask Profile') setV(S.settings, 'profile.mode', 'Volume Profile');
-    localStorage.setItem('orderflow.migrated.vpFourColour21z64', '1');
-    saveSettings(S.settings);
-  }
-} catch { /* private mode: the old type simply stays */ }
 
 /* The TPO overlay's furniture, aligned with the reference install now that a whole tab opens on
    it: the POC is marked on its own profile rather than rayed across the chart (POC Ray is off
@@ -2400,82 +2388,6 @@ try {
   }
 } catch { /* private mode: the default simply stays */ }
 
-/* One-shot migration: THE VIVID PAIR, BACK (2026-10-02). The owner ran the chart beside his
- * reference and reversed 21z.49 in his own words: "candles color up, down, mono 22C55EFF /
- * EF4444FF ... candle border up, down, mono 22C55EFF / F04132FF - can u do this on candles
- * colors and vol indicators and all other ones that we run red green on, don't do the faded".
- * Every value the soft pass shipped (by default OR through the softPair21z49 migration) moves
- * back to the vivid pair, and the borders take his second pair. FPBS rows take the reference's
- * own stat colours (his quote, verbatim, in fpbsRowDefaults), the limit prints stand down so
- * the bubbles are the market sweeps his reference draws, and the bubble readout is gone -
- * those three live in app.js's own groups below. Anything genuinely hand-picked stays. */
-try {
-  if (!localStorage.getItem('orderflow.migrated.vividPair21z68')) {
-    const MOVE = {
-      buy: [['#4fc08d', '#22c55e']],
-      sell: [['#e2857f', '#ef4444']],
-      candleUp: [['#4fc08d', '#22c55e']],
-      candleDown: [['#e2857f', '#ef4444']],
-      volUp: [['#4fc08d', '#22c55e']],
-      volDown: [['#e2857f', '#ef4444']],
-      imbBuy: [['#4fc08d', '#22c55e']],
-      imbSell: [['#e2857f', '#ef4444']],
-      rektLong: [['#e2857f', '#ef4444']],
-      rektShort: [['#4fc08d', '#22c55e']],
-      btPaneBuy: [['#4fc08d', '#22c55e']],
-      btPaneSell: [['#e2857f', '#ef4444']],
-      oiDown: [['#e2857f', '#ef4444']],
-      'cluster.colorHighPos': [['#4fc08d', '#22c55e']],
-      'cluster.colorHighNeg': [['#e2857f', '#ef4444']],
-      'macd.upColor': [['#4fba96', '#22c55e']],
-      'macd.downColor': [['#dd7a74', '#ef4444']],
-    };
-    const fields = S.settings?.colors?.fields;
-    if (fields) {
-      let touched = false;
-      for (const [key, pairs] of Object.entries(MOVE)) {
-        const target = key.includes('.')
-          ? (() => { const [g, k] = key.split('.'); return S.settings?.[g]?.fields?.[k]; })()
-          : fields[key];
-        if (!target) continue;
-        const hit = pairs.find(([old]) => target.value === old);
-        if (hit) { target.value = hit[1]; touched = true; }
-      }
-      /* THE FPBS ROWS, recoloured in place by what they show: volume and the candle delta in
-         the reference's blue-over-salmon, a Max. delta source in green-over-grey, a Min. delta
-         source in grey-over-red, anything else in the vivid pair. */
-      const rows = S.settings?.fpbs?.fields?.rowSpec?.value;
-      if (Array.isArray(rows)) {
-        for (const row of rows) {
-          if (!row) continue;
-          if (row.type === 'Volume') { row.bgUp = '#3c4cd1'; row.bgDown = '#3c4cd1'; touched = true; }
-          else if (row.type === 'Delta' && row.source === 'Max. delta') { row.bgUp = '#3bcd3b'; row.bgDown = '#bebebe'; touched = true; }
-          else if (row.type === 'Delta' && row.source === 'Min. delta') { row.bgUp = '#b5b5b5'; row.bgDown = '#c22c2c'; touched = true; }
-          else if (row.type === 'Delta') { row.bgUp = '#3c4cd1'; row.bgDown = '#fd8484'; touched = true; }
-          else if (row.bgUp === '#7ed3a0' || row.bgUp === '#7d9bf0') { row.bgUp = '#22c55e'; touched = true; }
-          else if (row.bgDown === '#eb9a94') { row.bgDown = '#ef4444'; touched = true; }
-        }
-      }
-      /* THE BUBBLES ARE MARKET ORDERS. The limit-print panel was this product's own invention -
-         the reference draws aggregated market sweeps - and the owner read the word LIMIT off a
-         bubble and called it wrong. One panel shows what his reference shows; the other stays a
-         switch away. */
-      const bt = S.settings?.btLimit?.fields;
-      if (bt?.show && bt.show.value === true) { bt.show.value = false; touched = true; }
-      const bm = S.settings?.btMarket?.fields;
-      if (bm?.show && bm.show.value === false) { bm.show.value = true; touched = true; }
-      /* AND THE ZOOM ANCHOR: "zoom in and out is locking onto the candle and jumping... it
-         tracks left to right" is the edge-anchored zoom, and the C key sits one accidental
-         press away from it. Cursor anchoring is how both references zoom; the toggle cost a
-         hand a smooth chart without it knowing. One move back, once. */
-      const zc = S.settings?.grid?.fields?.zoomToCursor;
-      if (zc && zc.value === false) { zc.value = true; touched = true; }
-      localStorage.setItem('orderflow.migrated.vividPair21z68', '1');
-      if (touched) saveSettings(S.settings);
-    }
-  }
-} catch { /* private mode: the default simply stays */ }
-
 applyAppearance(v(S.settings, 'appearance.theme') || loadAppearance(), S.settings);
 applyChromeTheme(v(S.settings, 'appearance.chromeTheme'));
     applyUiType(v(S.settings, 'appearance.uiScale'), v(S.settings, 'appearance.uiFont'));
@@ -3163,6 +3075,7 @@ function syncFeeds() {
   if (domKey() !== lastDomKey) { lastDomKey = domKey(); startDom(); }
   if (rektKey() !== lastRektKey) { lastRektKey = rektKey(); startRekt(); }
   if (domWinKey() !== lastDomWinKey) { lastDomWinKey = domWinKey(); syncDomWindow(); } else refreshDomLadder();
+  if (tradeKey() !== lastTradeKey) { lastTradeKey = tradeKey(); syncTradeColumn(); }
   syncTpoMode();   // not a feed, but it rides the same "every settings door passes here" contract
   syncLiqMode();   // and so does the liquidation map's own dress
 }
@@ -3346,6 +3259,42 @@ function syncLiqMode() {
  * one Hyperliquid perpetual per asset whether the chart is drawing Bybit's tape or Binance's, and
  * tearing the column down because the chart changed venue would drop the account feed for nothing.
  */
+let lastTradeKey = '';
+const tradeKey = () => `${cfg('trade.show')}|${S.symbol}`;
+
+function syncTradeColumn() {
+  if (!cfg('trade.show')) {
+    closeTradePanel();
+    schedule();
+    return;
+  }
+  const wasOpen = tradePanelOpen();
+  openTradePanel({
+    symbol: () => S.symbol,
+    venue: () => S.venue,
+    /* The last price the CHART is showing, which is what the ticket falls back to before
+       Hyperliquid's own mark has arrived. */
+    price: () => chartLastPrice(),
+    get: (path) => cfg(path),
+    set: (path, value) => { setV(S.settings, path, value); saveSettings(S.settings); },
+    /* The column takes width off the chart, so a drag has to re-measure the canvas. */
+    resized: () => schedule(),
+    /* A fill moved the position, so the levels drawn on the plot are stale until the next frame.
+       Nothing else on the chart changed, so this asks for a frame rather than a reload. */
+    repaint: () => schedule(),
+    closed: () => {
+      setV(S.settings, 'trade.show', false);
+      saveSettings(S.settings);
+      lastTradeKey = tradeKey();
+      closeTradePanel();
+      paintChrome();
+      schedule();
+    },
+  });
+  if (wasOpen) syncTradePanel();
+  schedule();
+}
+
 let lastDomWinKey = '';
 const domWinKey = () => `${cfg('domWin.show')}|${cfg('domWin.dock')}|${S.venue}|${S.symbol}`;
 
@@ -3760,6 +3709,7 @@ const COL_SEAM_PX = 12;
 let colDrag = null; // { side: 'cpl' | 'cpr', x0, w0 } while a profile column edge is carried
 let alertDrag = null; // { id, y0, moved } while an alert line is being carried
 /* The trade level being carried: a draft limit / take profit / stop, or a resting order. */
+let tradeDrag = null;
 
 /* A gear, drawn rather than typed. The glyph fonts ship it at wildly different weights and some
  * ship it as a colour emoji, which would put a yellow cog in a monochrome header. */
@@ -4018,18 +3968,13 @@ function legendHeadLines() {
 
 function drawLegend(ctx, originX, plotW, plotH) {
   legendHits = [];
-  /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
-     text at readable zoom. A gradient of the chart's own ground under the top of the plot
-     gives the legend its air without a box: zero chrome, no border, and the candles keep
-     their shapes beneath it. */
-  const scrim = ctx.createLinearGradient(0, 0, 0, 96);
-  /* 21z.74: the top edge goes OPAQUE and one step of light UP - the owner live Exocharts stat
-     strip is a flat defined band (#171717 on the #010101 plot), nothing behind it bleeds
-     through. Derived from the canvas so the one-step relationship holds on every theme. */
-  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
-  scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
-  ctx.fillStyle = scrim;
-  ctx.fillRect(originX, 0, plotW, 96);
+  /* P1#1: the per-row chips below are the whole legend ground (21z.79, owner: the gray band
+     "should be only on the text and the size of the text ... not the other stuff at the top",
+     and "i just want there's no effect"). The full-width scrim this replaced - first a 0.78
+     fade, then 21z.74's opaque band - covered the whole top of the plot to reach the few rows
+     of text at the left edge; the chips reach the same glyphs with a plate that is exactly
+     their size and melts out over 26px, so gridlines still never strike through a number and
+     nothing else on the chart is touched. */
   /* THE LEGEND'S GROUND, WITHOUT THE BOX (21z.47, owner: "auto markers ... they're glitched").
    *
    * Each row also painted its own OPAQUE plate of ground - one fillRect per row, text-width
@@ -5147,8 +5092,6 @@ function draw() {
    * thousand-point series every frame to prove it would cost more than it protects. */
   toolGeom.oiSeries = S.oi;
   toolGeom.rekt = S.rekt;
-  toolGeom.rektFrom = S.rektFrom;
-  toolGeom.rektFrom = S.rektFrom;
   /* ...and where the pointer is. The profile's row readout that read it is gone (owner,
    * 2026-10-01: the hover highlight was an effect he did not want), but the pointer stays for
    * the next drawing that needs to answer a question about the exact place it is asked about. */
@@ -5443,11 +5386,6 @@ function draw() {
         widthPct: cfg('profile.widthPct'), mode: cfg('profile.mode'),
         showPoc: cfg('profile.showPoc'), showVaRays: cfg('profile.showVaRays'),
         flipSide: cfg('profile.flipSide'), showValues: cfg('profile.showValues'),
-        /* THE FIXED-RANGE PROFILE'S OWN PALETTE (21z.76): the auto profile reads the four
-           up/down colours from the same place the drawn tool does, so both answers of "volume
-           profile" wear one set of colours. frvp.js owns the values; draw.js falls back to the
-           old grey when this is absent. */
-        colours: typeof frvpSidePalette === 'function' ? frvpSidePalette() : null,
       });
     } catch (e) { overlayError('Volume profile', e); }
   }
@@ -5799,9 +5737,7 @@ function draw() {
           : (SRC.length - 1) - S.vp.right;
         const lastX = (geomBase.left ?? 0) + barsW + OVERSHOOT_BARS * bw;
         markerTags = MRK.drawMarkers(ctx, levels,
-          /* bw rides along so the marker fold threshold can be stated in pixels of bar and
-             survive any future retune - the fold itself fires at the touch moment, 2px. */
-          { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX, bw }, mcfg) || [];
+          { ...geomBase, barsW, startX, legendH, legendW: legendWidth, lastX }, mcfg) || [];
         MRK.drawLastPrice(ctx, bars[bars.length - 1]?.close, { ...geomBase, barsW }, mcfg);
       } else {
         /* Baseline: every level at one colour rather than none at all. This runs only when the
@@ -6260,11 +6196,7 @@ function draw() {
   S.markHits = markHits;
   if (S.markHover && BT.drawMarkTip) {
     const hit = markHits.find((m) => m.key === S.markHover);
-    /* THE BUBBLES SPEAK FOR THEMSELVES. Owner, 2026-10-02, hovering a bubble: "it says limit
-       sadly... it should be market sell... they shouldn't even be a hover pop up on them. It
-       should just be a bubble." The readout now belongs to the liquidation marks alone - a
-       print's circle is drawn exactly where it happened and needs no second voice on the cursor. */
-    if (hit && hit.kind === 'liq') {
+    if (hit) {
       try {
         BT.drawMarkTip(ctx, { ...geomBase, barsW }, hit, fontStack(cfg('chart.font')));
       } catch { /* a readout must never take the chart down */ }
@@ -7365,6 +7297,17 @@ function draw() {
 
   drawLegend(ctx, cplW, barsW, L.price.h);
 
+  /* The account's own levels: the entry, the liquidation price and every resting order, on the
+     chart they were taken on. Under the alerts, because an alert is something you are still
+     deciding and a position is something you are already in - the decision goes on top. The layer
+     draws nothing unless the trade column is open AND pointed at the market on screen. */
+  if (TradeLines.hasLines(S.symbol)) {
+    renderLines(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
+      symbol: S.symbol,
+      fmt: (pr) => full(pr, S.priceDp ?? 1),
+      hover: TradeLines.hoveredLine(),
+    });
+  }
 
   Alerts.render(ctx, toolGeom, PALETTE, fontStack(cfg('chart.font')), {
     mode: cfg('alerts.mode'),
@@ -8113,6 +8056,7 @@ let fitBar = () => {};
 function paintChrome() {
   /* The trade column's button carries its own state, because it is a toggle rather than a verb:
      a door you can already see through should say so. */
+  $('tradeBtn')?.classList.toggle('on', !!cfg('trade.show'));
   /* The pencil reflects whether the palette is up. It can be closed by picking the cursor as well
      as by pressing the pencil, so the button cannot own that state - it has to read it. */
   renderToggles($('toggles'), chromeApi);
@@ -8780,13 +8724,7 @@ async function loadRektHistory() {
   const from = addDays(S.date, -(S.windowBack - 1));
   const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, from, to: S.date });
   const r = await fetch('/api/rekt/history?' + q).then((x) => x.json()).catch(() => null);
-  if (!r) return;
-  /* The earliest recorded day rides along: the fixed-range label prints an honest zero for an
-     in-era range with no liquidations of a side, and only a dash for a range that ends before
-     recording began. Kept even on an empty answer, because EMPTY and BEFORE-THE-ERA are the
-     two different dashes this label has to tell apart. */
-  S.rektFrom = r.first ? Date.parse(r.first + 'T00:00:00Z') : null;
-  if (!Array.isArray(r.rekt) || !r.rekt.length) return;
+  if (!r || !Array.isArray(r.rekt) || !r.rekt.length) return;
 
   /* Merge rather than replace: the live stream may already have delivered prints the recorder
    * also wrote, and the seed it sends on connect overlaps the tail of the file. Keyed on time,
@@ -9110,6 +9048,7 @@ addEventListener('lc:gesture-reset', () => {
   scaleDrag = null;
   paneDrag = null;
   colDrag = null;
+  tradeDrag = null;
   alertDrag = null;
   try { Tools.pointerUp(); } catch { /* a reset must never throw out of a close */ }
   forgetRect();
@@ -9425,6 +9364,21 @@ cv.addEventListener('pointerdown', (e) => {
    * dialog. A grab that never moves is a click, and a click opens the dialog on release. */
   if (S.toolGeom && x <= cv.clientWidth - axisWidth() && yInPlot <= S.toolGeom.priceH
       && Tools.active() === 'cursor') {
+    /* A TRADE LEVEL IS GRABBED FIRST OF ALL, before an alert and before a drawing. It is the
+       only line on this chart that costs money to be wrong about, so it gets the pointer, and its
+       small x gets it before the line does - a cancel is a click, not a drag that went nowhere. */
+    const closeOid = TradeLines.hitClose(x, yInPlot);
+    if (closeOid != null) {
+      void tradePanelCancelOrder(closeOid);
+      return;
+    }
+    const tid = TradeLines.hitLine(x, yInPlot);
+    if (tid && TradeLines.beginDrag(tid)) {
+      tradeDrag = { id: tid, y0: e.clientY, moved: false };
+      cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = 'ns-resize';
+      return;
+    }
 
     const aid = Alerts.hitLine(x, yInPlot, S.toolGeom, cfg('alerts.mode'));
     if (aid) {
@@ -9539,6 +9493,30 @@ cv.addEventListener('pointermove', (e) => {
       S.alertHover = hid;
       schedule();
     }
+  }
+
+  /* CARRYING A TRADE LEVEL. A draft writes straight back into the ticket as it moves - there is no
+     order yet, so there is nothing to be careful about. A RESTING order only follows the cursor;
+     the exchange is told once, on the way up. */
+  if (tradeDrag && S.toolGeom) {
+    const r = rectOf();
+    const py = Math.max(0, Math.min(S.toolGeom.priceH, e.clientY - r.top));
+    if (Math.abs(e.clientY - tradeDrag.y0) > 2) tradeDrag.moved = true;
+    const moved = TradeLines.dragTo(S.toolGeom.priceOfY(py));
+    if (moved && moved.kind !== 'order') {
+      /* Throttled: the ticket re-renders on every write and the pointer moves faster than a form
+         needs to. The final price lands on pointer-up regardless. */
+      const now = performance.now();
+      if (now - (tradeDrag.lastWrite || 0) > 70) {
+        tradeDrag.lastWrite = now;
+        tradePanelSetPrice(moved.price, moved.kind);
+      }
+    }
+    S.cursor = null;
+    S.hover = null;
+    S.markHover = null;
+    schedule();
+    return;
   }
 
   /* Carrying an alert: the line follows the pointer, clamped to the price pane. */
@@ -9812,6 +9790,17 @@ const endDrag = (e) => {
      lifts report button 0 for the contact that changed, so they pass.) */
   if (e && e.pointerType === 'mouse' && e.button !== 0) return;
   cancelTouchHold();
+  if (tradeDrag) {
+    const out = TradeLines.endDrag();
+    tradeDrag = null;
+    applyCursor();
+    schedule();
+    if (out) {
+      if (out.kind === 'order') void tradePanelMoveOrder(out.oid, out.price);
+      else tradePanelSetPrice(out.price, out.kind);
+    }
+    return;
+  }
   if (alertDrag) {
     const moved = alertDrag.moved;
     const a = Alerts.endDrag(S.bars.at(-1)?.close, (pr) => +pr.toFixed(S.priceDp ?? 1));
@@ -9821,17 +9810,7 @@ const endDrag = (e) => {
     if (a && !moved) alertDialog(a);
     return;
   }
-  if (Tools.pointerUp()) {
-    schedule();
-    /* A DRAWING COMMIT CAN TURN DATA ON. Placing a fixed-range profile arms its info label, and
-       the label reads two series - open interest and recorded liquidations - that are loaded only
-       when something wants them. The dialog paths re-synced on apply; the drag-release path, the
-       one every placement actually uses, only scheduled a repaint, so a fresh profile printed
-       dashes for OI and the rekt rows until something else happened to re-sync. Both loaders are
-       keyed, so these are two map lookups when nothing changed. */
-    syncFeeds();
-    syncOi();
-  }
+  if (Tools.pointerUp()) schedule();
   if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   const wasDragging = !!drag;
@@ -10024,17 +10003,8 @@ cv.addEventListener('wheel', (e) => {
      factor, countAfter/countBefore: exactly `step` in the open, a fraction at a soft wall, and
      zero at a hard one. The microscope stays a microscope to the very edge of every limit. */
   const countBefore = S.vp.count;
-  const wasFollowing = S.followNow;
-  /* THE LAST BAR IS NOT A STEERING WHEEL (the reference's feel, restated 2026-10-02: zooming
-     should be "super smooth in and out and not jump and tweak left to right"). While the chart
-     follows live, a zoom whose cursor stands on the newest bar and a half keeps following -
-     the live edge stays glued where it was, exactly as an edge-anchored zoom would behave -
-     instead of un-pinning and letting the newest candle walk off the right edge while the
-     tape runs. A cursor anywhere else steers, as it should. */
-  const onLastBar = anchor >= 1 - 1.5 / Math.max(1, countBefore);
   zoom(S.vp, S.bars.length, out ? step : 1 / step, anchor);
   syncFollow();   // an anchored zoom-in that un-pins has left the live edge - stop following it
-  if (wasFollowing && onLastBar) { S.vp.right = null; S.followNow = true; commitViewSoon(); }
   const fEff = countBefore > 0 ? S.vp.count / countBefore : 1;
   /* THE MICROSCOPE (21z.40, owner: XO's wheel zoom is "an even field, like a microscope ...
      everything is even, not like it becomes taller or stretches"). The default wheel zoom now
@@ -12541,6 +12511,23 @@ function openPhoneHub() {
     if (id === 'candleMode') return $('candleBtn')?.click();
     if (id === 'settings') return openAnySettings('chart');
     if (id === 'indicators') return openIndicatorsMenu(chromeApi);
+    /* THE HUB'S GRADIENT CTA: the one card the reference paints with colour - the connect/trade
+       door. Ours goes to the DOM, the order flow trade surface, the same view the dock reaches. */
+    /* THE TRADE DOOR OPENS THE TRADE COLUMN (21h, owner: "i picked hl btc and the dom opened?
+       no trade panel on mobile i couldnt trade"). It briefly went to the reconstructed HD /trade
+       view (removed 20p), then to the DOM - both because the trade column could not run here.
+       It can: the panel trades the Hyperliquid market of whatever asset the chart is on
+       (hlCoinFor), which is the only tradable venue this site has - so the phone gets the same
+       toggle the tradeBtn wears, and no instrument picker at all. Nothing to pick: a Bybit BTC
+       chart trades HL BTC-PERP; an HL equity chart trades that equity. The DOM stays where the
+       dock and the view sheet reach it. */
+    if (id === 'trade') {
+      setV(S.settings, 'trade.show', !cfg('trade.show'));
+      saveSettings(S.settings);
+      syncFeeds();
+      paintChrome();
+      return;
+    }
     if (id === 'theme') return $('themeBtn')?.click();
     if (id === 'frvp') return chromeApi.setTool('frvp');
     if (id === 'alerts') return chromeApi.action('addAlert');
@@ -12616,6 +12603,12 @@ if ($('moreBtn')) {
  * bar's own pencil already toggles. So the header button was a second pencil that did nothing,
  * next to a first one that worked. */
 
+if ($('frvpBtn')) {
+  $('frvpBtn').addEventListener('click', () => {
+    chromeApi.setTool('frvp');
+    chrome();
+  });
+}
 /* Alert, undo, redo and the snapshot. Wired to what already exists rather than reimplemented:
  * alerts have a store, the drawing tools have an undo stack, and the chart is a canvas. */
 
@@ -12663,6 +12656,16 @@ function openAlerts() {
 }
 
 if ($('alertBtn')) $('alertBtn').addEventListener('click', openAlerts);
+/* The Trade button is a TOGGLE, not a door to a dialog: it opens and closes the column, and the
+   toolbar shows which state it is in, the same way every other panel toggle here does. */
+if ($('tradeBtn')) {
+  $('tradeBtn').addEventListener('click', () => {
+    setV(S.settings, 'trade.show', !cfg('trade.show'));
+    saveSettings(S.settings);
+    syncFeeds();
+    paintChrome();
+  });
+}
 
 if ($('keysBtn')) $('keysBtn').addEventListener('click', () => openShortcuts());
 
@@ -12764,7 +12767,9 @@ for (const [id, title, key] of [
   ['clusterBtn', 'Cluster type'],
   ['textBtn', 'Cluster text'],
   ['indicatorsBtn', 'Indicators, metrics and order flow'],
+  ['frvpBtn', 'Fixed range volume profile - drag a range on the chart'],
   ['alertBtn', 'Add an alert at the last price'],
+  ['tradeBtn', 'Trade this market on Hyperliquid'],
   ['replayTopBtn', 'Replay from the visible left edge'],
   ['undoBtn', 'Undo', 'Ctrl Z'],
   ['redoBtn', 'Redo', 'Ctrl Shift Z'],
