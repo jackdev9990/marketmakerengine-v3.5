@@ -296,7 +296,7 @@
 
 /* ------------------------------------------------------------- status bar */
 
-/* 21z.101: the status bar's black native face is set once in style.css for every
+/* 21z.103: the status bar's black native face is set once in style.css for every
    appearance - the per-theme repaint that turned it var(--bg) is gone with it. */
 :root[data-appearance='tv'] .sb-btn:hover { color: var(--ink); }
 :root[data-appearance='tv'] .sb.dim { color: var(--ink-faint); }

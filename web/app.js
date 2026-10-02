@@ -8131,7 +8131,7 @@ function paintChrome() {
 const replayBar = createReplayBar(Replay, () => ({ bars: S.bars }));
 if ($('replayBar')) $('replayBar').appendChild(replayBar.el);
 
-/* The shell's status bar: session, the day's volume, and the clock. 21z.101 cut the bar to
+/* The shell's status bar: session, the day's volume, and the clock. 21z.103 cut the bar to
  * the five items the owner named - connection, session, volume, timezone, feedback - so the
  * trades count, tick chip, TPO toggles and source note are gone from here; each still lives
  * where it is set (FPBS behind the indicators gear, period on the chart header, TPO layers in
