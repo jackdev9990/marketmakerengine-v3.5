@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Manual - Liquidity Charts</title>
+<meta name="description" content="How to use Liquidity Charts: venues, the footprint chart, levels and markers, the trade ticket, workspaces.">
+<link rel="icon" href="/img/mark-for-dark-ui.svg" type="image/svg+xml">
+<meta name="theme-color" content="#141414">
+<style>
+/* The landing's faces and palette - the manual reads as the same product. */
+@font-face{font-family:'IBM Plex Sans';src:url(/fonts/ibm-plex-sans-latin-wght.woff2) format('woff2-variations');font-weight:300 700;font-display:swap;font-style:normal;}
+@font-face{font-family:'IBM Plex Mono';src:url(/fonts/ibm-plex-mono-latin-400.woff2) format('woff2');font-weight:400;font-display:swap;}
+@font-face{font-family:'IBM Plex Mono';src:url(/fonts/ibm-plex-mono-latin-500.woff2) format('woff2');font-weight:500;font-display:swap;}
+:root {
+  --bg: #141414; --panel: #1b1b1e;
+  --ink: #f2f2f2; --dim: #a8a8a8; --faint: #7a7a7a;
+  --line: #252529; --line2: #2f2f34;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink);
+  font: 15.5px/1.65 'IBM Plex Sans', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 820px; margin: 0 auto; padding: 0 24px; }
+.bar { display: flex; align-items: center; gap: 11px; height: 58px;
+  border-bottom: 1px solid var(--line); }
+.bar .mark { height: 27px; width: auto; }
+.bar b { font-size: 16px; font-weight: 600; }
+.bar .spacer { flex: 1; }
+.bar a { color: var(--dim); text-decoration: none; font-size: 14px; padding: 7px 11px; }
+.bar a:hover { color: var(--ink); background: var(--panel); }
+/* phone: keep brand and nav labels on one line */
+@media (max-width: 600px) {
+  .bar { gap: 6px; }
+  .bar b { white-space: nowrap; }
+  .bar a { white-space: nowrap; }
+}
+h1 { font-size: 30px; letter-spacing: -.01em; font-weight: 600; padding: 38px 0 6px; }
+p.standfirst { color: var(--dim); margin-bottom: 34px; }
+h2 { font-size: 20px; margin: 44px 0 10px; padding-top: 26px; border-top: 1px solid var(--line); }
+p, li { color: #c9c9c9; margin-bottom: 10px; }
+ul { padding-left: 22px; margin-bottom: 14px; }
+li { margin-bottom: 6px; }
+b { color: var(--ink); }
+.k { font: 12.5px/1 'IBM Plex Mono', ui-monospace, Consolas, monospace; background: var(--panel);
+  border: 1px solid var(--line2); padding: 3px 8px; white-space: nowrap; }
+.note { border-left: 2px solid var(--line2); padding: 2px 0 2px 16px; color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="bar">
+    <img class="mark" src="/img/mark-for-dark-ui.svg" alt="">
+    <b>liquiditycharts</b>
+    <span class="spacer"></span>
+    <a href="/">Home</a>
+    <a href="https://app.liquiditycharts.xyz/">Open the app</a>
+  </nav>
+
+  <h1>Manual</h1>
+  <p class="standfirst">Everything you need in about five minutes. The app is live at
+  <b>app.liquiditycharts.xyz</b>; the Windows app is the same thing in its own window.</p>
+
+  <h2>1. Pick an instrument</h2>
+  <p>Click the symbol in the top-left corner (or the <span class="k">+</span> on a new tab) to
+  open the instrument picker. Search by name, filter by venue - Bybit, Bitget, Binance,
+  Hyperliquid - and star what you trade. Stars sync into the watchlist on the left rail.</p>
+
+  <h2>2. Read the chart</h2>
+  <ul>
+    <li><b>Footprint cells:</b> each bar shows bid vs ask volume per price row. The shading points
+      at where the heat is; numbers read <b>bid &times; ask</b>.</li>
+    <li><b>Pan and zoom:</b> drag to pan, wheel to zoom. Zoom out fully to see sessions back in
+      time; the chart also pans into blank future space so you can plan levels ahead.</li>
+    <li><b>Crosshair readout:</b> hover for the exact price/volume at the cursor. On touch,
+      press and hold.</li>
+  </ul>
+
+  <h2>3. Levels and auto-markers</h2>
+  <p>Open a chart's <b>gear &rarr; Auto-Markers</b>. Start from a preset - <i>Day trading</i>,
+  <i>Swing</i> or <i>Value areas only</i> - then tune each level (day open, previous day/week/month,
+  CPR, CPL, value areas) on the pages below: colour, where the line starts, label side. Levels
+  redraw themselves as new periods form; while a period is still young, its line retracts smoothly
+  as you scroll back in time.</p>
+
+  <h2>4. The trade ticket</h2>
+  <ul>
+    <li>The panel on the right starts in <b>Paper</b> mode - practice orders against the real
+      tape, nothing routed, nothing at risk.</li>
+    <li><b>Long / Short</b>, <b>Market / Limit</b>, leverage on the <span class="k">3x</span> box,
+      margin mode next to it. The slider snaps your size; <span class="k">MAX</span> fills the
+      rest of what is available.</li>
+    <li>Turn on <b>Take profit / stop loss</b> to attach brackets. The rows underneath (liquidation
+      price, order value, margin, slippage) update as you type.</li>
+    <li>Going live requires connecting an exchange account in the trading-accounts panel along the
+      bottom. Until then, every order is paper.</li>
+  </ul>
+
+  <h2>5. Workspaces</h2>
+  <p>Tabs along the top are full chart workspaces. Drop a tab onto another to make a
+  <b>group</b> - two charts that share one cursor, so you can watch a perp against its spot.
+  Layout, symbols and settings persist in your browser.</p>
+
+  <h2>6. Good to know</h2>
+  <ul>
+    <li>Data streams while the tab is open; after long idle, refresh to resync the tape.</li>
+    <li>After an update, do one <span class="k">Ctrl+Shift+R</span> hard refresh - static files
+      are cached otherwise.</li>
+    <li>The Windows app updates itself: the chart comes from the site on every launch, and the
+      small launcher checks the site for its own updates too. No reinstalls, ever.</li>
+    <li>To remove it: Start menu shortcut, or Windows <span class="k">Settings &rarr; Apps</span>.</li>
+  </ul>
+
+  <footer>&copy; 2026 Liquidity Charts. Not affiliated with Bybit, Bitget, Binance or Hyperliquid.
+  Charts are informational; trading involves risk.</footer>
+</div>
+</body>
+</html>

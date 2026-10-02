@@ -1,3 +1,18 @@
+## !!! 2026-10-02, seventh session (ZCode) #9: 21z.90 - THE LANDING PAGE (site/) IS NOW GIT-TRACKED
+
+nginx serves /opt/liquiditycharts/site/ at exactly `location = /` (index.html), `= /manual.html`,
+`/img/` and `/dl/`. Those files are COMMITTED now (site/index.html, site/manual.html,
+site/img/app-shot.png, site/img/og-image-1200x630.png). IF YOU EDIT THE LANDING OR MANUAL,
+COMMIT THE site/ FILES - a git-archive deploy will otherwise revert your edits.
+
+What changed: the public landing wore the AI-landing look (Google "Bricolage" font, green pill
+CTA downloading an unsigned exe, "Free." hype block, garbled og-image). It now ships the
+terminal's own grammar: self-hosted Plex via /fonts/ (zero third-party requests), flat #141414
++ hairlines, inversion-chip primary CTA to the WEB APP, the Windows installer demoted to a
+secondary button carrying concrete facts (1.4.6 . 742 KB . Win 10/11), an honest SmartScreen
+FAQ answer, a fresh real BTCUSDT footprint screenshot, and a rebuilt og-image. manual.html
+restyled to match. Backups of the old landing: /root/site-*.bak-land0.
+
 # liquiditycharts.xyz - where things stand, 2026-10-02 (21z.73: Range bars built from the TAPE - print by print out of the recorder's journal, 17,947 exact Range-40 bars over two days where the merged builder drew $561 "40s" at 1300% overshoot - and price-distance thresholds count TICKS like the picker always said, so his Range 40 is four dollars; big trades group at the exact MILLISECOND like the reference's own manual defines Aggregated Market, live flow included, so his filters select the same bubbles one-to-one; the bubble hover is dead and the limit-print panel stands down - the bubbles are market sweeps; the vivid pair back 22c55e/ef4444 on everything red-green with candle borders f04132 and the FPBS stat colours blue/salmon/green-grey/grey-red, his quotes verbatim; pushed d951d7d on top of 21z.72, stamps settings/panes/app/__REL -> 20261002t, restarted, prod-probed; before that: 21z.57:#4fc08d/#e2857f pair), FPBS prints short numbers again, the "Clusters hidden - zoom in" note is deleted, stored installs self-heal, LIVE ae7da56; 21z.48 before that: the CVD line vanishing mid-drag dead - crisp=false made every dSnap vertex NaN while the hand moved, and a one-bar window drew no line at all, both LIVE c702718; 21z.47 before that: the legend's gray squares dead - the rows' opaque plates boxed the top-left and SLICED marker dashes, now a fade chip, LIVE cf6b474)
 2026-10-02, sixth session (ZCode) #9 - TWO DECISIONS FINAL (owner delegated: "do whatever u gotta do" after the vivid-vs-Exo and typography questions): (1) CANDLE RED on the Familiar appearance = the EXO-MEASURED deep red #c30f0a (candleDown + volDown #c30f0a; bands stay #ef4444) - it matches his live Exocharts pixel-for-pixel, which is the stated north star; d951d7d vivid #ef4444 stays on the OTHER appearances. Do not flip Familiar back to vivid without a new owner word. (2) TYPOGRAPHY = the product own Plex stacks everywhere (21z.83 revert stands); the condensed Noto face remains a MANUAL pick in the theme panel only. Both audited live in origin/main (e437c7e lineage): familiarDefault phone branch, band removal, indicator families, Terminal tables, CICONS, squared geometry - all present. No further action.
 
