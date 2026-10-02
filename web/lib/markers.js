@@ -502,10 +502,22 @@ export function drawMarkers(ctx, levels, geom, cfg) {
          live edge - the tombstone this threshold exists to swallow - so the residue state reads
          as live, and the fold lands where it always did. */
       const foldAt = 2;
+      /* THE TIP RAY FADES INSTEAD OF POPPING (21z.76g, owner: "there is a small jumpy feel
+         exactly when... the price label meets and magnet connects with the label text... trying
+         to make it smooth"). For a tip-labelled level the plate docks at the frame and the ray
+         [label -> axis] sits beside the axis price chip exactly when the fold fires - so the
+         fold's instant cut landed on the one line whose disappearance he was looking straight
+         at. Its INK now ramps out over the first twenty-four pixels of history pan (position
+         never moves - this is ink, not the glide he rejected): the ray is transparent before
+         the fold cuts it, and it fades back in as the candle returns, so the touch moment
+         reads as the ray handing over to the axis chip, not as something switching off. */
+      const isTip = s.tags.some((t) => t.pos.side === 'tip');
+      const foldHere = isTip ? 24 : foldAt;
+      s.rayFade = isTip && overshoot > 0 ? Math.max(0, 1 - Math.max(0, overshoot) / 24) : 1;
       if (overshoot < 0) {
         /* into the future: the tip follows the candle, but never RIGHT of its column */
         s.x0 = Math.max(0, Math.min(s.x0, geom.lastX));
-      } else if (overshoot > foldAt && !periodAnchored) {
+      } else if (overshoot > foldHere && !periodAnchored) {
         /* INTO HISTORY, THE DASH FOLDS FLAT AT THE FRAME - the pre-20o behaviour he lived with
            for a year, back again (21z.57). 21z.50 held the dash at its column start instead,
            and a line pinned to the SCREEN while the candles slide under it floats mid-chart
@@ -727,6 +739,11 @@ export function drawMarkers(ctx, levels, geom, cfg) {
        column or period start. */
     if (Number.isFinite(s.lineStart)) at = Math.max(at, s.lineStart);
     const end = Math.max(s.x0, s.x1);
+    /* THE TIP RAY'S FADE (see rayFade above): the ink carries the approach, so the fold at the
+       end of it cuts a line that is already invisible. globalAlpha is reset right after the
+       level's run - it must not leak into the next level's ink. */
+    const rayA = Number.isFinite(s.rayFade) ? s.rayFade : 1;
+    if (rayA < 1) ctx.globalAlpha = rayA;
     /* THE DASH PHASE CONTINUES THROUGH EVERY GAP. One path with restarts - a moveTo per cut - made
        the canvas RESTART the pattern at each piece, so a line with a label in the middle wore two
        halves whose dashes disagreed, and every pan shifted them: the "glitched dash" look. Each
@@ -752,6 +769,7 @@ export function drawMarkers(ctx, levels, geom, cfg) {
       at = Math.max(at, c.x1);
     }
     if (end - at >= MIN_RUN) strokeSeg(at, end);
+    if (rayA < 1) ctx.globalAlpha = 1;
     if (s.P.dashed) { ctx.setLineDash([]); ctx.lineDashOffset = 0; }
   }
 

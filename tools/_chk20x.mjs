@@ -136,7 +136,22 @@ console.log(okRide ? 'ok  future: plates ride the candle, right side of it' : 'F
    okFuture still asserts. */
 const tipFut = run(W * 0.3, null, mcfgTip);
 const tipLive = run(W, null, mcfgTip);
+/* 21z.76g: the tip ray FADES over the first 24px of history pan instead of popping at the
+   touch - the fade needs future margin to be visible, so these two run with plotW past the
+   frame: at 12px of overshoot the ray is drawn (half ink), at 30px the fold has cut it. */
+const runM = (lastX) => {
+  const { ctx, out } = recorder();
+  drawMarkers(ctx, levels, { yOf: (p) => H / 2 - ((p - 64000) / 60000) * H, barsW: W, plotW: W + 200, clipTop: 0, clipBottom: H, dpr: 1.5, reserved: [], lastX, bw: 40 }, mcfgTip);
+  const dashes = out.lines.filter((l) => l.dashed && l.x1 - l.x0 > 4);
+  const min0 = Math.min(...dashes.map((l) => l.x0));
+  const max1 = Math.max(...dashes.map((l) => l.x1));
+  return { count: dashes.length, min0: Math.round(min0), max1: Math.round(max1) };
+};
+const tipFade = runM(W + 12);
+const tipFolded = runM(W + 30);
 console.log('tipFut :', JSON.stringify(tipFut), ' tipLive:', JSON.stringify(tipLive));
-const okRay = tipFut.count > 0 && tipFut.min0 >= W * 0.3 && tipFut.max1 >= W - 2 && tipLive.count === 0;
-console.log(okRay ? 'ok  ray runs the other way: tip dashes start at the candle, reach the axis' : 'FAIL tip ray direction');
+console.log('tipFade:', JSON.stringify(tipFade), ' tipFolded:', JSON.stringify(tipFolded));
+const okRay = tipFut.count > 0 && tipFut.min0 >= W * 0.3 && tipFut.max1 >= W - 2 && tipLive.count === 0
+  && tipFade.count > 0 && tipFade.min0 >= W && tipFolded.count === 0;
+console.log(okRay ? 'ok  ray runs the other way: tip dashes start at the candle, reach the axis, fade at the touch' : 'FAIL tip ray direction or fade');
 console.log(okLive && okFuture && okHist && okFold && okPlates && okResidue && okTouch && okRide && okRay ? 'CHK20X PASS' : 'CHK20X FAIL');
