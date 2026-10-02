@@ -81,26 +81,36 @@ export function hhmm(zone, ms) {
   return `${p.hour}:${p.minute}`;
 }
 
+/** HH:MM:SS in the chosen zone - what the time axis and the crosshair coordinate print.
+ *  Owner, twice (21z.53b was misread as the opposite): "the 00 included in there yk on the
+ *  coordinates" - a coordinate carries its seconds even when they are :00, the way the
+ *  reference's axis reads 15:15:00. */
+export function hhmmss(zone, ms) {
+  const p = parts(zone, ms, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return `${p.hour}:${p.minute}:${p.second}`;
+}
+
 /** MM-DD in the chosen zone. */
 export function mmdd(zone, ms) {
   const p = parts(zone, ms, { month: '2-digit', day: '2-digit' });
   return `${p.month}-${p.day}`;
 }
 
-/** MM-DD HH:MM - what a crosshair or an object list needs to identify a moment. */
+/** MM-DD HH:MM:SS - what a crosshair or an object list needs to identify a moment. */
 export function stamp(zone, ms, style = 'iso') {
   if (style === 'tv') {
-    /* The reference's own crosshair stamp: "Sat, Aug 22, 11:48" - weekday first, because the
-       question at the axis is usually "which session was that". */
+    /* The reference's own crosshair stamp: "Sat, Aug 22, 11:48:00" - weekday first, because the
+       question at the axis is usually "which session was that", and the seconds included because
+       a coordinate that says 15:15 while the eye expects 15:15:00 reads as truncated. */
     const p = parts(zone, ms, {
-      weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+      weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
     });
-    return `${p.weekday}, ${p.month} ${p.day}, ${p.hour}:${p.minute}`;
+    return `${p.weekday}, ${p.month} ${p.day}, ${p.hour}:${p.minute}:${p.second}`;
   }
   const p = parts(zone, ms, {
-    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
   });
-  return `${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  return `${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
 }
 
 /** YYYY-MM-DD HH:MM, for the info row where there is space to be unambiguous. */

@@ -1,4 +1,4 @@
-import { hhmm, mmdd, isMidnight } from './timefmt.js';
+import { hhmmss, mmdd, isMidnight } from './timefmt.js';
 /* Viewport model.
  *
  * The chart is driven by "how many bars are visible", not by "how wide is a bar". Bar width is
@@ -392,7 +392,12 @@ export function timeTicks(bars, maxLabels = 12, futureBars = 0, future = null) {
 export function formatTick(ts, step, zone = 'UTC') {
   if (step >= 86_400_000) return mmdd(zone, ts);
   if (isMidnight(zone, ts)) return mmdd(zone, ts);
-  return hhmm(zone, ts);
+  /* SECONDS ON THE COORDINATES (owner, 2026-10-02: "15:15:00 - the 00 included in there yk on
+     the coordinates"). Every intraday tick reads HH:MM:SS; on a minute-and-coarser chart the
+     seconds are always :00 and that is the point - a coordinate that says 15:15 reads truncated
+     next to every other tool's 15:15:00. The 110px-per-label budget timeTicks picks steps by
+     holds an eight-character label with room to spare, and midnight stays a date. */
+  return hhmmss(zone, ts);
 }
 
 /**

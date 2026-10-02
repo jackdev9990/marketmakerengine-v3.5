@@ -74,7 +74,7 @@ import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, ME
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, maxCount, limits, glideViewport, cancelGlide, holdBarWidth,
-} from './lib/viewport.js?v=20261002a';
+} from './lib/viewport.js?v=20261002d';
 
 import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';

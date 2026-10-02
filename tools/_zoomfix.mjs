@@ -29,13 +29,22 @@ await page.addInitScript(() => {
     active: 0,
   }));
   /* NO orderflow.settings.v7: fresh install, so the merge-text migration must fire at boot */
+  /* and the fillText capture for the seconds-on-coordinates assert (installed pre-boot) */
+  const ft = CanvasRenderingContext2D.prototype.fillText;
+  const seen = [];
+  window.__secTexts = seen;
+  CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...r) {
+    const s = String(t);
+    if (/\d/.test(s)) seen.push(s);
+    return ft.apply(this, [t, x, y, ...r]);
+  };
 });
 
 await page.goto(`${BASE}/chart.html`, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => document.body.classList.contains('chart-ready'), null, { timeout: 90000 });
 await page.waitForTimeout(3500);
 console.log('REL:', await page.evaluate(() => window.__REL));
-if ((await page.evaluate(() => window.__REL)) !== '20261002c') fail('REL is not 20261002c');
+if ((await page.evaluate(() => window.__REL)) !== '20261002d') fail('REL is not 20261002d');
 
 const g = await page.evaluate(() => {
   const c = document.querySelector('canvas').getBoundingClientRect();
@@ -98,6 +107,17 @@ else if (d.cellH >= 7) console.log('note: cellH never fell under 7 in 16 notches
 const note = await page.evaluate(() => window.__chartNote);
 console.log('chartNote:', JSON.stringify(note));
 if (note) fail(`the chart is still narrating: "${note}"`);
+
+/* 7. seconds on the coordinates: an axis label and the crosshair tag both read HH:MM:SS */
+await page.mouse.move(g.left + g.W * 0.45, y);
+await page.waitForTimeout(500);
+const sec = await page.evaluate(() => window.__secTexts ?? []);
+const axisSec = sec.filter((t) => /^\d{2}:\d{2}:\d{2}$/.test(t));
+const chipSec = sec.find((t) => /:\d{2}:\d{2}/.test(t) && /[A-Za-z-]/.test(t));
+console.log('axis seconds sample:', axisSec.slice(0, 4), '| chip:', chipSec ?? '(none)');
+if (!axisSec.length) fail('no HH:MM:SS labels on the time axis');
+if (!chipSec) fail('the crosshair time coordinate has no seconds');
+
 
 
 if (errs.length) fail('page errors: ' + errs.join(' | '));
