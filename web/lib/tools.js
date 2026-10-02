@@ -1046,6 +1046,24 @@ export function pointerUp() {
   return true;
 }
 
+/** Kill a live draft - the rubber-band, the parked first anchor, all of it. Returns true when
+ * there was something to kill, so the caller knows the right-click was a CANCEL and not a menu
+ * request. Escape has always done this in onKey; this is the same cancel, exported for the
+ * pointer path: half a measure out, right-click, and it is gone - and, critically, it does not
+ * sit armed, so the next left click starts fresh where the hand is instead of committing the
+ * dead draft from its old anchor.
+ *
+ * RE-LANDED 21z.65b: the 21z.66/67 round rewrote this file wholesale from a checkout whose
+ * tools.js predated 21z.64, and the whole-file line-ending diff silently dropped this export
+ * while app.js kept calling it - the right-click cancel died without a single gate noticing
+ * (verify:undef passes; the call is namespaced). If a whole-file tools.js diff appears again,
+ * grep for the exports app.js actually uses BEFORE trusting the merge. */
+export function cancelDraft() {
+  if (!state.draft) return false;
+  state.draft = null;
+  return true;
+}
+
 /* ------------------------------------------------------------------ actions */
 
 /** The right-click menu for a drawing, matching the reference's own. */
