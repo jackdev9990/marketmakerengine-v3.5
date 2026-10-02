@@ -4018,18 +4018,13 @@ function legendHeadLines() {
 
 function drawLegend(ctx, originX, plotW, plotH) {
   legendHits = [];
-  /* P1#1: THE SCRIM. The first ladder row printed straight through the stat line - text on
-     text at readable zoom. A gradient of the chart's own ground under the top of the plot
-     gives the legend its air without a box: zero chrome, no border, and the candles keep
-     their shapes beneath it. */
-  const scrim = ctx.createLinearGradient(0, 0, 0, 96);
-  /* 21z.74: the top edge goes OPAQUE and one step of light UP - the owner live Exocharts stat
-     strip is a flat defined band (#171717 on the #010101 plot), nothing behind it bleeds
-     through. Derived from the canvas so the one-step relationship holds on every theme. */
-  scrim.addColorStop(0, lighten(PALETTE.bg, 0.09));
-  scrim.addColorStop(1, withAlpha(PALETTE.bg, 0));
-  ctx.fillStyle = scrim;
-  ctx.fillRect(originX, 0, plotW, 96);
+  /* P1#1: the per-row chips below are the whole legend ground (21z.79, owner: the gray band
+     "should be only on the text and the size of the text ... not the other stuff at the top",
+     and "i just want there.s no effect"). A full-width scrim here - first a 0.78 fade, then
+     21z.74 an opaque #171717 band - covered the whole top of the plot to reach three rows of
+     text at the left edge. The chips reach the same glyphs with a plate exactly their size
+     that melts out over 26px: gridlines never strike through a number, and nothing else on
+     the chart is touched. */
   /* THE LEGEND'S GROUND, WITHOUT THE BOX (21z.47, owner: "auto markers ... they're glitched").
    *
    * Each row also painted its own OPAQUE plate of ground - one fillRect per row, text-width
