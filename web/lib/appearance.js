@@ -131,18 +131,22 @@ const PALETTES = {
        gives his bars their weight. Up body stays the band green. */
     candleUp: '#22c55e',
     candleDown: '#c30f0a',
-    volUp: '#22c55e',
-    volDown: '#ef4444',
+    /* Volume and liquidations run the DEEP family like the reference: volume up sampled
+       #109904 straight off his chart, and the liquidation circles fill #109904 with a #1ee82a
+       rim. VWAP is his gold #fbc200, not our softer #e7c74a. */
+    volUp: '#109904',
+    volDown: '#c30f0a',
     poc: '#fff978',
     pocFill: '#fff978',
     imbBuy: '#22c55e',
     imbSell: '#ef4444',
-    vwap: '#e7c74a',
+    vwap: '#fbc200',
     cvd: '#e7c74a',
     oi: '#4a7fd4',
     rektLong: '#ef4444',
-    rektShort: '#22c55e',
-    sessionMarker: '#3a3a3a',
+    rektShort: '#109904',
+    /* The UTC-day separator: his dashes read #838586 on the black. */
+    sessionMarker: '#6e6f70',
     dayMarker: '#676767',
   },
   /* WIN32. Ported from the native terminal in the owner's own screenshot, not invented.
@@ -291,6 +295,30 @@ const CHART_SETTINGS = {
     'cluster.boxBorderColor': '#4a4a4a',
     'cluster.boxBorderOpacity': 70,
     'cluster.fadeToOpacity': false,
+    /* THE LEVEL FAMILIES, pixel-sampled off the owner's live Exocharts (2026-10-02, 21z.75):
+       day levels print GREEN #69cf57 (dPOC, dVAL, dOpen, dLow lines all measured the same),
+       previous day prints CYAN #09adc4 (pdHigh), week levels print BLUE #2563EB (wVAH). The
+       tags are the #1e1e1e box with the level colour as its hairline and a #d3d3d3 ink - the
+       bordered label the base already draws, coloured per level. */
+    'mrkDay.color': '#69cf57',
+    'mrkDay.openLine': '#69cf57', 'mrkDay.openLabel': '#69cf57',
+    'mrkDay.highLine': '#69cf57', 'mrkDay.highLabel': '#69cf57',
+    'mrkDay.lowLine': '#69cf57', 'mrkDay.lowLabel': '#69cf57',
+    'mrkDay.pocLine': '#69cf57', 'mrkDay.pocLabel': '#69cf57',
+    'mrkDay.vahLine': '#69cf57', 'mrkDay.vahLabel': '#69cf57',
+    'mrkDay.valLine': '#69cf57', 'mrkDay.valLabel': '#69cf57',
+    'mrkPrevDay.color': '#09adc4',
+    'mrkPrevDay.openLine': '#09adc4', 'mrkPrevDay.openLabel': '#09adc4',
+    'mrkPrevDay.highLine': '#09adc4', 'mrkPrevDay.highLabel': '#09adc4',
+    'mrkPrevDay.lowLine': '#09adc4', 'mrkPrevDay.lowLabel': '#09adc4',
+    'mrkPrevDay.pocLine': '#09adc4', 'mrkPrevDay.pocLabel': '#09adc4',
+    'mrkPrevDay.vahLine': '#09adc4', 'mrkPrevDay.vahLabel': '#09adc4',
+    'mrkPrevDay.valLine': '#09adc4', 'mrkPrevDay.valLabel': '#09adc4',
+    'mrkWeek.color': '#2563eb',
+    'mrkWeek.highLine': '#2563eb', 'mrkWeek.highLabel': '#2563eb',
+    'mrkWeek.lowLine': '#2563eb', 'mrkWeek.lowLabel': '#2563eb',
+    'mrkWeek.vahLine': '#2563eb', 'mrkWeek.vahLabel': '#2563eb',
+    'mrkWeek.valLine': '#2563eb', 'mrkWeek.valLabel': '#2563eb',
   },
   /* The cluster ramp goes cream -> amber for BOTH sides, which is what makes the native look
      legible: one quantity, one ramp. Text is black-on-cream, so the numbers are readable at 10px
