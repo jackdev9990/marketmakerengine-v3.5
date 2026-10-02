@@ -9704,9 +9704,15 @@ cv.addEventListener('pointermove', (e) => {
 });
 
 const endDrag = (e) => {
-  /* HOLD-TO-READ: a lift cancels a pending hold, and a DEPLOYED cross goes with the finger -
-     the existing touch dropCursor below does the removal, so nothing ever parks (the 20n glitch,
-     which is why the touch cross was killed outright, stays dead). */
+  /* THE RELEASE OF A NON-PRIMARY BUTTON ENDS NO GESTURE. On Windows a right-click's contextmenu
+     fires on the button's RELEASE - after pointerup - so an unguarded up let the right button
+     drive this path: a half-drawn (or merely parked) tool draft saw pointerUp's
+     press-drag-release branch, took the right-click's position as its second anchor, and
+     COMMITTED the very thing the right-click was meant to kill. Every drag this handler ends
+     was started by a button-0 press or a touch, so a mouse release on another button has
+     nothing to end here - and `pointers` never holds an entry for one either. (Touch and pen
+     lifts report button 0 for the contact that changed, so they pass.) */
+  if (e && e.pointerType === 'mouse' && e.button !== 0) return;
   cancelTouchHold();
   if (tradeDrag) {
     const out = TradeLines.endDrag();
