@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt, sideProfilePalette as frvpSidePalette } from './lib/frvp.js?v=20261002v';
+import { optOf as frvpOpt, sideProfilePalette as frvpSidePalette } from './lib/frvp.js?v=20261002y';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -234,6 +234,7 @@ const S = {
   rektSizeKey: null,
   book: null,
   rekt: [],
+  rektFrom: null,
   rektFrom: null,
   hover: null,
   cursor: null,
@@ -5187,6 +5188,7 @@ function draw() {
    * thousand-point series every frame to prove it would cost more than it protects. */
   toolGeom.oiSeries = S.oi;
   toolGeom.rekt = S.rekt;
+  toolGeom.rektFrom = S.rektFrom;
   toolGeom.rektFrom = S.rektFrom;
   /* ...and where the pointer is. The profile's row readout that read it is gone (owner,
    * 2026-10-01: the hover highlight was an effect he did not want), but the pointer stays for

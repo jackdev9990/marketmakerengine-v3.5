@@ -1562,7 +1562,14 @@ const server = createServer((req, res) => {
       if (!from) return json(400, { error: 'from/to required as YYYY-MM-DD' });
       const out = [];
       for (const d of dateRange(from, to)) out.push(...rektHistory(symbol, d));
-      return json(200, { symbol, from, to, count: out.length, rekt: out });
+      /* The earliest day this symbol has on disk: a fixed-range profile whose range ends after
+         it prints an honest ZERO for a side that had no liquidation, where a dash would read as
+         not-fetched. A range ending before it keeps the dash, because there the dash is true. */
+      const eraDir = join('data', 'rekt', venue, symbol);
+      const era = existsSync(eraDir)
+        ? readdirSync(eraDir).filter((n) => /^\d{4}-\d{2}-\d{2}\.ndjson$/.test(n)).sort()[0] ?? null
+        : null;
+      return json(200, { symbol, from, to, count: out.length, first: era, rekt: out });
     }
 
     /* THE FLOW'S SCROLLBACK.

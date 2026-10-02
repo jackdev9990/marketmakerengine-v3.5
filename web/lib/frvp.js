@@ -868,7 +868,7 @@ export function developingSeries(bars, step, vaPct, id, box = null) {
  * only ever be used to draw one.
  */
 export function infoRows(vp, bars, ctx2) {
-  const { dec = 1, oiSeries = null, i0 = -1, i1 = -1, rekt = null, t0, t1 } = ctx2 || {};
+  const { dec = 1, oiSeries = null, i0 = -1, i1 = -1, rekt = null, rektFrom = null, t0, t1 } = ctx2 || {};
   const zone = displayZone();
 
   let hi = -Infinity;
@@ -911,6 +911,11 @@ export function infoRows(vp, bars, ctx2) {
       if (r.side === 'long') { lUsd += r.usd; lN++; } else { sUsd += r.usd; sN++; }
     }
   }
+  /* DASH MEANS NOT-FETCHED; ZERO MEANS NONE. The recorder keeps liquidations only from the day
+     it first ran, so the era start - handed in by the loader - splits the two cases: a range
+     that ends inside the recorded era with none of a side prints 0 (the reading a trader asks
+     for), one that ends before it keeps the dash (nobody was recording, and a zero would lie). */
+  const inEra = !(rektFrom > 0) || t1 >= rektFrom;
 
   const sgn = (n) => (n >= 0 ? '+' : '');
   /* The fourth slot is a SHORT form, for the narrow charts where the long one does not fit. Only
@@ -931,8 +936,8 @@ export function infoRows(vp, bars, ctx2) {
       ['L', fullNum(lo, dec), null],
       ['ΔRng', `${sgn(rng)}${fullNum(rng, dec)}  ${sgn(rngPct)}${rngPct.toFixed(2)}%`,
         rng >= 0 ? 'buy' : 'sell'],
-      ['LRekt', lN ? `-${short(lUsd)} (${lN})` : '-', lN ? 'sell' : null],
-      ['SRekt', sN ? `${short(sUsd)} (${sN})` : '-', sN ? 'buy' : null],
+      ['LRekt', lN ? `-${short(lUsd)} (${lN})` : inEra ? '0' : '-', lN ? 'sell' : null],
+      ['SRekt', sN ? `${short(sUsd)} (${sN})` : inEra ? '0' : '-', sN ? 'buy' : null],
     ],
   ];
 }
@@ -1891,7 +1896,7 @@ export function drawFrvp(ctx, d, pts, g, { hovered, selected, layer, alpha } = {
   if (over && o.showInfo) {
     const cols = infoRows(vp, bars, {
       dec: Number.isFinite(g.priceDecimals) ? g.priceDecimals : 1,
-      oiSeries: g.oiSeries, i0, i1, rekt: g.rekt, t0, t1,
+      oiSeries: g.oiSeries, i0, i1, rekt: g.rekt, rektFrom: g.rektFrom, t0, t1,
     });
     /* Seated on the side the profile is drawn from, so the reading and the shape it describes are
        the same object rather than two things that happen to share a range. */
