@@ -13,6 +13,32 @@ STAMPS SPENT: style ?v=20261003tb both pages, __REL cd -> tb (chart.html). Exe 1
 /dl/ + site/index.html SHA updated. The 21z.88-90 "frameless launcher + in-page strip" plan
 is SUPERSEDED - do not re-land either bar.
 
+## 2026-10-03, ZCode lane: 21z.101 - FREE ROAM BOTH DIRECTIONS (the left wall dies too; the right-side report was a STALE CLIENT)
+
+Owner: cannot scroll into the future - view freezes at the last candle stuck on the LEFT of the
+screen, jitters back and forth like two writers fighting; vertical fine. FINDINGS: the served
+generation was ALREADY unbounded right (OVERSCROLL=Infinity, pixel-mapped deltaX pan, syncFollow
+unpin) - a fresh-context probe dragged 400-600 bars past the last candle with ONE writer (why=drag)
+and zero clamp traces on every input path (drag, shift+wheel, horizontal wheel, wheel-pan mode).
+His kiosk was running STALE app.js cached under the REUSED ?v=20261003cb stamp while __REL had
+marched on - the cache tombstone again. CURE: app.js?v and the viewport.js import stamp both moved
+to 20261003roam, __REL tb -> roam, so every client refetches the whole current generation.
+
+NEW CODE (this commit): the LEFT wall is gone as well - TradingView-style free roam past BOTH ends.
+viewport.js: range() drops the count-1 floor and reports  (leading blank slots;  stays
+>= 0 so every consumer's semantics hold), limits().lo = -Infinity, clamp() has no lower bound,
+timeTicks extrapolates PAST-side ticks via future.pastBars (negative slot indexes). app.js: barX
+carries xLead once (candles, axes, drawings, markers, big-trade panels all inherit), drawBar
+geom.x, session-boundary + gap-mark x, xOfTime at()/timeOfX inverse, hoverAt slot math, future-slot
+count excludes lead, tick loops guard x<0, kept-bar fallback keeps the FIRST bar for a fully-past
+view. History loading still fills the leading blank as you roam (maybeLoadMore triggers at from<=20;
+exhausted archive = permanent blank, axis keeps dating it). Probes (fresh context, chart.html
+direct): drag-right over=+1464 bars at count=1500, ZERO backwards steps, single writer; drag-left
+right=593 < count-1=1499 (906 lead slots) still moving, axis dates the blank, zero page errors;
+boot clean on REL roam. Single source of truth unchanged: user input is the only writer during
+gestures (clamp on live ticks is a no-op with unbounded limits); follow/liveness only via explicit
+controls (lock, Now, reset, fetch-done after a symbol backfill).
+
 ## 2026-10-03, ZCode lane: 21z.97 - THE STRIP WEARS THE MARK + NEWS STOPS iOS-CLEAN
 
 The strip (app-only per your 21z.90) now carries the light-UI OrdeFlow mark LEFT of the name
