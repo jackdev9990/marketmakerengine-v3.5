@@ -164,15 +164,26 @@ button.sb:hover,
   color: var(--ink);
 }
 
-/* THE TOOLBAR IS THE OWNER'S EXCEPTION to the law above (2026-10-02): he asked for the rail's
+/* THE EDGES ARE THE OWNER'S EXCEPTION to the law above (2026-10-02): he asked for the rail's
    hover on the top row by name - "a light gray outline square with round edges, like the hover
-   on the left side panel tools". So the bar's controls wear the rail's plate on hover: the sel
-   ground, a hairline edge, and the rounding the base rule already carries. The rest of the
-   chrome keeps the law. */
-#bar .ctl:hover,
-#bar .tfq:hover {
+   on the left side panel tools" - and then, same day, for the same square on every edge: "top
+   left side bottom right side so it all matches ... same size and like same simplified effect as
+   the left side". So every navigation control on the four edges wears the rail's plate on hover:
+   the sel ground, full ink, the rounding the plate already carries. The first pass added a
+   hairline edge here and the owner read that as a second effect ("it has a line around it") -
+   the line is the ON state's tell (see the on role), so hover is the ground ALONE, and latched
+   controls are excluded: what is on already has its face. Dialogs, windows and menus keep the
+   quiet law - the plate is an edge language, the rail's. */
+#bar .ctl:hover:not(.on),
+#bar .tfq:hover:not(.on),
+#bar .toggles button:hover:not(.on),
+.bar-scroll:hover,
+.tabstrip .tab:hover:not(.on),
+.statusbar .sb-btn:hover:not(.on),
+.statusbar button.sb:hover:not(.on),
+.navbtn:hover:not(.on) {
   background: var(--sel);
-  border-color: var(--line-2);
+  border-color: transparent;
   color: var(--ink);
 }
 

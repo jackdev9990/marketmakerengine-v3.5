@@ -1114,8 +1114,11 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
  * control inside a band follows without being named. A dialog is still read properly and still
  * gets 28px - the scale changes where the reading changes.
  *
- * The corner comes with it. Seven pixels of radius on a toolbar cell is a web app's rounding; a
- * terminal squares them. Two is ours - not their zero, and not a capsule.
+ * The corner USED to come with it - this scope forced --r: 2px while the rail painted the global
+ * token beside it, so the same hover read as two different squares on two edges (2026-10-02,
+ * owner: the top hover "is a square but it's not the same size square" as the left rail's). The
+ * scope now keeps the height and the type rung; the corner follows the appearance like it does
+ * on the rail, so the plate on every edge is the same plate.
  */
 .tabstrip,
 .bar,
@@ -1125,7 +1128,6 @@ button.sb:hover .sb-sub { color: var(--ink-dim); }
   --c-md: 22px;
   --t-sm: 11px;
   --t-md: 11px;
-  --r: 2px;
 }
 
 .bar {
@@ -2256,19 +2258,24 @@ body.panel { position: relative; }
 
 /* ---- the product's tooltip (lib/tip.js) - every `title` renders as this card, never as the
         operating system's bubble ---- */
+/* THE SAME CARD AS THE RAIL'S (2026-10-02, owner): the takeover card shipped as a grey panel at
+   the text size while chrome.js's .railtip shipped black and smaller, so hovering one control
+   gave "a gray big hover pop-up and then a black on the other one". The railtip's spec is the
+   product's answer and is copied here verbatim - fixed near-black ground and fixed greys, for
+   the reason the railtip states them: a black tip reads correctly over either appearance. Only
+   the wrapping differs: title text can carry newlines, so this card may run past one row where
+   the railtip stays nowrap. */
 .tipcard {
   position: fixed;
   z-index: 90;
   max-width: 300px;
-  padding: 5px 9px;
-  background: var(--panel-2);
-  border: 1px solid var(--line-2);
+  padding: 2px 6px;
+  background: #0a0a0d;
+  border: 1px solid #2a2c31;
   border-radius: var(--r-sm);
-  /* The pop elevation, from the token rather than by hand: a tooltip floats the way a menu
-     floats, and a private second shadow recipe here was one of the six the chrome carried. */
-  box-shadow: var(--elev-pop);
-  color: var(--ink);
-  font: var(--t-sm) var(--ui);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 4px 10px rgba(0, 0, 0, .35);
+  color: #e7e8ea;
+  font: var(--t-xs) var(--ui);
   line-height: var(--lh-ui);
   white-space: pre-line;
   pointer-events: none;

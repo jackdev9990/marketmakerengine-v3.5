@@ -283,7 +283,10 @@
   color: var(--ink-dim);
   border-radius: var(--r);
 }
-:root[data-appearance='tv'] .navbtn:hover { color: var(--ink); background: transparent; }
+/* The navbtns are edge controls (the axis gutter), so they wear the edges' hover plate from
+   controls.css - this override carried a transparent ground that re-quieted them under this
+   appearance (2026-10-02, owner: "top left side bottom right side so it all matches"). */
+:root[data-appearance='tv'] .navbtn:hover { color: var(--ink); }
 :root[data-appearance='tv'] .navbtn.on {
   background: var(--panel-3);
   color: var(--ink);
