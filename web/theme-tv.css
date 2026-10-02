@@ -415,9 +415,11 @@
 }
 :root[data-appearance='tv'] .ctx-item { border-radius: var(--r); min-height: 30px; }
 :root[data-appearance='tv'] .ctx-item:hover { color: var(--ink); }
+/* The tip keeps its fixed black on this theme too: the owner asked for black hover labels
+   (2026-10-02), and this surface override was re-grey-ing them under the TV appearance. */
 :root[data-appearance='tv'] .railtip {
-  background: var(--panel-2);
-  border-color: var(--line-2);
+  background: #0a0a0d;
+  border-color: #2a2c31;
   border-radius: var(--r);
 }
 

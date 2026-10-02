@@ -120,7 +120,8 @@ button.sb,
  * A verb, and nothing more. THE HOVER LAW, stated once and applied everywhere: a control with no
  * face at rest never gains one on hover. Its ink lights and NOTHING appears - no plate, no
  * border, no ground. The grey square materialising behind a small glyph, twenty times across one
- * toolbar, is the single loudest default-UI tell; the expensive version of hover is luminance. */
+ * toolbar, is the single loudest default-UI tell; the expensive version of hover is luminance.
+ * (2026-10-02: the owner excepted the toolbar from this law - see the #bar rule further down.) */
 .ctl,
 .tab,
 .tfq,
@@ -160,6 +161,18 @@ button.sb:hover,
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+  color: var(--ink);
+}
+
+/* THE TOOLBAR IS THE OWNER'S EXCEPTION to the law above (2026-10-02): he asked for the rail's
+   hover on the top row by name - "a light gray outline square with round edges, like the hover
+   on the left side panel tools". So the bar's controls wear the rail's plate on hover: the sel
+   ground, a hairline edge, and the rounding the base rule already carries. The rest of the
+   chrome keeps the law. */
+#bar .ctl:hover,
+#bar .tfq:hover {
+  background: var(--sel);
+  border-color: var(--line-2);
   color: var(--ink);
 }
 
