@@ -117,8 +117,12 @@ const PALETTES = {
      every level in full-strength green and red is what makes a footprint look cheap - it is the
      same mistake as a chart where every series is a primary. */
   Familiar: {
-    background: '#1f1f1f',
-    grid: '#282828',
+    /* THE CANVAS IS BLACK (owner's live Exocharts 3.7.0, pixel-sampled 2026-10-02: plot #010101,
+       every chrome band one flat #1e1e1e, hairlines #292929). The terminal look IS this
+       contrast - a chrome-gray frame around a black instrument - and the old #1f1f1f canvas put
+       the plot and the frame in the same gray, which read as a web page, not a terminal. */
+    background: '#010101',
+    grid: '#161616',
     buy: '#22c55e',
     sell: '#ef4444',
     /* the candle: saturated, and the only strong colour on the pane */
@@ -467,7 +471,11 @@ export const CHROME_THEMES = {
    * Our values, their vocabulary - the same line theme-familiar.css draws for Exocharts. */
   'TradingView Dark':  ['#131722', '#1b1f2b', '#2b3040', '#d3d6de', '#8b90a0', '#2a2f3d'],
   'TradingView Light': ['#ffffff', '#f6f7f9', '#dfe2e8', '#131722', '#5d6570', '#e8eaf0'],
-  'Exo Dark':          ['#1f1f1f', '#252525', '#383838', '#dfdfe0', '#a9a9aa', '#2e2e2e'],
+  /* THE OWNER'S EXOCHARTS, PIXEL-SAMPLED off his live 3.7.0 (2026-10-02): menubar, tab strip,
+     toolbar and rail are ONE flat #1e1e1e - not a ramp of grays - the hairlines between bands are
+     #292929, and the only lift is the hover fill (~#404040). One chrome gray around a black
+     instrument is the whole terminal trick. */
+  'Exo Dark':          ['#1e1e1e', '#232323', '#292929', '#dfdfe0', '#a9a9aa', '#363636'],
   'Exo Darker':        ['#141516', '#1b1c1d', '#2a2b2c', '#dfdfe0', '#9a9a9b', '#242526'],
   'Exo Light':         ['#f2f2f2', '#e8e8e8', '#d0d0d0', '#1f1f1f', '#5a5a5a', '#dcdcdc'],
   Darcula:             ['#2b2b2b', '#3c3f41', '#4e5254', '#bbbbbb', '#808080', '#4b6eaf'],
