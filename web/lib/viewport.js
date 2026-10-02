@@ -169,10 +169,14 @@ export function zoom(vp, total, factor, anchorFrac = 1) {
     const after = Math.max(1, Math.min(vp.count, total));
     const newFrom = anchorIdx - anchorFrac * (after - 1);
     vp.right = newFrom + after - 1;
-    /* Re-pin by INTENT, not by result distance: the hand is inside the LAST BAR's column.
-       A half-bar tolerance re-pinned every zoom at a 4-bar view, where half a bar is an eighth
-       of the screen - and the whole point of the un-pin is a cursor anywhere left of that. */
-    if (anchorFrac >= 1 - 1 / Math.max(1, before.count)) vp.right = null;
+    /* Re-pin by INTENT: the hand is ON the live bar - within HALF of its column, not the whole
+       column. The full-column rule made the lock's zone grow as the count fell: at a four-bar
+       view the last bar is an eighth of the screen, so a cursor anywhere near the right side
+       re-pinned every notch and the zoom read as "locked into targets" - the chart snapping back
+       onto the last candle instead of steering. Half the column still reads as "on the candle"
+       and keeps the live pin for the ordinary edge watch; anywhere else steers from the cursor
+       and carries the right edge into the future blank. */
+    if (anchorFrac >= 1 - 0.5 / Math.max(1, before.count)) vp.right = null;
     clamp(vp, total);
     return;
   }

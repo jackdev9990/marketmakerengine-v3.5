@@ -23,7 +23,7 @@ import {
   drawStacks, drawSideProfile, drawVwap, drawLevels, drawTpo, drawVaLines, nakedPocs, drawNakedPocs,
   mergeCells, mergeFactor, inkSafeTintStop, snapTextOn, crispStroke, crispFont,
 } from './lib/draw.js';
-import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261001c';
+import { drawDBars, drawOi, drawNetSide, drawFpbs, drawBigPane, drawVol, drawTrades, fpbsMoving } from './lib/panes.js?v=20261002a';
 import { openDomTape, closeDomTape, syncDomTape } from './lib/dom-window.js';
 import { drawBookLines } from './lib/booklines.js';
 import { openDomPanel, closeDomPanel, syncDomPanel } from './lib/dom-panel.js';
@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt } from './lib/frvp.js?v=20261001p';
+import { optOf as frvpOpt } from './lib/frvp.js?v=20261002a';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -74,7 +74,7 @@ import { renderToggles, renderRail, renderStatus, renderStatusBar, attachTip, ME
 import {
   createViewport, slice, barWidth, zoom, pan, clamp, resetZoom, fitPrice, niceTicks,
   timeTicks, formatTick, autoFitClusters, ZOOM, maxCount, limits, glideViewport, cancelGlide, holdBarWidth,
-} from './lib/viewport.js?v=20260919a';
+} from './lib/viewport.js?v=20261002a';
 
 import { markerPresetValues, bigTradeSizeValues } from './lib/settings-exo.js';
 import * as FB from './lib/fallbacks.js';
@@ -1160,6 +1160,22 @@ try {
     setV(S.settings, 'chart.clusterAutoMerge', true);
     setV(S.settings, 'chart.clusterMergeText', true);
     localStorage.setItem('orderflow.migrated.phoneMergeText', '1');
+    saveSettings(S.settings);
+  }
+} catch { /* private mode: the switches stay where they are */ }
+
+/* THE CELL NUMBERS NEED TALLER ROWS (owner, 2026-10-02: "you didn't fix the cell numbers ...
+   taller rows"). The pair that builds them shipped OFF on desktop: zoomed out, a one-tick row
+   fell under the text floor, the figures were the first thing dropped, and the only way to read
+   the ladder was the way he will not use - zooming into a sliver of the session. One-time, every
+   install: rows merge until a figure fits, and the figure printed is the sum over the merged
+   band - the taller rows the numbers were asking for. The Cluster settings page still owns both
+   switches; a turn off sticks. */
+try {
+  if (!localStorage.getItem('orderflow.migrated.mergeText')) {
+    setV(S.settings, 'chart.clusterAutoMerge', true);
+    setV(S.settings, 'chart.clusterMergeText', true);
+    localStorage.setItem('orderflow.migrated.mergeText', '1');
     saveSettings(S.settings);
   }
 } catch { /* private mode: the switches stay where they are */ }
