@@ -1875,16 +1875,6 @@ try {
        a hand-pick and stays. */
     const theme = v(S.settings, 'appearance.theme');
     const chromeTheme = v(S.settings, 'appearance.chromeTheme');
-    if (PHONE) {
-      /* THE PHONE KEEPS ITS OWN LOOK (owner, 2026-10-02: the mobile app website gets "not that
-         terminal look there"). The mobile was designed around the soft pair: phones on the
-         shipped pair stay on it, and phones a previous round moved to Familiar go back - only
-         the DESKTOP takes the terminal direction. */
-      if (theme === 'Familiar' && chromeTheme === 'Exo Dark') {
-        setV(S.settings, 'appearance.theme', 'TradingView');
-        setV(S.settings, 'appearance.chromeTheme', 'TradingView Dark');
-      }
-    } else {
     const onShipped = theme === 'TradingView'
       && (chromeTheme === 'TradingView Dark' || chromeTheme === 'Dark');
     if (onShipped) {
@@ -1895,7 +1885,6 @@ try {
       localStorage.removeItem('orderflow.chromeNative');
       localStorage.removeItem('orderflow.appearance.v1');
     }
-    } /* phone branch */
     localStorage.setItem('orderflow.migrated.familiarDefault', '1');
     saveSettings(S.settings);
   }
@@ -2855,7 +2844,6 @@ async function loadBars(extraDaysBack = 0) {
     q.set('type', cfg('chart.barType').toLowerCase());
     q.set('param', String(cfg('chart.barParam') || 0));
   }
-  if (window.bootStage) bootStage('history');
   const r = await fetch('/api/bars?' + q).then((x) => x.json()).catch((e) => ({ error: String(e) }));
   if (seq !== loadSeq) return; // a newer request superseded this one
   S.loading = false;
@@ -2864,7 +2852,6 @@ async function loadBars(extraDaysBack = 0) {
        empty plot. It used to be written into the readout band as well, which is now the legend -
        two copies of one error, one of them in a band that no longer exists. */
     S.err = r.error;
-    if (window.bootStage) bootStage('history', 'failed');
     chrome();
     draw(); // keep the previous bars on screen rather than blanking the chart
     endLoadFade();
@@ -2876,7 +2863,6 @@ async function loadBars(extraDaysBack = 0) {
      "no data for this day", which looks like missing data rather than a dead app. */
   const anchorTs = S.vp.rightTs; // where the eye is, in TIME, before the array changes
   S.bars = Array.isArray(r.bars) ? r.bars : [];
-  if (window.bootStage) bootStage('history', (S.bars.length ? S.bars.length.toLocaleString('en-US') : '0') + ' bars');
   S.barsSeq++; // invalidates every memo derived from the loaded window
   /* The held TPO row rung belongs to the window it was chosen for: a rung that draws a readable
      row on BTC at $100 ticks is nonsense on a twenty-cent coin, and holding it across the switch
@@ -3036,7 +3022,6 @@ async function loadBars(extraDaysBack = 0) {
          text it is drawing actually needs. */
       cv.clientWidth || 0, phoneOverview ? 9 : (wantsText ? (twoCol ? 58 : 36) : 5),
     );
-    (globalThis.__fitLog = globalThis.__fitLog || []).push({ fit: S.vp.count, tick: cfg("chart.tickSize"), w: cv.clientWidth, bars: S.bars.length });
     /* The tick is NOT auto-raised any more.
      *
      * It was, and the result was the complaint that killed it: forty-dollar rows, six of them to a
@@ -3978,9 +3963,14 @@ function legendHeadLines() {
   const n = cfg('chart.shortNumbers') ? short : (x) => full(x);
   const sgn = (v) => (v >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
 
-  /* NO TITLE ROW (owner: "no need to have BTCUSD 15m Bybit and then OHLC lower -
-     just have OHLC and delta buy sell etc"). The instrument, period and venue live in the
-     toolbar a few pixels above; the legend is the NUMBERS. */
+  /* Title row: instrument, period, venue. The venue and period are the quiet half - they change
+     rarely and the toolbar states them too - so only the symbol takes weight. */
+  const title = [
+    { s: S.symbol || '', c: I, w: 600, pri: 1 },
+    { s: periodLabel(), c: F, pri: 2 },
+    { s: venueLabel(S.venue), c: F, pri: 3 },
+  ].filter((x) => x.s);
+
   const ohlc = [];
   if (cfg('chart.showTopInfoOhlc')) {
     ohlc.push(
@@ -4024,7 +4014,7 @@ function legendHeadLines() {
     );
   }
 
-  return [ohlc, flow].filter((line) => line.length);
+  return [title, ohlc, flow].filter((line) => line.length);
 }
 
 function drawLegend(ctx, originX, plotW, plotH) {
@@ -4103,9 +4093,8 @@ function drawLegend(ctx, originX, plotW, plotH) {
    * lines exactly as they were; lifting the finger folds them back. Desktop is untouched. */
   let head = legendHeadLines();
   if (PHONE && S.hover == null && !S.cursor && head.length) {
-    const ohlcL = head[0] || [];
-    const flowL = head[1] || [];
-    head = [[...ohlcL.filter((seg) => (seg.pri || 1) < 3), ...flowL.slice(0, 4)]];
+    const close = (head[1] || []).filter((seg) => (seg.pri || 1) === 1);
+    head = [[...head[0].filter((seg) => (seg.pri || 1) < 3), ...close, ...(head[2] || []).slice(0, 4)]];
   }
   if (cfg('chart.showBottomInfo')) {
     for (const line of head) {
@@ -4750,14 +4739,18 @@ function draw() {
   const profW = PHONE ? Math.min(profWant, 34) : profWant;
   /* CPR is its own column, in pixels rather than a percentage, because it is an indicator with a
      fixed width rather than a share of the chart. */
+  /* A SHOWN COLUMN IS NEVER INVISIBLE. The seam drag stores whatever width the hand left - drag
+     it to the wall and the column stays on at two pixels, which reads as gone (owner: "cpl is
+     not even there"). The floor is the smallest width that still draws a readable ladder. */
+  const colFloor = 56;
   const cprW = cfg('cprSettings.show') && CPR.drawCpr
-    ? Math.min(Math.round(plotW * 0.4), cfg('cprDisplay.width'))
+    ? Math.max(colFloor, Math.min(Math.round(plotW * 0.4), cfg('cprDisplay.width')))
     : 0;
   /* CPL takes its column off the LEFT, so the bars start after it. The share cap matches the
      CPR's - the owner called the two columns adjusting differently, and a 35-vs-40 percent
      ceiling was exactly that: the CPL stopped growing before the CPR did. */
   const cplW = cfg('cpl.show') && CPR.drawCpr
-    ? Math.min(Math.round(plotW * 0.4), cfg('cpl.width'))
+    ? Math.max(colFloor, Math.min(Math.round(plotW * 0.4), cfg('cpl.width')))
     : 0;
   /* Breathing room after the newest bar while the chart is pinned to the live edge, so the forming
    * candle is not welded to the price axis. Taken off the bar area rather than the plot, which
@@ -7472,7 +7465,6 @@ const bootStarted = performance.now();
     else if (t0.symbol) bs.textContent = `${t0.timeframe || ''} ${t0.symbol}`.trim();
   }
 }
-if (window.bootStage) bootStage('modules', 'ok');
 /* NO ELAPSED COUNTER.
  *
  * It ticked ten times a second and read as instrumentation that shipped: a number counting up is
@@ -8603,10 +8595,8 @@ function startLive() {
   const q = new URLSearchParams({
     symbol: S.symbol, venue: S.venue, tf: tfMinutes(), tick: cfg('chart.tickSize'),
   });
-  if (window.bootStage) bootStage('feed');
   liveSrc = new EventSource('/api/live?' + q);
   startOiRefresh();
-  liveSrc.onopen = () => { if (window.bootStage) bootStage('feed', 'live'); };
   liveSrc.onmessage = (ev) => {
     feedAt.trades = Date.now();
     let incoming;
