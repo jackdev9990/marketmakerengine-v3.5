@@ -30,6 +30,9 @@ img{display:block;}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;margin-right:auto;}
 .logo img{height:26px;width:auto;}
 .logo b{font-weight:700;font-size:17px;letter-spacing:.01em;}
+.logo sup, .flogo sup{font-size:9px;font-weight:600;color:var(--dim);
+  vertical-align:super;margin-left:2px;letter-spacing:0;}
+.flogo sup{color:#8a8a8a;}
 .util .door{display:flex;align-items:center;gap:8px;color:var(--body);text-decoration:none;
   font-size:14px;padding:0 22px;border-left:1px solid var(--line);height:26px;}
 .util .door:hover{color:#000;}
@@ -42,6 +45,22 @@ img{display:block;}
   letter-spacing:.08em;text-transform:uppercase;}
 .nav a:hover{color:#000;}
 .nav .app{margin-left:auto;font-weight:600;}
+/* Hover menus: a white rounded sheet under the trigger, a caret on grouped items.
+   The invisible bridge keeps the menu open across the gap; focus-within for keys. */
+.nav .grp{display:flex;align-items:center;height:100%;position:relative;}
+.nav .grp>a::after{content:'';display:inline-block;margin-left:7px;vertical-align:2px;
+  border:3.5px solid transparent;border-top-color:#9a9a9a;}
+.nav .grp:hover>a,.nav .grp:focus-within>a{color:#000;}
+.nav .menu{position:absolute;top:100%;left:-12px;min-width:224px;background:#fff;
+  border:1px solid var(--edge);border-radius:7px;padding:6px;
+  box-shadow:0 10px 28px rgba(0,0,0,.10);
+  opacity:0;visibility:hidden;transform:translateY(6px);
+  transition:opacity .13s ease,transform .13s ease,visibility .13s;z-index:30;}
+.nav .menu::before{content:'';position:absolute;left:0;right:0;top:-12px;height:12px;}
+.nav .grp:hover .menu,.nav .grp:focus-within .menu{opacity:1;visibility:visible;transform:translateY(0);}
+.nav .menu a{display:block;padding:8px 12px;border-radius:5px;text-transform:none;
+  letter-spacing:0;font-size:13.5px;font-weight:400;color:var(--body);white-space:nowrap;}
+.nav .menu a:hover{background:#f4f4f4;color:#000;}
 
 /* Hero: headline left, the real chart right, one dark button. */
 .hero{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;
@@ -109,18 +128,40 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
 <div class="wrap">
 
   <div class="util"><div class="row">
-    <a class="logo" href="/"><img src="/img/mark-for-light-ui.svg" alt=""><b>liquiditycharts</b></a>
+    <a class="logo" href="/"><img src="/img/mark-for-light-ui.svg" alt=""><b>liquiditycharts<sup>&reg;</sup></b></a>
     <a class="door" href="https://app.liquiditycharts.xyz/">Web app</a>
     <a class="door" href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
     <a class="door" href="#download">Download</a>
   </div></div>
 
   <div class="nav"><div class="row">
-    <a href="#footprint">Features</a>
-    <a href="#book">Order book</a>
-    <a href="#markets">Markets</a>
-    <a href="#new">What's new</a>
-    <a href="/manual.html">Manual</a>
+    <div class="grp"><a href="#footprint">Overview</a>
+      <div class="menu">
+        <a href="#footprint">The footprint</a>
+        <a href="#book">The order book heatmap</a>
+        <a href="#markets">Markets &amp; venues</a>
+        <a href="#levels">Levels, profiles &amp; replay</a>
+        <a href="#native">Native Windows software</a>
+        <a href="#new">What's new</a>
+      </div>
+    </div>
+    <div class="grp"><a href="#download">Download</a>
+      <div class="menu">
+        <a href="/dl/LiquidityCharts-Setup-1.4.6.exe">For Windows &mdash; 1.4.6</a>
+        <a href="#mac">For Mac &mdash; in the Dock</a>
+        <a href="https://app.liquiditycharts.xyz/">The web app</a>
+      </div>
+    </div>
+    <div class="grp"><a href="#faq">Support</a>
+      <div class="menu">
+        <a href="/manual.html">The manual</a>
+        <a href="/manual.html#pick">Pick an instrument</a>
+        <a href="/manual.html#chart">Read the chart</a>
+        <a href="/manual.html#markers">Levels and auto-markers</a>
+        <a href="#faq">Questions</a>
+        <a href="mailto:support@liquiditycharts.xyz">support@liquiditycharts.xyz</a>
+      </div>
+    </div>
     <a class="app" href="https://app.liquiditycharts.xyz/">Open the app &rarr;</a>
   </div></div>
 
@@ -162,9 +203,9 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
     <p>The venue's whole ladder is summed into price bins every ten seconds and written
       to a journal &mdash; fourteen days kept. An order that sits at a price for hours is a
       horizontal line that long, and the line ends the moment it is filled or pulled.</p>
-    <p>The map's two controls are shares of the book rather than fractions of the biggest
-      wall in it, so a quarter is a quarter whether or not a whale is on screen. The DOM
-      and the tape dock beside the chart as their own panel.</p>
+    <p id="dom">The map's two controls are shares of the book rather than fractions of the
+      biggest wall in it, so a quarter is a quarter whether or not a whale is on screen.
+      The DOM and the tape dock beside the chart as their own panel.</p>
     <div class="shot">
       <img src="/img/book.png" alt="The depth ladder docked to the right of the footprint
         chart, with the recorded book drawn in the chart's right gutter">
@@ -178,6 +219,12 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
     <p>Bybit, Bitget, Binance and Hyperliquid perpetuals &mdash; live trades, the depth
       ladder and open interest straight from each venue. The picker searches everything
       by name; stars sync into the watchlist on the left rail.</p>
+    <ul class="pl">
+      <li id="bybit"><b>Bybit</b> &mdash; inverse and linear perpetuals, and spot.</li>
+      <li id="bitget"><b>Bitget</b> &mdash; perpetuals.</li>
+      <li id="binance"><b>Binance</b> &mdash; USDT-M and COIN-M futures, and spot.</li>
+      <li id="hyperliquid"><b>Hyperliquid</b> &mdash; perpetuals.</li>
+    </ul>
     <div class="shot">
       <img src="/img/markets.png" alt="The instrument picker: venue filters for Bybit,
         Bitget, Binance and Hyperliquid, and inverse and linear contract columns">
@@ -221,6 +268,9 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
       not code-signed yet, so Windows SmartScreen shows its standard warning for
       unfamiliar programs: <b>More info &rarr; Run anyway</b>. If you'd rather not click
       past a warning, the web app is the same chart and installs nothing.</p>
+    <p id="mac"><b>On a Mac,</b> the web app is the Mac version. Safari's <b>File &rarr; Add to Dock</b>
+      turns it into a standalone app with its own window and Dock icon; Chrome and Edge
+      do the same with <b>Install page as app</b>. A native macOS build is planned.</p>
   </section>
 
   <section id="free">
@@ -256,8 +306,9 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
     <p>Bybit, Bitget, Binance and Hyperliquid perpetuals, with aggregated books where the
       venue provides one.</p>
     <p class="qq">Does it run on Mac or Linux?</p>
-    <p>The web app runs in any modern browser on any operating system. The desktop build
-      is Windows 10/11 only.</p>
+    <p>The web app runs in any modern browser on any operating system &mdash; on macOS,
+      Safari's <b>File &rarr; Add to Dock</b> gives it to you as a standalone app. The
+      desktop build is Windows 10/11 only.</p>
     <p class="qq">Is it affiliated with the exchanges?</p>
     <p>No. It's an independent charting tool. Market data belongs to the exchanges;
       charts are informational only and are not trading advice; trading futures involves
@@ -270,7 +321,7 @@ footer{background:#191919;color:#cfcfcf;margin-top:52px;padding:46px 0 34px;}
   <div class="wrap">
     <div class="fcols">
       <div>
-        <div class="flogo"><img src="/img/mark-for-dark-ui.svg" alt="">liquiditycharts</div>
+        <div class="flogo"><img src="/img/mark-for-dark-ui.svg" alt="">liquiditycharts<sup>&reg;</sup></div>
         <div class="flinks">
           <a href="/manual.html">Manual</a>
           <a href="https://app.liquiditycharts.xyz/">Web app</a>

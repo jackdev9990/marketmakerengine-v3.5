@@ -62,12 +62,12 @@ b { color: var(--ink); }
   <p class="standfirst">Everything you need in about five minutes. The app is live at
   <b>app.liquiditycharts.xyz</b>; the Windows app is the same thing in its own window.</p>
 
-  <h2>1. Pick an instrument</h2>
+  <h2 id="pick">1. Pick an instrument</h2>
   <p>Click the symbol in the top-left corner (or the <span class="k">+</span> on a new tab) to
   open the instrument picker. Search by name, filter by venue - Bybit, Bitget, Binance,
   Hyperliquid - and star what you trade. Stars sync into the watchlist on the left rail.</p>
 
-  <h2>2. Read the chart</h2>
+  <h2 id="chart">2. Read the chart</h2>
   <ul>
     <li><b>Footprint cells:</b> each bar shows bid vs ask volume per price row. The shading points
       at where the heat is; numbers read <b>bid &times; ask</b>.</li>
@@ -77,14 +77,14 @@ b { color: var(--ink); }
       press and hold.</li>
   </ul>
 
-  <h2>3. Levels and auto-markers</h2>
+  <h2 id="markers">3. Levels and auto-markers</h2>
   <p>Open a chart's <b>gear &rarr; Auto-Markers</b>. Start from a preset - <i>Day trading</i>,
   <i>Swing</i> or <i>Value areas only</i> - then tune each level (day open, previous day/week/month,
   CPR, CPL, value areas) on the pages below: colour, where the line starts, label side. Levels
   redraw themselves as new periods form; while a period is still young, its line retracts smoothly
   as you scroll back in time.</p>
 
-  <h2>4. The trade ticket</h2>
+  <h2 id="ticket">4. The trade ticket</h2>
   <ul>
     <li>The panel on the right starts in <b>Paper</b> mode - practice orders against the real
       tape, nothing routed, nothing at risk.</li>
@@ -97,12 +97,12 @@ b { color: var(--ink); }
       bottom. Until then, every order is paper.</li>
   </ul>
 
-  <h2>5. Workspaces</h2>
+  <h2 id="workspaces">5. Workspaces</h2>
   <p>Tabs along the top are full chart workspaces. Drop a tab onto another to make a
   <b>group</b> - two charts that share one cursor, so you can watch a perp against its spot.
   Layout, symbols and settings persist in your browser.</p>
 
-  <h2>6. Good to know</h2>
+  <h2 id="goodtoknow">6. Good to know</h2>
   <ul>
     <li>Data streams while the tab is open; after long idle, refresh to resync the tape.</li>
     <li>After an update, do one <span class="k">Ctrl+Shift+R</span> hard refresh - static files
