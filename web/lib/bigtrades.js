@@ -338,25 +338,26 @@ export function drawSizeKeys(ctx, geom, keys) {
 }
 
 /**
- * Consecutive same-side fills inside `windowMs`, as one order - the same reconstruction the
- * server does over an archive day, done here over the live buffer.
+ * Every fill at the same MILLISECOND, as one sweep - the reference's own Aggregated-Market
+ * grouping ("Grouping is done at the millisecond"), now also the server's, done here over the
+ * live buffer so the flow and the archive panels count the same orders from the same tape.
+ * `windowMs` is accepted and ignored: the reference's millisecond is exact, and a window was
+ * the one thing standing between this panel and one-to-one.
  *
  * @param {{t:number,p:number,usd:number,side:string}[]} trades  oldest first
  */
-export function mergeFills(trades, windowMs) {
-  const ms = Math.max(1, windowMs || 100);
+export function mergeFills(trades) {
   const out = [];
   let acc = null;
   for (const t of trades) {
-    if (acc && acc.side === t.side && t.t - acc.last <= ms) {
-      // volume-weighted, so a merged order reports where it actually filled on average
+    if (acc && acc.t === t.t) {
+      // volume-weighted, so a merged sweep reports where it actually filled on average
       acc.p = (acc.p * acc.usd + t.p * t.usd) / (acc.usd + t.usd || 1);
       acc.usd += t.usd;
-      acc.last = t.t;
       acc.n++;
     } else {
       if (acc) out.push(acc);
-      acc = { t: t.t, last: t.t, p: t.p, usd: t.usd, side: t.side, n: 1 };
+      acc = { t: t.t, p: t.p, usd: t.usd, side: t.side, n: 1 };
     }
   }
   if (acc) out.push(acc);

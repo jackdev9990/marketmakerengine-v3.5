@@ -10,8 +10,11 @@
  *
  *   limit   one fill, one line in the tape. Large single fills land against orders that were
  *           already RESTING there - someone was waiting, and got filled.
- *   market  consecutive same-side fills inside a short window, merged. That is one aggressive
- *           order eating through the book, and its true size is the sum, not the largest slice.
+ *   market  every fill at the same instant merged into one sweep. The reference's own
+ *           Aggregated-Market recipe - "Big Trades combine all trades at the same instant into a
+ *           single volume sweep. Grouping is done at the millisecond" - and grouping any other
+ *           way draws a different set of bubbles from the same tape, which is exactly the
+ *           not-one-to-one the owner measured his filters against.
  *
  * A day of BTCUSDT is a few hundred megabytes and tens of millions of trades, so the extraction
  * streams and never holds the tape in memory. The cache floor is deliberately low ($50k) so that
@@ -94,9 +97,9 @@ class TopN {
 /**
  * One streaming pass over a day.
  *
- * The market-order reconstruction is the standard one: consecutive trades on the same side within
- * `mergeMs` are one order. Trades arrive in time order from every archive this project reads, so
- * a single running accumulator is enough - no buffering, no sort.
+ * Trades arrive in time order from every archive this project reads, so a single running
+ * accumulator is enough - no buffering, no sort. `mergeMs` no longer widens the group: the
+ * reference's millisecond is exact, and a window drew "similar but not one to one".
  */
 /**
  * TODAY'S trades, from the recorder's own journal. The venue publishes its trade archive a day
@@ -133,24 +136,25 @@ export async function extractDay(
   venueId: string,
   symbol: string,
   date: string,
-  opts: { floorUsd?: number; mergeMs?: number } = {},
+  opts: { floorUsd?: number } = {},
 ): Promise<BigTradeDay | null> {
   const venue = VENUES[venueId];
   if (!venue?.streamDay) return null;
 
   const floor = opts.floorUsd ?? CACHE_FLOOR_USD;
-  const mergeMs = opts.mergeMs ?? 100;
   const inverse = isInverse(venueId, symbol);
 
   const limit = new TopN(MAX_KEPT);
   const market = new TopN(MAX_KEPT);
   let scanned = 0;
 
-  interface Acc { t: number; last: number; p: number; q: number; usd: number; side: 'buy' | 'sell'; n: number }
+  interface Acc { t: number; p: number; q: number; usd: number; signed: number; n: number }
   let acc: Acc | null = null;
   const flush = () => {
     const a = acc;
-    if (a && a.usd >= floor) market.add({ t: a.t, p: a.p, q: a.q, usd: a.usd, side: a.side, n: a.n });
+    // the sweep's side is its NET direction: a millisecond holding both sides is still one
+    // instant of tape, and the reference sums it into one bubble facing the way it moved
+    if (a && a.usd >= floor) market.add({ t: a.t, p: a.p, q: a.q, usd: a.usd, side: a.signed >= 0 ? 'buy' : 'sell', n: a.n });
     acc = null;
   };
 
@@ -161,16 +165,16 @@ export async function extractDay(
     if (usd >= floor) limit.add({ t: t.ts, p: t.price, q: t.size, usd, side: t.side });
 
     const a = acc;
-    if (a && a.side === t.side && t.ts - a.last <= mergeMs) {
-      // volume-weighted price, so a merged order reports where it actually filled on average
+    if (a && a.t === t.ts) {
+      // THE SAME MILLISECOND: one aggressive sweep. Volume-weighted price, total size, net side.
       a.p = (a.p * a.usd + t.price * usd) / (a.usd + usd || 1);
       a.q += t.size;
       a.usd += usd;
-      a.last = t.ts;
+      a.signed += t.side === 'buy' ? usd : -usd;
       a.n++;
     } else {
       flush();
-      acc = { t: t.ts, last: t.ts, p: t.price, q: t.size, usd, side: t.side, n: 1 };
+      acc = { t: t.ts, p: t.price, q: t.size, usd, signed: t.side === 'buy' ? usd : -usd, n: 1 };
     }
   };
 

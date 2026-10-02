@@ -1169,7 +1169,7 @@ function drawNetText(ctx, cfg, bars, flows, net, oiBars, barX, inner, isLong, pd
 /* THE VOLUME ROW'S HIGH END (21z.49): #3452d8 read as "too blue" at full heat - the owner's
  * words - so the fallback follows fpbsRowDefaults to the lighter #7d9bf0, same hue.
  */
-const FPBS_VOL_HIGH = '#7d9bf0';
+const FPBS_VOL_HIGH = '#3c4cd1';
 /* THE QUIET END OF THE RAMP IS THE CHART, not a near-white constant.
  *
  * "The colours are a bit weak on the FPBS indicator." They were, and it is the same defect the
@@ -1237,7 +1237,9 @@ const mixHex = (a, b, t) => {
   const bl = ch(pa & 255, pb & 255);
   return `rgb(${r}, ${g}, ${bl})`;
 };
-const BARE_TEXT_ROWS = new Set(['Delta Max', 'Delta Min']);
+/* Only the MIN-delta row prints bare ink now: the reference gives MAX delta a background heat
+   (green over grey), so it left the bare set - its row colours below decide the heat. */
+const BARE_TEXT_ROWS = new Set(['Delta Min']);
 const NO_HEAT_ROWS = new Set(['Time', 'POC']);
 
 /** The value a ROW SLOT reads off a bar: its type, refined by its source. */
@@ -1475,8 +1477,12 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
        don't show the full numbers, show short numbers." The dialog's Short numbers toggle - which
        never stopped existing - picks full again per row. One form per row either way: the ladder
        of stepping-down abbreviations stays dead. */
-    const upCol = row.bgUp || (name === 'Volume' ? FPBS_VOL_HIGH : PALETTE.buy);
-    const downCol = row.bgDown || PALETTE.sell;
+    const srcUp = row.source === 'Max. delta' ? '#3bcd3b'
+      : row.source === 'Min. delta' ? '#b5b5b5' : null;
+    const srcDown = row.source === 'Max. delta' ? '#bebebe'
+      : row.source === 'Min. delta' ? '#c22c2c' : null;
+    const upCol = row.bgUp || srcUp || (name === 'Volume' ? FPBS_VOL_HIGH : PALETTE.buy);
+    const downCol = row.bgDown || srcDown || PALETTE.sell;
     const inverse = !!row.inverse;
     const filterOn = !!row.filterOn && (row.filterUsd || 0) > 0;
     const passes = (v) => !filterOn || Math.abs(v) >= row.filterUsd;
@@ -1683,7 +1689,11 @@ export function drawFpbs(ctx, pane, bars, geom, cfg) {
       let textInk = PALETTE.inkDim;
       if (BARE_TEXT_ROWS.has(name)) {
         ctx.globalAlpha = 0.5 + 0.5 * q;
-        textInk = v >= 0 ? PALETTE.buyHi : PALETTE.sellHi;
+        /* The min-delta ink in the reference's own grey-over-red, per sign; every other bare
+           row keeps the palette pair. */
+        textInk = row.source === 'Min. delta'
+          ? (v >= 0 ? '#b5b5b5' : '#c22c2c')
+          : (v >= 0 ? PALETTE.buyHi : PALETTE.sellHi);
       } else if (NO_HEAT_ROWS.has(name)) {
         textInk = PALETTE.inkDim;
       } else {

@@ -184,8 +184,8 @@ export function fpbsRowDefaults(type = 'Volume', over = {}) {
     /* THE VOLUME ROW'S HIGH END (21z.49): the deep #3452d8 read as "too blue" at full heat -
        the owner's words, in the same breath as the short-numbers ask. One step lighter, same
        hue: #7d9bf0. The FPBS_VOL_HIGH fallback in panes.js moves with it. */
-    bgUp: type === 'Volume' ? '#7d9bf0' : '#7ed3a0',
-    bgDown: '#eb9a94',
+    bgUp: type === 'Volume' || type === 'Delta' ? '#3c4cd1' : '#22c55e',
+    bgDown: type === 'Delta' ? '#fd8484' : '#ef4444',
     steps: 20,
     stopPct: 90,
     shadeClusters: false,
@@ -1045,16 +1045,19 @@ export function defaults() {
            Installs holding the OLD values (21u's #22c55e/#ef4444) are migrated once at boot -
            see the softPair21z49 migration in app.js - and the untouched rule finishes the job
            for the theme tables; anything hand-picked to some third value stays hand-picked. */
-        buy: color('Buy / ask', '#4fc08d'),
-        sell: color('Sell / bid', '#e2857f'),
-        candleUp: color('Candle up', '#4fc08d'),
-        candleDown: color('Candle down', '#e2857f'),
-        volUp: color('Volume up', '#4fc08d'),
-        volDown: color('Volume down', '#e2857f'),
+        buy: color('Buy / ask', '#22c55e'),
+        sell: color('Sell / bid', '#ef4444'),
+        candleUp: color('Candle up', '#22c55e'),
+        /* THE BORDER PAIR - the owner's own values, verbatim (2026-10-02). */
+        candleBorderUp: color('Candle border up', '#22c55e'),
+        candleBorderDown: color('Candle border down', '#f04132'),
+        candleDown: color('Candle down', '#ef4444'),
+        volUp: color('Volume up', '#22c55e'),
+        volDown: color('Volume down', '#ef4444'),
         poc: color('POC border', '#fff978'),
         pocFill: color('POC fill', '#fff978'),
-        imbBuy: color('Imbalance ask', '#4fc08d'),
-        imbSell: color('Imbalance bid', '#e2857f'),
+        imbBuy: color('Imbalance ask', '#22c55e'),
+        imbSell: color('Imbalance bid', '#ef4444'),
         vwap: color('VWAP', '#93a4ba'),
         cvd: color('CVD line', '#d9b56a'),
         oi: color('Open interest', '#7f95a8'),
@@ -1065,11 +1068,11 @@ export function defaults() {
            long", "Session marker". These two were Title Case American, which is the reference
            tool's own spelling and belongs in the pages transcribed from it, not in ours. */
         oiUp: color('OI colour up', '#7ba3e0'),
-        oiDown: color('OI colour down', '#e2857f'),
-        rektLong: color('Rekt long', '#e2857f'),
-        rektShort: color('Rekt short', '#4fc08d'),
-        btPaneBuy: color('Big trades pane, buy', '#4fc08d'),
-        btPaneSell: color('Big trades pane, sell', '#e2857f'),
+        oiDown: color('OI colour down', '#ef4444'),
+        rektLong: color('Rekt long', '#ef4444'),
+        rektShort: color('Rekt short', '#22c55e'),
+        btPaneBuy: color('Big trades pane, buy', '#22c55e'),
+        btPaneSell: color('Big trades pane, sell', '#ef4444'),
         sessionMarker: color('Session marker', '#5a5a61'),
         dayMarker: color('Day marker', '#7a7a82'),
         csVolume: color('Candle stats volume', '#d4b45f'),
@@ -1299,7 +1302,7 @@ export function defaults() {
         /* 21z.49: softened with the whole chart - see the note on the Stochastic colours. */
         macdColor: color('MACD line', '#7fb9e8'),
         signalColor: color('Signal line', '#e6a468'),
-        upColor: color('Histogram above zero', '#4fba96'),
+        upColor: color('Histogram above zero', '#22c55e'),
         downColor: color('Histogram below zero', '#dd7a74'),
         lineWidth: num('Line width', 1.5, 1, 4, 0.5),
         showLastValue: bool('Show last value', true),

@@ -15,6 +15,7 @@ import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, renameS
 import { join, extname, normalize } from 'node:path';
 import { rollup, canRollup, applyCvd } from '../aggregate/rollup.js';
 import { buildBars, suggestParam, type BarType } from '../aggregate/bartypes.js';
+import { buildFromPrints, tapeCapable } from '../aggregate/tapebars.js';
 import { subscribe, subscribeTape, liveStatus } from '../live/bybitLive.js';
 import { tapeFeedFor, TAPE_FEED_VENUES, tapeFeedStatus } from '../live/feeds.js';
 import { startRecorder, foldTodaySync } from '../live/recorder.js';
@@ -114,7 +115,7 @@ function build() {
   }
   return buildStamp;
 }
-import type { FootprintBar } from '../types.js';
+import type { FootprintBar, Trade } from '../types.js';
 /* The browser's module, imported rather than re-implemented: the session table decides where a
    trading day starts and two copies of that rule would drift. Resolved by tsconfig's allowJs;
    checkJs is off, so web/ is not typechecked from here. See web/lib/session-time.js. */
@@ -2425,11 +2426,47 @@ const server = createServer((req, res) => {
       }
       applyCvd(bars, cvdSeed);
 
-      /* Non-time bars, merged from the time bars just assembled. Cells are sums, so the merge is
-         exact; only the BOUNDARIES are quantised to the base timeframe, and that overshoot is
-         reported rather than smoothed away. */
-      const builtParam = barParam > 0 ? barParam : suggestParam(bars, barType);
-      const built = buildBars(bars, { type: barType, param: builtParam });
+      /* Non-time bars, TAPE FIRST. When every wanted day sits in the recorder's journal, the
+         bars are built print by print - the exact definition every tape-driven bar type uses, and
+         the one the merge builder below cannot reach: measured on BTCUSD 2026-10-01, a merged
+         Range 40 came back with a 13.03 overshoot, the tallest bar 1,300% past its threshold,
+         because single minutes routinely travel further than a small threshold on their own.
+         Days the recorder does not hold keep the merge builder (the finest grid it can see is one
+         minute), and the response says which path answered. */
+      const vTick = instrumentTick(ds.venue, symbol) ?? 0;
+      const journalOk = barType !== 'time' && tapeCapable(barType) && vTick > 0 && wanted.length > 0
+        && wanted.every((w) => existsSync(join(journalDir(ds.venue, symbol), w + '.csv')));
+      let builtParam = barParam > 0 ? barParam : suggestParam(bars, barType);
+      let built: ReturnType<typeof buildBars>;
+      let tapeThreshold: number | null = null;
+      if (journalOk) {
+        /* Price-distance thresholds count TICKS, exactly as the period picker's note says - the
+           merge path compared the raw number against dollars, so his Range 40 drew $400 bars.
+           Auto (no param) is suggested in PRICE and converted, so 'auto' keeps meaning a readable
+           bar rather than one tick. */
+        const priceDist = barType === 'range' || barType === 'rangey' || barType === 'renko';
+        const param = priceDist && !barParam ? Math.max(1, Math.round(builtParam / vTick)) : builtParam;
+        builtParam = param;
+        tapeThreshold = priceDist ? param * vTick : param;
+        const iter = (function* () {
+          for (const w of wanted) {
+            const lines = readFileSync(join(journalDir(ds.venue, symbol), w + '.csv'), 'utf8').split('\n');
+            for (const line of lines) {
+              if (!line) continue;
+              const c = line.split(',');
+              if (c.length < 4) continue;
+              const ts = Number(c[0]);
+              const size = Number(c[2]);
+              const price = Number(c[3]);
+              if (!Number.isFinite(ts) || !Number.isFinite(size) || !Number.isFinite(price)) continue;
+              yield { ts, side: c[1] === 'b' ? 'buy' : 'sell', size, price } as Trade;
+            }
+          }
+        })();
+        built = buildFromPrints(iter, { type: barType, threshold: tapeThreshold, tick });
+      } else {
+        built = buildBars(bars, { type: barType, param: builtParam });
+      }
 
       return json(200, {
         cvdAnchor,
@@ -2456,6 +2493,7 @@ const server = createServer((req, res) => {
            looked unavailable when they were merely not currently loaded. */
         source: { tick: ds.tick, tfMinutes: ds.tfMs / 60_000, finest,
           barType, barParam: builtParam, overshoot: built.worstOvershoot,
+          tape: journalOk || undefined, threshold: tapeThreshold ?? undefined,
           stitched: sourcesUsed.size > 1 ? [...sourcesUsed].map((d) => `$${d.tick}/${d.tfMs / 60_000}m`) : undefined },
         /* What was actually served, against what was asked for. `clamped` is the flag worth
            reading: it means the archive does not reach the requested window and these bars are
