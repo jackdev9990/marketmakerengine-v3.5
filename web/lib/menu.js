@@ -275,6 +275,8 @@ export function showPanelAt(at, body, cls) {
 export function showMenuAt(at, entries, onPick) {
   closeMenus();
   const m = el('div', 'ctxmenu compact');
+  /* 21z.103b: a trigger can name its own menu skin - the status bar's dropdowns go native. */
+  if (at.cls) m.classList.add(at.cls);
   for (const it of entries) {
     if (it.sep) { m.appendChild(el('div', 'ctx-sep')); continue; }
     // a heading, as the reference titles its own type menu

@@ -651,6 +651,15 @@ input[type="number"] {
 
 .stat-sep { width: 1px; height: 12px; background: #333; margin: 0 2px 0 6px; flex: 0 0 auto; }
 
+/* 21z.103b: the bar's own dropdowns - Session and the timezone clock - wear the native face
+   too: black ground, one crisp hairline, dead square. Scoped to menus the BAR opens; every
+   other menu in the app keeps the face its context already has. */
+.ctxmenu.ctx-native {
+  background: #000;
+  border: 1px solid #4a4a4a;
+  border-radius: 0;
+}
+
 /* Frame rate, bar count and latency: instrumentation, not product. Off unless asked for, because
    the first readout a visitor sees should not be one that says "2". */
 .diag { display: none; }

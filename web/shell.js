@@ -1291,7 +1291,7 @@ sbFeedback?.addEventListener('click', () => openFeedback(feedbackContext));
 const chipMenu = (btn, entries, onPick) => {
   const r = btn.getBoundingClientRect();
   // showMenuAt clamps to the viewport, so anchoring at the chip's top lands the menu above the bar
-  showMenuAt({ x: r.left, y: r.top - 8 }, entries, onPick);
+  showMenuAt({ x: r.left, y: r.top - 8, cls: 'ctx-native' }, entries, onPick);
 };
 const currentSetting = (path) => {
   try { return settingV(loadSettings(), path); } catch { return null; }
