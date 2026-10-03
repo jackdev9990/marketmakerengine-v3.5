@@ -1557,6 +1557,9 @@ const server = createServer((req, res) => {
        honest answer, since no venue sells this history back to us. */
     if (url.pathname === '/api/rekt/history') {
       const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      /* The venue names the data's folder; bybit is the only recorder that writes it, so the
+         parameter is optional and bybit is the honest default. */
+      const venue = url.searchParams.get('venue') ?? 'bybit';
       const from = url.searchParams.get('from') ?? '';
       const to = url.searchParams.get('to') ?? from;
       if (!from) return json(400, { error: 'from/to required as YYYY-MM-DD' });
