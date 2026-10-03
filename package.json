@@ -17,6 +17,7 @@
     "grid:cost": "tsx src/cli/grid-cost.ts",
     "verify:bar": "tsx src/cli/verify-bar.ts",
     "serve": "tsx src/server/index.ts",
+    "record:status": "tsx src/cli/recordStatus.ts",
     "tickets": "tsx src/cli/tickets.ts",
     "backfill:oi": "tsx src/cli/backfill-oi.ts",
     "catalogue": "tsx src/cli/catalogue.ts",

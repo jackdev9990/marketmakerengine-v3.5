@@ -257,8 +257,21 @@ export function startRecorder(port: number | null = null): void {
      only thing the lock decides is whether what those sockets hear reaches the disk. */
   for (const p of pairs) p.start(p.symbol);
   process.once('exit', releaseRecorderLock);
-  process.once('SIGINT', () => { releaseRecorderLock(); process.exit(0); });
-  process.once('SIGTERM', () => { releaseRecorderLock(); process.exit(0); });
+  /* FLUSH BEFORE THE EXIT, not just the lock release. The journal buffers two seconds of prints
+     in memory (FLUSH_MS) and the old handlers exited straight away - so every deploy's SIGTERM
+     silently dropped whatever sat in the buffer, up to two seconds of tape, and the reseed after
+     restart could only cover prints the venue still serves. The flush is awaited, then the exit. */
+  const stop = (sig: string) => {
+    void flushJournal()
+      .catch(() => { /* a failing flush must still let the process stop */ })
+      .then(() => { releaseRecorderLock(); process.exit(0); });
+    /* A second signal means "now": the flush had its chance. */
+    const again = () => { releaseRecorderLock(); process.exit(0); };
+    process.once(sig, again);
+    setTimeout(again, 5_000).unref?.();
+  };
+  process.once('SIGINT', () => stop('SIGINT'));
+  process.once('SIGTERM', () => stop('SIGTERM'));
 
   /* Silent until this process has EARNED the right to write. The default is on, for the CLIs that
      drive this module directly, so a server has to say otherwise before its sockets connect. */

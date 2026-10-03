@@ -309,6 +309,13 @@ function hyperliquidPrint(t: Record<string, unknown>): RawPrint | null {
 const hyperliquidSpec: FeedSpec = {
   venue: 'hyperliquid',
   wsUrl: 'wss://api.hyperliquid.xyz/ws',
+  /* THE VENUE'S OWN SPELLING, not the CEX shape. Hyperliquid's names include HIP-3 namespaces
+   * (`xyz:AAPL`, `para:2Y`), single letters (`S`), digit-led tickers (`0G`) and dotted predeposits
+   * (`kPEPE`) - and the strict default guard refused every one of them at every boot, so ~344
+   * declared datasets were recorded in name only (2026-10-03 audit: 163 refusals per boot, the
+   * tapes holding nothing but their ten-print REST seeds). The first character still has to be
+   * alphanumeric, which keeps a leaked flag like `--help` out of a subscribe frame. */
+  symbolRe: /^[A-Za-z0-9][A-Za-z0-9:~._-]{0,31}$/,
   subscribeFrame: (symbols) => symbols.map((coin) =>
     JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin } })),
   parse: hyperliquidParse,

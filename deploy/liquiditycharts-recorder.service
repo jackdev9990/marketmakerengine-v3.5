@@ -1,0 +1,47 @@
+# /etc/systemd/system/liquiditycharts-recorder.service
+# The archive recorder: tape day archives + one-second replay frames, as a service of its own.
+#
+# It reads the journal the web server's tape layer appends to and writes only its own artifacts
+# (data/tape, data/frames), so it never competes for the recorder lock and never opens a venue
+# socket. Runs at low priority: its work is minutes-fresh, not seconds-fresh, and the box's first
+# duty is the live chart.
+[Unit]
+Description=liquiditycharts.xyz replay archive (tape zstd + 1s frames)
+After=network-online.target liquiditycharts.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/liquiditycharts
+Environment=NODE_ENV=production
+# Retention knobs - the owner's dials. 0 disables a sweep.
+Environment=FRAMES_RETENTION_DAYS=90
+Environment=TAPE_RETENTION_DAYS=90
+Environment=FRAME_BUILD_MS=300000
+ExecStart=/usr/bin/node --import tsx src/recorder/main.ts
+Restart=always
+RestartSec=10
+
+# A build holds one symbol-day of seconds in heap - a few hundred MB on the heaviest tape. The
+# ceiling and the V8 cap move together (see the memory.conf note on the web unit).
+Environment=NODE_OPTIONS=--max-old-space-size=700
+MemoryHigh=800M
+MemoryMax=1000M
+
+Nice=10
+IOSchedulingClass=idle
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lc-recorder
+
+[Install]
+WantedBy=multi-user.target

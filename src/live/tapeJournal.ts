@@ -18,9 +18,11 @@
  * and the official archive overwrites the whole day within about 24 hours either way.
  */
 import { appendFile, mkdir, readdir, stat, unlink } from 'node:fs/promises';
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { fsSymbol } from '../util/symbolPath.js';
+import { fsSymbol, symbolFromPath } from '../util/symbolPath.js';
+import { tapeDayPath } from '../store/frames.js';
+import { writesAllowed } from './diskGuard.js';
 import type { Trade } from '../types.js';
 
 const JOURNAL_ROOT = join('data', 'journal');
@@ -66,6 +68,11 @@ function dedupe(symbol: string, id: string | undefined): boolean {
 
 async function flushOne(b: { dir: string; file: string; lines: string[]; writing: Promise<void> }): Promise<void> {
   if (!b.lines.length) return;
+  /* THE DISK GUARD COMES BEFORE THE SWAP. The buffer's lines are only handed to the append (and
+     cleared) when writing is allowed; under the guard they STAY in memory - bounded by the tape's
+     own rate - so a full disk delays the record rather than corrupting it or dropping it. A
+     half-appended line is the one failure no downstream reader can forgive. */
+  if (!writesAllowed()) return;
   const chunk = b.lines.join('');
   b.lines = [];
   b.writing = b.writing.then(async () => {
@@ -501,8 +508,8 @@ export function journalDir(venue: string, symbol: string): string {
 }
 
 /** Every journal day file on disk, with its day, its size and where it lives. */
-async function journalFiles(): Promise<Array<{ day: string; path: string; bytes: number }>> {
-  const out: Array<{ day: string; path: string; bytes: number }> = [];
+async function journalFiles(): Promise<Array<{ day: string; path: string; bytes: number; venue: string; symbol: string; stray: boolean }>> {
+  const out: Array<{ day: string; path: string; bytes: number; venue: string; symbol: string; stray: boolean }> = [];
   let venues: string[] = [];
   try {
     venues = await readdir(JOURNAL_ROOT);
@@ -524,7 +531,12 @@ async function journalFiles(): Promise<Array<{ day: string; path: string; bytes:
         continue;
       }
       for (const f of files) {
-        if (!f.endsWith('.csv')) continue;
+        /* A journal day file, OR one of the staging suffixes an interrupted repair/import can
+           leave behind (`.csv.local`, `.csv.new`). The strict `.csv` match left those out of the
+           retention sweep forever - two 2026-08-21 strays survived a month of sweeps on exactly
+           that. Same day, same cutoff. */
+        const m = /^(\d{4}-\d{2}-\d{2})\.csv(\.local|\.new)?$/.exec(f);
+        if (!m) continue;
         const path = join(JOURNAL_ROOT, venue, symbol, f);
         let bytes = 0;
         try {
@@ -532,11 +544,24 @@ async function journalFiles(): Promise<Array<{ day: string; path: string; bytes:
         } catch {
           continue; // vanished between the listing and the question
         }
-        out.push({ day: f.slice(0, -4), path, bytes });
+        out.push({ day: m[1]!, path, bytes, venue, symbol, stray: !!m[2] });
       }
     }
   }
   return out;
+}
+
+/* NO RAW DAY LEAVES THIS DISK WITHOUT A VERIFIED ARCHIVE OF ITSELF.
+ *
+ * The journal's retention was cut from thirty days to seven the day the tape archive landed
+ * (runtime.conf), and that introduced the one race this store cannot afford: a sweep running
+ * before the archive service has compacted a day would delete the only copy of it. So a journal
+ * day file is deletable ONLY once its zstd archive exists on disk (built by store/frames.ts,
+ * verified before rename). Staging strays carry no record and need no such protection. If the
+ * archive service is down for longer than the retention window, the journal simply outgrows the
+ * window - disk spent instead of data lost, which is the right way round. */
+function archived(f: { day: string; venue: string; symbol: string; stray: boolean }): boolean {
+  return f.stray || existsSync(tapeDayPath(f.venue, symbolFromPath(f.symbol), f.day));
 }
 
 /**
@@ -565,7 +590,9 @@ export async function sweepJournal(): Promise<void> {
   const files = await journalFiles();
   const kept: typeof files = [];
   for (const f of files) {
-    if (f.day < cutoff) {
+    /* `archived` gates every deletion: a day whose tape archive has not landed yet is KEPT,
+       however old it is - see the note on the function. */
+    if (f.day < cutoff && archived(f)) {
       try {
         await unlink(f.path);
       } catch {
@@ -582,7 +609,7 @@ export async function sweepJournal(): Promise<void> {
   /* Oldest first, and TODAY is never a candidate: it is being appended to right now and the fold
      reads it every fifteen minutes. */
   const today = utcDay(Date.now());
-  const candidates = kept.filter((f) => f.day < today).sort((a, b) => (a.day < b.day ? -1 : 1));
+  const candidates = kept.filter((f) => f.day < today && archived(f)).sort((a, b) => (a.day < b.day ? -1 : 1));
   let dropped = 0;
   for (const f of candidates) {
     if (total <= MAX_BYTES) break;

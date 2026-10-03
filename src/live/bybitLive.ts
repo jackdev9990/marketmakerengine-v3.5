@@ -12,6 +12,8 @@ import { persistClosed } from './persist.js';
 import { journalTrade, journalCounts, heldAlready, journalTail } from './tapeJournal.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
 import { politeFetch } from '../util/http.js';
+import { markGap } from '../store/frames.js';
+import { recorderLockStatus } from './recorderLock.js';
 import type { FootprintBar, Trade } from '../types.js';
 
 const WS_URL = 'wss://stream.bybit.com/v5/public/inverse';
@@ -118,6 +120,9 @@ function connect(symbol: string): void {
   const ws = new WebSocket(url);
   entry.ws = ws;
   let opened = false;
+  /* The last moment this socket provably heard the venue - the honest start of any blind
+     window, spent on the reconnect that reseeds it. */
+  let downFrom = 0;
 
   ws.addEventListener('open', () => {
     const reconnect = entry!.retry > 0 || opened;
@@ -128,6 +133,12 @@ function connect(symbol: string): void {
     resubAt = 0;
     ws.send(JSON.stringify({ op: 'subscribe', args: [...entry!.symbols].map((s) => `publicTrade.${s}`) }));
     console.log(`[live] connected ${url} (${[...entry!.symbols].join(', ')})`);
+    /* MARK THE BLIND WINDOW BEFORE REPAIRING IT - an explicit gap marker on disk per symbol, so
+       a hole in the record is a fact rather than something only the hourly volume tripwire can
+       infer. Whatever the seed recovers lands inside the marked window. */
+    if (reconnect && downFrom && recorderLockStatus().held) {
+      for (const sym of entry!.symbols) markGap('bybit', sym, downFrom, Date.now(), 'ws-reconnect');
+    }
     /* RESEED after a reconnect, not just at boot. The socket carries nothing from the window it
        was away for, and the journal is the archive until the venue publishes the day - so the
        minutes lost to a reconnect were lost for good, twice a day, forever. seedSymbol floors
@@ -277,6 +288,7 @@ function connect(symbol: string): void {
   const drop = () => {
     if (entry!.ws !== ws) return;
     entry!.ws = null;
+    downFrom = lastMsg;
     const wait = Math.min(30_000, 1000 * 2 ** entry!.retry++);
     console.log(`[live] ${url} disconnected, retrying in ${wait}ms`);
     setTimeout(() => {

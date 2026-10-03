@@ -57,6 +57,10 @@ const hlPortfolioCache = new Map<string, { at: number; view: unknown }>();
 const hlFillsCache = new Map<string, { at: number; fills: unknown }>();
 import { readDay, archivedDays, archivedCoins } from '../liqmap/archive.js';
 import { cvdSeedBefore, warmCvdIndex } from '../store/cvdIndex.js';
+import {
+  streamFramesDay, framesDayPath, FRAMES_RETENTION_DAYS, TAPE_RETENTION_DAYS,
+} from '../store/frames.js';
+import { diskState } from '../live/diskGuard.js';
 import { scheduleCatchUp } from '../backfill/catchup.js';
 import { scheduleGapFill } from '../live/gapFill.js';
 import { scheduleOiCatchUp } from '../backfill/oiCatchUp.js';
@@ -2002,6 +2006,88 @@ const server = createServer((req, res) => {
       const map = stopsFor(coin);
       if (!map) return json(404, { error: 'no resting stops for that coin yet', status: liqmapStatus() });
       return json(200, map);
+    }
+
+    /* THE REPLAY ARCHIVE, one row per recorded second (store/frames.ts). NDJSON, streamed from
+     * the day files as they decompress - a day is a few MB and a window is bounded, so neither
+     * side ever holds more than the request asked for. The first line is the meta line the frame
+     * file carries (tick, cvd anchor, partial flag); rows after it are `{"t":<sec>,...}` in time
+     * order. Days with no file are skipped - an honest gap, the same contract /api/bars gives.
+     */
+    if (url.pathname === '/api/frames') {
+      const symbol = url.searchParams.get('symbol') ?? 'BTCUSD';
+      const venue = url.searchParams.get('venue') ?? 'bybit';
+      const from = Math.floor(Number(url.searchParams.get('from') ?? 0) / 1000);
+      const to = Math.ceil(Number(url.searchParams.get('to') ?? 0) / 1000);
+      if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+        return json(400, { error: 'from/to required as epoch ms' });
+      }
+      /* A day at a time is the natural chunk; a larger window is allowed up to this cap so a
+         script cannot ask for the whole archive in one request. */
+      if (to - from > 7 * 86_400) return json(400, { error: 'window too wide (max 7 days)' });
+      res.writeHead(200, {
+        'content-type': 'application/x-ndjson; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      const days: string[] = [];
+      for (let t = from * 1000; t < to * 1000; t += 86_400_000) {
+        const d = new Date(t).toISOString().slice(0, 10);
+        if (existsSync(framesDayPath(venue, symbol, d))) days.push(d);
+      }
+      void (async () => {
+        try {
+          if (days.length) {
+            await streamFramesDay(venue, symbol, days[0]!, (line) => {
+              if (line.startsWith('{"meta"')) res.write(line + '\n');
+            });
+          } else {
+            res.write(JSON.stringify({ meta: { venue, symbol, days: 0 } }) + '\n');
+          }
+          for (const d of days) {
+            await streamFramesDay(venue, symbol, d, (line) => {
+              if (line.startsWith('{"meta"')) return;
+              /* `{"t":<sec>,...` - the cheapest possible range test, parsed without JSON.parse
+                 because every row passes through here and the stream is the hot path. */
+              const comma = line.indexOf(',', 5);
+              const sec = Number(line.slice(5, comma > 5 ? comma : 15));
+              if (Number.isFinite(sec) && sec >= from && sec < to) res.write(line + '\n');
+            });
+          }
+        } catch (e) {
+          console.warn(`[frames] stream failed: ${(e as Error).message}`);
+        } finally {
+          res.end();
+        }
+      })();
+      return;
+    }
+
+    /* WHAT THE RECORDER HOLDS, per stream: last recorded timestamp, gap markers, rows and bytes
+     * per store, disk remaining, and the integrity ratios - the audit's status page, live. The
+     * heavy per-dataset numbers come from the snapshot the archive service publishes; the live
+     * bits (lock, integrity, journal tail) are read here so the answer is never staler than the
+     * request. */
+    if (url.pathname === '/api/record/status') {
+      let snap: unknown = null;
+      try {
+        snap = JSON.parse(readFileSync(join('data', 'frames', '_status.json'), 'utf8'));
+      } catch { /* the archive service has not published yet */ }
+      const disk = diskState();
+      return json(200, {
+        at: Date.now(),
+        recorder: {
+          writing: recorderLockStatus().held,
+          reason: recorderLockStatus().reason,
+          holder: recorderLockFile(),
+        },
+        integrity: integrityStatus(),
+        disk: {
+          totalBytes: disk.totalBytes, freeBytes: disk.freeBytes,
+          freePct: Math.round(disk.freePct * 10) / 10, warn: disk.warn, stop: disk.stop,
+        },
+        retention: { framesDays: FRAMES_RETENTION_DAYS, tapeDays: TAPE_RETENTION_DAYS },
+        archive: snap,
+      });
     }
 
     if (url.pathname === '/api/bars') {

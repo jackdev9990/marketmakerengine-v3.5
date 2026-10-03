@@ -88,15 +88,20 @@ function lastOnDisk(symbol: string, root: string): number | null {
   return null;
 }
 
-function record(room: Room, oi: number, oiValue: number, root: string): void {
+function record(room: Room, oi: number, oiValue: number, root: string, evtTs?: number): void {
   if (room.last !== null && oi === room.last) return;
   const status = recorderLockStatus();
   if (!status.held) return;
 
+  /* THE VENUE'S OWN CLOCK, where it named one. The ticker delta carries `ts` - the event time of
+     the reading - and that is what a row should be stamped with, so a later replay can say when
+     the number ACTUALLY moved rather than when this process happened to hear about it. The local
+     clock is the fallback for a message that names none (2026-10-03 audit: every row used to be
+     receive-stamped). */
+  let ts = Number.isFinite(evtTs) && (evtTs as number) > 0 ? (evtTs as number) : Date.now();
   /* The one timestamp the two writers could collide on. The catch-up's points are exactly on the
      five-minute boundary; nudging ours by a millisecond keeps both, in the right order, in the
      right bucket. */
-  let ts = Date.now();
   if (ts % 300_000 === 0) ts += 1;
   /* The live reading is served as well as written - /api/oi/live hands it to the chart the second
      the socket does, so the forming OI bar moves in realtime like the reference's. */
@@ -177,7 +182,7 @@ function connect(url: string, root: string): void {
        rather than "zero". */
     const oi = parseFloat(msg.data?.openInterest);
     if (!Number.isFinite(oi) || oi <= 0) return;
-    record(room, oi, parseFloat(msg.data?.openInterestValue), root);
+    record(room, oi, parseFloat(msg.data?.openInterestValue), root, Number(msg.ts));
   });
 
   ws.addEventListener('close', () => {

@@ -25,6 +25,8 @@
 import { persistClosed } from './persist.js';
 import { journalTrade, journalCounts, heldAlready, journalTail } from './tapeJournal.js';
 import { FootprintAccumulator } from '../aggregate/accumulator.js';
+import { markGap } from '../store/frames.js';
+import { recorderLockStatus } from './recorderLock.js';
 import type { FootprintBar, Trade } from '../types.js';
 
 /** Same cadence as the Bybit rooms: ten frames a second, conflated, so cost scales with viewers. */
@@ -62,6 +64,13 @@ export interface FeedSpec {
   seed(symbol: string): Promise<RawPrint[]>;
   /** Some venues drop a connection that has not spoken; this is sent on that interval. */
   heartbeat?: { everyMs: number; frame: string };
+  /* WHICH NAMES A SUBSCRIBE FRAME MAY CARRY. The default is the strict uppercase shape shared by
+   * the CEXes; a venue whose instruments spell differently (Hyperliquid's HIP-3 names - `xyz~AAPL`,
+   * `para:2Y`, single letters like `S`, digit-led `0G`) supplies its own, because the 2026-10-03
+   * audit found the strict shape refusing 163 of 511 declared datasets at every boot: those tapes
+   * carried only their ten-print REST seeds and nothing live. The first character still has to be
+   * alphanumeric, which is what keeps a leaked argv flag (`--help`) out of a subscribe frame. */
+  symbolRe?: RegExp;
 }
 
 export interface LiveSpec {
@@ -182,8 +191,10 @@ export function createTapeFeed(feed: FeedSpec): TapeFeed {
 
   function connect(symbol?: string): void {
     /* Same poisoned-subscribe guard bybitLive.ts carries: one malformed topic refuses the whole
-       subscribe frame at the venue, taking every healthy symbol on the socket down with it. */
-    if (symbol && !/^[A-Z][A-Z0-9-]{1,19}$/.test(symbol)) {
+       subscribe frame at the venue, taking every healthy symbol on the socket down with it. The
+       venue's own spelling decides what is malformed - see FeedSpec.symbolRe. */
+    const okName = feed.symbolRe ?? /^[A-Z][A-Z0-9-]{1,19}$/;
+    if (symbol && !okName.test(symbol)) {
       console.warn(`[live] refusing to subscribe malformed symbol ${JSON.stringify(symbol)}`);
       return;
     }
@@ -200,10 +211,14 @@ export function createTapeFeed(feed: FeedSpec): TapeFeed {
     let lastMsg = Date.now();
     let lastTrade = Date.now();
     let resubAt = 0;
+    /* The last moment this socket provably heard the venue - the honest start of any blind
+       window. Set on drop, spent on the reconnect that reseeds it. */
+    let downFrom = 0;
 
     const drop = () => {
       if (sock.ws !== ws) return;
       sock.ws = null;
+      downFrom = lastMsg;
       const wait = Math.min(30_000, 1000 * 2 ** sock.retry++);
       console.log(`[live] ${feed.venue} disconnected, retrying in ${wait}ms`);
       setTimeout(() => {
@@ -223,6 +238,13 @@ export function createTapeFeed(feed: FeedSpec): TapeFeed {
       resubAt = 0;
       send(ws, feed.subscribeFrame([...sock.symbols], nextId++));
       console.log(`[live] connected ${feed.wsUrl} (${[...sock.symbols].join(', ')})`);
+      /* MARK THE BLIND WINDOW BEFORE REPAIRING IT: an explicit gap marker is written for every
+         symbol the socket carries, so a hole in the record is a fact on disk rather than
+         something only the integrity tripwire can infer. Marker first, refill after - whatever
+         the seed recovers is already inside the marked window. */
+      if (reconnect && downFrom && recorderLockStatus().held) {
+        for (const s of sock.symbols) markGap(feed.venue, s, downFrom, Date.now(), 'ws-reconnect');
+      }
       /* RESEED after a reconnect, not just at boot. The socket carries nothing from the window it
          was away for, and the journal is the archive until the venue publishes the day - so those
          minutes would be lost for good. seedSymbol floors every print against what the journal
