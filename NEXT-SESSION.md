@@ -1,3 +1,25 @@
+## 2026-10-03, ZCode lane: 21z.107/107b/107c - THE MEASURED TC2000 CHROME PASS
+
+Every value pixel-sampled off the owner's six reference screenshots (PIL/numpy, 100% DPI); shipped
+as ONE append-only block at the foot of theme-terminal.css (grep marker: THE MEASURED TC2000 SPEC).
+Menus: body #2e2e2e + border #3d3d3d, 22px rows, text column +36px, icons 16px @ +8, separators
+#696969 indented text-col-3..right-8; hover/open = GRAY plate #3d3d3d + 1px #707070 outline under
+Terminal (--stripe blue untouched for the other appearances - the reference menus measure GRAY;
+restore = flip one .ctx-item:hover rule). Floating windows 1:1: 3px #808080 frame, 27px caption
+gradient #b6c2d8->#cdcdcd with BLACK 12px title, gray outlined MDL2 caption buttons (the reference
+X is GRAY, not red - the red close stays OS-caption-only), status strip #313131->#282828 with
+#8c9ba8 ink, dot-matrix grip, dialog buttons = the modal's flat #d8d8d8 light plates. Pickers: rows
+21px, selection #464646, popup border #818181. Grid row selection steel #33536f, colhead #808080
+rule. Scrollbars 14px #0a0a0a/#333 - NOTE scrollbar-width:auto under terminal (a set
+scrollbar-width makes Chromium IGNORE ::-webkit-scrollbar; thin held the lane at 10px). Tab strip:
+measured slant grammar (text tabs, skewed 1px separators, bold-white active) replaces boxed tabs
+under Terminal. tfq chips: #1e1e1e boxes, SteelBlue #4682b4 latched. Capsules zeroed. --ui = Segoe
+UI !important under terminal (owner brief: native Windows chrome face; type-exempt noted inline).
+CAUTION for both lanes: under Terminal these override 21z.106's compact-menu paddings and the
+#1e1e1e .win-head band (measured wins; nothing outside data-appearance=terminal moved). Stamps:
+theme-terminal 20261003tc3 BOTH pages (107b fixed the lane at 10px, 107c re-stamped after the sqb
+revert - watch the tombstone); __REL left on the lane's beat. Backups: /root/theme-terminal.css.bak-tc1.
+
 ## 2026-10-03, ZCode lane: 21z.106/106b/106c - HOVER FAMILY + BLACK CHROME + NATIVE MENUS (owner order: hovers too light, kill leftover grays, menus square + Windows-native small)
 
 ONE TUNING POINT for every hover/press/menu-stripe in the app: style.css :root now carries
