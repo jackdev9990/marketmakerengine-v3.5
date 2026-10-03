@@ -71,10 +71,10 @@
   text-align: left;
   cursor: pointer;
 }
-.pp-item:hover { background: var(--panel-3); color: var(--ink); }
+.pp-item:hover { background: var(--hov); color: var(--ink); }
 .pp-item.on { background: var(--sel); color: var(--ink); }
 .pp-item.off { opacity: .42; cursor: default; }
-.pp-item.off:hover { background: var(--panel-2); color: var(--ink-dim); }
+.pp-item.off:hover { background: var(--hov); color: var(--ink-dim); }
 .pp-tick {
   flex: 0 0 auto;
   width: 12px;

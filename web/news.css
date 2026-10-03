@@ -92,7 +92,7 @@
 
 /* The head's tools are toolbar buttons: no border at rest, the system's dark plate on hover -
    the same hover the dense toolbars elsewhere in the app carry, and never a light fill. */
-.nw-tools .ctl:hover { background: var(--sel); color: var(--ink); }
+.nw-tools .ctl:hover { background: var(--hov); color: var(--ink); }
 
 /* The hairline, the corner, the ground and the focus are the field role - controls.css - carried
    by the wrapper here because this field sets its glyph BESIDE the text rather than behind it.
@@ -201,7 +201,7 @@
   border: 0;
   cursor: pointer;
 }
-.nw-symx:hover { color: var(--ink); background: var(--sel); }
+.nw-symx:hover { color: var(--ink); background: var(--hov); }
 
 /* ----------------------------------------------------------------- panels */
 
@@ -394,7 +394,7 @@
 /* Hover belongs to the ROW, because the whole row is the thing you are aiming at even though the
    switch is what you press. No transform, no lift: a list that moves under the cursor is the
    cheapest trick there is. */
-.nw-srcrow:hover { background: var(--panel-2); }
+.nw-srcrow:hover { background: var(--hov); }
 
 .nw-srcrow .nw-srcmark {
   width: 18px;
@@ -491,7 +491,7 @@
 
 /* THE SYSTEM'S LIST-ROW HOVER: --panel-3, the same ground ctx rows and every other list row
    in the app hover on - a step toward dark, never a light gray. */
-.nw-row:hover { background: var(--panel-3); }
+.nw-row:hover { background: var(--hov); }
 
 /* The picked row (j/k): the system's selection plate. Under Terminal this is the dark steel
    a Windows list spends on the row you picked; text keeps its own ink either way. */
@@ -800,7 +800,7 @@
   align-items: center;
   justify-content: center;
 }
-.dp-day:hover { background: var(--panel-2); }
+.dp-day:hover { background: var(--hov); }
 .dp-day:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 
 /* The days either side of this month. Present so every week is a whole row, and unreadable on

@@ -76,17 +76,17 @@
   /* The blue-black ground, stated here as the stylesheet fallback. The chrome-theme machinery
      writes the same family inline once settings load; this is what the first frame and a fresh
      install stand on. */
-  --bg: #141414;
-  --panel: #1d1d1d;
-  --panel-2: #222222;
-  --panel-3: #2a2a2a;
-  --line: #2a2a2a;
-  --line-2: #363a45;
-  --grid: #1c2030;
+  --bg: #000000;
+  --panel: #0a0a0c;
+  --panel-2: #101013;
+  --panel-3: #16161a;
+  --line: #26262a;
+  --line-2: #34343c;
+  --grid: #16161a;
   --ink: #d1d4dc;
   --ink-dim: #9598a1;
   --ink-faint: #6a6d78;
-  --sel: #2a2a2a;
+  --sel: #26262b;
   /* FOCUS AND THE PRIMARY ACTION ARE THE BASE SHEET'S, NOT THIS THEME'S OWN BLUE.
      --focus and the --primary family stayed TV blue here after the accent went neutral (21z.22),
      so every focus ring, the settings search box, both Apply buttons and the trade ticket's
@@ -118,7 +118,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-:root[data-appearance='tv'] .newtab-view:hover { background: var(--panel-3); }
+:root[data-appearance='tv'] .newtab-view:hover { background: var(--hov); }
 :root[data-appearance='tv'] .newtab-view.off,
 :root[data-appearance='tv'] .newtab-view.off:hover {
   background: transparent;
@@ -392,7 +392,7 @@
    rounding, which made a control read as a seventh tab. It stays a capsule. */
 :root[data-appearance='tv'] .set-tab.set-filter { border-radius: 999px; }
 :root[data-appearance='tv'] .set-navitem.on {
-  background: var(--panel-2);
+  background: var(--sel);
   color: var(--ink);
 }
 /* The primary action is NOT restated here any more. This theme filled it with the accent - first

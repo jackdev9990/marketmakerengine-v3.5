@@ -31,16 +31,16 @@
 }
 
 :root[data-appearance='familiar'] {
-  /* Sampled from the running application, not remembered. The ground is a mid-dark neutral grey
-     around #1f1f1f - NOT the near-black an earlier note claimed - and it is the reason the pale
-     ladder cells read as light rather than as noise. */
-  --bg: #1f1f1f;
-  --panel: #252525;
-  --panel-2: #2b2b2b;
-  --panel-3: #323232;
-  --line: #383838;
-  --line-2: #464646;
-  --grid: #282828;
+  /* BLACK CHROME (owner, 2026-10-03): the grey ramp that shipped here read as gray panels
+     around the black plot. The ground is now the base black ramp; areas separate by 1px
+     hairlines, not by grey fills. The Exo grammar lives on in the data colours. */
+  --bg: #000000;
+  --panel: #0a0a0c;
+  --panel-2: #101013;
+  --panel-3: #16161a;
+  --line: #26262a;
+  --line-2: #34343c;
+  --grid: #16161a;
 
   --ink: #dfdfe0;
   --ink-dim: #a9a9aa;
@@ -52,7 +52,7 @@
   --sell: #ef4444;
   --sell-hi: #f87171;
 
-  --sel: #2e2e2e;
+  --sel: #26262b;
   --focus: #8f959b;
 
   /* THE TYPE IS THE PRODUCT'S OWN AGAIN (owner, 2026-10-02: "revert the typography i want the
@@ -71,6 +71,7 @@
 
   --r: 1px;
   --r-sm: 1px;
+  --r-surface: 1px;
 }
 
 /* Condensed digits need slightly more tracking to stay countable at 10px. */

@@ -6,10 +6,10 @@
 /* Inside the strip the chips lose their own backgrounds - the strip is the ground now - and only
    the chosen one is lit. Two nested surfaces both drawing a panel is the busy, unfinished look. */
 .lv-toprow.lv-strip .lv-tf { background: transparent; }
-.lv-toprow.lv-strip .lv-tf:hover { background: rgba(255, 255, 255, .07); }
+.lv-toprow.lv-strip .lv-tf:hover { background: var(--hov); }
 .lv-toprow.lv-strip .lv-tf.on { background: var(--sel); color: var(--ink); }
 .lv-toprow.lv-strip .lv-shot { background: transparent; }
-.lv-toprow.lv-strip .lv-shot:hover { background: rgba(255, 255, 255, .07); }
+.lv-toprow.lv-strip .lv-shot:hover { background: var(--hov); }
 .lv-ramp {
   width: 26px;
   height: 13px;
@@ -103,7 +103,7 @@
   background: var(--panel); color: var(--ink);
   font: var(--w-medium) var(--t-md) var(--ui); cursor: pointer;
 }
-.lv-market:hover { background: var(--panel-2); }
+.lv-market:hover { background: var(--hov); }
 .lv-market svg { color: var(--ink-faint); }
 .lv-mklabel { font-variant-numeric: tabular-nums; }
 
@@ -125,7 +125,7 @@
   padding: 6px 8px; border: 0; border-radius: var(--r); background: transparent;
   color: var(--ink-dim); font: var(--t-md) var(--ui); text-align: left; cursor: pointer;
 }
-.lv-mkrow:hover { background: rgba(255, 255, 255, .05); color: var(--ink); }
+.lv-mkrow:hover { background: var(--hov); color: var(--ink); }
 .lv-mkrow.on { color: var(--ink); background: var(--sel); }
 .lv-mkticker { font-weight: var(--w-medium); }
 /* The dex a HIP-3 asset is listed on, and what the market is carrying: both are footnotes to the

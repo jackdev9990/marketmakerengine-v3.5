@@ -378,7 +378,7 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
   color: var(--ink-dim);
   border-bottom: 1px solid var(--grid);
 }
-.tp-row-r:hover { background: var(--sel); }
+.tp-row-r:hover { background: var(--hov); }
 /* The market the chart is on, marked by INK rather than by a plate: a highlighted row in a list
    of five is a plate; a brighter row is a reading order. */
 .tp-row-r.is-current .tp-c { color: var(--ink); }
@@ -490,7 +490,7 @@ body.resizing-col .tradepanel-grip { background: var(--accent); opacity: .7; }
     cursor: pointer;
   }
   .tsheet-tab.on {
-    background: var(--panel-2);
+    background: var(--sel);
     border-color: color-mix(in srgb, var(--ink) 14%, transparent);
     color: var(--ink);
   }

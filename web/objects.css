@@ -126,7 +126,7 @@
 .ot-clear:hover:not(:disabled) {
   color: var(--sell-hi);
   border-color: var(--sell);
-  background: var(--panel-3);
+  background: var(--hov);
 }
 .ot-clear:disabled { opacity: .4; cursor: default; }
 

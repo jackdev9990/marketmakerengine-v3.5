@@ -72,7 +72,7 @@
 
   /* State grounds, derived from the palette rather than picked per control, so they are correct
      on a light appearance without a second table. */
-  --c-press: color-mix(in srgb, var(--ink) 12%, var(--panel-2));
+  --c-press: var(--hov-press);
   --c-line: var(--line-2);
   --c-line-hover: var(--ink-faint);
 }
@@ -182,7 +182,7 @@ button.sb:hover,
 .statusbar .sb-btn:hover:not(.on),
 .statusbar button.sb:hover:not(.on),
 .navbtn:hover:not(.on) {
-  background: var(--sel);
+  background: var(--hov);
   border-color: transparent;
   color: var(--ink);
 }
@@ -259,7 +259,7 @@ button.sb:hover,
 .bar .sym-group:hover,
 .bar .tf-group:hover,
 .bar .stepper:hover {
-  background: var(--panel-3);
+  background: var(--hov);
   border-color: transparent;
 }
 

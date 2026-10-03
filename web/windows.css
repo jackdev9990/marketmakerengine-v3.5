@@ -80,8 +80,8 @@
 /* THE FURNITURE ANSWERS THE POINTER - the design law's native hover fills: a light fill on the
    min/max and collapse buttons, and the close keeps its red glyph over the same quiet plate.
    Title-bar buttons with no hover fill at all read as dead labels until pressed. */
-.win-btn:hover { background: var(--sel); color: var(--ink); }
-.win-close:hover { background: var(--sel); color: var(--sell-hi); }
+.win-btn:hover { background: var(--hov); color: var(--ink); }
+.win-close:hover { background: var(--hov); color: var(--sell-hi); }
 
 .win-body {
   flex: 1 1 auto;
@@ -167,7 +167,7 @@
    strip sits at the top of the app, and the owner standardised that edge's hover on the rail's
    plate (2026-10-02: "top left side bottom right side so it all matches") - so a tab hovers as
    the quiet plate, not as an ink lift alone. Latched tabs keep the underline and gain nothing. */
-.set-tab:hover:not(.on) { color: var(--ink); background: var(--sel); }
+.set-tab:hover:not(.on) { color: var(--ink); background: var(--hov); }
 .set-tab.on {
   color: var(--ink);
   /* Ink, not the accent: the active tab is the instrument picker's grammar - the white line under
@@ -220,7 +220,7 @@
   white-space: nowrap;
   transition: background var(--t-tap) var(--ease), color var(--t-tap) var(--ease);
 }
-.set-navitem:hover { color: var(--ink); background: var(--sel); }
+.set-navitem:hover { color: var(--ink); background: var(--hov); }
 .set-navitem.on {
   /* the quiet pill, the same active grammar the indicators nav wears - the square block with
      an accent stripe was the cheap version of this exact statement */
@@ -614,7 +614,7 @@
   margin: 0;
   color: var(--ink-dim);
 }
-.set-btn:hover { color: var(--ink); background: var(--sel); }
+.set-btn:hover { color: var(--ink); background: var(--hov); }
 
 /* footer */
 .set-foot {
@@ -782,14 +782,13 @@
 
 /* popovers hanging off the toolbar */
 .dw-pop {
-  animation: win-in var(--t-pop) var(--ease);
   position: fixed;
   z-index: 56;
-  padding: 5px;
+  padding: var(--menu-pad-y);
   background: var(--panel-2);
   border: 1px solid var(--line-2);
-  border-radius: var(--r-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 6px 18px rgba(0, 0, 0, .45);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .dw-grid {
@@ -808,17 +807,18 @@
 }
 .dw-swatch.on { outline: 2px solid var(--ink); outline-offset: 1px; }
 
-.dw-list { display: flex; flex-direction: column; min-width: 130px; }
+.dw-list { display: flex; flex-direction: column; min-width: 0; }
 .dw-wrow, .dw-mrow {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 5px 7px;
+  height: var(--menu-item-h);
+  padding: 0 var(--menu-pad-x);
   border: 0;
-  border-radius: var(--r);
+  border-radius: 0;
   background: transparent;
   color: var(--ink-dim);
-  font: var(--t-sm) var(--ui);
+  font: var(--t-md) var(--ui);
   text-align: left;
   cursor: pointer;
 }
@@ -1029,7 +1029,7 @@ kbd {
 /* The list answers the cursor on the same quiet plate as every other list row - the menus use
    panel-3, the latches use sel, and this hover was a third answer (a 4% ink wash) that read as
    no answer at all next to them. ON stays the stronger sel ground; hover is the list plate. */
-.ip-row:hover { background: var(--panel-3); }
+.ip-row:hover { background: var(--stripe); }
 .ip-row:hover .ip-sym { color: var(--ink); }
 .ip-row.on { background: var(--sel); }
 .ip-row.on .ip-sym { color: var(--ink); }
@@ -1393,7 +1393,7 @@ body.panel:not(.has-focus) .tabs { opacity: .82; }
    Pointer devices only: a touch screen's "hover" is the last tap, and a plate that stays under
    the finger after a toggle reads as a selection nobody made. */
 @media (hover: hover) {
-  .im-row:hover { background: var(--sel); }
+  .im-row:hover { background: var(--hov); }
   .im-row:hover .im-name { color: var(--ink); }
 }
 .im-row.kb { background: var(--sel); }
@@ -1881,7 +1881,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   cursor: pointer;
   transition: color var(--t-tap) var(--ease);
 }
-.al-del:hover { color: var(--sell-hi); background: var(--sel); }
+.al-del:hover { color: var(--sell-hi); background: var(--hov); }
 
 /* ------------------------------------------------------------ alerts manager
 
@@ -1900,7 +1900,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 7px 8px;
   border-radius: var(--r);
 }
-.alw-row:hover { background: var(--panel-2); }
+.alw-row:hover { background: var(--hov); }
 .alw-dir { color: var(--ink-faint); display: inline-flex; justify-content: center; }
 .alw-main { min-width: 0; }
 .alw-px { font-size: var(--t-md); font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -1942,7 +1942,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   font: var(--t-xs) var(--ui);
   padding: 0 4px;
 }
-.alw-act:hover { color: var(--ink); background: var(--sel); }
+.alw-act:hover { color: var(--ink); background: var(--hov); }
 .alw-rearm { padding: 0 8px; }
 /* Empty state: teach the one thing the window does, and offer the button that does it. */
 .alw-empty {
@@ -2026,10 +2026,10 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   flex-direction: column;
   max-height: 340px;
   overflow: hidden;
-  padding: 4px;
+  padding: var(--menu-pad-y);
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: var(--r-surface);
+  border-radius: 0;
   /* Two shadows: a tight one that reads as the edge lifting, and a wide soft one that puts real
      distance between the sheet and the page. One alone reads as a border. */
   /* elevation and entrance come from the shared recipe in style.css */
@@ -2043,12 +2043,13 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
 
 .set-ac-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 7px 10px;
+  height: var(--menu-item-h);
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--r);
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   font: var(--t-md) var(--ui);
@@ -2060,7 +2061,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
    sentence shipped missing - only the keyboard's row ever got the plate - so the search results
    answered neither the pointer nor anything else. */
 .set-ac-row.on,
-.set-ac-row:hover { background: var(--panel-3); }
+.set-ac-row:hover { background: var(--stripe); }
 .set-ac-row:hover .set-ac-label { color: var(--ink); }
 .set-ac-label {
   flex: 1 1 auto;
@@ -2247,7 +2248,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   cursor: pointer;
   transition: background var(--t-tap) var(--ease);
 }
-.lm-lrow:hover { background: var(--sel); }
+.lm-lrow:hover { background: var(--hov); }
 .lm-lleft { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .lm-lright { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .lm-lsz {
@@ -2300,7 +2301,7 @@ button.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   cursor: pointer;
   transition: background var(--t-tap) var(--ease);
 }
-.lm-drow:hover { background: var(--sel); }
+.lm-drow:hover { background: var(--hov); }
 .lm-rleft { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .lm-rsize {
   color: var(--ink);
@@ -2591,7 +2592,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   padding: 3px 8px;
   width: calc(100% + 16px);
 }
-.lvl-row.opens:hover { background: var(--sel); }
+.lvl-row.opens:hover { background: var(--hov); }
 .lvl-head { color: var(--ink-faint); font-size: var(--t-xs); padding-bottom: 1px; }
 .lvl-pct { color: var(--ink-dim); }
 .lvl-up { text-align: right; color: var(--buy-hi); }
@@ -2637,7 +2638,7 @@ a.lm-addr:hover { color: var(--ink); text-decoration: underline; }
   cursor: pointer;
   transition: background var(--t-tap) var(--ease);
 }
-.lvs-row:hover { background: rgba(255, 255, 255, 0.03); }
+.lvs-row:hover { background: var(--hov); }
 .lvs-left { min-width: 0; display: flex; flex-direction: column; }
 .lvs-sz {
   font-size: var(--t-md);

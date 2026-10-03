@@ -96,10 +96,10 @@
   padding: 0 6px;
   cursor: pointer;
 }
-.ps-tf:active { background: var(--panel-3); }
+.ps-tf:active { background: var(--hov-press); }
 .ps-tf.on {
   color: var(--ink);
-  background: var(--panel-3);
+  background: var(--sel);
   border-color: var(--ink-faint);
 }
 

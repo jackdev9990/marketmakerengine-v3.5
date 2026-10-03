@@ -76,7 +76,7 @@
   border-color: transparent;
 }
 
-.sq-arm:hover { color: var(--ink); background: var(--sel, var(--panel-2)); }
+.sq-arm:hover { color: var(--ink); background: var(--hov); }
 .sq-arm.on {
   color: #fff;
   background: var(--buy-hi);
@@ -184,7 +184,7 @@
   border-bottom: 1px solid var(--line);
 }
 
-.sq-row:hover { background: var(--panel-2); }
+.sq-row:hover { background: var(--hov); }
 
 .sq-row.playing {
   box-shadow: inset 2px 0 0 var(--buy-hi);
@@ -299,7 +299,7 @@
   text-align: left;
   cursor: pointer;
 }
-.sq-vrow:hover { background: var(--sel); }
+.sq-vrow:hover { background: var(--hov); }
 .sq-vrow.on { color: var(--ink); }
 .sq-vdot {
   width: 8px;

@@ -305,7 +305,7 @@ body.panel .statusbar { display: none; }
   text-align: left;
   cursor: pointer;
 }
-.newtab-mrow:hover { background: var(--sel); }
+.newtab-mrow:hover { background: var(--hov); }
 .newtab-mrow.off { color: var(--ink-faint); cursor: default; }
 .newtab-mrow.off:hover { background: transparent; }
 .newtab-mlabel { flex: 0 0 auto; }
@@ -839,7 +839,7 @@ body.view-page .bar { display: none; }
   font-size: var(--t-sm);
   cursor: pointer;
 }
-.fl-opt:hover { background: var(--sel); color: var(--ink); }
+.fl-opt:hover { background: var(--hov); color: var(--ink); }
 .fl-optname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-optnote {
   flex: 0 0 auto;
@@ -1137,7 +1137,7 @@ body.view-page .bar { display: none; }
 .fl-row.imminent,
 .fl-row.imminent.up { box-shadow: inset 2px 0 0 #e8b14d; }
 .fl-row.imminent:hover,
-.fl-row.imminent.up:hover { box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 #e8b14d; }
+.fl-row.imminent.up:hover { box-shadow: inset 0 0 0 100vmax var(--hov), inset 2px 0 0 #e8b14d; }
 /* The PHRASE keeps its side colour - a long being liquidated is still a long, and that is the
    first thing read off the row. The warning is carried by the edge, the ground and the chip, which
    is enough to say "this has not happened yet" without taking the side away to say it. */
@@ -1162,7 +1162,7 @@ body.view-page .bar { display: none; }
    the next two hours. */
 .fl-row.twap { background: none; }
 .fl-row.twap, .fl-row.twap.up { box-shadow: inset 2px 0 0 var(--ink-faint); }
-.fl-row.twap:hover, .fl-row.twap.up:hover { box-shadow: inset 0 0 0 100vmax var(--sel), inset 2px 0 0 var(--ink-faint); }
+.fl-row.twap:hover, .fl-row.twap.up:hover { box-shadow: inset 0 0 0 100vmax var(--hov), inset 2px 0 0 var(--ink-faint); }
 .fl-row.twap .fl-size { color: var(--ink); }
 /* THE PACE CHIP IS NOT A WARNING. It shares the imminent row's shape because it does the same job -
    the qualifier that makes the number mean something - but not its amber, which this feed spends on
@@ -1704,7 +1704,7 @@ body.view-page .bar { display: none; }
   line-height: 1; cursor: pointer; opacity: 0;
 }
 .sh-cell:hover .sh-viewx { opacity: 1; }
-.sh-viewx:hover { color: var(--ink); background: var(--sel); }
+.sh-viewx:hover { color: var(--ink); background: var(--hov); }
 
 
 /* A VOLUME SURGE IS NOT A PRINT, so it takes the quiet treatment the other non-print rows take:
@@ -1746,11 +1746,11 @@ body.view-page .bar { display: none; }
   box-shadow: inset 2px 0 0 color-mix(in srgb, var(--fl-up) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 .fl-root .fl-row:hover {
-  box-shadow: inset 0 0 0 100vmax var(--sel),
+  box-shadow: inset 0 0 0 100vmax var(--hov),
     inset 2px 0 0 color-mix(in srgb, var(--fl-down) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 .fl-root .fl-row.up:hover {
-  box-shadow: inset 0 0 0 100vmax var(--sel),
+  box-shadow: inset 0 0 0 100vmax var(--hov),
     inset 2px 0 0 color-mix(in srgb, var(--fl-up) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
 }
 .fl-root .fl-row.up .fl-size { color: var(--fl-up); }

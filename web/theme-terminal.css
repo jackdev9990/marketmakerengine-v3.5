@@ -29,6 +29,8 @@
   --sel: #123a52;
   --accent: #4682b4;
   --focus: #4682b4;
+  /* The menu-row stripe is the Windows blue here - the reference's one accent spend. */
+  --stripe: #4384bf;
 }
 
 /* Header bands: full-width #1e1e1e strips with the title in white - the reference's
@@ -92,7 +94,7 @@
   border: 1px solid #808080;
   color: #fff;
 }
-:root[data-appearance='terminal'] .win-foot .btn:hover { background: #2a2a2a; }
+:root[data-appearance='terminal'] .win-foot .btn:hover { background: var(--hov); }
 
 /* ==========================================================================
    MENUS + THE INSTRUMENT PICKER, TC2000 1:1 (owner, 2026-10-02: "their
@@ -113,13 +115,13 @@
 }
 :root[data-appearance='terminal'] .ctx-item { color: #d3d3d3; }
 :root[data-appearance='terminal'] .ctx-item:hover {
-  background: #4384bf;
+  background: var(--stripe);
   color: #fff;
 }
 :root[data-appearance='terminal'] .ctx-item.act { color: #e8bd76; }
-:root[data-appearance='terminal'] .ctx-item.act:hover { color: #f0cf94; background: #4384bf; }
+:root[data-appearance='terminal'] .ctx-item.act:hover { color: #f0cf94; background: var(--stripe); }
 :root[data-appearance='terminal'] .ctx-item.danger { color: #e5484d; }
-:root[data-appearance='terminal'] .ctx-item.danger:hover { background: #4384bf; color: #fff; }
+:root[data-appearance='terminal'] .ctx-item.danger:hover { background: var(--stripe); color: #fff; }
 :root[data-appearance='terminal'] .ctx-sep { background: #3d3d3d; }
 
 /* THE INSTRUMENT PICKER: TC2000's list panel - black ground, #1e1e1e column
@@ -127,12 +129,12 @@
 :root[data-appearance='terminal'] .ip-root { background: #000; }
 :root[data-appearance='terminal'] .ip-row { border-bottom: 1px solid #1a1a1a; border-radius: 0; }
 :root[data-appearance='terminal'] .ip-row:hover {
-  background: #4384bf;
+  background: var(--stripe);
   color: #fff;
 }
 :root[data-appearance='terminal'] .ip-row:hover .ip-sym,
 :root[data-appearance='terminal'] .ip-row:hover .tk-quote { color: #fff; }
-:root[data-appearance='terminal'] .ip-row.on { background: #123a52; }
+:root[data-appearance='terminal'] .ip-row.on { background: var(--sel); }
 
 /* ==========================================================================
    THE FOUR EDGES, TC2000 (owner, 2026-10-02: "make it look more like TC2000

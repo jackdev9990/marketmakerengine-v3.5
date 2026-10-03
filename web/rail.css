@@ -76,7 +76,7 @@
 }
 .rail button.tool svg { display: block; }
 .rail button.tool:hover,
-.rail .slot:hover > button.tool { background: var(--sel); color: var(--ink); }
+.rail .slot:hover > button.tool { background: var(--hov); color: var(--ink); }
 
 /* ARMED. Two steps up from the ground and the glyph at full ink - no accent colour: the tool that
    is armed is the one the pointer is about to draw with, and that is a state, not a link. The
@@ -121,7 +121,7 @@
 }
 .slot:hover .tool-side,
 .tool-side:focus-visible { opacity: 1; }
-.tool-side:hover { background: var(--sel); color: var(--ink); }
+.tool-side:hover { background: var(--hov); color: var(--ink); }
 .tool-side svg { display: block; }
 
 /* The rule between kinds of control: instruments above, the switches that act on drawings below.
