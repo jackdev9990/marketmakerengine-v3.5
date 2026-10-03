@@ -8717,7 +8717,14 @@ async function loadRektHistory() {
   const r = await fetch('/api/rekt/history?' + q).then((x) => x.json()).catch(() => null);
   /* `first` is the recorder's era start: the difference between a range with no liquidations
      (an honest 0) and a range from before anyone was recording (a dash). */
-  if (r && r.first) S.rektFrom = r.first;
+  /* The era arrives as a day - the recorder names it as a file (2026-08-19.ndjson), older
+     servers would send a stamp - so take the leading date in either spelling. A parsed NaN
+     keeps rektFrom unset, which prints the honest dash rather than a wrong zero. */
+  if (r && r.first) {
+    const day = String(r.first).slice(0, 10);
+    const ms = Date.parse(day + 'T00:00:00Z');
+    if (Number.isFinite(ms)) S.rektFrom = ms;
+  }
   if (!r || !Array.isArray(r.rekt) || !r.rekt.length) return;
 
   /* Merge rather than replace: the live stream may already have delivered prints the recorder

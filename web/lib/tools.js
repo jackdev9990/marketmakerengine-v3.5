@@ -1771,7 +1771,13 @@ function frvpRailY(d, g) {
   if (!Number.isFinite(hi) || !Number.isFinite(lo)) {
     return Number.isFinite(g.priceH) ? g.priceH / 2 : null;
   }
-  return g.yOf((hi + lo) / 2);
+  /* CLAMPED INTO THE PANE. A range taller than the screen - a couple of hundred candles on a
+     moving market - puts the range's mid-price, and so the handle, far off the plot where no
+     pointer can reach it. The handle then rides the pane's own middle band, which is inside the
+     range's extent by construction and always under the hand. */
+  const mid = g.yOf((hi + lo) / 2);
+  const h = Number.isFinite(g.priceH) ? g.priceH : 800;
+  return Math.max(40, Math.min(h - 40, mid));
 }
 
 function applyFrvpRail(d, g, pts) {
