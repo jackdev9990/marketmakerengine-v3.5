@@ -174,14 +174,12 @@ export function drawCpr(ctx, profile, geom, cfg) {
     const key = Math.floor(r.price / rowTick);
     let band = bands.get(key);
     if (!band) {
-      band = { hi: (key + 1) * rowTick, lo: key * rowTick, total: 0, delta: 0, trades: 0,
-        poc: null, best: -1 };
+      band = { hi: (key + 1) * rowTick, lo: key * rowTick, total: 0, delta: 0, trades: 0 };
       bands.set(key, band);
     }
     band.total += r.total;
     band.delta += r.delta;
     band.trades += r.trades || 0;
-    if (r.total > band.best) { band.best = r.total; band.poc = r.price; }
   }
 
   for (const r of bands.values()) {
@@ -202,7 +200,12 @@ export function drawCpr(ctx, profile, geom, cfg) {
 
     const w = Math.max(cOne, cSnap((r.total / profile.maxTotal) * barSpan * PROFILE_HEADROOM));
     const x = cSnap(cfg.flipSide ? barOrigin - w : barOrigin);
-    const isPoc = r.poc != null;
+    /* THE POC IS ONE PRICE, NOT ONE PER BAND. The band loop used to record every band's own
+       busiest row as a POC, so isPoc held for EVERY band and the POC styling - a yellow fill and
+       a yellow border, both on for the CPL - painted the whole column yellow and swallowed
+       whatever colour the bars themselves carried (owner, 2026-10-03: "why is the CPL yellow").
+       The POC is the profile's busiest price; only the band containing it wears the marking. */
+    const isPoc = Number.isFinite(profile.poc) && profile.poc >= r.lo && profile.poc < r.hi;
 
     /* THE SAME LATTICE the cluster grid uses, and the same opaque fill.
      *
