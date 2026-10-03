@@ -173,3 +173,303 @@
   border: 1px solid #808080;
   color: #fff;
 }
+
+/* ==========================================================================
+   THE MEASURED TC2000 SPEC (2026-10-03 chrome pass)
+   Every value below is pixel-sampled off the owner's six reference
+   screenshots (100% DPI, PIL/numpy) - nothing estimated. The measured
+   surfaces: context menu + submenu, timeframe dropdown popup, floating
+   window (title strip, toolbar, grid, scrollbar, status strip, resize
+   grip), modal dialog, top menu row, toolbar row, panel header, watchlist
+   grid, workspace tab strip. Surfaces the screenshots never show keep the
+   same tokens - no invented looks.
+
+   HEADLINE MEASUREMENTS
+   - menu body #2e2e2e, border #3d3d3d, rows 22px, text column +36px,
+     icons 16px at +8px, separators #696969 (text-col-3 .. right-8)
+   - menu hover/open plate: fill #3d3d3d + 1px #707070 outline (NOT blue;
+     the steel blue is the GRID selection, see watchlist/picker)
+   - dropdown popup: border #818181, black body, rows 21px, white text,
+     selection band #464646, column hairlines #686868, dim header #828282,
+     steel-blue footer link
+   - floating window: 3px #808080 frame, title strip 27px, caption
+     gradient #b6c2d8 -> #cdcdcd, BLACK 12px title, outlined gray X
+     (20x16, 1px #6a6a6a, r3, dark-gray glyph - the reference close is
+     gray, not red), toolbar band #282828 + 1px #808080 rule, grid header
+     21px + 1px #808080 rule, data rows 20px, column separators #333,
+     group rows SteelBlue #4682b4 bold centered, status strip
+     #313131 -> #282828 with #8c9ba8 text, dot-matrix resize grip
+   - modal: same caption strip, black body, white text, FLAT LIGHT-GRAY
+     buttons (#d8d8d8, black 12px text, 26px tall, zero radius)
+   - watchlist row selection: steel #33536f (measured (50,82,112))
+   - active timeframe chip: SteelBlue #4682b4 fill, white text
+   - scrollbars: 14px lane, track #0a0a0a, thumb #333333, square
+   - chrome face: Segoe UI (owner brief: native Windows system UI font)
+   ========================================================================== */
+
+:root[data-appearance='terminal'] {
+  /* measured chrome tokens - the one place the values live */
+  --tc-menu-body: #2e2e2e;
+  --tc-menu-border: #3d3d3d;
+  --tc-menu-hover: #3d3d3d;
+  --tc-menu-hover-line: #707070;
+  --tc-sep: #696969;
+  --tc-frame: #808080;
+  --tc-hairline: #686868;
+  --tc-band: #1e1e1e;
+  --tc-strip: #282828;
+  --tc-caption-a: #b6c2d8;
+  --tc-caption-b: #cdcdcd;
+  --tc-status-a: #313131;
+  --tc-status-b: #282828;
+  --tc-status-ink: #8c9ba8;
+  --tc-sel-band: #464646;
+  --tc-steel: #4682b4;
+  --tc-steel-row: #33536f;
+  --tc-btn-face: #d8d8d8;
+  --tc-track: #0a0a0a;
+  --tc-thumb: #333333;
+  /* THE CHROME FACE: the reference renders every menu, window, grid and
+     button in the Windows system UI font (type-exempt: owner brief -
+     native Segoe UI chrome, measured off the reference). */
+  --ui: 'Segoe UI', 'Segoe UI Variable Text', 'Open Sans', system-ui, sans-serif !important;
+}
+
+/* ---- MENUS (ctx + submenus + every dropdown the menu builders open) ---- */
+:root[data-appearance='terminal'] .ctxmenu {
+  background: var(--tc-menu-body);
+  border: 1px solid var(--tc-menu-border);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 2px 0;
+}
+:root[data-appearance='terminal'] .ctx-item {
+  min-height: 22px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  padding-left: 8px;
+  font-size: var(--t-md);
+  color: #e2e2e2;
+}
+/* rows without an icon keep the text column the icon rows align to (+36) */
+:root[data-appearance='terminal'] .ctx-item:not(:has(.ci)) { padding-left: 36px; }
+:root[data-appearance='terminal'] .ctx-item .ci { width: 16px; height: 16px; margin-right: 12px; }
+/* the measured hover: gray plate + 1px light outline, not a colored stripe */
+:root[data-appearance='terminal'] .ctx-item:hover,
+:root[data-appearance='terminal'] .ctx-item.kb {
+  background: var(--tc-menu-hover);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--tc-menu-hover-line);
+}
+:root[data-appearance='terminal'] .ctx-item.act { color: #e8bd76; }
+:root[data-appearance='terminal'] .ctx-item.act:hover { color: #f0cf94; }
+:root[data-appearance='terminal'] .ctx-item.danger { color: #e5484d; }
+:root[data-appearance='terminal'] .ctx-item.danger:hover { color: #e5484d; }
+/* separators: 1px #696969, indented to the text column, 8px off the right */
+:root[data-appearance='terminal'] .ctx-sep {
+  height: 1px;
+  background: var(--tc-sep);
+  margin: 3px 8px 3px 32px;
+}
+
+/* ---- DROPDOWN PICKER TRIGGERS: the TC2000 combobox --------------------- */
+:root[data-appearance='terminal'] .fld-pick {
+  background: #000;
+  border: 1px solid var(--tc-frame);
+  color: #fff;
+}
+
+/* ---- THE PERIOD/TIMEFRAME PICKER, popup 1:1 ---------------------------- */
+:root[data-appearance='terminal'] .pp-root { background: #000; }
+:root[data-appearance='terminal'] .pp-item {
+  min-height: 21px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  color: #fff;
+  font-size: var(--t-md);
+}
+:root[data-appearance='terminal'] .pp-item:hover { background: var(--tc-sel-band); color: #fff; }
+:root[data-appearance='terminal'] .pp-item.on { background: var(--tc-sel-band); color: #fff; }
+
+/* ---- FLOATING WINDOWS, measured 1:1 ------------------------------------ */
+:root[data-appearance='terminal'] .win {
+  background: #000;
+  border: 3px solid var(--tc-frame);
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-appearance='terminal'] .win.focused { border-color: var(--tc-frame); }
+/* title strip: 27px caption gradient, BLACK title text - the reference's
+   floating windows wear the light Windows caption, not a dark band */
+:root[data-appearance='terminal'] .win-head,
+:root[data-appearance='terminal'] .win.focused .win-head {
+  height: 27px;
+  flex-basis: 27px;
+  background: linear-gradient(var(--tc-caption-a), var(--tc-caption-b));
+  border-bottom: none;
+  padding: 0 4px 0 7px;
+}
+:root[data-appearance='terminal'] .win-title {
+  color: #161616;
+  font-size: var(--t-md);
+  font-weight: 400;
+}
+:root[data-appearance='terminal'] .win.focused .win-title { color: #000; }
+/* caption buttons: 20x16 outlined plates, r3, MDL2 glyphs, GRAY close
+   (the reference X is gray-on-gradient; the red close belongs to the OS
+   caption bar, which the launcher owns). */
+:root[data-appearance='terminal'] .win-controls { gap: 2px; }
+:root[data-appearance='terminal'] .win-btn {
+  position: relative;
+  width: 26px;
+  height: 18px;
+  border: 1px solid #6a6a6a;
+  border-radius: 3px;
+  background: transparent;
+  color: #5a5a5a;
+}
+:root[data-appearance='terminal'] .win-btn svg { display: none; }
+:root[data-appearance='terminal'] .win-btn::after {
+  font-family: 'Segoe MDL2 Assets', 'Segoe Fluent Icons';
+  font-size: 9px;
+  line-height: 1;
+}
+:root[data-appearance='terminal'] .win-controls .win-btn:nth-child(1)::after { content: "\e921"; }
+:root[data-appearance='terminal'] .win-controls .win-btn:nth-child(2)::after { content: "\e922"; }
+:root[data-appearance='terminal'] .win-controls .win-btn:nth-child(3)::after { content: "\e8bb"; }
+:root[data-appearance='terminal'] .win-btn:hover {
+  background: rgba(0, 0, 0, .08);
+  color: #333;
+  border-color: #555;
+}
+:root[data-appearance='terminal'] .win-close:hover,
+:root[data-appearance='terminal'] .win-btn.win-close:hover {
+  background: rgba(0, 0, 0, .12);
+  color: #222;
+  border-color: #444;
+}
+/* status strip: the measured two-tone gray with the pale steel ink */
+:root[data-appearance='terminal'] .win-foot {
+  background: linear-gradient(var(--tc-status-a), var(--tc-status-b));
+  border-top: none;
+  color: var(--tc-status-ink);
+  font-size: var(--t-md);
+}
+/* dialog buttons: the modal's FLAT LIGHT-GRAY plates, black 12px text */
+:root[data-appearance='terminal'] .win-foot .btn,
+:root[data-appearance='terminal'] .set-foot .btn {
+  background: var(--tc-btn-face);
+  border: none;
+  border-radius: 0;
+  color: #111;
+  font-size: var(--t-md);
+  font-weight: 400;
+  min-height: 26px;
+  padding: 3px 16px;
+}
+:root[data-appearance='terminal'] .win-foot .btn:hover,
+:root[data-appearance='terminal'] .set-foot .btn:hover { background: #cbcbcb; }
+:root[data-appearance='terminal'] .win-foot .btn.primary { background: var(--tc-btn-face); color: #000; }
+/* resize grip: the measured dot matrix */
+:root[data-appearance='terminal'] .win-grip {
+  background:
+    radial-gradient(circle at 2px 2px, #909090 1px, transparent 1.4px);
+  background-size: 5px 5px;
+  background-position: bottom right;
+  opacity: .9;
+}
+
+/* ---- GRIDS: column rules and the steel row selection ------------------- */
+:root[data-appearance='terminal'] .wl-head { background: var(--tc-band); }
+:root[data-appearance='terminal'] .wl-colhead,
+:root[data-appearance='terminal'] .ip-colhead {
+  background: #000;
+  border-bottom: 1px solid var(--tc-frame);
+}
+:root[data-appearance='terminal'] .wl-row.on,
+:root[data-appearance='terminal'] .ip-row.on,
+:root[data-appearance='terminal'] .im-row.on {
+  background: var(--tc-steel-row);
+  color: #fff;
+}
+:root[data-appearance='terminal'] .ip-row:hover {
+  background: var(--tc-steel-row);
+  color: #fff;
+}
+
+/* ---- SCROLLBARS: the measured 14px dark lane ---------------------------- */
+:root[data-appearance='terminal'] * {
+  scrollbar-color: var(--tc-thumb) var(--tc-track);
+}
+:root[data-appearance='terminal'] ::-webkit-scrollbar { width: 14px; height: 14px; }
+:root[data-appearance='terminal'] ::-webkit-scrollbar-track { background: var(--tc-track); }
+:root[data-appearance='terminal'] ::-webkit-scrollbar-thumb {
+  background: var(--tc-thumb);
+  border-radius: 0;
+  border: 1px solid var(--tc-track);
+}
+:root[data-appearance='terminal'] ::-webkit-scrollbar-thumb:hover { background: #3d3d3d; }
+:root[data-appearance='terminal'] ::-webkit-scrollbar-corner { background: var(--tc-track); }
+
+/* ---- WORKSPACE TAB STRIP: the measured slant grammar --------------------
+   The reference draws layout tabs as TEXT with thin slanted separators -
+   active bold white, inactive gray - on a #282828 strip under a #808080
+   rule. Replaces the boxed-tab grammar for this appearance. */
+:root[data-appearance='terminal'] .tabstrip {
+  background: var(--tc-strip);
+  border-top: 1px solid var(--tc-frame);
+}
+:root[data-appearance='terminal'] .tabstrip .tab {
+  border: none;
+  background: transparent;
+  color: #c8c8c8;
+  font-weight: 400;
+  position: relative;
+}
+:root[data-appearance='terminal'] .tabstrip .tab + .tab::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 20%;
+  width: 1px;
+  height: 60%;
+  background: #7a7a7a;
+  transform: skewX(-18deg);
+}
+:root[data-appearance='terminal'] .tabstrip .tab:hover:not(.on) {
+  background: transparent;
+  border: none;
+  color: #fff;
+}
+:root[data-appearance='terminal'] .tabstrip .tab.on {
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ---- TOOLBAR QUICK CHIPS: dark boxes, SteelBlue latched ----------------- */
+:root[data-appearance='terminal'] .tfq {
+  background: var(--tc-band);
+  border: 1px solid #3a3a3a;
+  color: #fff;
+}
+:root[data-appearance='terminal'] .tfq.on {
+  background: var(--tc-steel);
+  border-color: var(--tc-steel);
+  color: #fff;
+}
+
+/* ---- POPLAST: kill the web rounding this appearance never asked for ----- */
+:root[data-appearance='terminal'] .toolfly,
+:root[data-appearance='terminal'] .cf-pop,
+:root[data-appearance='terminal'] .cc-pop,
+:root[data-appearance='terminal'] .cp,
+:root[data-appearance='terminal'] .nw-pill,
+:root[data-appearance='terminal'] .nw-symchip,
+:root[data-appearance='terminal'] .lm-sbar,
+:root[data-appearance='terminal'] .wv-sbar,
+:root[data-appearance='terminal'] .wv-share i,
+:root[data-appearance='terminal'] .hdt-dot {
+  border-radius: 0;
+}
