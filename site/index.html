@@ -47,7 +47,7 @@ section{scroll-margin-top:118px;}
 
 .nav{border-top:1px solid #f0f0f0;}
 .nav .row{display:flex;align-items:center;height:52px;gap:38px;}
-.nav a{color:var(--slate);text-decoration:none;font-size:13px;font-weight:700;
+.nav a{color:var(--slate);text-decoration:none;font-size:13.5px;font-weight:700;
   letter-spacing:.08em;text-transform:uppercase;}
 .nav a:hover{color:var(--slate-dark);text-decoration:underline;text-underline-offset:6px;}
 .nav .app{margin-left:auto;}
@@ -93,14 +93,16 @@ h1{font-size:clamp(34px,3.6vw,47px);line-height:1.12;font-weight:700;
 .shot{border:1px solid var(--edge);border-radius:4px;overflow:hidden;background:#fff;
   box-shadow:rgba(0,0,0,.08) 0 1px 6px,rgba(0,0,0,.01) 0 4px 8px;}
 .shot img{width:100%;height:auto;}
-.cap{color:var(--faint);font-size:13px;line-height:1.5;margin:10px 2px 0;}
+.cap{color:#7d7d7d;font-size:13.5px;line-height:1.5;margin:10px 2px 0;}
 
 /* Version strip: Exo's announcement slot in TC2000's quiet #fcfcfc band. */
 .strip{background:var(--band);border-top:1px solid #f0f0f0;border-bottom:1px solid #f0f0f0;}
-.strip .row{display:flex;align-items:baseline;justify-content:center;gap:10px;
+.strip .row{display:flex;align-items:center;justify-content:center;gap:18px;
   flex-wrap:wrap;padding:15px 0;font-size:14.5px;color:var(--body);}
-.strip a{color:var(--slate);font-weight:700;text-decoration:none;border-bottom:1px solid var(--edge);}
-.strip a:hover{border-color:var(--slate);}
+.strip .pill{color:var(--slate);font-weight:700;font-size:13px;letter-spacing:.02em;
+  text-decoration:none;border:1px solid var(--slate);border-radius:999px;
+  padding:7px 18px;transition:background .15s ease,color .15s ease;}
+.strip .pill:hover{background:var(--slate);color:#fff;}
 
 /* Sections: plain slate headings, generous pitch between blocks. */
 .sec{padding:84px 0 0;}
@@ -301,9 +303,9 @@ footer{background:var(--foot);color:var(--foot-ink);padding:60px 0 30px;}
 
 <div class="strip">
   <div class="wrap"><div class="row">
-    <span><b>Version 1.4.7 is out</b> &mdash; the native title bar, Range bars sized in
-      ticks, and the Terminal appearance.</span>
-    <a href="#new">What's new &rarr;</a>
+    <span><b>Version 1.4.7</b> &mdash; native title bar, Range bars in ticks, the
+      Terminal appearance.</span>
+    <a class="pill" href="#new">What's new</a>
   </div></div>
 </div>
 
