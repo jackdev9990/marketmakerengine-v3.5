@@ -1,3 +1,38 @@
+## 2026-10-03, ZCode lane: 21z.106/106b/106c - HOVER FAMILY + BLACK CHROME + NATIVE MENUS (owner order: hovers too light, kill leftover grays, menus square + Windows-native small)
+
+ONE TUNING POINT for every hover/press/menu-stripe in the app: style.css :root now carries
+--hov #242424 / --hov-press #333 / --stripe (= --hov; Terminal/TC grammar may override) /
+--menu-open #4384bf, plus the menu geometry tokens (--menu-item-h 22px, --menu-pad-x 8px,
+--menu-icon-col 20px, --menu-arrow 8px, --menu-sep 3px, --menu-pad-y 2px). lib/appearance.js
+applyChromeTheme ALSO derives --hov/--hov-press off each chrome theme's own ground (dark lifts
+14%/20%, light darkens 10%/16%) and tears them down with the rest - the chrome tables' sixth
+value (--sel) no longer doubles as the hover ground (Exo Dark's #363636 was the owner's bright
+block). SELECTED states keep --sel. NO sheet hardcodes a hover fill anymore - if you add one,
+use var(--hov)/var(--hov-press); NEVER reuse --sel for hover.
+GREY IS GONE from the base/familiar/tv ramps: --bg #000, --panel #0a0a0c, --panel-2 #101013,
+--panel-3 #16161a, hairlines #26262a/#34343c (accounts.css's private #1e1e1e/#282828 scheme
+joined the tokens). Terminal keeps its measured #1e1e1e bands + #2e2e2e menu body (owner's
+TC2000 pixel spec).
+ALL MENUS SQUARE + COMPACT: .ctxmenu (shared by menubar File/Settings/Data/Help + chart
+right-click + submenus) is radius 0, box-shadow none, opens instantly, min-width 0 (content
+width - File menu measured 166px, was 224), 22px rows, 12px Segoe (type-exempt), 20px icon
+lane, 8px submenu arrow, 3px seps. dw-pop, set-ac, toolfly, cp (colour popup), railtip joined
+the grammar. The shared elev-pop recipe no longer touches menus (.win keeps its elevation).
+TERMINAL note: your tc-* measured menu pass wins the cascade for ctx hover (gray #3d3d3d +
+#707070 outline) - 106c joined .has-sub.open and .set-ac-row to it so the base --stripe blue
+cannot leak. My earlier blue var(--stripe) ctx rules in theme-terminal are superseded - leave
+the tc-* block as the authority there.
+STAMPS SPENT, do not reuse: 20261003sq (all touched css, BOTH pages - also re-stamped
+picker/objects/rail/theme-familiar/accounts/period/hub which had LOST their ?v= entirely -
+check your links keep stamps!), 20261003sqb (theme-terminal css + __REL), then your vp3 REL.
+Gates vs pre-change baseline: zero new failures (mobile/ticket-hd/squawk/liqbars/qs-* are
+pre-existing; verify:buttons now fully green). WAR: my /opt bytes were wiped once mid-pass;
+label 21z.105 collided with your news-grid push (mine rebased to 106).
+!! SEPARATE PRE-EXISTING REGRESSION (not from 106, verified on git tip too): served app.js
+carries ZERO hits for 'THE TINT COVERS THE TEXT' and 'NO TITLE ROW' - the drawLegend
+legend-tint/no-title fixes are gone from the current app.js generation (the known recurring
+loss). Whoever ships app.js next: re-land from the 6a6c970-era hunks before deploying.
+
 ## 2026-10-03, ZCode lane: 21z.102+103 - CPL WHITE + ONE POC + DOM ABSOLUTE SIZE CURVE (owner order: CPL must be white #FFFFFF, POC stays yellow; CPR bars all maxed, cannot tell 4M from 18M)
 
 (1) THE CPL WAS YELLOW FOR TWO REASONS. (a) cpl.color shipped defaulting to C.vwap; default now
