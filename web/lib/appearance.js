@@ -662,7 +662,7 @@ export function applyChromeTheme(name) {
   if (!t) {
     // back to whatever the stylesheet and the appearance say
     for (const k of ['--bg', '--panel', '--panel-2', '--panel-3', '--line', '--line-2', '--grid',
-      '--ink', '--ink-dim', '--ink-faint', '--sel']) root.style.removeProperty(k);
+      '--ink', '--ink-dim', '--ink-faint', '--sel', '--hov', '--hov-press']) root.style.removeProperty(k);
     // and forget the recording, or the next refresh would restore what was just removed
     delete root.dataset.chromeLight;
     rememberForBoot(null, false, false);
@@ -702,6 +702,14 @@ export function applyChromeTheme(name) {
     '--ink-dim': inkDim,
     '--ink-faint': shift(inkDim, -0.25),
     '--sel': sel,
+    /* THE HOVER FAMILY (owner, 2026-10-03): --sel was doing double duty as the hover
+       ground, and on the black grounds the sixth table value reads as a bright block.
+       Hover and press are their own tokens now - a fixed subtle lift off the THEME'S OWN
+       ground (dark grounds lift, light grounds darken) - and the stylesheets' :root
+       defaults carry the same values for the no-chrome-theme case. Selected plates keep
+       --sel. --stripe and --menu-open stay stylesheet-side so appearance overrides win. */
+    '--hov': lum > 0.5 ? shift(bg, -0.10) : shift(bg, 0.14),
+    '--hov-press': lum > 0.5 ? shift(bg, -0.16) : shift(bg, 0.20),
   };
   /* A THEME CHANGES COLOUR. NOTHING ELSE.
    *
