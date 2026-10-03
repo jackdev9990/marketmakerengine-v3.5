@@ -473,3 +473,16 @@
 :root[data-appearance='terminal'] .hdt-dot {
   border-radius: 0;
 }
+/* 21z.106c: the open-submenu parent and the settings search rows join the measured
+   plates - the base sheet paints them var(--stripe), which is blue here and reads
+   against the gray hover the reference actually carries. */
+:root[data-appearance='terminal'] .ctx-item.has-sub.open {
+  background: var(--tc-menu-hover);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--tc-menu-hover-line);
+}
+:root[data-appearance='terminal'] .set-ac-row.on,
+:root[data-appearance='terminal'] .set-ac-row:hover {
+  background: var(--tc-sel-band);
+  color: #fff;
+}
