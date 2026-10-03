@@ -1402,7 +1402,7 @@
   .nw-pill { padding: 5px 8px; }
 
   /* The liquidation feed and the watchlist headers. */
-  .ctl.fl-fbtn, .fl-step { min-height: var(--m-ctl); }
+  .ctl.fl-tbtn, .fl-drop, .fl-preset { min-height: var(--m-ctl); }
   .wl-listname, .wl-tool { min-height: 34px; min-width: 34px; }
 
   /* ---------------------------------------------------------- the alert dialog
@@ -1530,92 +1530,20 @@
    which is the first time a row you can tap through to a wallet has been a target. */
 @media (max-width: 640px) and (pointer: coarse),
        (max-height: 500px) and (max-width: 950px) and (pointer: coarse) {
-  .fl-row {
-    grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
-    align-items: center;
-    column-gap: 7px;
-    row-gap: 1px;
-    padding: 6px 12px;
-  }
-  /* The asset's mark spans both lines of the row, so the sentence and its metadata sit against
-     one left edge rather than two. */
-  .fl-mark { grid-area: 1 / 1 / 3 / 2; align-self: center; }
-  .fl-coin { grid-area: 1 / 2 / 2 / 3; }
-  .fl-what { grid-area: 1 / 3 / 2 / 4; }
-  .fl-size { grid-area: 1 / 4 / 2 / 5; }
-  .fl-price { grid-area: 2 / 2 / 3 / 3; justify-self: start; }
-  .fl-who { grid-area: 2 / 3 / 3 / 4; justify-self: start; text-align: left; }
-  .fl-time { grid-area: 2 / 4 / 3 / 5; }
-
-  /* The whole phrase is back: there is a line for it now, so nothing has to be guessed from
-     "Short so". "Liquidated Short:" is the reference channel's own wording. */
-  .fl-what-full { display: inline; }
-  .fl-what-abbr { display: none; }
-  /* EXCEPT WHERE THE ROW CARRIES A CHIP. An imminent row is "Imminent Short Liquidation:" plus
-     "0.4% away", and the chip is the half that matters - it is the whole reason the row is on
-     screen before anything has happened. The phrase is what gives, and it has a short form that
-     says the same thing: "Short soon". Without this the cell clipped its own chip to "0.4% aw",
-     which is a number ending mid-word on the one row that exists to state it. */
-  .fl-row.imminent .fl-what-full { display: none; }
-  .fl-row.imminent .fl-what-abbr { display: inline; }
-  .fl-away, .fl-pnl { flex: 0 0 auto; }
-
-  /* The second line is metadata, so it reads as metadata. */
-  .fl-price, .fl-who, .fl-time { font-size: var(--t-sm); color: var(--ink-faint); }
-  .fl-price { overflow: visible; }
-  .fl-row.hot .fl-price, .fl-row.whale .fl-price { color: var(--ink-dim); }
-
-  /* AND THE CLOCK IS ALWAYS PRINTED HERE - on the phone it always was, because there is no hover
-     to bring a hidden stamp back; the desktop now matches it, so the class this 45% dim rode on
-     is gone and the stamp simply prints at full strength like every other cell. */
-
-  /* THE FEED'S FILTER IS A SHEET ON A PHONE, AND EVERY CONTROL IN IT IS A TARGET.
-   *
-   * Measured on an iPhone (audit:mobile, which now opens each view's own settings surface): the
-   * size segments were 41x22, the event switches 143x28, the market chips 39x24 and the "All"
-   * link 13x17. Twenty-four controls under the floor, on the one surface in this view you have
-   * to use - which is the whole of "I don't like the selectors or the settings menu... make it
-   * cleaner and more user friendly on mobile".
-   *
-   * It was also a 320-point popover hanging off a button in the corner, over the feed it
-   * filters. A phone has one place for a panel like this and every application agrees about it:
-   * the bottom, full width, with room to scroll. */
-  .fl-panel {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
-    width: auto;
-    max-height: 78vh;
-    z-index: 60;
-    gap: 16px;
-    padding: 14px 14px calc(16px + env(safe-area-inset-bottom));
-    border-radius: var(--r-touch) var(--r-touch) 0 0;
-    border-bottom: 0;
-    box-shadow: 0 -18px 40px -12px rgba(0, 0, 0, .55);
-  }
-  /* The scale is one control, so it grows as one: seven segments across 366 points is 52 each,
-     which is a thumb's width and reads as a ruler rather than seven small buttons. */
-  .fl-seg { height: var(--m-ctl); }
-  .fl-segbtn { font-size: var(--t-md); }
-  /* A kind is a row with a count. At 44 it is a row you can hit while walking. */
-  .fl-kind { height: 44px; font-size: var(--t-md); }
-  .fl-kinds { gap: 8px; }
-  .fl-find { height: var(--m-ctl); font-size: var(--t-input-touch); }
-  /* Chips ride in a scroller, so height is the only cost - the secondary tier, 34. */
-  .fl-chip { min-height: 34px; padding: 0 12px; }
-  .fl-chips { gap: 8px; }
-  /* "All" is a verb, not a caption: it clears the market filter, and it was thirteen points
-     wide. */
-  .fl-plink { min-height: var(--m-ctl); min-width: var(--m-ctl); justify-content: flex-end; }
-  .fl-plabel { font-size: var(--t-sm); }
-
-  /* THE SIZE SCALE'S SEGMENTS ARE FORTY, NOT THIRTY-EIGHT. The track is 40 and it carries a
-     hairline, so its members came out two short of the floor - which is the kind of miss that is
-     invisible to read and certain to be measured. */
+  /* THE LIQUIDATION GRID ON A PHONE: taller rows, thumb-sized toolbar. The two densest
+     number columns fold away on a phone by default (set in the view, not here) - the time,
+     the market, the side and the USD are the read a thumb is here for. */
+  .fl-root { --fl-row-h: 30px; }
+  .fl-row { font-size: var(--t-md); }
+  .fl-ctime { font-size: var(--t-sm); }
   .fl-seg { height: calc(var(--m-ctl) + 2px); }
+  .fl-segbtn { font-size: var(--t-md); }
+  .fl-num { height: calc(var(--m-ctl) + 2px); width: 78px; font-size: var(--t-input-touch); }
+  .fl-preset { min-height: calc(var(--m-ctl) + 2px); font-size: var(--t-md); }
+  .fl-tools, .fl-foot { max-width: 100%; }
+  .fl-tools .ctl, .fl-foot .ctl { min-height: var(--m-ctl); }
+  .fl-cwho { font-size: var(--t-sm); }
+  .fl-state { top: 34px; }
 
   /* ------------------------------------------------ the wire's own settings
 

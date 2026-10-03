@@ -1,292 +1,92 @@
-/* FLOWS: the liquidation feed, as its own view.
+/* THE LIQUIDATION FEED AS A NATIVE DATA GRID.
  *
- * A chart answers "what is this instrument doing". This answers the other question a desk keeps a
- * second screen for: what is getting FORCED out, anywhere, right now.
+ * It was a chat log - newest at the bottom, day rules, arrivals rising into place, the whole row
+ * painted by its size - and it read as a web widget next to the News grid the rest of the product
+ * had already become. The owner's order (2026-10-03) was the terminal grammar the app now ships:
+ * black, flat, square, Segoe, tabular digits, a compact data grid with a toolbar and a status
+ * line, size told through BRIGHTNESS rather than a red or green flood, and the row under the
+ * cursor never moving while a cascade lands.
  *
- * It is built as a CHAT LOG, not a table, because that is the thing people already read this data
- * in and the reading habit is the product. Newest at the BOTTOM, older above, scroll up to walk
- * backwards through the day - and the scroll sticks to the bottom while you are at the bottom, so
- * a feed you are watching never scrolls itself out from under you, and a feed you have scrolled
- * back into holds still while prints keep arriving behind your back. Days are separated the way a
- * chat separates them.
+ * WHAT DID NOT CHANGE is everything behind the glass: the same /api/flows stream, the same
+ * recorded scrollback, the same dedup key, the same stored minimum and coins and event switches,
+ * the same $50K default floor. Filters were rebuilt as native controls; nothing was re-wired.
+ * The server's ingest floors and the update rate are untouched.
  *
- * SIZE IS THE ONLY THING PAINTED, and it is painted continuously. There were emoji markers here -
- * up to three per row, copied from Hyperdash - and the owner removed them after putting Coinglass's
- * real-time feed beside ours: a pale wash for a small print, a saturated band for a big one, and
- * nothing else. Three arguments, all of them right. Emoji are the loudest AI tell a trading tool
- * can wear. They render as tofu boxes wherever colour-emoji coverage is missing, which reads as a
- * broken font rather than as a marker. And a three-step staircase flattens a quantity that is
- * genuinely smooth - $180K and $900K both came out "very large" and drew identically.
- *
- * The ramp is in flows-format.js, log-scaled so every doubling of size costs the same amount of
- * ink. At the top of it a print is a WHALE, and a whale row is not merely the brightest row: it
- * carries a backdrop behind its text, which is the one place in this feed where something moves.
- * A million-dollar liquidation happens a handful of times a day and should stop the eye dead.
- *
- * SCROLLBACK IS REAL. Reaching the top pulls the next page out of the recorded archive
- * (/api/flows/history), so the history goes back as far as the recorder has been running rather
- * than as far as this tab has been open.
- *
- * It replaces the page rather than floating over it, the same as the Web directory, so a panel can
- * BE the feed - split the window and you have a chart beside a live flow, which is the layout this
- * exists for.
- *
- * The data is HYPERLIQUID (/api/flows), and the reason is identity. Bybit publishes a liquidation
- * topic that says a long was closed and never whose; Hyperliquid publishes no liquidation stream at
- * all, but every fill carries the account it belonged to - so a row here names the wallet and can
- * be clicked through to it. That is the difference between a row you read and a row you follow.
- *
- * This header used to say Hyperliquid publishes no liquidation feed, full stop. It was wrong, it
- * shipped, and Gustav caught it by reading one. What is true is narrower: no STREAM. See
- * src/live/hlLiq.ts for how the events are derived, and for the three dead ends that look like
- * answers.
+ * THE ORIENTATION TURNED OVER, deliberately. A chat log sticks to the bottom because a
+ * conversation has an end; a tape is read from the top, and the owner reads this as a tape -
+ * new events enter at the TOP, the view holds still under the cursor while they arrive, and the
+ * footer says how many are waiting behind a "N new" the reader clicks to take.
  */
 
 import { lucide } from './icons.js';
-import { listState } from './list-states.js';
-import { money, priceText, heatOf, weightOf } from './flows-format.js';
-import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './logo-cache.js';
+import { priceText } from './flows-format.js';
+import { hhmmss, displayZone, zoneLabel } from './timefmt.js';
+import { showMenuAt, showPanelAt } from './menu.js';
+import { PHONE } from './device.js';
 
-/* Deep enough that a full day of majors fits without paging twice, bounded so a tab left open
-   overnight does not grow without limit. Trimming only ever happens at the OLD end, and only
-   while the reader is at the bottom - see add(). */
-const KEEP = 4000;
+/* Deep enough that a full day of majors fits, bounded so a tab left open overnight cannot grow
+   without limit. A setting since the grid pass (default 5000); trims only the OLD end, which is
+   the bottom of a newest-first list and therefore never under the reader's cursor. */
+const DEFAULT_KEEP = 5000;
 const PAGE = 250;
 const HISTORY_DAYS = 7;
 
+/* Stored settings, all through the same localStorage pattern this view has always used. The
+   minimum keeps its old key and its old default: $50K was measured as the reference channel's
+   own publish floor (58 consecutive prints, nothing under fifty thousand), and it remains only a
+   CLIENT filter - the ingest probe floor is $2K, so a reader who asks for smaller rows gets
+   them. Since the control became a number input the value is any number the reader typed, not
+   one of six steps; a stored value this build cannot read falls back to the default. */
 const MIN_KEY = 'orderflow.flows.min.v2';
+const MAX_KEY = 'orderflow.flows.max.v1';
+const SIDE_KEY = 'orderflow.flows.side.v1';
 const COINS_KEY = 'orderflow.flows.coins.v1';
+const KINDS_KEY = 'orderflow.flows.kinds.v1';
+const HI_KEY = 'orderflow.flows.hi.v1';
+const BIG_KEY = 'orderflow.flows.big.v1';
+const KEEP_KEY = 'orderflow.flows.keep.v1';
+const COLS_KEY = 'orderflow.flows.cols.v1';
+const WIN_KEY = 'orderflow.flows.win.v1';
 
-/* $50K is the floor because it is the floor the channel this copies uses: across fifty-eight
-   consecutive prints from Hyperdash's flow, nothing under fifty thousand dollars was published,
-   and the weight tiers below sit where that sample's own breaks fall. */
 const DEFAULT_MIN = 50_000;
+/* Size emphasis, in brightness rather than colour: below the highlight threshold a value is
+   dim, above it bright, above the large threshold semi-bold with a 2px edge in the side's
+   colour. The defaults sit where the old continuous ramp's most useful breaks sat; both are
+   settings. */
+const DEFAULT_HI = 500_000;
+const DEFAULT_BIG = 2_000_000;
+
+/* The quick floors offered as buttons beside the number input. */
+const PRESETS = [50_000, 100_000, 250_000, 500_000, 1_000_000];
 
 /* THE ARCHIVE IS A RECORD; THE FEED IS A RULE, and they are allowed to disagree.
 
-   TWAP announcements were recorded from a $250K floor before the reference channel's own floor was
-   measured at $10M, and those rows are on disk forever - so scrolling back showed exactly the wall
-   of half-million-dollar orders the live feed had just stopped printing. The recording stays
-   honest and the feed applies today's rule to all of it.
-
-   Module scope, not the mount's: it is a constant of the product rather than of one panel, and the
-   filter that reads it is declared two hundred lines above where it used to sit. Kept in step with
-   src/live/hlTwap.ts by tools/verify-flows-filters.mjs. */
+   TWAP announcements were recorded from a $250K floor before the reference channel's own floor
+   was measured at $10M, and those rows are on disk forever - so scrolling back showed exactly the
+   wall of half-million-dollar orders the live feed had just stopped printing. The recording stays
+   honest and the feed applies today's rule to all of it. Kept in step with src/live/hlTwap.ts by
+   tools/verify-flows-filters.mjs. */
 const TWAP_MIN = 10_000_000;
-/* NO "ANY". A liquidation feed with no floor is a tape of dust: CASHCAT prints forty forced exits
-   an hour at eight hundred dollars each - real, and they bury the ones that move a market. The
-   reference channel's own floor is fifty thousand and it has never published below it (see
-   verify:flowsfilters, measured). Ten thousand is the lowest this offers, and a stored zero from
-   the build that had one is lifted to the default rather than kept. */
-const MIN_STEPS = [10_000, 25_000, 50_000, 100_000, 250_000, 1_000_000];
 
-/* NO CASCADE SUMMARY, and it was removed rather than never built.
- *
- * The line was the reference channel's own device, on their own measured rule: two qualifying
- * prints inside a minute, a hundred thousand dollars between them, legs biggest first. It read
- * correctly and it was still wrong for this window. A tape is rows. A line that interrupts the
- * rows to restate the four above it as a total is a second voice in a surface that has one job,
- * and in a real cascade - twenty prints in the same minute - it fired again and again down the
- * feed, so the thing it was summarising was the thing it kept cutting in half.
- *
- * Nothing was lost with it. A cascade IS the run of rows, one under the other, all carrying the
- * same minute and each painted by its own size: that is what a cascade looks like on a tape, and
- * it is legible from across the room without a sentence explaining it.
- *
- * If the total ever earns its place it belongs BESIDE the feed - a figure in the header - not
- * inside the column it is counting. */
+/* ------------------------------------------------------------- the event kinds
+ * Carried unchanged from the chat-log build: the kind vocabulary, its default (liquidations
+ * alone), and the one-shot migrations, because a stored switch is a promise to the reader that
+ * reopening the feed looks the way they left it. */
 
-const el = (tag, cls, text) => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text != null) n.textContent = text;
-  return n;
-};
-
-
-const hhmm = (ts) => {
-  const d = new Date(ts);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
-};
-
-const dayOf = (ts) => new Date(ts).toISOString().slice(0, 10);
-
-/** "Today", "Yesterday", then the date - a chat's own way of saying when. */
-const dayLabel = (day) => {
-  const today = dayOf(Date.now());
-  if (day === today) return 'Today';
-  if (day === dayOf(Date.now() - 86_400_000)) return 'Yesterday';
-  const d = new Date(`${day}T00:00:00Z`);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-};
-
-/** Strip the quote so the row says ZEC, not ZECUSDT - the coin is the subject of the sentence. */
-const coinOf = (symbol) => String(symbol || '').replace(/(USDT|USDC|USD|PERP)$/, '') || symbol;
-
-/* Bybit lists BTC twice - BTCUSDT is the linear perp, BTCUSD the coin-margined inverse - and both
- * strip to "BTC", so a plain coin label printed two identical buttons side by side in the filter
- * and two identical names in the feed. Where a coin collapses from more than one symbol the quote
- * is named; where it does not, it stays the bare coin, because "BTC USDT" everywhere would be
- * noise for the sake of two rows. */
-const labelsFor = (symbols) => {
-  const byCoin = new Map();
-  for (const sym of symbols) {
-    const c = coinOf(sym);
-    if (!byCoin.has(c)) byCoin.set(c, []);
-    byCoin.get(c).push(sym);
-  }
-  const out = new Map();
-  for (const [coin, syms] of byCoin) {
-    for (const sym of syms) {
-      out.set(sym, syms.length > 1 ? `${coin} ${sym.slice(coin.length) || 'PERP'}` : coin);
-    }
-  }
-  return out;
-};
-
-/* A print has no id of its own, so it is keyed on the four things that make it that print. Two
-   liquidations of the same size at the same price in the same millisecond on the same side are
-   indistinguishable in the feed anyway - and the alternative is what this fixes: the server seeds
-   a joiner from the recorded buffer AND each room replays its own buffer to a new listener, so
-   every row arrived twice. Deduping at the door is robust to both, to a reconnect replaying the
-   overlap, and to a history page overlapping what is already on screen. */
-/* WHAT MAKES TWO ROWS THE SAME PRINT.
- *
- * Deliberately NOT the price. A liquidation reaches this feed by two routes - the live stream and
- * the recorded scrollback - and a float that has been through a rounding step on one path and not
- * the other is a different string on each, so the same event arrived twice with 0.2142744 and
- * 0.214274 and the reader saw a double feed. The source of that is fixed (see normaliseLegacyPrice
- * in src/live/hlLiq.ts), and identity should not have depended on a value that can be re-derived
- * anyway.
- *
- * What is left is enough on its own: one wallet, one coin, one side, one size, one millisecond. */
-const keyOf = (p) => `${p.ts}|${p.symbol ?? p.coin}|${p.address ?? ''}|${p.side}|${p.size}`;
-
-/** Hyperliquid rows name their coin directly; Bybit rows carry an exchange symbol. */
-const marketOf = (p) => p.coin ?? p.symbol ?? '';
-
-/* THE NAME THE ROW'S ART IS FILED UNDER, which is not always the name the row prints.
- *
- * A Bybit symbol carries its quote (ZECUSDT is ZEC's mark), and a Hyperliquid builder-dex market
- * carries its namespace - `xyz:SOXL` is a stock, not a coin called SOXL, and the two must not
- * share a file. The server keeps the same rule; see cleanBase in src/server/logos.ts. */
-const artKey = (p) => {
-  const m = String(marketOf(p) || '').toUpperCase();
-  if (!m) return '';
-  return m.includes(':') ? m : String(coinOf(m)).toUpperCase();
-};
-const shortAddr = (a) => (typeof a === 'string' && a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a || '');
-
-/* ONE FEED PER MOUNT, not one per module.
- *
- * This kept its state in a module-level `state`, which is fine while a view owns a whole tab and
- * fatal the moment two can exist: the split grid is meant to hold a chart beside a feed, or three
- * feeds at once, and a second mount would have silently taken the first one's socket, scroll
- * position and filters. The state lives in the mount's closure now; the module only keeps a set of
- * what is live so a caller with no handle can still shut everything down.
- */
-const live = new Set();
-
-/** Close every mounted feed. The per-mount `destroy()` is the precise one; this is the sweep. */
-export function closeFlows() {
-  for (const inst of [...live]) inst.destroy();
-}
-
-const loadMin = () => {
-  try {
-    const raw = localStorage.getItem(MIN_KEY);
-    if (raw == null) return DEFAULT_MIN;
-    const v = Number(raw);
-    return MIN_STEPS.includes(v) ? v : DEFAULT_MIN;
-  } catch { return DEFAULT_MIN; }
-};
-
-const KINDS_KEY = 'orderflow.flows.kinds.v1';
-
-/* WHAT THIS FEED CARRIES, in the order a reader ranks it.
- *
- * It is called Liquidations because that is what people come here for, and it carries four things
- * because the reference channel does and because the other three are the same question at
- * different distances: a position about to be forced out, a position being forced out, an order
- * announcing that somebody intends to buy for the next two hours, and somebody choosing to close
- * for a large profit. Any of them can be switched off; the name of the window is the thing it is
- * FOR, not an inventory of what is in it. */
 const KIND_ORDER = ['liq', 'imminent', 'twap', 'surge', 'deposit', 'stake', 'close'];
-/* ONE KIND BY DEFAULT, AND IT IS THE ONE ON THE DOOR.
- *
- * "Just the liquidations by default, in settings so you can add the realized and other things like
- * TWAP, realized, or those other ones."
- *
- * It was three - liquidations, imminent warnings and TWAPs - and three is already a feed answering
- * more than one question. A window called Liquidations opens on liquidations; everything else this
- * recording carries is one switch away in the filter panel, with a live count beside it, and stays
- * on once it is turned on.
- *
- * OFF IS A BETTER DEFAULT THAN GONE. All six kinds are still built, still recorded and still
- * switches - what changed is only what a fresh install, and a reader who has never touched the
- * panel, sees first. What the header calls "changed" is measured against THIS, not against
- * everything being on: a default that reports itself as a modification teaches a reader to ignore
- * the one place the chrome has to say the feed is narrowed. */
 const DEFAULT_KINDS = ['liq'];
-const kindsAreDefault = (set) => set.size === DEFAULT_KINDS.length && DEFAULT_KINDS.every((k) => set.has(k));
 const KIND_LABEL = {
   liq: 'Liquidations', imminent: 'Imminent', twap: 'TWAPs', surge: 'Volume surges',
   deposit: 'Deposits', stake: 'Staking', close: 'Large closes',
 };
-/* A row with no kind is a liquidation - the recording carried none before the other three existed,
-   and a day of scrollback should not become uncategorised because the schema grew. */
 const kindOf = (p) => (KIND_ORDER.includes(p?.kind) ? p.kind : 'liq');
 
-/* THE MARKET A ROW BELONGS TO, FOR THE PURPOSE OF THE MARKET CHIPS, and a deposit belongs to none.
-   Its coin is USDC - the money, not a thing traded - and the chip rail is built from whatever the
-   rows have named, so without this a deposit puts "USDC" in the filter beside BTC. The live path
-   and the scrollback both grow that rail, and they had drifted: only one of them knew. */
-const marketFor = (p) => (kindOf(p) === 'deposit' ? '' : marketOf(p));
-
-/* The scale's own labels, which are not the same thing as the sizes in the feed. A column of
-   notionals is read down and needs its cents ($53.20K beside $53.24K); a filter step is read once
-   and needs to be short enough that seven of them fit one track. */
-const stepLabel = (v) => (v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`);
-/* LIQUIDATIONS ONLY, by default.
- *
- * The feed carries large voluntary closes too - the reference channel publishes both - and the
- * owner's read of it was immediate: a column that mixes forced exits with somebody deciding to
- * take profit is answering two questions at once, and only one of them is why anyone opens a
- * liquidation feed. Closes stay a switch rather than a deletion: they are real events, cheap to
- * carry, and off is a better default than gone. */
-/* A NEW KIND HAS TO REACH THE PEOPLE WHO ALREADY USE THIS.
- *
- * The switches are remembered, so anyone who has opened the feed once has a stored set - and a set
- * written before TWAPs existed cannot contain them. Without this, every existing reader would get
- * the feature and never see it: the rows would arrive, the filter would drop them, and the only
- * clue would be a switch they had no reason to look for.
- *
- * One shot, with its own key, and it ADDS rather than resets - somebody who deliberately turned
- * imminent warnings off keeps them off. The pattern is the app's own (see the flowsLiqOnly
- * migration in app.js); it lives here because this key belongs to this view. */
 const TWAP_MIGRATION_KEY = 'orderflow.migrated.flowsTwap';
-/* AND A DEFAULT THAT NARROWS HAS TO REACH THEM TOO, which is the same argument pointing the other
-   way. Deposits and staking were added to every existing set by the two migrations that used to
-   live here; leaving them switched on would mean the new default applied to nobody who had ever
-   opened the feed - the owner included. So this one SUBTRACTS, once, and after that the switches
-   are theirs again: turn deposits back on and they stay on through every later load. */
 const QUIET_MIGRATION_KEY = 'orderflow.migrated.flowsQuiet';
 const QUIET_KINDS = ['deposit', 'stake', 'close'];
-/* AND THE SAME ARGUMENT AGAIN, one step further: the default is liquidations alone now, so the
-   readers who already have imminent and TWAP in their stored set - everyone who has opened this
-   window - would never see the change. Once, keyed, and after that their switches are theirs. */
 const LIQONLY_MIGRATION_KEY = 'orderflow.migrated.flowsLiqOnly';
 const LIQONLY_KINDS = ['imminent', 'twap'];
-/* A NEW EVENT KIND IS INVISIBLE TO EVERYONE WHO HAS ALREADY USED THE FEED, which is the whole
- * point of remembering their switches and is also a way to ship a feature nobody sees.
- *
- * The stored set is what the reader chose, and it cannot know about a kind that did not exist when
- * they chose it - so a returning reader would open the feed, look for the thing that was just
- * built, and find it switched off. Each new kind gets ONE migration, keyed so it runs once ever:
- * it is added unless they have already made a decision about it, and after that their switches are
- * theirs again.
- */
+
 const addKindOnce = (set, kind, key) => {
   try {
     if (localStorage.getItem(key)) return set;
@@ -298,7 +98,6 @@ const addKindOnce = (set, kind, key) => {
   return set;
 };
 
-/** The same shape as addKindOnce, for a default that took kinds away rather than adding one. */
 const dropKindsOnce = (set, kinds, key) => {
   try {
     if (localStorage.getItem(key)) return set;
@@ -315,9 +114,6 @@ const dropKindsOnce = (set, kinds, key) => {
 const loadKinds = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(KINDS_KEY) || 'null');
-    /* IMMINENT IS ON BY DEFAULT, where large closes are not - it answers the same question the
-       feed is opened for, one step earlier, rather than a different one. A reader who has already
-       chosen their switches keeps them; only a fresh install gets the new default. */
     const set = new Set(Array.isArray(raw) && raw.length ? raw : DEFAULT_KINDS);
     const kinds = set.size ? set : new Set(DEFAULT_KINDS);
     addKindOnce(kinds, 'twap', TWAP_MIGRATION_KEY);
@@ -326,730 +122,583 @@ const loadKinds = () => {
   } catch { return new Set(DEFAULT_KINDS); }
 };
 
-const loadCoins = () => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(COINS_KEY) || '[]');
-    return new Set(Array.isArray(raw) ? raw : []);
-  } catch { return new Set(); }
+/* ------------------------------------------------------------- small helpers */
+
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
 };
+
+const readNum = (key, fallback, { min = 0, max = Infinity } = {}) => {
+  try {
+    const v = Number(localStorage.getItem(key));
+    return Number.isFinite(v) && v >= min && v <= max ? v : fallback;
+  } catch { return fallback; }
+};
+const writeNum = (key, v) => { try { localStorage.setItem(key, String(v)); } catch { /* session only */ } };
+
+/** Strip the quote so the row says ZEC, not ZECUSDT. */
+const coinOf = (symbol) => String(symbol || '').replace(/(USDT|USDC|USD|PERP)$/, '') || symbol;
+
+/* Where a coin collapses from more than one symbol the quote is named; where it does not, it
+   stays the bare coin. Carried over from the chat build unchanged. */
+const labelsFor = (symbols) => {
+  const byCoin = new Map();
+  for (const sym of symbols) {
+    const c = coinOf(sym);
+    if (!byCoin.has(c)) byCoin.set(c, []);
+    byCoin.get(c).push(sym);
+  }
+  const out = new Map();
+  for (const [coin, syms] of byCoin) {
+    for (const sym of syms) {
+      out.set(sym, syms.length > 1 ? `${coin} ${sym.slice(coin.length) || 'PERP'}` : coin);
+    }
+  }
+  return out;
+};
+
+/* A print has no id of its own, so it is keyed on the five things that make it that print.
+   Deliberately NOT the price: the live path and the scrollback round it differently, and one
+   wallet, one coin, one side, one size, one millisecond is already unique in practice. This is
+   the reconnect answer too - the server seeds a joiner from its buffer AND replays overlap, so
+   every row would otherwise arrive twice. */
+const keyOf = (p) => `${p.ts}|${p.symbol ?? p.coin}|${p.address ?? ''}|${p.side}|${p.size}`;
+
+const marketOf = (p) => p.coin ?? p.symbol ?? '';
+const marketFor = (p) => (kindOf(p) === 'deposit' ? '' : marketOf(p));
+const shortAddr = (a) => (typeof a === 'string' && a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a || '');
+const dayKey = (ts) => new Date(ts).toISOString().slice(0, 10);
+
+/* THE GRID'S OWN MONEY. The chat feed's money() prints two decimals on every size ("$53.20K")
+   because its reference channel does; a data grid column of values is read down and the owner's
+   spec named the tighter grammar - $820K, $3.5M. The exact amount rides in the tooltip. */
+const compact = (v) => {
+  if (!Number.isFinite(v)) return '--';
+  const a = Math.abs(v);
+  if (a >= 1e9) return `$${trim0((v / 1e9).toFixed(1))}B`;
+  if (a >= 1e6) return `$${trim0((v / 1e6).toFixed(1))}M`;
+  if (a >= 1e3) return `$${Math.round(v / 1e3)}K`;
+  return `$${Math.round(v)}`;
+};
+const trim0 = (s) => (s.endsWith('.0') ? s.slice(0, -2) : s);
+const exactUsd = (v) => (Number.isFinite(v)
+  ? v.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+  : '');
+
+/* Size in coin. Trimmed rather than padded: the column holds 0.42 BTC and 2,104,800 CATUSDM in
+   the same track, and a fixed decimal count would be noise for one of them on every row. */
+const szText = (v) => {
+  if (!Number.isFinite(v) || v === 0) return '—';
+  if (v >= 1000) return v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (v >= 1) return String(Number(v.toFixed(4)));
+  return String(Number(v.toFixed(6)));
+};
+
+/* ONE FEED PER MOUNT. The state lives in the mount's closure; the module only keeps a set of
+   what is live so a caller with no handle can still shut everything down. */
+const live = new Set();
+
+/** Close every mounted feed. The per-mount `destroy()` is the precise one; this is the sweep. */
+export function closeFlows() {
+  for (const inst of [...live]) inst.destroy();
+}
+
+/* ------------------------------------------------------------- the columns
+ *
+ * Seven columns, every one a field the event really carries. The wallet takes the leftover width
+ * (it is the only cell already elided, so it is the only one that can lose pixels without losing
+   a fact); everything else is fixed and resizable, and widths plus visibility persist. */
+const COLS = [
+  { id: 'time', label: 'Time', w: 64 },
+  { id: 'coin', label: 'Coin', w: 62 },
+  { id: 'side', label: 'Side', w: 80 },
+  { id: 'usd', label: 'USD', w: 74, num: true },
+  { id: 'price', label: 'Price', w: 92, num: true },
+  { id: 'size', label: 'Size', w: 80, num: true },
+  { id: 'wallet', label: 'Wallet', w: 120, num: true },
+];
+const loadCols = () => {
+  const widths = {};
+  /* On a phone the two densest number columns fold away by default - the time, the market,
+     the side and the USD are the read a thumb is here for, and the rest is one tap deep. */
+  const hidden = PHONE ? ['price', 'size'] : [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLS_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      for (const c of COLS) if (Number.isFinite(raw.w?.[c.id])) widths[c.id] = raw.w[c.id];
+      if (Array.isArray(raw.hidden)) {
+        hidden.length = 0;
+        hidden.push(...raw.hidden.filter((h) => COLS.some((c) => c.id === h)));
+      }
+    }
+  } catch { /* fresh install */ }
+  return { widths, hidden };
+};
+
+const WINDOWS = [['5m', 300_000], ['15m', 900_000], ['1h', 3_600_000], ['4h', 14_400_000], ['24h', 86_400_000], ['all', Infinity]];
 
 /**
  * Render the feed into a host element that the caller owns (the new-tab page's stage).
  * @param {HTMLElement} host
- * @param {{ onBack?: () => void }} handlers
+ * @param {{ onBack?: () => void, onWallet?: (addr: string) => void }} handlers
  */
 export function renderFlows(host, handlers = {}) {
-  /* Declared before the chrome so the Back button can release exactly this mount. */
   let inst = null;
   const root = el('div', 'fl-root');
+  const rowH = () => parseFloat(getComputedStyle(root).getPropertyValue('--fl-row-h')) || 22;
 
-  /* ---- head ---- */
-  /* `panel-head` marks this as the panel's title bar: when the view is a cell in the shell's
-     grid it boots bare, with no tab strip, so its header is the handle someone drags to move
-     it. One class, so the page arms whichever view it mounted - see armPanelHandle. */
+  /* ---- state ---- */
+  const cols = loadCols();
+  const state = {
+    host, dead: false, src: null,
+    /* RAW buffer, ascending by time - the one truth the footer and the verification recounts
+       from. Gap markers live in it at the moment they happened. */
+    rows: [], seen: new Set(), oldest: null, exhausted: false, loading: false,
+    /* The displayed list: raw, filtered, newest first, with day markers spliced in. */
+    view: [],
+    min: readNum(MIN_KEY, DEFAULT_MIN),
+    max: readNum(MAX_KEY, 0),
+    side: (() => { try { const s = localStorage.getItem(SIDE_KEY); return ['both', 'long', 'short'].includes(s) ? s : 'both'; } catch { return 'both'; } })(),
+    coins: (() => {
+      try { return new Set(JSON.parse(localStorage.getItem(COINS_KEY) || '[]')); } catch { return new Set(); }
+    })(),
+    kinds: loadKinds(),
+    hi: readNum(HI_KEY, DEFAULT_HI, { min: 1 }),
+    big: readNum(BIG_KEY, DEFAULT_BIG, { min: 1 }),
+    keep: readNum(KEEP_KEY, DEFAULT_KEEP, { min: 200, max: 50_000 }),
+    win: (() => {
+      try { const w = localStorage.getItem(WIN_KEY); return WINDOWS.some(([id]) => id === w) ? w : '1h'; } catch { return '1h'; }
+    })(),
+    symbols: [], labels: new Map(),
+    paused: false, pauseMark: 0, buffered: 0, unseen: 0,
+    stream: 'connecting', lastTs: null, gapFrom: null,
+    mounted: new Map(), seq: 0, paintQueued: false, statsQueued: false,
+    hover: false,
+  };
+  const nameOf = (sym) => state.labels.get(sym) || coinOf(sym);
+
+  /* ---- head: the shared panel strip ---- */
   const head = el('div', 'fl-head panel-head');
   if (handlers.onBack) {
     const back = el('button', 'newtab-back');
     back.type = 'button';
     back.appendChild(lucide('chevronLeft', 14));
     back.appendChild(el('span', null, 'Back'));
-    /* THIS mount, not every mount. Back used to call the module-wide close, which was the
-       same thing while only one could exist and would shut every other cell's view in a
-       grid. */
     back.addEventListener('click', () => { inst?.destroy(); handlers.onBack(); });
     head.appendChild(back);
   }
-  const title = el('div', 'fl-title');
-  const hmark = el('img', 'fl-venue-lg');
-  hmark.src = '/hl-mark.png';
-  hmark.alt = 'Hyperliquid';
-  hmark.width = 16;
-  hmark.height = 16;
-  title.appendChild(hmark);
-  title.appendChild(el('span', 'fl-name', 'Liquidations'));
-  const status = el('span', 'fl-status', 'connecting');
-  title.appendChild(status);
-  head.appendChild(title);
+  head.appendChild(el('span', 'fl-name', 'Liquidations'));
+  /* The filter state in words, so narrowing the feed is visible without opening anything. */
+  const fstate = el('span', 'fl-fstate');
+  head.appendChild(fstate);
 
-  /* The filter is one button that opens one panel, top right. Two controls live in it - how big,
-     and which coins - because those are the two questions a reader of this feed actually has, and
-     a third would turn a feed into a query builder. */
-  const filterWrap = el('div', 'fl-filter');
-  const filterBtn = el('button', 'ctl fl-fbtn');
-  filterBtn.type = 'button';
-  filterBtn.appendChild(lucide('sliders', 13));
-  const filterLabel = el('span', 'fl-fbtn-label');
-  filterBtn.appendChild(filterLabel);
-  filterWrap.appendChild(filterBtn);
-  const panel = el('div', 'fl-panel');
-  panel.hidden = true;
-  filterWrap.appendChild(panel);
-  head.appendChild(filterWrap);
+  /* ---- toolbar: Side, Min, Coins, Pause, Settings, on one row behind 1px dividers ---- */
+  const tools = el('div', 'fl-tools');
+
+  /* SIDE: a flat three-way segment, square, one answer lit. */
+  const seg = el('div', 'fl-seg');
+  const paintSeg = () => {
+    seg.textContent = '';
+    for (const [id, label] of [['both', 'Both'], ['long', 'Longs'], ['short', 'Shorts']]) {
+      const b = el('button', `fl-segbtn${state.side === id ? ' on' : ''}`, label);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        state.side = id;
+        try { localStorage.setItem(SIDE_KEY, id); } catch { /* session only */ }
+        paintSeg(); applyFilters();
+      });
+      seg.appendChild(b);
+    }
+  };
+  paintSeg();
+  tools.appendChild(seg);
+  tools.appendChild(el('span', 'fl-div'));
+
+  /* MIN: a native number input plus the quick floors as square buttons. */
+  const minWrap = el('span', 'fl-min');
+  minWrap.appendChild(el('span', 'fl-tlabel', 'Min'));
+  const minInput = el('input', 'fl-num');
+  minInput.type = 'number';
+  minInput.min = '0';
+  minInput.step = '10000';
+  minInput.title = 'Smallest USD value to show';
+  minInput.value = String(state.min);
+  minInput.addEventListener('change', () => {
+    const n = Math.max(0, Math.floor(Number(minInput.value)));
+    state.min = Number.isFinite(n) ? n : DEFAULT_MIN;
+    minInput.value = String(state.min);
+    writeNum(MIN_KEY, state.min);
+    applyFilters();
+  });
+  minWrap.appendChild(minInput);
+  for (const v of PRESETS) {
+    const b = el('button', 'fl-preset', v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`);
+    b.type = 'button';
+    b.title = `${exactUsd(v)} and above`;
+    b.addEventListener('click', () => { state.min = v; minInput.value = String(v); writeNum(MIN_KEY, v); applyFilters(); });
+    minWrap.appendChild(b);
+  }
+  tools.appendChild(minWrap);
+  tools.appendChild(el('span', 'fl-div'));
+
+  /* COINS: one button, one dropdown - search, All / None, a checkbox list of what printed. */
+  const coinBtn = el('button', 'ctl fl-drop');
+  coinBtn.type = 'button';
+  const coinLabel = el('span', 'fl-drop-label', 'Coins: All');
+  coinBtn.appendChild(coinLabel);
+  coinBtn.appendChild(lucide('chevronDown', 12));
+  tools.appendChild(coinBtn);
+  tools.appendChild(el('span', 'fl-div'));
+
+  /* PAUSE freezes the DISPLAY, never the recording - the buffer keeps filling and the button
+     and the footer say by how much. */
+  const pauseBtn = el('button', 'ctl fl-tbtn', 'Pause');
+  pauseBtn.type = 'button';
+  pauseBtn.addEventListener('click', () => {
+    state.paused = !state.paused;
+    pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+    pauseBtn.classList.toggle('on', state.paused);
+    if (state.paused) {
+      state.pauseMark = state.rows.length;
+    } else if (state.buffered) {
+      state.unseen += state.buffered;
+      state.buffered = 0;
+      state.pauseMark = 0;
+      recomputeView();
+      jumpTop();
+    }
+    paintFoot();
+  });
+  tools.appendChild(pauseBtn);
+
+  /* SETTINGS: the one menu that holds everything not worth a toolbar control. */
+  const setBtn = el('button', 'ctl fl-tbtn', 'Settings');
+  setBtn.type = 'button';
+  tools.appendChild(setBtn);
+
+  head.appendChild(tools);
   root.appendChild(head);
 
-  /* ---- list ---- */
-  const scroller = el('div', 'fl-list');
-  /* COLUMN HEADINGS, which this feed never had. It is the reference terminal's own grammar -
-     uppercase, letter-spaced, dim - and it is what lets the rows drop the punctuation they were
-     using to explain themselves. Built from .fl-row so a heading physically cannot drift from the
-     column beneath it, and a sibling of the stack rather than a child, because repaint() empties
-     the stack and a heading is not part of what is being repainted. */
-  const colhead = el('div', 'fl-row fl-colhead');
-  for (const [label, cls] of [['', ''], ['Market', ''], ['Event', ''], ['Size', 'r'],
-    ['Price', 'r'], ['Wallet', 'r'], ['Time', 'r']]) {
-    colhead.appendChild(el('span', cls, label));
-  }
-  scroller.appendChild(colhead);
-  const stack = el('div', 'fl-stack');
-  const older = el('div', 'fl-older', '');
-  stack.appendChild(older);
-  scroller.appendChild(stack);
-  root.appendChild(scroller);
+  /* ---- grid ---- */
+  const list = el('div', 'fl-list');
+  const colhead = el('div', 'fl-colhead');
+  list.appendChild(colhead);
+  const viewport = el('div', 'fl-viewport');
+  list.appendChild(viewport);
+  const tail = el('div', 'fl-tail');
+  list.appendChild(tail);
+  /* The empty / loading line: plain small grey text, top-left, no picture. */
+  const stateLine = el('div', 'fl-state');
+  stateLine.textContent = 'Loading the recording…';
+  list.appendChild(stateLine);
+  root.appendChild(list);
 
-  const empty = listState({ icon: 'clock', message: 'Waiting for the next liquidation.' });
-  stack.appendChild(empty);
-
-  /* The pill only exists while you are scrolled away from now. It is how a chat tells you the
-     conversation moved on without yanking your view to it. */
-  const jump = el('button', 'fl-jump');
-  jump.type = 'button';
-  jump.hidden = true;
-  jump.appendChild(lucide('chevronDown', 13));
-  const jumpLabel = el('span', null, 'Latest');
-  jump.appendChild(jumpLabel);
-  root.appendChild(jump);
+  /* ---- footer: connection, the new-count, and the cascade readout ---- */
+  const foot = el('div', 'fl-foot');
+  const conn = el('span', 'fl-conn', 'Connecting');
+  foot.appendChild(conn);
+  const newBtn = el('button', 'fl-new');
+  newBtn.type = 'button';
+  newBtn.hidden = true;
+  foot.appendChild(newBtn);
+  foot.appendChild(el('span', 'fl-foot-gap'));
+  const winBtn = el('button', 'ctl fl-drop');
+  winBtn.type = 'button';
+  foot.appendChild(winBtn);
+  const stats = el('span', 'fl-stats');
+  foot.appendChild(stats);
+  root.appendChild(foot);
 
   host.appendChild(root);
 
-  const state = {
-    host, rows: [], seen: new Set(), scroller, stack, empty, src: null,
-    min: loadMin(), coins: loadCoins(), kinds: loadKinds(), symbols: [], labels: new Map(), unseen: 0,
-    stuck: true, loading: false, exhausted: false, oldest: null, onDoc: null, painted: false,
-    /* Which assets have art is remembered page-wide and across reloads; see lib/logo-cache.js. */
-    logoTimer: null, offArt: null, dead: false,
+  /* ================================================================= columns */
+
+  const visibleCols = () => COLS.filter((c) => !cols.hidden.includes(c.id));
+  const widthOf = (c) => `${cols.widths[c.id] ?? c.w}px`;
+
+  /* One template drives the header and every row through --fl-cols, so they cannot drift.
+     Kept SEPARATE from the header build: a drag updates only the template, because rebuilding
+     the header mid-drag would destroy the grip that owns the pointer capture. */
+  const paintTemplate = () => {
+    const vis = visibleCols();
+    const tracks = vis.map((c) => widthOf(c));
+    tracks[tracks.length - 1] = `minmax(${widthOf(vis[vis.length - 1])}, 1fr)`;
+    root.style.setProperty('--fl-cols', tracks.join(' '));
   };
 
-  /* ---- filter panel ----
-   *
-   * REBUILT AS THREE ANSWERS, not three heaps of chips. What was here was a column of uppercase
-   * labels over wrapping chip fields with an explanatory paragraph under it, which is the shape
-   * every generated settings panel has: it names each group and says nothing about the feed it is
-   * filtering.
-   *
-   * It reads as the three questions a person actually asks of this window - how big, what kind,
-   * which market - and each is answered in the idiom that fits it. The size is ONE welded control,
-   * because the choices are a scale and only one can be true. The kinds are ROWS carrying live
-   * counts, because the useful thing to know before switching one off is how much of the feed it
-   * is. The markets are chips ordered by what has actually printed, behind a search box once there
-   * are more than a screenful, because forty alphabetical chips is a wall.
-   *
-   * The vocabulary is the news feed's, deliberately - segment, row-with-a-count, chip - so the two
-   * feeds in this product read as one instrument rather than two designs.
-   */
-  const minRow = el('div', 'fl-prow');
-  minRow.appendChild(el('div', 'fl-plabel', 'Minimum'));
-  const minSeg = el('div', 'fl-seg');
-  minRow.appendChild(minSeg);
-  panel.appendChild(minRow);
-
-  /* The kinds share one feed and answer different questions, so any of them can be turned off:
-     forced exits, positions about to become forced exits, announced accumulation, and somebody
-     choosing to take a large profit. */
-  const kindRow = el('div', 'fl-prow');
-  kindRow.appendChild(el('div', 'fl-plabel', 'Events'));
-  const kindList = el('div', 'fl-kinds');
-  kindRow.appendChild(kindList);
-  panel.appendChild(kindRow);
-
-  const coinRow = el('div', 'fl-prow');
-  const coinHead = el('div', 'fl-phead');
-  coinHead.appendChild(el('div', 'fl-plabel', 'Markets'));
-  const coinAll = el('button', 'fl-plink');
-  coinAll.type = 'button';
-  coinAll.textContent = 'All';
-  coinHead.appendChild(coinAll);
-  coinRow.appendChild(coinHead);
-  /* The search only exists once it is needed. A box over eight chips is chrome; a box over forty
-     is the difference between finding ZEC and scanning for it. */
-  const coinFind = el('input', 'fl-find');
-  coinFind.type = 'text';
-  coinFind.placeholder = 'Find a market';
-  coinFind.spellcheck = false;
-  coinFind.hidden = true;
-  coinRow.appendChild(coinFind);
-  const coinWrap = el('div', 'fl-coins');
-  coinRow.appendChild(coinWrap);
-  panel.appendChild(coinRow);
-
-  const nameOf = (sym) => state.labels.get(sym) || coinOf(sym);
-
-  /* What the button says while the panel is shut, and it says what was CHANGED rather than
-     everything that is set: a reader who has narrowed the feed needs to see that from the header,
-     and one who has not should not be reading a settings summary. */
-  const paintFilterBtn = () => {
-    const n = state.coins.size;
-    const kindsOff = !kindsAreDefault(state.kinds);
-    const parts = [];
-    if (state.min !== DEFAULT_MIN) parts.push(`$${stepLabel(state.min)}`);
-    if (n) parts.push(n === 1 ? nameOf([...state.coins][0]) : `${n} markets`);
-    if (kindsOff) parts.push(`${state.kinds.size} of ${KIND_ORDER.length} events`);
-    /* Nothing changed: it states the floor, which is the one number a reader needs to know is in
-       force without opening anything. */
-    filterLabel.textContent = parts.length ? parts.join(' \u00b7 ') : `$${stepLabel(state.min)}`;
-    filterBtn.classList.toggle('on', parts.length > 0);
-  };
-
-  /* Sizes are a SCALE: one welded control with one answer lit. They read as steps because they sit
-     in a single track, where seven separate buttons wrapped into two ragged rows. */
-  const paintSteps = () => {
-    minSeg.textContent = '';
-    for (const v of MIN_STEPS) {
-      const b = el('button', `fl-segbtn${v === state.min ? ' on' : ''}`, stepLabel(v));
-      b.type = 'button';
-      b.title = v ? `${money(v)} and above` : 'Every print';
-      b.addEventListener('click', () => {
-        state.min = v;
-        try { localStorage.setItem(MIN_KEY, String(v)); } catch { /* session only */ }
-        paintSteps();
-        paintFilterBtn();
-        repaint(true);
-        void fill();
+  const buildHeader = () => {
+    paintTemplate();
+    colhead.textContent = '';
+    for (const c of visibleCols()) {
+      const h = el('span', `fl-ch${c.num ? ' r' : ''}`, c.label);
+      const grip = el('span', 'fl-grip');
+      grip.title = 'Drag to resize';
+      let drag = null;
+      grip.addEventListener('pointerdown', (ev) => {
+        drag = { x: ev.clientX, w: cols.widths[c.id] ?? c.w, id: c.id };
+        grip.setPointerCapture(ev.pointerId);
+        ev.preventDefault();
       });
-      minSeg.appendChild(b);
+      grip.addEventListener('pointermove', (ev) => {
+        if (!drag) return;
+        cols.widths[drag.id] = Math.max(28, Math.min(600, Math.round(drag.w + ev.clientX - drag.x)));
+        paintTemplate();
+      });
+      const finish = () => {
+        if (!drag) return;
+        drag = null;
+        try { localStorage.setItem(COLS_KEY, JSON.stringify({ w: cols.widths, hidden: cols.hidden })); } catch { /* session only */ }
+      };
+      grip.addEventListener('pointerup', finish);
+      grip.addEventListener('pointercancel', finish);
+      h.appendChild(grip);
+      colhead.appendChild(h);
     }
   };
+  buildHeader();
 
-  /* HOW MUCH OF THE FEED EACH KIND IS, counted from the rows actually held rather than declared.
-     A switch you are about to throw should say what throwing it will cost. */
-  /* EVERYTHING THE FEED FILTERS ON EXCEPT WHICH KINDS ARE ON, in one place.
+  /* ================================================================= filters */
 
-     The counts beside the switches used to carry their own copy of this rule, and a copy drifts:
-     it did not know about the TWAP floor, so the switch read "TWAPs 13" for thirteen rows the feed
-     would not show; and its tally was a literal object of four kinds, so a deposit fell through
-     `n[k] != null` and the Deposits switch never counted one. A number beside a control has to be
-     the number that control produces. */
-  const passesExceptKind = (p) => p.usd >= state.min
+  /* THE ONE RULE, in one place: what the grid, the footer and the counts all agree on. The
+     client's own TWAP floor rides here (see TWAP_MIN); the server's ingest floors are untouched. */
+  const passes = (p) => {
+    if (p.usd < state.min) return false;
+    if (state.max > 0 && p.usd > state.max) return false;
+    if (!state.kinds.has(kindOf(p))) return false;
+    if (kindOf(p) === 'twap' && p.usd < TWAP_MIN) return false;
+    if (state.side !== 'both') {
+      /* A deposit or a stake has no side; they pass only when no side is asked for. */
+      if (kindOf(p) === 'deposit' || kindOf(p) === 'stake') return false;
+      if (p.side !== state.side) return false;
+    }
+    if (state.coins.size && kindOf(p) !== 'deposit' && !state.coins.has(marketOf(p))) return false;
+    return true;
+  };
+
+  /* Everything except the kind switches - the counts beside those switches are the number that
+     throwing them would produce, computed under the same rule. */
+  const passesSansKind = (p) => p.usd >= state.min
+    && !(state.max > 0 && p.usd > state.max)
     && !(kindOf(p) === 'twap' && p.usd < TWAP_MIN)
+    && (state.side === 'both' || (p.side === state.side && kindOf(p) !== 'deposit' && kindOf(p) !== 'stake'))
     && (!state.coins.size || kindOf(p) === 'deposit' || state.coins.has(marketOf(p)));
 
-  const kindCounts = () => {
-    const n = Object.fromEntries(KIND_ORDER.map((k) => [k, 0]));
-    for (const p of state.rows) {
-      const k = kindOf(p);
-      if (n[k] != null && passesExceptKind(p)) n[k]++;
-    }
-    return n;
+  const paintFilterState = () => {
+    const parts = [`Min ${compact(state.min)}${state.max > 0 ? `–${compact(state.max)}` : ''}`];
+    parts.push(state.coins.size
+      ? (state.coins.size <= 3 ? [...state.coins].map(nameOf).join(', ') : `${state.coins.size} coins`)
+      : 'All coins');
+    parts.push(state.side === 'both' ? 'Both' : state.side === 'long' ? 'Longs' : 'Shorts');
+    fstate.textContent = parts.join(' · ');
   };
 
-  /* THE SAME SWITCH THE NEWS PANEL USES, on the same kind of row.
-   *
-   * "It feels super AI generated - make the buttons clean, like others use and not AI common
-   * default selectors." What was here was the generated-settings shape exactly: every option a
-   * bordered card in a two-column grid, each with a coloured tick and a count, under a shouted
-   * uppercase heading. Three control languages in one 320px panel - a welded segment, a grid of
-   * cards, a cloud of pills - none of them the one this product already had.
-   *
-   * A kind is on or off. That is a switch, and this application has one: news-view.js draws the
-   * source list with it, and the row forwards to it so the whole line is the target. Same object
-   * here, so the two panels are one system rather than two designs. */
-  const toggle = (on, onPick, label) => {
-    const b = el('button', `nw-switch${on ? ' on' : ''}`);
-    b.type = 'button';
-    b.setAttribute('role', 'switch');
-    b.setAttribute('aria-checked', on ? 'true' : 'false');
-    b.setAttribute('aria-label', label);
-    b.appendChild(el('span', 'nw-knob'));
-    b.addEventListener('click', () => onPick(!on));
-    return b;
-  };
-
-  /** One line of the panel: a name, what it is worth, and the control that changes it. */
-  const optRow = (label, note, control) => {
-    const row = el('div', 'fl-opt');
-    row.append(el('span', 'fl-optname', label));
-    if (note) row.appendChild(el('span', 'fl-optnote', note));
-    row.appendChild(control);
-    /* The row is the target, not the 34x18 switch at the end of it - the settings dialog's own
-       rule, and the reason this list works with a thumb. */
-    row.addEventListener('click', (ev) => {
-      if (ev.target.closest('.nw-switch')) return;
-      control.click();
-    });
-    return row;
-  };
-
-  const paintKinds = () => {
-    kindList.textContent = '';
-    const counts = kindCounts();
-    for (const k of KIND_ORDER) {
-      const on = state.kinds.has(k);
-      const flip = () => {
-        if (on && state.kinds.size > 1) state.kinds.delete(k);
-        else state.kinds.add(k);
-        try { localStorage.setItem(KINDS_KEY, JSON.stringify([...state.kinds])); } catch { /* ok */ }
-        paintKinds();
-        paintFilterBtn();
-        repaint(true);
-        void fill();
-      };
-      kindList.appendChild(optRow(KIND_LABEL[k], counts[k] ? String(counts[k]) : '',
-        toggle(on, flip, KIND_LABEL[k])));
-    }
-  };
-
-  /* BUSIEST FIRST. Alphabetical put AAVE at the head of a list whose reader is looking for the
-     name that has been printing all morning, and buried it below the fold. */
-  const marketOrder = () => {
-    const n = new Map();
-    for (const p of state.rows) {
-      const m = marketOf(p);
-      if (m) n.set(m, (n.get(m) ?? 0) + 1);
-    }
-    return state.symbols.slice().sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b));
-  };
-
-  const paintCoins = () => {
-    coinWrap.textContent = '';
-    coinAll.textContent = state.coins.size ? 'Clear' : 'All';
-    coinAll.classList.toggle('on', state.coins.size === 0);
-    coinFind.hidden = state.symbols.length <= 12;
-    const q = coinFind.value.trim().toUpperCase();
-    /* HOW MANY ROWS EACH MARKET IS WORTH, so the list is ordered by what is actually printing and
-       each line can say it - the same question the event switches answer. */
-    const n = new Map();
-    for (const p of state.rows) {
-      const m = marketOf(p);
-      if (m && passesExceptKind(p) && state.kinds.has(kindOf(p))) n.set(m, (n.get(m) ?? 0) + 1);
-    }
-    let shown = 0;
-    for (const sym of marketOrder()) {
-      const label = nameOf(sym);
-      /* A market already chosen stays visible whatever is typed, or clearing a filter would mean
-         un-typing the search that hid it first. */
-      if (q && !label.toUpperCase().includes(q) && !state.coins.has(sym)) continue;
-      const on = state.coins.has(sym);
-      const flip = () => {
-        if (on) state.coins.delete(sym); else state.coins.add(sym);
-        try { localStorage.setItem(COINS_KEY, JSON.stringify([...state.coins])); } catch { /* ok */ }
-        paintCoins();
-        paintFilterBtn();
-        repaint(true);
-        void fill();
-      };
-      /* NOTHING IS CAPPED AND NOTHING IS EXPLAINED. The chips stopped at twenty-four and printed
-         a sentence about the rest - "30 quieter markets, search to find one" - which is chrome
-         apologising for a layout. A list scrolls. */
-      coinWrap.appendChild(optRow(label, n.get(sym) ? String(n.get(sym)) : '',
-        toggle(on, flip, label)));
-      shown++;
-    }
-    if (!state.symbols.length) coinWrap.appendChild(el('div', 'fl-pnote', 'Waiting for the market list.'));
-    else if (!shown) coinWrap.appendChild(el('div', 'fl-pnote', `Nothing matching "${coinFind.value.trim()}".`));
-  };
-
-  coinFind.addEventListener('input', () => paintCoins());
-
-  coinAll.addEventListener('click', () => {
-    state.coins.clear();
-    try { localStorage.setItem(COINS_KEY, '[]'); } catch { /* ok */ }
-    paintCoins();
-    paintFilterBtn();
-    repaint(true);
-  });
-
-  filterBtn.addEventListener('click', () => {
-    /* The counts are of the feed as it stands NOW, so they are taken when the panel opens rather
-       than left at whatever they were when the view was mounted - which, on a fresh tab, is zero
-       of everything. */
-    if (panel.hidden) { paintKinds(); paintCoins(); }
-    panel.hidden = !panel.hidden;
-    filterBtn.classList.toggle('open', !panel.hidden);
-  });
-  state.onDoc = (ev) => {
-    if (panel.hidden || filterWrap.contains(ev.target)) return;
-    panel.hidden = true;
-    filterBtn.classList.remove('open');
-  };
-  document.addEventListener('pointerdown', state.onDoc, true);
-
-  paintSteps();
-  paintKinds();
-  paintCoins();
-  paintFilterBtn();
-
-  /* ---- the marks ----
-   *
-   * A row must never fire a request for a picture that does not exist: a column of 404s in the
-   * network panel is how a tool starts looking unfinished. So the server is asked which of these
-   * assets it HOLDS art for, and only those rows get an image; the ones it does not hold it
-   * downloads in the background, which is why this asks again on a slow poll rather than once.
-   *
-   * THE ANSWER SURVIVES THE TAB. That question used to start from nothing on every mount, so a
-   * reload of a feed whose rows are the same eight markets as yesterday drew initials and waited
-   * on a round trip to put back pictures it already had on disk. What this install holds art for
-   * is now remembered page-wide and across reloads in lib/logo-cache.js, hydrated before the first
-   * row exists - so the common case paints art in the FIRST frame with no request at all, and the
-   * ask below is only ever about markets this browser has genuinely never seen.
-   */
-  const LOGO_MS = 20_000;
-
-  const paintArt = (mark) => {
-    const key = mark.dataset.art;
-    if (!key || mark.classList.contains('art')) return;
-    const img = el('img', 'fl-logo');
-    img.src = artUrl(key);
-    img.alt = '';
-    img.decoding = 'async';
-    /* Art that fails to decode puts the initials back rather than leaving a hole at the head of
-       the row - a broken image is the one thing worse than no image. And the remembered answer is
-       corrected, or a stale record would have every mount drawing the same broken image forever. */
-    img.addEventListener('error', () => {
-      mark.classList.remove('art');
-      img.remove();
-      forgetArt(key);
-    }, { once: true });
-    mark.classList.add('art');
-    mark.appendChild(img);
-  };
-
-  /** Art that arrived after its rows were drawn, put into the rows that are still on screen. */
-  const fillArt = () => {
-    for (const mark of state.stack.querySelectorAll('.fl-mark:not(.art)')) {
-      if (hasArt(mark.dataset.art)) paintArt(mark);
-    }
-  };
-
-  /* ROWS ARRIVE BY TWO ROUTES AND THE MARKS HAVE TO FOLLOW BOTH.
-   *
-   * This lived in add(), which is the live socket's path - so a feed opened on a quiet market,
-   * where every row on screen came out of the archive through loadOlder(), sat on its initials
-   * until the slow poll came round twenty seconds later. Whatever puts rows in the feed asks for
-   * their art; the ask is coalesced by the cache, because a page of history lands in a burst and
-   * one question covers all of it. */
-  const askArt = () => {
-    if (state.dead) return;
-    const keys = [];
-    for (const p of state.rows) {
-      const k = artKey(p);
-      if (k) keys.push(k);
-    }
-    wantArt(keys);
-  };
-
-  /* The slow poll is the DOWNLOAD queue's clock, not the reader's: it is how art the server was
-     still fetching when this tab first asked eventually reaches the rows already on screen. */
-  const pollArt = () => {
-    if (state.dead) return;
-    const keys = [];
-    for (const p of state.rows) {
-      const k = artKey(p);
-      if (k && !hasArt(k)) keys.push(k);
-    }
-    if (keys.length) retryArt(keys);
-  };
-
-  /* ---- one row ----
-   *
-   * Reads as a sentence: a dot for the side, the coin, what happened to whom, the size and the
-   * price it happened at. The dot is GREEN for a short being liquidated - forced buying, price
-   * pushed up - and red for a long, which is the convention every flow channel uses and the
-   * opposite of what "short = red" would suggest, so it is spelled out in the words as well as in
-   * the colour rather than left to the dot alone.
-   */
-  const rowEl = (p) => {
-    const kind = kindOf(p);
-    const isClose = kind === 'close';
-    /* AN ANNOUNCEMENT, NOT A PRINT. A TWAP has not traded through the price on its row - it is an
-       order somebody has told the venue to work over the next hours, and the reference channel
-       publishes it for the same reason it publishes an imminent liquidation: it is the only row in
-       this feed about something that has not happened yet. Its colour is the direction of the
-       intent, which is the plain one - buying is green - where a liquidation's colour is the side
-       that got taken out and therefore reads inverted. */
-    const isTwap = kind === 'twap';
-    /* NOT SOMETHING THAT HAPPENED. An imminent row is a position the map has measured sitting
-       within a per cent of being closed out - the reference channel publishes these beside the
-       liquidations and they are the more useful half, because a liquidation is news while a
-       position about to be liquidated is still tradeable. It must never be mistaken for one, so
-       it takes none of the size wash and wears the map's own warning ink instead. */
-    const isImminent = kind === 'imminent';
-    /* NOT ABOUT A POSITION AT ALL. A deposit is a desk arriving with money, which is the reading
-       that comes before any of the others - so it takes no side, no size wash and none of the
-       long/short inks the rest of the feed is built on. */
-    const isDeposit = kind === 'deposit';
-    /* NOT A TRADE EITHER. Staking is HYPE moving between two of one wallet's own balances - the
-       supply leaving the market, or a seven-day queue giving it back - so like a deposit it takes
-       no side, no size wash and none of the long/short inks. */
-    const isStake = kind === 'stake';
-    /* NOT ONE EVENT AT ALL. A surge is five minutes of a whole market's volume against the day
-       behind it, so it has no wallet, no price and no side of its own - what it has is a
-       DIRECTION, which is where the five minutes' buys and sells netted out, and that is what
-       the row is painted by. */
-    const isSurge = kind === 'surge';
-    /* A close is coloured by its RESULT, not by its side. A liquidation's colour says which side
-       was forced out; a voluntary exit's only interesting fact is whether it made money. */
-    const won = isClose && (p.pnl ?? 0) >= 0;
-    const tone = isDeposit || isStake ? 'flat'
-      : isClose ? (won ? 'up' : 'down')
-        : isTwap || isSurge ? (p.side === 'long' ? 'up' : 'down')
-          : (p.side === 'short' ? 'up' : 'down');
-    /* A voluntary close is a decision, not an accident, so it never takes the size paint - see the
-       `close` rule in panel.css. Its heat is zero and it says so, rather than being tinted and
-       then untinted by a later rule. */
-    const quiet = isClose || isImminent || isTwap || isDeposit || isStake || isSurge;
-    /* A surge's notional is a whole market's five minutes - hundreds of millions - so the size
-       ramp, which is built for one account's forced exit, would paint every one of them at full
-       strength. It takes no wash, like every other row here that is not a print. */
-    const heat = quiet ? 0 : heatOf(p.usd);
-    const wt = quiet ? 0 : weightOf(p.usd);
-    /* A MILLION DOLLARS IS A DIFFERENT EVENT FROM A QUARTER OF ONE, and for a while they shared a
-       class. `whale` used to mean both "the top of the ramp" and "the row that stops being a line
-       of a feed" - then the weight steps moved onto the reference channel's own bands, so the
-       second treatment started firing at $250K and a screenful of them read as boxes. The bands
-       set the INK; a million sets the event. */
-    const mega = heat >= 1;
-    const row = el('div', `fl-row ${tone}${wt === 2 ? ' whale' : wt === 1 ? ' hot' : ''}${mega ? ' mega' : ''}`
-      + `${isClose ? ' close' : ''}${isImminent ? ' imminent' : ''}${isTwap ? ' twap' : ''}`
-      + `${isDeposit ? ' deposit' : ''}${isStake ? ' stake' : ''}${isSurge ? ' surge' : ''}`);
-    /* THE SIZE, HANDED TO CSS AS A NUMBER. The stylesheet mixes the tint from it, so there is one
-       ramp rather than a JavaScript colour string that has to be kept in step with a theme it
-       cannot see. Rounded to two places because a custom property that changes in the fourth
-       decimal invalidates style for no visible difference. */
-    row.style.setProperty('--fl-heat', heat.toFixed(2));
-    /* THE WHOLE ROW OPENS THE WALLET. "You should just be able to click the liquidation itself,
-       like the tab, the whole thing. If you click one, then it opens the wallet tracker."
-       Previously only the six-character address at the right end was a target - a thirty-pixel
-       button at the far edge of a row you had already decided you were interested in.
-       There is no title on the row any more either. It said "$2.37M - whale", which is the size
-       printed in the row and a word for how big it is: a tooltip that repeats what is on screen
-       and then floats over the rows underneath while you read down the feed. */
-    if (p.address) {
-      row.classList.add('opens');
-      row.addEventListener('click', () => {
-        if (handlers.onWallet) handlers.onWallet(p.address);
-      });
-    }
-    /* THE WHALE'S BACKDROP. Its own element rather than a pseudo, because it holds a background
-       IMAGE the owner can swap for a clip of his choosing (--fl-whale-media) and a pseudo cannot
-       be given one per side. It is inert to the pointer and carries no text, so a screen reader
-       walks straight past it to the sentence. */
-    if (mega) {
-      const media = el('div', 'fl-media');
-      media.setAttribute('aria-hidden', 'true');
-      row.appendChild(media);
-    }
-    /* THE ASSET'S OWN MARK, at the head of the row.
-     *
-     * "Add logos instead of green or red or yellow or blue - logo on the left side of the ticker."
-     *
-     * The cell has carried three things now and the third is the right one. It was Hyperliquid's
-     * app icon, which said the same thing on every row because every row here is Hyperliquid's.
-     * Then it was a 3px bar in the side's colour - which the row already says twice, in the word
-     * "Long" and in the leading edge the whole row is painted with - so a fourth ink (amber for
-     * imminent, blue for a deposit, violet for staking) was a legend the reader had to learn to
-     * read a tape.
-     *
-     * What the eye actually scans a flow feed for is WHICH MARKET, and a coin is recognised as a
-     * mark before its ticker is read. It is also the one fact this column could not carry: BTC,
-     * HYPE, SOL and xyz:NVDA are four different alphabets of the same grey capitals.
-     *
-     * NOTHING IS DRAWN HERE. The art is the venue's own or the coin project's, cached by
-     * server/logos.ts, and an asset with no art keeps its initials in a box - which is a real
-     * answer rather than a placeholder. The mark appears in place when it arrives; see fillArt. */
-    const mark = el('span', 'fl-mark');
-    mark.setAttribute('aria-hidden', 'true');
-    const art = artKey(p);
-    if (art) mark.dataset.art = art;
-    mark.appendChild(el('span', 'fl-initials', nameOf(marketOf(p)).replace(/^\w+:/, '').slice(0, 2)));
-    row.appendChild(mark);
-    if (art && hasArt(art)) paintArt(mark);
-    /* No hash and no colon. Those are the reference CHANNEL's grammar, and it is writing sentences
-       into a chat window; this is a table with a column headed MARKET and another headed PRICE, so
-       the hashtag, the colon and the word "at" are all punctuation pointing at nothing. */
-    row.appendChild(el('span', 'fl-coin', nameOf(marketOf(p))));
-    /* TWO SPELLINGS OF THE SAME PHRASE, one shown at a time by width.
-       Narrow, the track cannot hold "Liquidated Short:" and CSS truncation made it "Liquid" - a
-       word that is not the word, on every row. The side is the one thing this cell exists to say,
-       so the short form drops the verb and keeps it. Both are in the DOM and neither is a tenth
-       grid child, because they live INSIDE the phrase cell. */
-    const side = p.side === 'short' ? 'Short' : 'Long';
-    /* A TWAP's side is an instruction, not a position: the reference prints "Buy $11.40M", and a
-       buy order that is accumulating a long is still, in the sentence, a buy. */
-    const way = p.side === 'long' ? 'Buy' : 'Sell';
-    const what = el('span', 'fl-what');
-    /* Their three spellings, kept as they write them because the three are genuinely different
-       events and the difference is the whole information: HYPE going in, HYPE joining the queue,
-       and the queue letting it out seven days later. */
-    const stakeVerb = p.stake === 'staked' ? 'Staked'
-      : p.stake === 'unstaked' ? 'Unstake Finalized'
-        : 'Unstake Initiated';
-    const verb = isStake ? stakeVerb
-      : isDeposit ? 'Deposit'
-        : isTwap ? `TWAP ${way}`
-          : isSurge ? '5m Volume Surge'
-            : isImminent ? `Imminent ${side} Liquidation`
-              : `${isClose ? 'Closed' : 'Liquidated'} ${side}`;
-    what.appendChild(el('span', 'fl-what-full', verb));
-    /* The narrow spelling is ONE WORD, because the cell is one word wide. "Short soon" was cut to
-       "Short so" - a word that is not a word - and the row already says it is imminent twice over:
-       in its amber and in the distance chip beside it. */
-    const stakeAbbr = p.stake === 'staked' ? 'Stake' : p.stake === 'unstaked' ? 'Out' : 'Queue';
-    what.appendChild(el('span', 'fl-what-abbr',
-      isStake ? stakeAbbr : isDeposit ? 'In' : isTwap ? way : isSurge ? 'Surge' : side));
-    /* WHICH WAY THE FIVE MINUTES NETTED, which is the reading: a hundred and sixty million dollars
-       of BTC is a fact, a hundred and sixty million that netted a hundred and twenty-four million
-       of SELLING is the fact people act on. Same chip the imminent row's distance and the TWAP's
-       pace ride in, because all three are the qualifier that makes the number mean something. */
-    if (isSurge && Number.isFinite(p.delta)) {
-      what.appendChild(el('span', 'fl-away fl-pace',
-        `${p.delta >= 0 ? 'net buying' : 'net selling'} ${money(Math.abs(p.delta))}`));
-    }
-    /* HOW LONG IT RUNS AND HOW FAST, which is the whole reading of a TWAP - eleven million dollars
-       is a headline, eleven million over two and a half hours is a plan. It rides in the same chip
-       the imminent row's distance does, because both are the qualifier that makes their number
-       mean something. */
-    if (isTwap && p.minutes > 0) {
-      const hrs = p.minutes >= 60 ? `${Number((p.minutes / 60).toFixed(1))}h` : `${p.minutes}m`;
-      what.appendChild(el('span', 'fl-away fl-pace', `${hrs} · ${money(p.usd / p.minutes)}/min`));
-    }
-    /* HOW FAR IT STILL HAS TO GO, which is the whole reading - "$10.94M @ 0.9% away". It rides
-       with the phrase the way a close's realised PnL does, because only these rows carry one. */
-    if (isImminent && Number.isFinite(p.away)) {
-      what.appendChild(el('span', 'fl-away', `${(p.away * 100).toFixed(1)}% away`));
-    }
-    if (isClose && Number.isFinite(p.pnl)) {
-      /* `fl-win` / `fl-loss`, NOT `win` / `loss`. A bare `win` modifier lands on `.win` - the
-         floating-window class - which is `position: fixed; display: flex`, so the chip was laid
-         out as a WINDOW: a 260px box floating across the rows beneath it. A modifier that is not
-         namespaced is a modifier waiting to collide with a component. */
-      const pnl = el('span', `fl-pnl ${won ? 'fl-win' : 'fl-loss'}`, `${won ? '+' : '-'}${money(Math.abs(p.pnl))}`);
-      what.appendChild(pnl);
-    }
-    row.appendChild(what);
-    row.appendChild(el('span', 'fl-size', money(p.usd)));
-    /* The price on an imminent row is where it WILL go rather than where anything traded, and on a
-       TWAP it is the mark the notional was struck at. The row already says which of those it is in
-       words, so the column does not need a preposition to say it again. */
-    /* A DEPOSIT HAS NO PRICE. One dollar of USDC is one dollar, and printing "$1.00" in a price
-       column is a cell working hard to say nothing. What is worth the space is where the money
-       came FROM, which is the only other account in the event. */
-    const px = el('span', 'fl-price',
-      isSurge ? `vs ${money(p.avg)}`
-        : isDeposit ? (p.from ? shortAddr(p.from) : (p.method === 'bridge' ? 'Bridge' : ''))
-          : `${priceText(p.price)}`);
-    /* A surge has no price and the column it is in is headed PRICE, so the cell says what the
-       number IS rather than leaving a reader to assume the market traded there. */
-    if (isSurge) {
-      px.classList.add('fl-from');
-      px.title = 'Average five-minute volume over the last day';
-    }
-    if (isImminent) px.title = 'Liquidation price';
-    if (isDeposit) {
-      px.classList.add('fl-from');
-      if (p.from) px.title = `From ${p.from}`;
-      /* A bridge deposit came from outside Hyperliquid entirely - there is no counterparty account
-         to name, only the chain it crossed from. */
-      else if (p.method === 'bridge') px.title = 'Bridged in from Arbitrum';
-    }
-    row.appendChild(px);
-    /* THE WALLET. Bybit publishes that a long was closed and never whose; Hyperliquid publishes
-       the account, which is the whole reason this feed moved venue. A row you can click through
-       to a position is a different object from a row you can only read. */
-    if (p.address) {
-      /* A SPAN, not a button. The row is the control now, so a nested one would be a second
-         target for the same action inside the first - and the full address stays on it as a
-         title, which is the one thing the row cannot show. */
-      const who = el('span', 'fl-who', shortAddr(p.address));
-      who.title = p.address;
-      row.appendChild(who);
-    } else {
-      row.appendChild(el('span', 'fl-who'));
-    }
-    row.appendChild(el('span', 'fl-time', hhmm(p.ts)));
-    return row;
-  };
-
-  const passes = (p) => passesExceptKind(p) && state.kinds.has(kindOf(p));
-
-  const nearBottom = () => {
-    const gap = state.scroller.scrollHeight - state.scroller.scrollTop - state.scroller.clientHeight;
-    return gap <= 24;
-  };
-  const toBottom = () => {
-    state.scroller.scrollTop = state.scroller.scrollHeight;
-    state.stuck = true;
-    state.unseen = 0;
-    jump.hidden = true;
-  };
-
-  /* Append one print to the bottom, inserting a day separator when the date turns over. Appending
-     rather than repainting is what keeps the feed still: a full rebuild on every socket message
-     would reset scrollTop and throw a reader out of the history they were reading. */
-  const appendRow = (p) => {
-    const day = dayOf(p.ts);
-    if (state.stack.dataset.lastDay !== day) {
-      state.stack.dataset.lastDay = day;
-      state.stack.appendChild(el('div', 'fl-day', dayLabel(day)));
-    }
-    const node = rowEl(p);
-    /* THE CLOCK IS ON EVERY ROW - owner, 2026-10-02: "It's not showing a timestamp on all of
-       them. It should show timestamps on all of them." The chat-log suppression (a repeat minute
-       hid the stamp until hover) read the wire as a transcript; he reads it as a tape, and a tape
-       states the time on every line. state.lastStamp and the same-min class are gone with it -
-       the cell always held its column, so the grid never depended on the hiding. */
-    state.stack.appendChild(node);
-    return node;
-  };
-
-  /* ARRIVING IS NOT THE SAME AS BEING PAINTED, and only one of them moves.
-   *
-   * A print that lands while you are watching is the one thing on this surface that genuinely
-   * happens, so it rises into place. A repaint - changing the minimum, opening the panel, paging
-   * the archive - is the same rows being drawn again, and animating those would mean the whole
-   * feed shimmering every time somebody touched a filter, which is exactly the tell this is meant
-   * to avoid. So the class is applied HERE, by the live path, and nowhere else.
-   *
-   * The stagger stops at four. Twenty prints of a cascade land in the same batch, and twenty
-   * queued delays would take almost a second to finish - the feed would be visibly playing an
-   * animation rather than reporting a market. */
-  const markFresh = (nodes) => {
-    if (!nodes.length || nodes.length > 24) return;
-    nodes.forEach((n, i) => {
-      if (!n) return;
-      n.classList.add('fresh');
-      if (i && i < 4) n.classList.add(`d${Math.min(i, 3)}`);
-      /* `will-change` is a promise the browser keeps until it is told otherwise, so the class comes
-         off the moment the row has arrived - a feed of four thousand permanently-promoted layers is
-         how a smooth thing becomes a slow one. */
-      n.addEventListener('animationend', () => n.classList.remove('fresh', 'd1', 'd2', 'd3'), { once: true });
-    });
-  };
-
-  function repaint(keepView = false) {
-    const shown = state.rows.filter(passes);
-    const anchor = keepView && !state.stuck
-      ? state.scroller.scrollHeight - state.scroller.scrollTop
-      : null;
-    state.stack.textContent = '';
-    state.stack.dataset.lastDay = '';
-    state.stack.appendChild(older);
-    state.painted = false;
-    if (!shown.length) {
-      state.stack.appendChild(state.empty);
-    } else {
-      for (const p of shown) appendRow(p);
-    }
-    state.painted = true;
-    paintOlder();
-    if (anchor != null) state.scroller.scrollTop = state.scroller.scrollHeight - anchor;
-    else toBottom();
+  function applyFilters() {
+    recomputeView();
+    paintFilterState();
+    paintCoinsBtn();
+    scheduleStats();
   }
 
-  const paintOlder = () => {
-    older.textContent = state.exhausted
-      ? (state.rows.length ? 'Beginning of the recording' : '')
-      : (state.loading ? 'Loading earlier prints' : '');
-    older.classList.toggle('on', !!older.textContent);
+  /* While paused, the display is rebuilt from the rows that existed when the pause began - a
+     filter change narrows the frozen picture rather than leaking the buffer into it. */
+  const displayRows = () => (state.paused ? state.rows.slice(0, state.pauseMark) : state.rows);
+
+  function recomputeView() {
+    const base = displayRows();
+    const list2 = [];
+    /* Newest first; the pause slice is already the newest prefix of an ascending buffer. */
+    for (let i = base.length - 1; i >= 0; i--) {
+      const p = base[i];
+      if (p.gap) { list2.push(p); continue; }
+      if (passes(p)) list2.push(p);
+    }
+    /* Day markers are derived from the SURVIVING rows, so a filter that hides a day's only
+       event hides its divider too, and a marker can never dangle off-screen. */
+    const out = [];
+    let prevDay = null;
+    for (const p of list2) {
+      if (!p.gap) {
+        const day = dayKey(p.ts);
+        if (day !== prevDay) { prevDay = day; out.push({ day, ts: p.ts, _id: ++state.seq }); }
+      }
+      if (p._id == null) p._id = ++state.seq;
+      out.push(p);
+    }
+    state.view = out;
+    paint();
+    paintStateLine();
+  }
+
+  /* ================================================================= rows */
+
+  /* The side column: the one place colour is spent, on the text and a small square tag, exactly
+     as the app paints long and short everywhere else. A LONG liquidated is a forced sell and
+     prints in the sell colour; a SHORT liquidated is a forced buy. */
+  const sideText = (p) => {
+    const k = kindOf(p);
+    if (k === 'liq') return [p.side === 'long' ? 'Long liq' : 'Short liq', p.side === 'long' ? 'down' : 'up'];
+    if (k === 'imminent') return [p.side === 'long' ? 'Long risk' : 'Short risk', p.side === 'long' ? 'down' : 'up'];
+    if (k === 'twap') return [p.side === 'long' ? 'Buy TWAP' : 'Sell TWAP', p.side === 'long' ? 'up' : 'down'];
+    if (k === 'surge') return ['Surge', (p.delta ?? 0) >= 0 ? 'up' : 'down'];
+    if (k === 'close') return [(p.pnl ?? 0) >= 0 ? 'Close win' : 'Close loss', (p.pnl ?? 0) >= 0 ? 'up' : 'down'];
+    if (k === 'deposit') return ['Deposit', 'flat'];
+    if (k === 'stake') return [p.stake === 'unstaked' ? 'Unstake' : 'Stake', 'flat'];
+    return ['—', 'flat'];
   };
+
+  const rowEl = (p) => {
+    if (p.gap) {
+      const row = el('div', 'fl-row fl-gaprow');
+      row.appendChild(el('span', 'fl-markertext',
+        `Gap: feed disconnected ${hhmmss(displayZone(), p.from)}–${hhmmss(displayZone(), p.to)}`));
+      return row;
+    }
+    if (p.day) {
+      const today = dayKey(Date.now());
+      const label = p.day === today ? 'Today'
+        : p.day === dayKey(Date.now() - 86_400_000) ? 'Yesterday'
+          : new Date(`${p.day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      const row = el('div', 'fl-row fl-dayrow');
+      row.appendChild(el('span', 'fl-markertext', label));
+      return row;
+    }
+    const kind = kindOf(p);
+    const quiet = kind !== 'liq';
+    const [sideTxt, tone] = sideText(p);
+    const tier = quiet ? 0 : p.usd >= state.big ? 2 : p.usd >= state.hi ? 1 : 0;
+    const row = el('div', `fl-row ${tone}${tier === 2 ? ' big' : tier === 1 ? ' hi' : ''}`);
+
+    row.appendChild(el('span', 'fl-c fl-ctime', hhmmss(displayZone(), p.ts)));
+    row.appendChild(el('span', 'fl-c fl-ccoin', nameOf(marketOf(p))));
+
+    const side = el('span', `fl-c fl-cside ${tone}`);
+    side.appendChild(el('span', 'fl-tag'));
+    side.appendChild(el('span', null, sideTxt));
+    if (kind === 'imminent' && Number.isFinite(p.away)) side.title = `${(p.away * 100).toFixed(1)}% from the mark`;
+    if (kind === 'twap' && p.minutes > 0) {
+      side.title = (p.minutes >= 60 ? `${(p.minutes / 60).toFixed(1)}h` : `${p.minutes}m`) + ` · ${compact(p.usd / p.minutes)}/min`;
+    }
+    row.appendChild(side);
+
+    const usd = el('span', 'fl-c fl-cusd', compact(p.usd));
+    usd.title = exactUsd(p.usd) + (kind === 'close' && Number.isFinite(p.pnl)
+      ? ` · realised ${(p.pnl ?? 0) >= 0 ? '+' : '-'}${exactUsd(Math.abs(p.pnl))}` : '');
+    row.appendChild(usd);
+
+    const px = el('span', 'fl-c fl-cprice');
+    if (kind === 'surge') { px.textContent = `vs ${compact(p.avg)}`; px.title = 'Average five-minute volume over the last day'; }
+    else if (kind === 'deposit') { px.textContent = p.from ? shortAddr(p.from) : '—'; if (p.from) px.title = `From ${p.from}`; }
+    else if (Number.isFinite(p.price)) px.textContent = priceText(p.price);
+    else px.textContent = '—';
+    row.appendChild(px);
+
+    const sz = el('span', 'fl-c fl-csize', szText(p.size));
+    if (Number.isFinite(p.size) && p.size > 0) sz.title = `${p.size.toLocaleString('en-US', { maximumFractionDigits: 8 })} ${nameOf(marketOf(p))}`;
+    row.appendChild(sz);
+
+    const who = el('span', 'fl-c fl-cwho', p.address ? shortAddr(p.address) : '—');
+    if (p.address) {
+      who.title = p.address;
+      who.classList.add('opens');
+      who.addEventListener('click', (ev) => { ev.stopPropagation(); if (handlers.onWallet) handlers.onWallet(p.address); });
+    }
+    row.appendChild(who);
+
+    /* THE CONTEXT MENU: the shared native one, carrying the four actions that exist here.
+       "Track wallet" and "Open wallet" are the wallet tracker's own features - this only calls
+       them, it does not build a second one. */
+    row.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      const entries = [];
+      if (p.address) {
+        entries.push({ label: 'Copy wallet', action: 'copywallet' });
+        entries.push({ label: 'Copy price', action: 'copprice', disabled: !Number.isFinite(p.price) });
+        entries.push({ sep: true });
+        entries.push({ label: 'Open wallet', action: 'openwallet' });
+        entries.push({ label: 'Track wallet', action: 'trackwallet' });
+      } else if (Number.isFinite(p.price)) {
+        entries.push({ label: 'Copy price', action: 'copprice' });
+      }
+      showMenuAt({ x: ev.clientX, y: ev.clientY }, entries, (id) => {
+        const addr = String(p.address || '');
+        if (id === 'copywallet') void navigator.clipboard?.writeText(addr);
+        else if (id === 'copprice') void navigator.clipboard?.writeText(String(p.price));
+        else if (id === 'openwallet') { if (handlers.onWallet) handlers.onWallet(addr); }
+        else if (id === 'trackwallet') {
+          import('./wallet-view.js').then((w) => { w.trackWallet(addr, nameOf(marketOf(p))); });
+        }
+      });
+    });
+    return row;
+  };
+
+  /* Virtualised paint: only the visible slice (plus overscan) exists in the DOM. The viewport
+     carries the full height so the scrollbar is honest; rows are absolutely placed on the row
+     lattice. A cascade of hundreds a second touches ~forty elements, not thousands. */
+  function paint() {
+    if (state.paintQueued || state.dead) return;
+    state.paintQueued = true;
+    requestAnimationFrame(() => {
+      if (state.dead) return;
+      state.paintQueued = false;
+      const H = rowH();
+      viewport.style.height = Math.max(state.view.length * H, 1) + 'px';
+      const first = Math.max(0, Math.floor(list.scrollTop / H) - 6);
+      const last = Math.min(state.view.length, Math.ceil((list.scrollTop + list.clientHeight) / H) + 6);
+      const need = new Set();
+      for (let i = first; i < last; i++) {
+        const p = state.view[i];
+        if (p._id == null) p._id = ++state.seq;
+        need.add(p._id);
+        let m = state.mounted.get(p._id);
+        if (!m) {
+          m = { el: rowEl(p), i };
+          m.el.style.top = `calc(${i} * var(--fl-row-h))`;
+          viewport.appendChild(m.el);
+          state.mounted.set(p._id, m);
+        } else if (m.i !== i) {
+          m.i = i;
+          m.el.style.top = `calc(${i} * var(--fl-row-h))`;
+        }
+      }
+      for (const [id, m] of state.mounted) {
+        if (!need.has(id)) { m.el.remove(); state.mounted.delete(id); }
+      }
+    });
+  }
+
+  const paintStateLine = () => {
+    if (state.loading && !state.rows.length) { stateLine.textContent = 'Loading the recording…'; stateLine.hidden = false; return; }
+    if (!state.view.length) {
+      stateLine.textContent = state.rows.length ? 'Nothing matches the current filters.' : 'Waiting for the next liquidation.';
+      stateLine.hidden = false;
+    } else stateLine.hidden = true;
+  };
+
+  const paintTail = () => {
+    tail.textContent = state.exhausted
+      ? (state.rows.length ? 'Beginning of the recording' : '')
+      : (state.loading ? 'Loading earlier prints…' : '');
+    tail.classList.toggle('on', !!tail.textContent);
+  };
+
+  /* ================================================================= arrival */
+
+  /* THE VIEW HOLDS STILL, and the row under the cursor never moves. New rows enter the model at
+     the top; the SCROLL is compensated by exactly the height they added whenever the reader is
+     anywhere but resting at the very top with the pointer outside the grid. The footer counts
+     what is waiting; clicking it (or scrolling back to the top) takes the feed back to now. */
+  const holding = () => state.paused || state.hover || list.scrollTop > 0;
+
+  function jumpTop() {
+    list.scrollTop = 0;
+    state.unseen = 0;
+    paintFoot();
+    paint();
+  }
 
   function add(batch) {
     if (!Array.isArray(batch) || !batch.length) return;
@@ -1059,72 +708,86 @@ export function renderFlows(host, handlers = {}) {
       const k = keyOf(p);
       if (state.seen.has(k)) continue;
       state.seen.add(k);
+      p._id = ++state.seq;
       state.rows.push(p);
       fresh.push(p);
     }
     if (!fresh.length) return;
 
-    /* A market this feed has never met arrives with its rows, so its mark is asked for then
-       rather than up to a poll later. */
-    askArt();
-
-    /* A late print - a reconnect replaying its overlap - lands out of order. Rare enough that a
-       repaint is the honest fix, and cheap because it only happens on reconnect. */
     const last = state.rows[state.rows.length - 1];
     const outOfOrder = fresh.some((p, i) => i && p.ts < fresh[i - 1].ts) || fresh[0].ts < (last?.ts ?? 0) - 1;
+
+    /* The coin rail grows from what has actually printed - Hyperliquid announces no list. */
+    const seenM = new Set(state.symbols);
+    let grew = false;
+    for (const p of fresh) { const m = marketFor(p); if (m && !seenM.has(m)) { seenM.add(m); grew = true; } }
+    if (grew) { state.symbols = [...seenM].sort(); state.labels = labelsFor(state.symbols); }
+
+    /* The buffer is bounded at the OLD end, which is the bottom of the display; a trim there
+       cannot move anything the reader is looking at. */
+    if (state.rows.length > state.keep + 250) {
+      const gone = state.rows.splice(0, state.rows.length - state.keep);
+      for (const g of gone) state.seen.delete(keyOf(g));
+      if (state.paused) state.pauseMark -= gone.length;
+    }
+
+    for (const p of fresh) if (p.ts > (state.lastTs ?? 0)) state.lastTs = p.ts;
+
     if (outOfOrder) {
       state.rows.sort((a, b) => a.ts - b.ts);
-      repaint(true);
+      recomputeView();
+      paintFoot();
+      scheduleStats();
       return;
     }
 
-    /* The market chips are built from what has actually printed, since Hyperliquid announces no
-       list. A coin appearing for the first time joins the filter without a refresh. */
-    let grewLive = false;
-    const seenM = new Set(state.symbols);
-    for (const p of fresh) {
-      const m = marketFor(p);
-      if (m && !seenM.has(m)) { seenM.add(m); grewLive = true; }
-    }
-    if (grewLive) {
-      state.symbols = [...seenM].sort();
-      state.labels = labelsFor(state.symbols);
-      paintCoins();
-    }
-
-    if (state.rows.length > KEEP && state.stuck) {
-      const gone = state.rows.splice(0, state.rows.length - KEEP);
-      for (const g of gone) state.seen.delete(keyOf(g));
-      repaint();
-      return;
-    }
-
-    /* The panel's own counts are part of the feed, not a snapshot taken when it opened. */
-    if (!panel.hidden) paintKinds();
     const shown = fresh.filter(passes);
-    if (!shown.length) return;
-    if (state.empty.parentNode) state.empty.remove();
-    const arrived = shown.map((p) => appendRow(p));
-    markFresh(arrived);
-
-    if (state.stuck) {
-      toBottom();
-    } else {
-      state.unseen += shown.length;
-      jumpLabel.textContent = `${state.unseen} new`;
-      jump.hidden = false;
+    if (state.paused) {
+      state.buffered += shown.length;
+      paintFoot();
+      scheduleStats();
+      return;
     }
+    scheduleStats();
+    if (!shown.length) return;
+
+    if (holding()) {
+      /* Compensate BEFORE the browser paints the taller viewport, in the same task: the content
+         under the pointer stays on its pixels, and the arrival is felt only as the footer count
+         and the scrollbar thumb. */
+      state.view = shown.reverse().concat(state.view);
+      list.scrollTop += shown.length * rowH();
+      state.unseen += shown.length;
+    } else {
+      state.view = shown.reverse().concat(state.view);
+      state.unseen = 0;
+    }
+    spliceDays();
+    paint();
+    paintStateLine();
+    paintFoot();
   }
 
-  /* ---- scrollback ----
+  /* A day boundary that arrives with the batch gets its divider without rebuilding the list. */
+  function spliceDays() {
+    const head2 = state.view[0];
+    if (!head2 || head2.day || head2.gap) return;
+    const second = state.view[1];
+    if (!second || second.day || dayKey(head2.ts) === dayKey(second.ts)) return;
+    state.view.splice(1, 0, { day: dayKey(second.ts), ts: second.ts, _id: ++state.seq });
+  }
+
+  /* ================================================================= scrollback
    *
-   * The archive is the only copy of this data that exists - Bybit sells no liquidation history -
-   * so paging back is reading our own recording. `before` is exclusive, `min` is sent as zero so
-   * changing the on-screen filter does not require a refetch of what is already held. */
+   * The archive is the only copy of this data that exists, so reading back is reading our own
+   * recording. `before` walks further back one page at a time; `min` is sent as zero so changing
+   * the on-screen filter never refetches what is already held. */
+
   async function loadOlder() {
     if (state.loading || state.exhausted) return;
     state.loading = true;
-    paintOlder();
+    paintTail();
+    paintStateLine();
     const before = state.oldest ?? state.rows[0]?.ts;
     try {
       const q = new URLSearchParams({ days: String(HISTORY_DAYS), min: '0', limit: String(PAGE) });
@@ -1136,125 +799,394 @@ export function renderFlows(host, handlers = {}) {
       if (!j.more || !got.length) state.exhausted = true;
       state.oldest = Number.isFinite(j.oldest) ? j.oldest : before;
       if (add2.length) {
-        for (const p of add2) state.seen.add(keyOf(p));
+        for (const p of add2) { state.seen.add(keyOf(p)); p._id = ++state.seq; }
         const known = new Set(state.symbols);
         let grew = false;
         for (const p of add2) { const m = marketFor(p); if (m && !known.has(m)) { known.add(m); grew = true; } }
-        if (grew) {
-          state.symbols = [...known].sort();
-          state.labels = labelsFor(state.symbols);
-          paintCoins();
-        }
+        if (grew) { state.symbols = [...known].sort(); state.labels = labelsFor(state.symbols); }
         state.rows = add2.concat(state.rows).sort((a, b) => a.ts - b.ts);
-        askArt();
-        /* Hold the reader's place: the page is inserted ABOVE what they are looking at, so the
-           view must move down by exactly as much as the content grew. */
-        state.stuck = false;
-        repaint(true);
+        if (state.paused) state.pauseMark += add2.length;
+        /* Older rows join the BOTTOM of a newest-first list. If the reader is sitting at the
+           very bottom of the recording, follow it down by exactly what the page added. */
+        const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+        recomputeView();
+        if (atBottom) list.scrollTop = list.scrollHeight;
       }
     } catch {
       state.exhausted = true;   // no archive reachable; the live feed still runs
     } finally {
       state.loading = false;
-      paintOlder();
+      paintTail();
+      paintStateLine();
     }
   }
 
-  /* KEEP PULLING UNTIL THE SCREEN IS FULL.
-   *
-   * A page is 250 raw prints, but the feed shows the ones over the minimum - and at $50K that can
-   * be eleven of them. Eleven rows do not fill a window, so the list never overflows, so the
-   * scroll event that would fetch the next page can never fire: the feed opens looking like a
-   * quiet market and stays that way no matter how hard you scroll. So paging continues until
-   * there is something to scroll, or the recording runs out. Bounded, because a filter of $1M on
-   * a calm week would otherwise walk the whole archive in one go. */
+  /* Fill on open until there is something to scroll. */
   async function fill(maxPages = 10) {
-    /* AND IT ENDS AT THE BOTTOM, WHICH IS WHERE IT STARTED.
-     *
-     * loadOlder holds the reader's place - it drops the stick-to-bottom and anchors the view, so a
-     * page inserted above what somebody is reading does not move it. Correct when a reader scrolled
-     * up. Wrong here: this runs on OPEN, before anyone has read anything, and each page it pulls
-     * pushed the newest rows further below the fold. On a quiet morning the feed opened on last
-     * night - the newest thing on screen nine hours old, and no new print coming to correct it,
-     * because it is quiet. So this remembers where the feed was before it started paging and puts
-     * it back. */
-    const wasStuck = state.stuck;
     for (let i = 0; i < maxPages; i++) {
       if (state.exhausted) break;
-      if (state.scroller.scrollHeight > state.scroller.clientHeight + 40) break;
+      if (list.scrollHeight > list.clientHeight + 40) break;
       const before = state.rows.length;
       await loadOlder();
       if (state.rows.length === before) break;
     }
-    if (wasStuck) toBottom();
+    paintStateLine();
   }
 
-  scroller.addEventListener('scroll', () => {
-    const wasStuck = state.stuck;
-    state.stuck = nearBottom();
-    if (state.stuck && !wasStuck) { state.unseen = 0; jump.hidden = true; }
-    if (scroller.scrollTop < 240) void loadOlder();
+  list.addEventListener('scroll', () => {
+    paint();
+    if (list.scrollTop <= 0 && state.unseen && !state.paused) { state.unseen = 0; paintFoot(); }
+    if (list.scrollTop + list.clientHeight > list.scrollHeight - 400) void loadOlder();
   }, { passive: true });
-  jump.addEventListener('click', toBottom);
 
-  /* ---- feed ---- */
+  /* HOVER HOLDS THE VIEW: while the pointer is inside the grid nothing may shift under it,
+     whatever the scroll position is. */
+  list.addEventListener('pointerenter', () => { state.hover = true; });
+  list.addEventListener('pointerleave', () => { state.hover = false; });
+
+  newBtn.addEventListener('click', jumpTop);
+
+  /* ================================================================= footer */
+
+  function paintConn() {
+    const last = state.lastTs ? ` · last ${hhmmss(displayZone(), state.lastTs)}` : '';
+    conn.textContent = state.stream === 'live' ? `Connected${last}`
+      : state.stream === 'reconnecting' ? `Reconnecting${last}`
+        : state.stream === 'down' ? `Disconnected${last}` : `Connecting${last}`;
+    conn.classList.toggle('bad', state.stream !== 'live');
+  }
+
+  function paintFoot() {
+    paintConn();
+    if (state.paused && state.buffered) newBtn.textContent = `Paused · ${state.buffered} buffered`;
+    else if (state.unseen) newBtn.textContent = `${state.unseen} new`;
+    newBtn.hidden = !(state.paused ? state.buffered : state.unseen);
+  }
+
+  function paintStats() {
+    const span = WINDOWS.find(([id]) => id === state.win)?.[1] ?? 3_600_000;
+    const cut = Number.isFinite(span) ? Date.now() - span : -Infinity;
+    let n = 0; let longs = 0; let shorts = 0; let max = 0;
+    /* The buffer is ascending: walk from the newest end and stop at the window's edge. */
+    for (let i = state.rows.length - 1; i >= 0; i--) {
+      const p = state.rows[i];
+      if (p.gap || p.ts < cut) continue;
+      if (!passes(p)) continue;
+      n++;
+      if (kindOf(p) === 'liq') {
+        if (p.side === 'long') longs += p.usd; else shorts += p.usd;
+      }
+      if (p.usd > max) max = p.usd;
+    }
+    stats.textContent = `${n.toLocaleString('en-US')} events · Long ${compact(longs)} · Short ${compact(shorts)}`
+      + (max > 0 ? ` · Max ${compact(max)}` : '');
+  }
+  const scheduleStats = () => {
+    if (state.statsQueued) return;
+    state.statsQueued = true;
+    setTimeout(() => { state.statsQueued = false; paintStats(); }, 250);
+  };
+
+  winBtn.addEventListener('click', () => {
+    const r = winBtn.getBoundingClientRect();
+    showMenuAt({ x: r.left, y: r.bottom + 3, minW: r.width }, WINDOWS.map(([id]) => ({
+      label: `Last ${id}`, action: id, checked: state.win === id,
+    })), (id) => {
+      state.win = id;
+      try { localStorage.setItem(WIN_KEY, id); } catch { /* session only */ }
+      winBtn.textContent = `Last ${state.win}`;
+      paintStats();
+    });
+  });
+  winBtn.textContent = `Last ${state.win}`;
+
+  /* The window slides: a 5m window is a different cut five minutes later. */
+  const statsTimer = setInterval(() => { if (!state.dead) paintStats(); }, 1000);
+
+  /* ================================================================= coins menu */
+
+  const paintCoinsBtn = () => {
+    coinLabel.textContent = state.coins.size ? `Coins: ${state.coins.size}` : 'Coins: All';
+  };
+
+  coinBtn.addEventListener('click', () => {
+    const panel = el('div', 'fl-cpanel');
+    const find = el('input', 'fl-find');
+    find.type = 'text';
+    find.placeholder = 'Find a market';
+    find.spellcheck = false;
+    panel.appendChild(find);
+    const acts = el('div', 'fl-cacts');
+    const all = el('button', 'fl-clink', 'All');
+    const none = el('button', 'fl-clink', 'None');
+    all.type = 'button';
+    none.type = 'button';
+    acts.append(all, none);
+    panel.appendChild(acts);
+    const box = el('div', 'fl-cbox');
+    panel.appendChild(box);
+
+    const counts = () => {
+      const n = new Map();
+      for (const p of state.rows) { const m = marketFor(p); if (m && passesSansKind(p)) n.set(m, (n.get(m) ?? 0) + 1); }
+      return n;
+    };
+
+    /* BUSIEST FIRST, with the count each market is worth under today's filters - a switch you
+       are about to throw should say what throwing it will cost. */
+    const paintList = () => {
+      box.textContent = '';
+      const q = find.value.trim().toUpperCase();
+      const n = counts();
+      const order = state.symbols.slice().sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a.localeCompare(b));
+      let shown = 0;
+      for (const sym of order) {
+        const label = nameOf(sym);
+        /* A market already chosen stays visible whatever is typed, or clearing a filter would
+           mean un-typing the search that hid it first. */
+        if (q && !label.toUpperCase().includes(q) && !state.coins.has(sym)) continue;
+        const on = state.coins.has(sym);
+        const row = el('label', 'fl-check');
+        const cb = el('input');
+        cb.type = 'checkbox';
+        cb.checked = on;
+        row.appendChild(cb);
+        row.appendChild(el('span', 'fl-checkname', label));
+        row.appendChild(el('span', 'fl-checknote', n.get(sym) ? String(n.get(sym)) : ''));
+        row.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          if (on) state.coins.delete(sym); else state.coins.add(sym);
+          try { localStorage.setItem(COINS_KEY, JSON.stringify([...state.coins])); } catch { /* ok */ }
+          paintCoinsBtn();
+          applyFilters();
+          paintList();
+        });
+        box.appendChild(row);
+        shown++;
+      }
+      if (!state.symbols.length) box.appendChild(el('div', 'fl-pnote', 'Waiting for the market list.'));
+      else if (!shown) box.appendChild(el('div', 'fl-pnote', `Nothing matching "${find.value.trim()}".`));
+    };
+    find.addEventListener('input', paintList);
+    all.addEventListener('click', () => {
+      state.coins.clear();
+      try { localStorage.setItem(COINS_KEY, '[]'); } catch { /* ok */ }
+      paintCoinsBtn(); applyFilters(); paintList();
+    });
+    none.addEventListener('click', () => {
+      /* None is the literal reading of the checkbox list: every box unticked, nothing shown -
+         the honest parent state of a list whose boxes are all clear, and one click away from
+         All again. */
+      state.coins = new Set(state.symbols);
+      try { localStorage.setItem(COINS_KEY, JSON.stringify([...state.coins])); } catch { /* ok */ }
+      paintCoinsBtn(); applyFilters(); paintList();
+    });
+    paintList();
+    const r = coinBtn.getBoundingClientRect();
+    showPanelAt({ x: r.right - 264, y: r.bottom + 3 }, panel, 'fl-cmenu');
+    setTimeout(() => { find.focus(); }, 30);
+  });
+
+  /* ================================================================= settings */
+
+  setBtn.addEventListener('click', () => {
+    const panel = el('div', 'fl-spanel');
+
+    panel.appendChild(el('div', 'fl-shead', 'Filters'));
+    panel.appendChild(sNumRow('Min size (USD)', state.min, { min: 0, step: 10000 }, (n) => {
+      state.min = n; writeNum(MIN_KEY, n); minInput.value = String(n); applyFilters();
+    }));
+    panel.appendChild(sNumRow('Max size (USD, 0 = off)', state.max, { min: 0, step: 10000 }, (n) => {
+      state.max = n; writeNum(MAX_KEY, n); applyFilters();
+    }));
+
+    panel.appendChild(el('div', 'fl-shead', 'Size emphasis'));
+    panel.appendChild(sNumRow('Highlight at (USD)', state.hi, { min: 1, step: 50000 }, (n) => {
+      state.hi = n; writeNum(HI_KEY, n); recomputeView();
+    }, 'At or above this, values print bright'));
+    panel.appendChild(sNumRow('Large at (USD)', state.big, { min: 1, step: 100000 }, (n) => {
+      state.big = n; writeNum(BIG_KEY, n); recomputeView();
+    }, 'Semi-bold, plus a 2px edge in the side colour'));
+
+    panel.appendChild(el('div', 'fl-shead', 'Grid'));
+    panel.appendChild(sNumRow('Rows kept', state.keep, { min: 200, max: 50000, step: 500 }, (n) => {
+      state.keep = n; writeNum(KEEP_KEY, n);
+    }, 'Older rows are dropped beyond this; they stay in the recording'));
+    /* The clock follows the app's own setting - stated here, chosen in Chart settings. */
+    const tzRow = el('div', 'fl-srow fl-stz');
+    tzRow.appendChild(el('span', 'fl-sname', 'Time zone'));
+    tzRow.appendChild(el('span', 'fl-stzval', `${zoneLabel(displayZone())} · follows Chart settings`));
+    panel.appendChild(tzRow);
+
+    panel.appendChild(el('div', 'fl-snote', 'Columns'));
+    for (const c of COLS) {
+      const row = el('label', 'fl-check');
+      const cb = el('input');
+      cb.type = 'checkbox';
+      cb.checked = !cols.hidden.includes(c.id);
+      row.appendChild(cb);
+      row.appendChild(el('span', 'fl-checkname', c.label));
+      row.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const shownNow = cols.hidden.includes(c.id);
+        if (shownNow) cols.hidden = cols.hidden.filter((h) => h !== c.id);
+        else if (COLS.length - cols.hidden.length > 1) cols.hidden.push(c.id);
+        cb.checked = shownNow;
+        try { localStorage.setItem(COLS_KEY, JSON.stringify({ w: cols.widths, hidden: cols.hidden })); } catch { /* ok */ }
+        buildHeader();
+        paint();
+      });
+      panel.appendChild(row);
+    }
+
+    /* The event switches this feed has always carried, restyled as the checkboxes they are.
+       Their behaviour - the counts, the migrations, the persistence - is untouched. */
+    panel.appendChild(el('div', 'fl-shead', 'Events'));
+    const kindList = el('div', 'fl-kindlist');
+    panel.appendChild(kindList);
+    const paintKinds = () => {
+      kindList.textContent = '';
+      const counts2 = Object.fromEntries(KIND_ORDER.map((k) => [k, 0]));
+      for (const p of state.rows) { const k = kindOf(p); if (counts2[k] != null && passesSansKind(p)) counts2[k]++; }
+      for (const k of KIND_ORDER) {
+        const on = state.kinds.has(k);
+        const row = el('label', 'fl-check');
+        const cb = el('input');
+        cb.type = 'checkbox';
+        cb.checked = on;
+        row.appendChild(cb);
+        row.appendChild(el('span', 'fl-checkname', KIND_LABEL[k]));
+        row.appendChild(el('span', 'fl-checknote', counts2[k] ? String(counts2[k]) : ''));
+        row.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          if (on && state.kinds.size > 1) state.kinds.delete(k); else state.kinds.add(k);
+          try { localStorage.setItem(KINDS_KEY, JSON.stringify([...state.kinds])); } catch { /* ok */ }
+          applyFilters();
+          paintKinds();
+        });
+        kindList.appendChild(row);
+      }
+    };
+    paintKinds();
+
+    const reset = el('button', 'ctl fl-reset', 'Reset filters');
+    reset.type = 'button';
+    reset.addEventListener('click', () => {
+      state.min = DEFAULT_MIN; state.max = 0; state.side = 'both'; state.coins.clear();
+      writeNum(MIN_KEY, state.min); writeNum(MAX_KEY, 0);
+      try { localStorage.setItem(SIDE_KEY, 'both'); localStorage.setItem(COINS_KEY, '[]'); } catch { /* ok */ }
+      minInput.value = String(state.min);
+      paintSeg(); paintCoinsBtn();
+      applyFilters();
+    });
+    const resetRow = el('div', 'fl-sreset');
+    resetRow.appendChild(reset);
+    panel.appendChild(resetRow);
+
+    const r = setBtn.getBoundingClientRect();
+    showPanelAt({ x: Math.min(r.right - 274, innerWidth - 284), y: r.bottom + 3 }, panel, 'fl-smenu');
+  });
+
+  /* One labelled number row: commit only on change, never while typing. */
+  function sNumRow(label, value, opts, onCommit, note) {
+    const row = el('label', 'fl-srow');
+    if (note) row.title = note;
+    row.appendChild(el('span', 'fl-sname', label));
+    const input = el('input', 'fl-num fl-snum');
+    input.type = 'number';
+    input.min = String(opts.min ?? 0);
+    if (opts.max != null) input.max = String(opts.max);
+    input.step = String(opts.step ?? 1000);
+    input.value = String(value);
+    input.addEventListener('change', () => {
+      const n = Math.floor(Number(input.value));
+      const clamped = Number.isFinite(n) ? Math.max(opts.min ?? 0, Math.min(opts.max ?? Infinity, n)) : value;
+      input.value = String(clamped);
+      if (clamped !== value) onCommit(clamped);
+    });
+    row.appendChild(input);
+    return row;
+  }
+
+  /* ================================================================= stream */
+
   const src = new EventSource('/api/flows');
   state.src = src;
-  /* Hyperliquid does not hand over a symbol list - the feed is every coin it watches, and the
-     market list is simply what has printed. Bybit still announces its set, so both are accepted. */
-  src.addEventListener('source', (ev) => {
-    let info = {};
-    try { info = JSON.parse(ev.data); } catch { return; }
-    state.venue = info.venue || 'hyperliquid';
-    status.textContent = info.venue === 'hyperliquid'
-      ? `Hyperliquid · ${info.coins || 0} markets`
-      : `${info.coins || 0} markets`;
-    status.classList.add('on');
-  });
-  src.addEventListener('symbols', (ev) => {
-    let list2 = [];
-    try { list2 = JSON.parse(ev.data); } catch { return; }
-    state.symbols = list2.slice().sort();
-    state.labels = labelsFor(state.symbols);
-    status.textContent = `${list2.length} markets`;
-    status.classList.add('on');
-    paintCoins();
-    paintFilterBtn();
+  src.onopen = () => {
+    if (state.gapFrom != null) closeGap(Date.now());
+    state.stream = 'live';
+    paintFoot();
+  };
+  src.addEventListener('source', () => {
+    if (state.stream === 'connecting') { state.stream = 'live'; paintFoot(); }
   });
   src.onmessage = (ev) => {
     let batch;
     try { batch = JSON.parse(ev.data); } catch { return; }
+    if (state.gapFrom != null) closeGap(Date.now());
+    if (state.stream !== 'live') { state.stream = 'live'; paintFoot(); }
     add(batch);
   };
   src.onerror = () => {
-    status.textContent = 'reconnecting';
-    status.classList.remove('on');
+    if (state.stream === 'live' || state.stream === 'reconnecting') {
+      if (state.gapFrom == null) state.gapFrom = Date.now();
+      state.stream = src.readyState === 2 ? 'down' : 'reconnecting';
+    }
+    paintFoot();
   };
 
-  /* Open onto history rather than onto an empty room: pages load immediately so the feed has a
-     past the moment it appears, and the live socket appends onto the end of it. */
+  /* A dropout is not a quiet market. The gap gets one grey divider where it happened - missing
+     data is never silently papered over by whatever came next. */
+  function closeGap(at) {
+    const from = state.gapFrom;
+    state.gapFrom = null;
+    if (at - from < 5000) return;   /* a blip the reconnect covered is not missing data */
+    const gap = { gap: true, from, to: at, ts: from, _id: ++state.seq };
+    let idx = state.rows.length;
+    for (let i = state.rows.length - 1; i >= 0; i--) { if (state.rows[i].ts <= from) { idx = i + 1; break; } }
+    state.rows.splice(idx, 0, gap);
+    recomputeView();
+  }
+
+  /* Open onto history rather than onto an empty room. */
   void fill();
+  paintFilterState();
+  paintCoinsBtn();
+  paintFoot();
+  paintStats();
+  paintStateLine();
 
-  /* The marks come after the rows, always: a feed paints the moment it has prints, and waiting on
-     a picture from another host before drawing a liquidation would trade the thing this window is
-     for against decoration. */
-  state.logoTimer = setInterval(pollArt, LOGO_MS);
-  /* Another view on this page confirming art is this feed's news too - one watchlist opening fills
-     in every mark this feed was still waiting on. */
-  state.offArt = onArt(fillArt);
+  /* The probe handle: read-only state for the verification harness (and for war audits - the
+     greppable marker is window.__liqFeed). Nothing in the product reads it. */
+  if (typeof window !== 'undefined' && !PHONE) {
+    window.__liqFeed = {
+      version: '21z.107',
+      rawCount: () => state.rows.length,
+      viewCount: () => state.view.length,
+      raw: (n = 50) => state.rows.slice(-n).filter((p) => !p.gap).reverse(),
+      settings: () => ({
+        min: state.min, max: state.max, side: state.side, coins: [...state.coins],
+        hi: state.hi, big: state.big, keep: state.keep, win: state.win,
+        cols: { w: { ...cols.widths }, hidden: [...cols.hidden] },
+      }),
+      statsText: () => stats.textContent,
+      connText: () => conn.textContent,
+      closeStream: () => state.src?.close(),
+    };
+  }
 
-  /* Everything this mount owns, released together: its stream, its document-level listener, and
-     its own DOM. Leaving the root behind was survivable when a view owned the tab and the tab was
-     thrown away with it; in a grid cell that is a leak with a live socket attached. */
+  const ro = new ResizeObserver(() => paint());
+  ro.observe(list);
+
   inst = {
     destroy() {
       if (!live.has(inst)) return;
       live.delete(inst);
-      state.src?.close();
       state.dead = true;
-      clearInterval(state.logoTimer);
-      state.offArt?.();
-      document.removeEventListener('pointerdown', state.onDoc, true);
+      state.src?.close();
+      clearInterval(statsTimer);
+      ro.disconnect();
+      if (typeof window !== 'undefined' && window.__liqFeed?.version === '21z.107') delete window.__liqFeed;
       root.remove();
     },
   };

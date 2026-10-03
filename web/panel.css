@@ -669,818 +669,302 @@ body.chart-ready .boot {
 
 
 /* ------------------------------------------------------------------- flows
-
-   The liquidation feed. One line per print, newest on top, read out of the corner of the eye.
-
-   Every decision here is about the COLUMN rather than the row: the coin, the size and the price
-   are set in tabular figures at fixed widths so the eye runs straight down them, and the words
-   between them are the quiet part. A feed where the numbers wander is a feed nobody scans. */
-/* A view page is not a chart. The chart's own toolbar - symbol, timeframes, tick, indicator
-   chips - describes an instrument this page has not got, so it goes; the tab strip stays, because
-   that is the way back. */
-body.view-page .bar { display: none; }
-
+ * THE LIQUIDATION FEED AS A NATIVE DATA GRID (owner, 2026-10-03): black, flat, square,
+ * the Windows face at the data-row rung, tabular digits on every number, thin dark
+ * separators, a toolbar of flat controls behind 1px dividers, and a one-line footer.
+ * Colour is spent on the Side text and its small square tag only - never on a row's
+ * ground; size is told through brightness, not through a red or green flood.
+ *
+ * The grammar is the News grid's, on the shared tokens: hover is --hov, the strip is
+ * .panel-head, menus and popovers are menu.js's own (square since 21z.106), and the face
+ * is the one the menus and the status bar already wear - a native grid is furniture, and
+ * furniture is Segoe (21z.100). Phones keep a taller row through --fl-row-h.
+ */
 .fl-root {
+  --fl-row-h: 22px;
+  --fl-font: 'Segoe UI', 'Segoe UI Variable Text', system-ui, sans-serif;
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--bg);
+  font-family: var(--fl-font);
+  font-size: var(--t-md);
+  font-variant-numeric: tabular-nums;
 }
 
-/* .fl-head geometry now comes from the shared .panel-head base. */
-/* .fl-head geometry now comes from the shared .panel-head base. */
-.fl-head { gap: 12px; }
-.fl-title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+/* ---- head: the shared strip, plus the toolbar ---- */
+.fl-head { gap: 10px; }
 .fl-name {
   color: var(--ink);
-  font-size: var(--t-lg);
   font-weight: var(--w-semi);
   letter-spacing: var(--tr-ticker);
-  /* The name holds its full length and the status beside it gives way, which is the right order
-     to lose them in - both children declare nowrap, so without this the title would shrink first
-     and the feed would be headed "Liquidati...". */
-  flex: 0 0 auto;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
-/* Says what it is watching once it knows, and admits it when the stream drops. A feed that has
-   gone quiet because the socket died looks exactly like a calm market, which is the one thing it
-   must never be mistaken for. */
-.fl-status {
+/* The filter state in words: narrowing the feed is visible from the header without opening
+   anything, and a reader who has not narrowed it reads the floor that is in force. */
+.fl-fstate {
   color: var(--ink-faint);
   font-size: var(--t-sm);
-  /* ONE LINE, AND IT SHORTENS RATHER THAN WRAPS. On a 390px phone "Hyperliquid - 40 markets" broke
-     across three lines and pushed the feed a header's worth down the screen. A subtitle is the
-     lowest-priority thing in a header; it should lose characters before it takes rows. */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
-.fl-status.on { color: var(--ink-dim); }
 
-.fl-filter { margin-left: auto; position: relative; }
-.fl-fbtn { display: inline-flex; align-items: center; gap: 6px; }
-.fl-fbtn-label { font-variant-numeric: tabular-nums; }
-.fl-fbtn.on { color: var(--ink); }
-.fl-fbtn.open { background: var(--sel); }
-
-/* The filter is a panel, not a menu: two named groups with room to breathe, because a dense strip
-   of controls in the corner of a feed is the thing that reads as unfinished. */
-.fl-panel {
-  position: absolute;
-  top: calc(100% + 7px);
-  right: 0;
-  z-index: 40;
-  width: 320px;
-  max-height: min(62vh, 520px);
-  overflow-y: auto;
-  padding: 13px 14px 12px;
+.fl-tools {
+  margin-left: auto;
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  background: var(--panel);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .46);
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 72%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-/* An explicit `display` in an author rule BEATS the hidden attribute's UA `display:none`, so
-   both of these have to say it themselves - without these two lines the filter panel and the jump
-   pill are painted permanently, whatever the code believes about them. */
-.fl-panel[hidden], .fl-jump[hidden] { display: none; }
+.fl-tools::-webkit-scrollbar { display: none; }
+/* 1px dividers on a clear grid - the toolbar is one row of controls, not a cloud of them. */
+.fl-div { width: 1px; height: 16px; background: var(--line); margin: 0 6px; flex: 0 0 auto; }
 
-.fl-prow { display: flex; flex-direction: column; gap: 8px; }
-.fl-phead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-/* SENTENCE CASE, NOT A SHOUT. An uppercase letter-spaced caption is this product's TABLE-head
-   convention, and wearing it over three settings groups in a popover is what made the panel read
-   as a generated dashboard. The heads are quiet labels here, the way the wallet rail sets them. */
-.fl-plabel {
-  text-transform: none;
-  letter-spacing: var(--tr-none);
-  font-size: var(--t-sm);
-  font-weight: var(--w-regular);
-  color: var(--ink-faint);
-}
-.fl-plink {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--ink-dim);
-  font: inherit;
-  font-size: var(--t-sm);
-  cursor: pointer;
-}
-.fl-plink:hover { color: var(--ink); }
-.fl-plink.on { color: var(--ink-faint); cursor: default; }
-
-.fl-steps { display: flex; flex-wrap: wrap; gap: 5px; }
-/* The feed's filters are chips like every other chip: the field, the latch and the radius are the
-   control system's. They sat at a fifth radius of their own - 5px, which followed no appearance. */
-.fl-step { font-variant-numeric: tabular-nums; }
-
-/* THE SIZE SCALE IS ONE CONTROL. Seven separate buttons wrapped into two ragged rows and read as
-   seven choices; a welded track reads as a scale with one answer on it, which is what it is. The
-   segments are equal columns rather than content-width, so the track is a ruler and the eye can
-   tell 100K from 1M by where it sits as well as by what it says. */
-.fl-seg {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  height: var(--c-sm);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r);
-  overflow: hidden;
-}
+/* SIDE: one welded square track, one answer lit. */
+.fl-seg { display: flex; height: 22px; border: 1px solid var(--line); flex: 0 0 auto; }
 .fl-segbtn {
   border: 0;
   border-right: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: var(--t-sm);
+  padding: 0 9px;
+  cursor: pointer;
+  min-width: 0;
+}
+.fl-segbtn:last-child { border-right: 0; }
+.fl-segbtn:hover { background: var(--hov); color: var(--ink); }
+.fl-segbtn.on { background: var(--sel); color: var(--ink); }
+
+/* Min: label, native number input, square preset buttons. */
+.fl-min { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.fl-tlabel { color: var(--ink-faint); font-size: var(--t-sm); }
+.fl-num {
+  height: 22px;
+  width: 62px;
+  padding: 0 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-sm);
+  outline: none;
+  text-align: right;
+}
+.fl-num:focus { border-color: var(--line-2); }
+.fl-preset {
+  height: 22px;
+  border: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
   color: var(--ink-dim);
   font: inherit;
   font-size: var(--t-sm);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  padding: 0;
-  min-width: 0;
-}
-.fl-segbtn:last-child { border-right: 0; }
-.fl-segbtn:hover { color: var(--ink); }
-/* The latch is the system's: the quiet ground and full-strength ink, no accent and no frame of
-   its own inside a track that already has one. */
-.fl-segbtn.on { background: var(--sel); color: var(--ink); }
-
-/* THE PANEL IS A LIST OF LINES, NOT A GRID OF CARDS.
- *
- * "Make the buttons clean, like others use and not AI common default selectors." What stood here
- * was the generated-settings shape: each option a bordered card in a two-column grid with a
- * coloured tick and a count inside it, under a shouted uppercase heading - three control languages
- * in one 320px panel. Every option is a line now: name, what it is worth, and the switch this
- * product already uses in the news panel (.nw-switch). One grammar, and it is one this app wrote
- * before this panel existed.
- */
-.fl-kinds { display: flex; flex-direction: column; }
-/* The markets list scrolls rather than capping itself and explaining the cap in a sentence. */
-.fl-coins {
-  display: flex;
-  flex-direction: column;
-  max-height: 232px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.fl-opt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--c-md);
-  padding: 0 4px;
-  border-radius: var(--r);
-  color: var(--ink-dim);
-  font-size: var(--t-sm);
+  padding: 0 6px;
   cursor: pointer;
 }
-.fl-opt:hover { background: var(--hov); color: var(--ink); }
-.fl-optname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fl-optnote {
-  flex: 0 0 auto;
-  color: var(--ink-faint);
-  font-size: var(--t-2xs);
-  font-variant-numeric: tabular-nums;
-}
+.fl-preset:hover { background: var(--hov); color: var(--ink); }
 
-/* The market search: the same field the news feed's search wears, because it is the same act. */
-.fl-find {
-  height: var(--c-sm);
-  padding: 0 8px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--t-sm);
-  outline: none;
-  min-width: 0;
-}
-.fl-find:focus { border-color: var(--line-2); }
-.fl-find::placeholder { color: var(--ink-faint); }
-.fl-find[hidden] { display: none; }
-/* The chip rail this list replaced is gone; what stood here was its second copy of `.fl-coins`,
-   which kept winning `flex-wrap` because the new rule never mentioned it - the markets laid out in
-   three columns and ran off the panel. Two copies of a rule set conflict in whatever NEITHER
-   mentions, which is the third time this lane has paid for that. */
-.fl-pnote { color: var(--ink-faint); font-size: var(--t-sm); line-height: var(--lh-ui); }
+/* Toolbar buttons (Coins, Pause, Settings): flat native toolbar buttons, one height.
+   SQUARED DELIBERATELY (owner's order for this tab): the .ctl base carries --r, and a data
+   grid's toolbar belongs with the menus and the status bar, which went square in 21z.106. */
+.fl-tools .ctl { height: 22px; border: 1px solid var(--line); border-radius: 0; font-size: var(--t-sm); }
+.fl-tools .ctl:hover { background: var(--hov); color: var(--ink); }
+.fl-tools .ctl.on { background: var(--sel); color: var(--ink); }
+.fl-drop { display: inline-flex; align-items: center; gap: 5px; }
+.fl-drop-label { font-variant-numeric: tabular-nums; }
+.fl-tbtn.on { background: var(--sel); color: var(--ink); }
 
-.fl-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-/* The stack is pushed to the BOTTOM of the scroller so a half-empty feed reads as a chat that has
-   only just started rather than as a table with a gap under it. */
-.fl-stack {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 6px 0 10px;
-}
-.fl-empty { padding: 22px 16px; color: var(--ink-faint); font-size: var(--t-md); }
-
-.fl-older {
-  padding: 0;
-  color: var(--ink-faint);
-  font-size: var(--t-sm);
-  text-align: center;
-}
-.fl-older.on { padding: 10px 0 8px; }
-
-/* A chat's date rule: a hairline through the width with the day sitting in it. */
-/* THE DAY RULE: a hairline through the feed with the day standing in the middle of it.
- *
- * The shape was already right and the TYPE was not: the label sat at row size in row ink, so it
- * read as a row that had lost its columns rather than as the line between two days. It takes the
- * feed's own micro-label - the grammar of the column heads above it - and the rule takes the same
- * hairline the rows are separated by, at the same strength, so the divider belongs to the table
- * instead of interrupting it.
- *
- * MORE AIR ABOVE THAN BELOW, because the line belongs to the day underneath it. */
-.fl-day {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 18px 16px 6px;
-  font: var(--w-medium) var(--t-2xs)/1 var(--ui);
-  letter-spacing: var(--tr-micro);
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  /* The glyphs land on the device lattice rather than half a pixel off it, which is the whole
-     difference between a crisp small-caps label and a smudged one. */
-  transform: translateZ(0);
-}
-.fl-day::before, .fl-day::after {
-  content: '';
-  flex: 1 1 auto;
-  height: 1px;
-  background: color-mix(in srgb, var(--line) 55%, transparent);
-}
-
-.fl-row {
-  display: grid;
-  /* Nine columns, and the MARKER HAS ONE OF ITS OWN. It was appended into an eight-column grid,
-     which does not widen a grid - it wraps: every marked row pushed its timestamp onto a second
-     line and the rows stopped being the same height. A fixed width rather than auto so the wallet
-     and the time stay aligned down the column whether a row carries markers or not.
-
-     THE SLACK BELONGS TO ONE PLACE, AND IT IS NOT THE MIDDLE OF THE SENTENCE. The price track held
-     the 1fr, so at any real panel width the row broke into two islands with six hundred pixels of
-     nothing between the price and the markers - the markers in particular read as floating rather
-     than as belonging to the print. Every text column is fixed now and the WALLET carries the 1fr,
-     right-aligned: the sentence stays tight and continuous, the metadata sits against the right
-     edge, and the one gap in the row is the one that separates them. Fixed rather than max-content
-     because each row is its OWN grid, so a content-sized track aligns with nothing above it. */
-  /* THE PHRASE TRACK IS FIXED, AND THAT IS WHAT MAKES THIS READ AS AN INSTRUMENT.
-     It was minmax(116px, max-content), and max-content is measured per row because every row is
-     its own grid - so the track was 116px on a liquidation, 175px on a TWAP carrying a pace chip
-     and 224px on an imminent warning. Measured over 1,718 rows of the live feed, the size column
-     began at SIX different x positions across a 108px spread, and so did the price and the wallet.
-     Numbers that do not form a vertical rule are the single loudest reason a feed reads as a list
-     of sentences rather than a tape. 228px is the widest phrase the feed actually produces, with a
-     little headroom; minmax(0, ...) so the one narrow band between 641px and 654px shrinks it
-     rather than overflowing the row. */
-  /* THE SLACK GOES TO THE EVENT, NOT TO A HOLE BEFORE THE WALLET. With the flexible track on the
-     wallet, a 1440px panel put six hundred pixels of nothing between the price and the address:
-     the row read as two islands rather than one line. Giving it to the phrase spreads the columns
-     the way a table spreads them - names left, numbers right - and because every row shares one
-     template the alignment is unaffected. The chip inside the phrase is pushed to the right of its
-     track, so it still sits against the size it qualifies. */
-  /* EVERY FLEXIBLE TRACK HAS TO BE ABLE TO REACH ZERO, or a grid does not shrink to fit its row -
-     it overflows it. minmax(228px, 1fr) on the phrase and a fixed 150px on the wallet summed to a
-     722px minimum, and this layout applies from 641px up: between 641 and 802 the wallet and the
-     timestamp were painted outside the row, up to 145px past its right edge. The 1fr still takes
-     every spare pixel at the widths this is actually read at, so the wide layout is unchanged; it
-     just gives way now instead of overflowing. The wallet is the other one that can afford to,
-     because an address is already elided - the same reasoning the narrow layout below uses. */
-  grid-template-columns: 18px 84px minmax(0, 1fr) 92px 108px minmax(0, 150px) 46px;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 16px;
-  font-size: var(--t-md);
-  line-height: var(--lh-tight);
-  /* With the ground quiet, the rule between rows is what makes this a table. One hairline at a
-     third strength: legible as structure down a screen of forty rows, invisible as an object. */
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  /* EIGHT COLUMNS, not nine: the marker track went with the emoji.
-
-     THE GROUND IS THE SIZE, mixed from one number the row carries - see --fl-heat in
-     flows-view.js. THE GROUND IS THE SIZE, mixed from one number the row carries - see --fl-heat in
-     flows-view.js. WHITE-TO-COLOUR, LINEAR - owner, 2026-10-02: "can we do white to red? So
-     white meaning it's the lowest and red is like one million and above... when the amount is
-     big, it's like a darker green or darker red. And when the amount is small, there's like a
-     light green white mix, light red white-ish mix." He was reading the OLD ground, which was
-     SQUARED and capped at sixteen per cent - built the day the ramp read as a candy stripe, when
-     squaring held ordinary prints quiet and the sixteen kept a whale from becoming a banner. The
-     cost of that restraint was exactly what he named: from the $50K floor to a quarter million
-     every row sat in the same two-to-nine-per-cent band, which on a dark panel reads as one
-     light red-ish wash - nothing could be told apart, so nothing could be read.
-
-     The new ground spends the ink he asked for: LINEAR against the log ramp (each doubling still
-     worth the same step), from the floor's four per cent - a whited mix, barely there - through
-     $100K at nine, $250K at seventeen, $500K at twenty-seven, to the million at fifty-eight: a
-     dark, saturated band, the colour he calls "red". The whale ink over it was already white
-     (weightOf flips the coin and the size at $250K), the million's own backdrop effect is
-     untouched, and the reference terminal's no-grounds taste loses to the owner's explicit ask
-     for a ramp he can read across the room. */
-  background: color-mix(in srgb, var(--sell) calc(var(--fl-heat, 0) * 58%), transparent);
-  /* The whale's backdrop is absolutely positioned inside this, and the cells sit over it. */
-  position: relative;
-  isolation: isolate;
-}
-.fl-row.up {
-  background: color-mix(in srgb, var(--buy) calc(var(--fl-heat, 0) * 58%), transparent);
-}
-.fl-row > * { position: relative; z-index: 1; }
-/* THE LEADING EDGE, at full strength from the first pixel of heat. The ground says how big; this
-   says which side, and it has to be legible on a row that is barely tinted at all - so it is not
-   on the squared ramp. Reaching full by a sixth of the way up, and absent at zero rather than
-   drawn in a colour nobody can see. */
-.fl-row { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--sell-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent); }
-.fl-row.up { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent); }
-/* HOVER LAYERS OVER THE TINT, it does not replace it. `background` alone wiped a tiered row's
-   colour on the way in and put it back on the way out, so passing the cursor down a run of them made
-   every row flash from red to grey and back - the size of a print is not something that should
-   change because the mouse went past it. A box-shadow overlay leaves the tint underneath, and
-   inset_0 after the edge rule keeps the leading bar visible on the row being pointed at.
-
-   THE WASH IS THE ROW'S OWN SIDE, NOT GREY - owner, 2026-10-02: "make the hover effect better
-   because right now it's like a gray hover effect." --sel read as a dead grey plate dropped over
-   a live row; fourteen per cent of the row's own colour lifts it in the direction it already
-   points, so the cursor lands on the print instead of on a hole in the feed. */
-.fl-row:hover {
-  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--sell) 14%, transparent),
-    inset 2px 0 0 color-mix(in srgb, var(--sell-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
-}
-.fl-row.up:hover {
-  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--buy) 14%, transparent),
-    inset 2px 0 0 color-mix(in srgb, var(--buy-hi) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
-}
-
-/* A DEPOSIT TAKES NEITHER SIDE'S INK. Nothing was bought and nothing was sold: somebody arrived
-   with money. It gets the chart's own VWAP blue - the line this application already draws for the
-   thing that is neither a bid nor an ask - and no ground at all. `flat` rather than a third side,
-   because it is the absence of a side.
-
-   A literal, like the imminent row's amber above it, and for the same reason: these two are the
-   only inks in the product that mean an EVENT KIND rather than a direction, and neither has a
-   token because neither belongs to the buy/sell pair the palette is built around. */
-.fl-row.flat { box-shadow: inset 2px 0 0 transparent; }
-.fl-row.deposit .fl-size { color: #7c9cf5; }
-/* AND A THIRD, for the same reason there is a second: staking is HYPE leaving the market or a
-   seven-day queue handing it back, which is neither a bid nor an ask nor money arriving. The
-   palette has no violet, so this is a literal like the amber and the blue above it - the three
-   inks in this product that name an EVENT KIND rather than a direction, none of which belongs to
-   the buy/sell pair everything else is built from. Far enough from the VWAP blue beside it to be
-   told apart in a column read at speed, and nowhere near either green. */
-.fl-row.stake .fl-size { color: #a78bfa; }
-/* Where it came from, in the cell a price would have used. A wallet, so it is set like the other
-   wallet in the row rather than like a number. */
-.fl-price.fl-from { font-size: var(--t-sm); color: var(--ink-faint); }
-
-/* THE ASSET'S OWN MARK, at the head of the row - the coin's badge, the equity's logo, the
-   commodity's. It replaced a 3px bar in the side's colour, and the reason is that the bar was the
-   feed's fourth way of saying something the row already says in two others: the words carry the
-   side, and the whole row is painted with it. What the leftmost cell could NOT say was which
-   market, which is the one thing the eye scans a flow feed for and the one thing four different
-   tickers in identical grey capitals cannot answer at a glance.
-
-   THE ART IS ITS OWN SHAPE. A coin's mark is already a disc, and setting one inside a bordered
-   square is the double container that reads as a template rather than as a table - so the box is
-   drawn only for the initials, which need an edge to be a mark rather than two loose letters.
-   Both are the same size, so the column has one left edge either way. Same rule, same sizes and
-   the same fallback as the watchlist's first column: one instrument, one grammar. */
-.fl-mark {
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.fl-initials {
-  width: 100%;
-  height: 100%;
-  border-radius: var(--r-sm);
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  color: var(--ink-dim);
-  font: var(--w-medium) var(--t-2xs)/1 var(--ui);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-.fl-mark.art .fl-initials { display: none; }
-.fl-logo {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  object-fit: contain;
-  display: block;
-}
-.fl-venue-lg { width: 16px; height: 16px; display: block; }
-
-.fl-coin {
-  color: var(--ink);
-  font-weight: var(--w-medium);
-  letter-spacing: var(--tr-ticker);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* One line. With a PnL chip beside it the phrase outgrew its track and wrapped, and because the
-   row is a grid the wrapped chip painted outside its cell and across the row beneath. */
-.fl-what {
-  color: var(--ink-dim);
-  display: flex;
-  align-items: baseline;
-  white-space: nowrap;
-  /* The phrase holds the left of its track and the qualifier chip is pushed to the right of it,
-     so a chip sits hard against the size it qualifies instead of floating wherever the sentence
-     happened to end. On a row with no chip this is simply left-aligned. */
-  justify-content: space-between;
-  min-width: 0;
-  overflow: hidden;
-}
-/* Wide shows the whole phrase, narrow shows the side alone. */
-.fl-what-abbr { display: none; }
-/* AND BETWEEN THE TWO, AN ELLIPSIS RATHER THAN A CUT. The abbreviated spelling only takes over
-   below 640px, so at the widths in between the longest phrase in the feed - "Imminent Short
-   Liquidation" - was clipped hard by the cell's overflow and printed as "Imminent Short Liquida".
-   A word that is not a word reads as a bug; a word with an ellipsis reads as a narrow column. */
-.fl-what-full { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Realised PnL rides with the phrase rather than taking a column of its own: only closes carry
-   one, and a track that is empty on most rows is a gap down the middle of the feed. */
-.fl-pnl {
-  margin-left: 7px;
-  padding: 1px 5px;
-  border-radius: var(--r-sm);
-  font-size: var(--t-sm);
-  font-weight: var(--w-medium);
-  font-variant-numeric: tabular-nums;
-}
-.fl-pnl.fl-win { color: var(--buy-hi); background: color-mix(in srgb, var(--buy) 14%, transparent); }
-.fl-pnl.fl-loss { color: var(--sell-hi); background: color-mix(in srgb, var(--sell) 14%, transparent); }
-/* AN IMMINENT ROW IS A FORECAST, and the feed must never let it be read as a report.
- *
- * So it takes none of the size ground - the wash on every other row means "this much was forced
- * out", and nothing has been - and wears the warning ink the liquidation map already uses for the
- * level under the pointer. Same colour, same meaning, two surfaces: attention, not outcome. */
-.fl-row.imminent { background: color-mix(in srgb, #e8b14d 5%, transparent); }
-.fl-row.imminent,
-.fl-row.imminent.up { box-shadow: inset 2px 0 0 #e8b14d; }
-.fl-row.imminent:hover,
-.fl-row.imminent.up:hover { box-shadow: inset 0 0 0 100vmax var(--hov), inset 2px 0 0 #e8b14d; }
-/* The PHRASE keeps its side colour - a long being liquidated is still a long, and that is the
-   first thing read off the row. The warning is carried by the edge, the ground and the chip, which
-   is enough to say "this has not happened yet" without taking the side away to say it. */
-.fl-row.imminent .fl-size { color: #e8b14d; }
-/* How far the mark still has to travel. Rides with the phrase the way a close's realised PnL
-   does, because only these rows carry one. */
-.fl-away {
-  margin-left: 7px;
-  padding: 1px 5px;
-  border-radius: var(--r-sm);
-  font-size: var(--t-sm);
-  font-weight: var(--w-medium);
-  font-variant-numeric: tabular-nums;
-  color: #e8b14d;
-  background: color-mix(in srgb, #e8b14d 14%, transparent);
-}
-
-/* A close is a decision, not an accident - it does not get the alarm tint a big liquidation wears. */
-/* AN ANNOUNCED ORDER IS NOT A PRINT. A TWAP takes none of the size wash - the wash says how much
-   was forced out of somebody, and nothing has been forced out yet - but it keeps the direction bar,
-   because the one thing the row is about is which way eleven million dollars is going to lean for
-   the next two hours. */
-.fl-row.twap { background: none; }
-.fl-row.twap, .fl-row.twap.up { box-shadow: inset 2px 0 0 var(--ink-faint); }
-.fl-row.twap:hover, .fl-row.twap.up:hover { box-shadow: inset 0 0 0 100vmax var(--hov), inset 2px 0 0 var(--ink-faint); }
-.fl-row.twap .fl-size { color: var(--ink); }
-/* THE PACE CHIP IS NOT A WARNING. It shares the imminent row's shape because it does the same job -
-   the qualifier that makes the number mean something - but not its amber, which this feed spends on
-   one thing only: a position about to be closed out. An announcement wearing an alarm's colour is
-   the feed crying wolf in a hue. */
-.fl-pace { color: var(--ink-dim); background: var(--panel-2); border-color: var(--line); }
-
-/* ---------------------------------------------------------------- arrival
- *
- * THE ONE PLACE THIS PRODUCT MOVES, and it is the feed, because the feed is the one surface where
- * something genuinely happens while you are looking at it. A print appearing with no transition is
- * a row that was always there as far as the eye is concerned - you notice the list is longer, not
- * that something arrived - and a feed nobody can see arriving is a feed that may as well be a
- * table.
- *
- * WHAT IT IS NOT: no bounce, no slide across, no flash of colour, nothing that repeats. The row
- * rises four pixels into place and its ink comes up with it, once, in a quarter of a second, on
- * the curve a released object follows. That is the whole effect. A trading feed that celebrates
- * its own arrivals is a toy, and the loudest AI tell a piece of motion can wear is being
- * proportionally louder than the thing it announces.
- *
- * TRANSFORM AND OPACITY ONLY. The row occupies its full height from the first frame, so the list
- * beneath it never moves and the reader's scroll position is never touched - see the note on
- * appendRow. Anything that animated height or margin would reflow the whole stack sixty times a
- * second and jump the feed under a reader's cursor.
- */
-@keyframes fl-arrive {
-  from { opacity: 0; transform: translate3d(0, 4px, 0); }
-  to { opacity: 1; transform: none; }
-}
-.fl-row.fresh {
-  animation: fl-arrive .24s cubic-bezier(.22, 1, .36, 1) both;
-  /* Its own layer for the duration, so a burst of arrivals does not repaint the rows above them. */
-  will-change: opacity, transform;
-}
-/* A RUN OF TWENTY PRINTS must not become twenty staggered animations - the stagger is capped in
-   the view at four, and the rest arrive with the last of them. */
-.fl-row.fresh.d1 { animation-delay: .04s; }
-.fl-row.fresh.d2 { animation-delay: .08s; }
-.fl-row.fresh.d3 { animation-delay: .12s; }
-
-
-@media (prefers-reduced-motion: reduce) {
-  .fl-row.fresh { animation: none; }
-}
-
-.fl-row.close { background: none; }
-/* THE COLOUR IS ON THE NUMBER, AND ONLY ON THE NUMBER.
- *
- * "The typography and the weight structure and the wallet address text just looks AI sloppy."
- * It did, and the cause was a column that could not decide what it was: the PHRASE was red or
- * green or blue or violet by kind, then white again past a size threshold, while the size beside
- * it - the thing the row is actually about - was the same white on every row. Reading down, the
- * loudest ink in the feed marked the words that repeat and the quietest marked the one number
- * that does not.
- *
- * The reference paints no row in colour at all: its ink lives on the numbers. So the phrase is one
- * dim tone on every row of every kind, and the SIZE carries the side. */
-.fl-what { color: var(--ink-dim); }
-.fl-row.up .fl-size { color: var(--buy-hi); }
-.fl-row.down .fl-size { color: var(--sell-hi); }
-
-.fl-size {
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--w-medium);
-  text-align: right;
-}
-/* THE COLUMN HEADER, which is the reference's own grammar and this feed's was missing.
-   Uppercase, letter-spaced, dim, and it uses the row's own template so a heading cannot drift from
-   the column under it. It also earns the removal of the connective words: "at" and "liq" were
-   grammar rather than information, and a column labelled PRICE does not need a preposition. */
+/* ---- the grid ---- */
+.fl-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .fl-colhead {
   position: sticky;
   top: 0;
   z-index: 3;
-  padding-top: 7px;
-  padding-bottom: 6px;
+  display: grid;
+  grid-template-columns: var(--fl-cols);
+  align-items: center;
+  height: 24px;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-2);
 }
-.fl-colhead:hover { box-shadow: none; }
-.fl-colhead .r { text-align: right; }
-/* The wallet. Sourcing the feed from Hyperliquid is what makes this column possible at all, so it
-   is a control rather than a label: it goes somewhere. */
-.fl-who {
-  padding: 0;
-  /* One tone down the column. A wallet is metadata on every row - the largest print in the feed
-     does not make its address more of an address. */
-  color: var(--ink-faint);
-  font-family: var(--mono);
-  font-size: var(--t-xs);
-  font-weight: var(--w-regular);
-  font-variant-numeric: tabular-nums;
+/* .fl-ch's type is the shared micro-label (style.css); here is only where it sits. */
+.fl-ch {
+  position: relative;
+  white-space: nowrap;
+  padding-left: 10px;
+  overflow: hidden;
+}
+.fl-ch.r { text-align: right; padding-right: 10px; }
+.fl-grip {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 2;
+}
+.fl-grip:hover { background: var(--hov); }
+
+.fl-viewport { position: relative; }
+.fl-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--fl-row-h);
+  display: grid;
+  grid-template-columns: var(--fl-cols);
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  /* OPAQUE: a virtualised row must cover whatever sat on these pixels one scroll ago. */
+  background: var(--bg);
+}
+.fl-row:hover { background: var(--hov); }
+.fl-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 10px; }
+.fl-ctime { color: var(--ink-faint); font-size: var(--t-sm); }
+.fl-ccoin { color: var(--ink); }
+/* THE SIDE COLUMN: the one place colour is spent - the text and a small square tag, the
+   app's own long/short inks, nothing else on the row. A LONG liquidated is a forced sell
+   and prints in the sell colour; a SHORT is a forced buy. */
+.fl-cside { color: var(--ink-dim); display: inline-flex; align-items: center; gap: 5px; }
+.fl-cside.up { color: var(--buy-hi); }
+.fl-cside.down { color: var(--sell-hi); }
+.fl-tag { width: 6px; height: 6px; background: currentColor; flex: 0 0 auto; }
+/* SIZE AS BRIGHTNESS: below the highlight threshold a value is dim and regular; at it,
+   bright and medium; at the large threshold, semi-bold with a 2px square edge in the side's
+   colour. Never a coloured ground, never a full-row ink. */
+.fl-cusd { text-align: right; color: var(--ink-dim); }
+.fl-row.hi .fl-cusd { color: var(--ink); font-weight: var(--w-medium); }
+.fl-row.big .fl-cusd { color: var(--ink); font-weight: var(--w-semi); }
+.fl-row.big { box-shadow: inset 2px 0 0 var(--sell-hi); }
+.fl-row.big.up { box-shadow: inset 2px 0 0 var(--buy-hi); }
+.fl-cprice, .fl-csize { text-align: right; color: var(--ink-dim); font-size: var(--t-sm); }
+.fl-cwho {
   text-align: right;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+}
+.fl-cwho.opens { cursor: pointer; }
+.fl-cwho.opens:hover { color: var(--ink); }
+
+/* MARKER ROWS: the gap line and the day word - plain grey text, one line each. */
+.fl-gaprow, .fl-dayrow { color: var(--ink-faint); font-size: var(--t-sm); }
+.fl-gaprow .fl-markertext, .fl-dayrow .fl-markertext { padding: 0 10px; }
+
+.fl-tail { color: var(--ink-faint); font-size: var(--t-sm); text-align: center; padding: 0; }
+.fl-tail.on { padding: 8px 0; }
+/* The empty / loading line: plain small grey text at the top-left, no picture, no spinner. */
+.fl-state {
+  position: absolute;
+  top: 32px;
+  left: 10px;
+  color: var(--ink-faint);
+  font-size: var(--t-sm);
+  pointer-events: none;
+}
+
+/* ---- footer: one line - connection, the new-count, the window and the readout ---- */
+.fl-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  padding: 0 8px 0 10px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fl-conn { flex: 0 0 auto; }
+/* A dropped feed must not read as a calm market; the text stays plain and simply comes up
+   to full ink. */
+.fl-conn.bad { color: var(--ink); }
+.fl-new {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  flex: 0 0 auto;
+}
+.fl-foot-gap { flex: 1 1 auto; min-width: 0; }
+.fl-foot .ctl { height: 20px; border-radius: 0; font-size: var(--t-sm); flex: 0 0 auto; }
+.fl-stats {
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* THE ROW IS THE CONTROL. Every row that names a wallet opens it, so the pointer says so across
-   the whole width rather than over the thirty pixels of address at the far end - and the address
-   brightens with the rest of the row instead of being a target of its own. */
-.fl-row.opens { cursor: pointer; }
-.fl-row.opens:hover .fl-who { color: var(--ink); }
-/* Right-aligned, like the size beside it: two number columns reading down as two clean rules is
-   the whole difference between a table and a list. */
-.fl-price { color: var(--ink-dim); font-variant-numeric: tabular-nums; text-align: right; }
-.fl-time { color: var(--ink-faint); font-variant-numeric: tabular-nums; text-align: right;
-  font-size: var(--t-sm); opacity: 0.8; }
-/* THE STAMP IS ON EVERY ROW - owner, 2026-10-02: timestamps "on all of them". The same-minute
-   suppression (opacity 0 here, 0.55 back on hover) is gone with the class that drove it; the
-   cell always held its column, so the grid is untouched. */
-
-/* ------------------------------------------------------ how big it was, as ink
-
-   There were three tiers here, each a flat tint at 4 / 8 / 12 per cent with a hard rule at the
-   leading edge, plus up to three emoji in a column of their own. The owner removed both after
-   putting Coinglass's real-time feed beside ours, and the reasons hold up: emoji are the loudest
-   AI tell a trading tool can wear, they render as tofu boxes wherever colour-emoji coverage is
-   missing - which reads as a broken font rather than as a marker - and three steps flatten a
-   quantity that is genuinely smooth. A $180K print and a $900K print were the same row.
-
-   Size is the continuous ground above now. What is left here is only what a ramp CANNOT carry.
-
-   TYPE AND CONTRAST, which do not interpolate. Past HOT_USD the ground is dark enough that the
-   feed's dimmed inks stop being readable on it, so the whole row comes up to full ink at once;
-   the size takes the extra weight because that is the thing being read. */
-/* ONE COLUMN, ONE TREATMENT. Every one of these used to change with the row's size - the phrase
-   and the price came up to full ink, the wallet and the stamp changed tone, the size changed
-   weight - so a screen of forty rows carried three different greys in the wallet column and two in
-   every other. That is the "weight structure" that reads as generated: emphasis applied to a whole
-   row instead of to the one cell that earned it. Only the SIZE answers to size now. */
-.fl-row.hot .fl-size { font-weight: var(--w-semi); }
-.fl-row.hot { border-bottom-color: var(--line); }
-
-/* -------------------------------------------------------------------- the whale
-
-   A million dollars, forced out of one account in one print. It happens a handful of times a day,
-   and the owner's instruction was that it should not read as the row above it with more colour on
-   it - "some background gif, a whale swimming in the ocean, and then it is super high opacity,
-   bright, vibrant". So the row stops being a line of a feed and becomes an event: full ground,
-   white text on it, a hairline top and bottom, and something moving behind the words.
-
-   WHY THE BACKDROP IS DRAWN AND NOT A STOCK CLIP. Every clip that could go here is either
-   somebody else's licensed footage or generated art, and this product's rule is human brand assets
-   or nothing. What is drawn instead is what a clip of water would give you anyway - slow light
-   moving across a dark surface. If the owner picks a real clip it drops in without touching this
-   file:
-
-       :root { --fl-whale-media: url("/media/whale.webp"); }
-
-   and the drawn sweep stands down for it. Any still or animated format the browser will accept in
-   a background-image works, gif and webp included. */
-/* NO RULE AROUND IT. The event used to be drawn with a coloured hairline top and bottom, which on
-   a quiet ground reads as an outlined box - a row that looks selected rather than large. The
-   backdrop and the white ink are the treatment; the border was the part that made it look made
-   rather than designed. */
-.fl-row.mega { --fl-heat: 1; }
-/* WHITE, not brightened dim. At full ground there is one legible ink and this is it - a whale row
-   is the only place in the feed where the text is lighter than its ground is dark. */
-/* A whale keeps its ground and its backdrop; what it does not get is a second typography. The
-   ticker and the size come up - those two are the event - and the rest of the row is set exactly
-   as every other row is. */
-.fl-row.whale .fl-coin,
-.fl-row.whale .fl-size { color: #fff; font-weight: var(--w-semi); }
-
-.fl-media {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  /* The clip, when there is one. `none` is a valid background-image and paints nothing, so the
-     default costs a layer and no pixels. */
-  background-image: var(--fl-whale-media, none);
-  background-size: cover;
-  background-position: center;
-  /* TEXTURE, NOT GLARE - and this was set by looking at the render rather than by taste. The
-     first pass ran a 55%-white band at three-tenths opacity in screen blend, which put a bright
-     smear through the middle of the row and took the size and the price down with it. A backdrop
-     a reader has to look past has taken the row away from the number on it. */
-  opacity: 0.5;
-  /* Soft-light rather than screen: it lifts and drops the ground the sweep crosses instead of
-     adding white to it, so the row keeps its own colour and the movement is in the shading. */
-  mix-blend-mode: soft-light;
-}
-/* Two broad, soft bands crossing at rates that do not divide into each other, so there is no loop
-   to catch. Wide and heavily blurred on purpose: a narrow band is a highlight travelling over a
-   surface, which reads as a loading shimmer, and a wide one is the surface itself moving. */
-.fl-media::before,
-.fl-media::after {
-  content: '';
-  position: absolute;
-  top: -70%;
-  bottom: -70%;
-  width: 55%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .62) 45%, transparent);
-  filter: blur(16px);
-}
-/* ONLY NEAR THE LIVE END, and this is a performance fix with a number behind it.
-
-   The backdrop was animating on EVERY million-dollar row in the scrollback. Measured on production
-   with 2,031 rows loaded and 114 of them carrying one:
-
-                     idle median   idle frames >20ms   scroll median   scroll frames >50ms
-     animating          34.7ms         119 of 119         55.6ms           91 of 159
-     static              6.9ms           0 of 119         27.8ms           15 of 159
-
-   Five times the frame time doing nothing, and half the frame rate while scrolling - a hundred and
-   fourteen blurred, soft-light-blended gradients crossing forever in a list nobody is looking at.
-   A feed that scrolls at eighteen frames a second is the most visceral kind of cheap there is.
-
-   The backdrop MEANS "this has just landed", so the rows it belongs on are the ones at the live
-   end. Everything older keeps the sheen and loses the motion, which is what the reduced-motion
-   rule below already does for everyone who asks for it. Roughly three rows animate instead of a
-   hundred and fourteen.
-
-   -of-type rather than -child because every child of the stack is a div - rows and day rules
-   alike - so this is honestly "the last eighty things in the feed". */
-.fl-stack > :nth-last-of-type(-n + 80) .fl-media::before { animation: fl-swim 11s linear infinite; }
-.fl-media::after {
-  width: 30%;
-  opacity: .55;
-}
-/* A negative delay starts it mid-crossing, so a row that has only just arrived is already in
-   motion rather than beginning on an empty ground. */
-.fl-stack > :nth-last-of-type(-n + 80) .fl-media::after { animation: fl-swim 17s linear infinite -6s; }
-@keyframes fl-swim {
-  from { transform: translateX(-160%) skewX(-14deg); }
-  to { transform: translateX(400%) skewX(-14deg); }
-}
-/* The one moving thing in the application, so it is also the one thing that has to be able to
-   stop. Nothing is lost when it does - the row is still the brightest in the feed. */
-@media (prefers-reduced-motion: reduce) {
-  .fl-media::before, .fl-media::after { animation: none; }
+  font-variant-numeric: tabular-nums;
 }
 
-/* Only present while the reader is away from the bottom. */
-.fl-jump {
-  position: absolute;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 13px;
+/* ---- the coins dropdown's body (inside menu.js's square panel) ---- */
+.fl-cpanel { width: 264px; display: flex; flex-direction: column; }
+.fl-find {
+  height: 22px;
+  margin: 2px 4px 6px;
+  padding: 0 6px;
   background: var(--panel);
-  border: 1px solid var(--line-2);
-  border-radius: 999px;
+  border: 1px solid var(--line);
+  border-radius: 0;
   color: var(--ink);
   font: inherit;
   font-size: var(--t-sm);
-  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.fl-find:focus { border-color: var(--line-2); }
+.fl-cacts { display: flex; gap: 8px; padding: 0 4px 4px; }
+.fl-clink {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: var(--t-sm);
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .42);
 }
-.fl-jump:hover { border-color: var(--ink-faint); }
-
-@media (max-width: 640px) {
-  /* ONE TRACK PER VISIBLE CHILD. `display: none` takes a grid item out of the flow completely, so
-     a template holding a 0-width slot for the "at" it hides shifted every cell after it one track
-     left: the price landed in the zero-width slot and only showed because nothing clipped it, the
-     time took the flexible track meant for the price, and the last track sat empty. The narrow
-     layout names exactly the columns it actually has - seven, with the wallet. */
-  .fl-row {
-    /* The price needs room for its longest real value - 0.00439971 and 77,270.7399 both occur -
-       so it gets a floor of 76px and the wallet gives way instead; an address is already elided,
-       and losing two characters of it costs nothing a price cannot afford to lose. */
-    /* Seven columns here, not eight. At this width the connective "at" is the one cell that can
-       go: it is grammar rather than information, and the price it separated is still hard against
-       the size it belongs to. Everything else in the sentence survives. */
-    /* THE WALLET IS THE TRACK THAT GIVES, and it has to be ABLE to. Every track here was a fixed
-       width except the price, so at a real phone width - 390px, not the 640 this query opens at -
-       the fixed ones summed past the row and the timestamp was drawn twenty-eight pixels outside
-       it, off the screen. A grid does not shrink a fixed track to make its row fit; it overflows.
-
-       minmax(0, 76px) is the fix and it is the honest one: the address is the only cell here that
-       is already elided, so it is the only cell that can lose characters without losing a fact.
-       It holds its full 76px wherever there is room and gives way where there is not, and the
-       time, which is four characters and cannot be abbreviated, stops being the thing pushed off
-       the edge. */
-    grid-template-columns: 14px 56px 44px 74px minmax(64px, 1fr) minmax(0, 76px) 34px;
-    gap: 5px;
-    padding: 6px 10px;
-  }
-  /* NO COLUMN HEADINGS ON A NARROW PANEL. Below this width the row stops being a table row - the
-     phrase drops to one word and, on a phone, the whole thing folds onto two lines with named grid
-     areas the heading's cells know nothing about, so its seven labels auto-placed into the fold and
-     printed PRICE over WALLET. A two-line card does not need column headings; it reads as a card. */
-  .fl-colhead { display: none; }
-  /* Overflow, not just shrink: min-width alone lets a grid item paint outside its own track. */
-  .fl-price { overflow: hidden; text-overflow: ellipsis; }
-  /* The verb goes, the side stays - see fl-what-abbr. */
-  .fl-what-full { display: none; }
-  .fl-what-abbr { display: inline; }
-  .fl-what { min-width: 0; overflow: hidden; white-space: nowrap; }
-  /* THE QUALIFIER GOES BEFORE THE SENTENCE DOES. At this width the phrase cell holds a word and
-     the chip beside it was being cut mid-number - "2.5" and "30" with no unit, which states
-     nothing and looks broken. The distance on an imminent row survives because it IS the row's
-     news; a TWAP's pace is the second-best fact on a row whose notional is already printed. */
-  .fl-pace { display: none; }
-  /* A REALISED PROFIT CUT TO "+" IS NOT A NUMBER. Same rule as the pace chip: the close row still
-     states what closed, which way and how much, and the figure it cannot fit is on the row at any
-     width the panel is actually read at. */
-  .fl-pnl { display: none; }
-  .fl-who { min-width: 0; }
-  .fl-price { min-width: 0; }
-  .fl-panel { width: min(320px, calc(100vw - 24px)); }
+.fl-clink:hover { color: var(--ink); }
+.fl-cbox { max-height: 232px; overflow-y: auto; overscroll-behavior: contain; }
+.fl-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--menu-item-h);
+  padding: 0 6px;
+  color: var(--ink-dim);
+  font-size: var(--t-sm);
+  cursor: pointer;
 }
+.fl-check:hover { background: var(--hov); color: var(--ink); }
+.fl-check input[type='checkbox'] { margin: 0; accent-color: var(--focus); flex: 0 0 auto; }
+.fl-checkname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-checknote { flex: 0 0 auto; color: var(--ink-faint); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.fl-pnote { color: var(--ink-faint); font-size: var(--t-sm); padding: 4px 6px; }
 
-/* A TRUNCATED WORD IS WORSE THAN NO WORD. Below this the subtitle has room for "Hyperliq...",
-   which reads as a header that broke rather than as a header that was shortened - and the venue
-   is named on every row of the feed underneath it anyway. The size filter stays, because that one
-   is a control and says what is being hidden. */
-@media (max-width: 460px) {
-  .fl-status { display: none; }
-}
+/* ---- the settings panel: labels left, controls right, grouped heads ---- */
+.fl-spanel { width: 274px; max-height: min(70vh, 560px); overflow-y: auto; padding: 2px 0 6px; }
+.fl-srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 24px; padding: 0 10px; }
+.fl-srow:hover { background: var(--hov); }
+.fl-sname { color: var(--ink-dim); font-size: var(--t-sm); flex: 1 1 auto; min-width: 0; }
+.fl-snum { width: 84px; flex: 0 0 auto; }
+.fl-kindlist { display: flex; flex-direction: column; }
+.fl-stz .fl-stzval { color: var(--ink-faint); font-size: var(--t-sm); text-align: right; }
+.fl-sreset { display: flex; justify-content: flex-end; padding: 8px 10px 2px; }
+.fl-reset { border: 1px solid var(--line); }
+.fl-reset:hover { background: var(--hov); color: var(--ink); }
 
 /* ------------------------------------------------------------ add widget drawer
    The reference dashboard's right-hand drawer: categories, a search, cards with a skeleton
@@ -1707,67 +1191,10 @@ body.view-page .bar { display: none; }
 .sh-viewx:hover { color: var(--ink); background: var(--hov); }
 
 
-/* A VOLUME SURGE IS NOT A PRINT, so it takes the quiet treatment the other non-print rows take:
-   no size wash, and its ink says which way the five minutes netted rather than which side was
-   taken out. The leading edge is the buy/sell pair, because that is what the row means. */
-.fl-row.surge { background: none; }
-/* ================================================================== FLOWS QUIET
- *
- * HIS ASK: no logos on the liquidation rows, and the colour pulled back to the
- * lighter pair he liked from the short-lived CALM pass - not the dot, just the ink.
- *
- * THE MARK COLUMN GOES. The coin name already says the market; the badge repeated
- * it in colour. With the mark gone the row is one track shorter, so the grid's
- * first track goes with it at both widths - otherwise every cell slides left into
- * an 18px box and the tape loses its columns. */
-
-.fl-root .fl-mark { display: none; }
-.fl-root .fl-row {
-  grid-template-columns: 84px minmax(0, 1fr) 92px 108px minmax(0, 150px) 46px;
-}
-@media (max-width: 640px) {
-  .fl-root .fl-row {
-    grid-template-columns: 56px 44px 74px minmax(64px, 1fr) minmax(0, 76px) 34px;
-  }
-}
-
-/* THE LIGHTER PAIR, as before: the side colour lifted 55% toward white, on the size,
-   the leading edge, the size wash and the PnL chips. No dot this time. */
-.fl-root {
-  --fl-up: color-mix(in srgb, var(--buy-hi) 55%, #ffffff);
-  --fl-down: color-mix(in srgb, var(--sell-hi) 55%, #ffffff);
-}
-.fl-root .fl-row {
-  background: color-mix(in srgb, var(--fl-down) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--fl-down) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
-}
-.fl-root .fl-row.up {
-  background: color-mix(in srgb, var(--fl-up) calc(var(--fl-heat, 0) * var(--fl-heat, 0) * 16%), transparent);
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--fl-up) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
-}
-.fl-root .fl-row:hover {
-  box-shadow: inset 0 0 0 100vmax var(--hov),
-    inset 2px 0 0 color-mix(in srgb, var(--fl-down) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
-}
-.fl-root .fl-row.up:hover {
-  box-shadow: inset 0 0 0 100vmax var(--hov),
-    inset 2px 0 0 color-mix(in srgb, var(--fl-up) calc(min(1, var(--fl-heat, 0) * 6) * 100%), transparent);
-}
-.fl-root .fl-row.up .fl-size { color: var(--fl-up); }
-.fl-root .fl-row.down .fl-size { color: var(--fl-down); }
-.fl-root .fl-pnl.fl-win { color: var(--fl-up); background: color-mix(in srgb, var(--fl-up) 14%, transparent); }
-.fl-root .fl-pnl.fl-loss { color: var(--fl-down); background: color-mix(in srgb, var(--fl-down) 14%, transparent); }
-
-/* The heading row was built with an empty spacer where the mark track sat; with the mark gone
-   the spacer stole the first track and TIME wrapped underneath. It goes the way of the mark. */
-.fl-root .fl-colhead span:first-child { display: none; }
-
-/* The heading row went the way of the mark: the columns are self-evident. */
-.fl-root .fl-colhead { display: none; }
 
 /* EVERY COLUMN OF DIGITS IS TABULAR - the ladder, the tape, the level values - so a digit
    changing width can never shift its neighbours. */
-.bookview-body, .fl-price, .fl-size, .tpf-dvalue { font-variant-numeric: tabular-nums; }
+.bookview-body, .tpf-dvalue { font-variant-numeric: tabular-nums; }
 
 /* ---------------------------------------------------------------------------------------------
  * SHARED LIST STATES (.lstate) - the one empty/loading/error pattern, built by lib/list-states.js.
