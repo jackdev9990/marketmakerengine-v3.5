@@ -601,7 +601,12 @@ export function renderNews(host, handlers = {}) {
 
     const body = el('div', 'nw-body');
     const meta = el('div', 'nw-meta');
-    meta.appendChild(el('span', 'nw-src', src?.display || src?.name || n.src));
+    const srcName = src?.display || src?.name || n.src;
+    const srcCell = el('span', 'nw-src', srcName);
+    /* The column truncates a long desk name; the tooltip is the full telling, and the row's
+       own menu answers it too. */
+    srcCell.title = srcName;
+    meta.appendChild(srcCell);
     const age = el('time', 'nw-age', state.timeMode === 'absolute' ? clock(n.ts) : ago(n.ts));
     age.dateTime = new Date(n.ts).toISOString();
     age.title = exact(n.ts);
@@ -610,6 +615,8 @@ export function renderNews(host, handlers = {}) {
 
     const h = el('h3', 'nw-title-line');
     h.appendChild(titleNode(n.title));
+    /* THE GRID CUTS THE SENTENCE at one line; the whole headline rides the native tooltip. */
+    h.title = n.title;
     body.appendChild(h);
 
     /* THE REST OF A LINE THAT DID NOT FIT.
@@ -804,91 +811,30 @@ export function renderNews(host, handlers = {}) {
     return nodes;
   }
 
-  const reduceMotion = () => {
-    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
-  };
-
   function markFresh(node) {
     node.classList.add('fresh');
     setTimeout(() => node.classList.remove('fresh'), 4200);
   }
 
-  /* A HEADLINE ARRIVING, and the whole point is that it is caught in the corner of an eye rather
-   * than noticed as a flicker.
+  /* A HEADLINE ARRIVING, CALMLY (21z.104): the row is simply there - newest first, the
+   * one-second wash on it, nothing else moving. The glide this replaced (the scroller
+   * counter-scrolled over 460ms so the list appeared to slide under the new line) was the
+   * last animated thing in the view, and a native list does not animate its own arrival.
    *
-   * THE VIEWPORT MOVES, NOT THE CONTENT. Inserting at the top pushes everything below down by the
-   * height of what arrived. To make that a slide rather than a jump, the scroller is put straight
-   * back where it was - scrollTop = that height, which is visually identical to the instant before -
-   * and then scrolled to zero over half a second. The rows appear to slide down; nothing is
-   * transformed, nothing is relaid out, and scrolling is the one thing a browser is built to do
-   * sixty times a second.
-   *
-   * THIS IS THE SECOND DESIGN. The first translated the list itself - one compositor animation,
-   * which sounds cheaper and is, on a short list. Measured on seven hundred rows, which is what a
-   * feed left open on a second monitor becomes, it dropped fourteen frames of a sixty frame
-   * animation: promoting a list that tall to its own layer costs more to rasterise than the
-   * animation saves. Removing the tint changed nothing, so it was the transform. Scrolling has no
-   * layer to rasterise.
-   *
-   * THE CURVE is a quintic ease-out: quick to commit, long to settle, no overshoot. Overshoot is
-   * what makes motion read as a template - it draws the eye to the animation instead of to the
-   * headline, and this is a trading feed.
-   *
-   * The row itself only fades. It is already moving with the list, and a second motion on top of
-   * that is the thing that looks cheap.
+   * THE ONE RULE WITH TEETH: an arrival must never shift the row under the pointer.
+   * Prepending pushes everything down by the height of what arrived, so while the pointer
+   * is over the list the scroller is pinned by exactly that height in the same tick - the
+   * pixels under the cursor do not move, the new lines sit above them, and a reader who is
+   * mid-click clicks what they aimed at. Away from the pointer (the common case at the top
+   * of a quiet feed) the row pushes in the way every wire's does; anything below the top
+   * already waits behind the jump control, which is where it has always waited.
    */
-  const ARRIVE_MS = 460;
-  let arriving = null;
-
-  /* A reader who touches the scroller owns it. Anything that means "I am scrolling" cancels the
-     animation where it stands rather than fighting the input - the alternative is a list that
-     pulls against a finger, which is the worst feeling a list can have. */
-  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
-    scroller.addEventListener(ev, () => { if (arriving) { cancelAnimationFrame(arriving); arriving = null; } }, { passive: true });
-  }
-
   function arrive(nodes) {
     for (const node of nodes) markFresh(node);
-    if (reduceMotion()) return;
+    if (!scroller.matches(':hover')) return;
     let height = 0;
     for (const node of nodes) height += node.offsetHeight;
-    /* Never animate more than a screenful. A squawk account filing eight lines at once should
-       slide the top of the list, not replay the whole viewport. */
-    height = Math.min(height, Math.round(scroller.clientHeight * 0.4));
-    if (height < 4) return;
-
-    /* ONE MOVEMENT. The row's fade used to run 260ms on its own curve while the list glided for
-       460 on another - two things moving at two speeds, which is the difference between a feed
-       that settles and one that shuffles. Both now share the clock and the curve below, so what a
-       reader sees is a single glide that happens to bring a new line with it.
-       cubic-bezier(.22,1,.36,1) is the easeOutQuint the scroller runs, written the way CSS wants
-       it, so the two cannot drift apart. */
-    nodes.forEach((node, i) => {
-      node.animate(
-        [{ opacity: 0 }, { opacity: 1 }],
-        {
-          duration: ARRIVE_MS,
-          /* A squawk filing four lines at once should still read as one arrival, so the stagger is
-             a hair rather than a cascade. */
-          delay: Math.min(i, 4) * 28,
-          easing: 'cubic-bezier(.22, 1, .36, 1)',
-          fill: 'backwards',
-        },
-      );
-    });
-
-    if (arriving) cancelAnimationFrame(arriving);
-    scroller.scrollTop = height;
-    const from = height;
-    const started = performance.now();
-    const step = (now) => {
-      const t = Math.min(1, (now - started) / ARRIVE_MS);
-      /* easeOutQuint, written out rather than imported: one line, and the curve is the design. */
-      const eased = 1 - ((1 - t) ** 5);
-      scroller.scrollTop = from * (1 - eased);
-      arriving = t < 1 ? requestAnimationFrame(step) : null;
-    };
-    arriving = requestAnimationFrame(step);
+    if (height >= 4) scroller.scrollTop += height;
   }
 
   /* A repaint costs a full rebuild, which is right for a filter change and wrong for a clock: the

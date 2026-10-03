@@ -4,20 +4,21 @@
  * kilobytes and holds four different views. Linked from both documents: the panel renders the
  * feed, and the shell needs the same tokens for the widget card's preview.
  *
- * THE ROW IS THE DESIGN and it is built out of exactly four things - a mark, a name, a sentence
- * and the markets underneath it. Everything else on screen is chrome that gets out of the way:
- * the head is one line, the filters live behind two buttons, and nothing animates except a
- * headline arriving, which fades once and then holds still.
+ * THE FEED IS A DATA GRID (21z.104): one line per story, four columns on a fixed grid - time,
+ * source, headline, tags - at a native list's row height. Nothing in a row wraps, nothing is
+ * boxed but the tags, and the only motion left is the one-second wash a fresh row arrives
+ * under (one token, --nw-fresh, turns even that off). The page-style feed this replaced -
+ * multi-line headlines, pills as words, a faded separator - was the iOS-era layout; this one
+ * is the Windows list the rest of the app speaks.
  *
  * DENSITY IS A SETTING because a feed in a quarter-height cell and a feed filling a monitor are
- * different problems. `data-density="compact"` tightens the vertical rhythm and drops the pill
- * row's own gap; it changes no colours and no sizes that carry meaning.
+ * different problems. `data-density="compact"` takes the row down a step; it changes no colours
+ * and no sizes that carry meaning.
  */
 
 /* THE VIEW INSIDE A FLOATING WINDOW. `.nw-root` is absolute and pinned to its host's edges, so the
    host has to be a positioned box with a size of its own - the window frame supplies the size, this
-   supplies the positioning context. Overflow hidden because the frame is already rounded and a
-   scrolling list would otherwise square off its bottom corners. */
+   supplies the positioning context. Overflow hidden because the frame owns its corners. */
 .nw-winbody {
   position: relative;
   flex: 1 1 auto;
@@ -37,25 +38,22 @@
 
 /* ------------------------------------------------------------------- head */
 
-.nw-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px 0 12px;
-  height: var(--h-bar, 32px);
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel-2);
-}
+/* THE PANEL HEADER STRIP: geometry, ground and hairline come from the shared .panel-head base
+   (panel.css) exactly as every other view panel takes them - one flat band, one 1px bottom
+   rule, the one height. Only the gap between this head's own groups is local. */
+.nw-head { gap: 10px; }
 
-.nw-title { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 0 0 auto; }
+.nw-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 0 auto; }
 
+/* The panel's name at the size the other panel titles carry (see .fl-name): the head is the
+   shared band, so its title takes the shared title treatment. */
 .nw-name {
   font-family: var(--ui-display);
   font-weight: var(--w-semi);
-  font-size: var(--t-md);
-  letter-spacing: var(--tr-tight);
+  font-size: var(--t-lg);
+  letter-spacing: var(--tr-ticker);
   color: var(--ink);
+  white-space: nowrap;
 }
 
 /* The live mark. A dot that is on when the stream is connected and grey when it is not, which is
@@ -85,26 +83,16 @@
   flex: 1 1 auto;
   overflow-x: auto;
   scrollbar-width: none;
-  /* A CUT CHIP MUST READ AS "THERE IS MORE", NOT AS BROKEN.
-   *
-   * This strip has always scrolled, but with the scrollbar hidden a narrow header simply ended
-   * mid-word - "Mac" where Macro should be - which looks like a layout that failed rather than one
-   * that scrolls. The fade is the standard tell. It sits over empty background whenever the chips
-   * fit, because the strip grows to fill the row, so it costs nothing in the common case. */
-  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+  /* No edge fade: a native strip clips, and the system chip is a flat box that reads as cut
+     rather than broken. The scrollbar stays hidden because the wheel is not how this moves. */
 }
 .nw-cats::-webkit-scrollbar { display: none; }
 
-/* A category filter: the system's quiet role and the system's latch, at the dense height, cut as
-   a flat box - the strip wears the terminal grammar, not the pill. Only what is local to this
-   strip is stated here. */
-.nw-cats .nw-chip {
-  border-radius: var(--r-sm);
-  padding: 0 10px;
-  height: 26px;
-}
-
 .nw-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+
+/* The head's tools are toolbar buttons: no border at rest, the system's dark plate on hover -
+   the same hover the dense toolbars elsewhere in the app carry, and never a light fill. */
+.nw-tools .ctl:hover { background: var(--sel); color: var(--ink); }
 
 /* The hairline, the corner, the ground and the focus are the field role - controls.css - carried
    by the wrapper here because this field sets its glyph BESIDE the text rather than behind it.
@@ -113,8 +101,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
-  height: 30px;
+  padding: 0 8px;
+  height: 24px;
   color: var(--ink-faint);
   max-width: 200px;
   background: var(--panel);
@@ -155,13 +143,16 @@
 
 /* -------------------------------------------------------------- symbol bar */
 
+/* A FILTER STATE, SAID IN ONE FLAT ROW: what is pinned, what it reads, how to leave. It sits
+   directly under the head on the panel's own ground, hairline-bounded like every other band. */
 .nw-symbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  height: 26px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--line);
-  background: var(--panel-2);
+  background: var(--panel);
   font-size: var(--t-sm);
   flex: 0 0 auto;
 }
@@ -169,27 +160,31 @@
 
 .nw-symlabel { color: var(--ink-faint); }
 
+/* The pinned symbol as the same square tag a row carries - one grammar for one meaning. */
 .nw-symchip {
+  display: inline-flex;
+  align-items: center;
   font-weight: var(--w-medium);
   letter-spacing: var(--tr-ticker);
   color: var(--ink);
-  background: var(--panel-3);
+  background: transparent;
   border: 1px solid var(--line-2);
   border-radius: var(--r-sm);
-  padding: 1px 8px;
+  height: 17px;
+  padding: 0 5px;
 }
 
-.nw-sympx { font-variant-numeric: tabular-nums; color: var(--ink); }
+.nw-sympx { font-variant-numeric: tabular-nums; color: var(--ink-dim); }
 
 .nw-symopen {
   font: inherit;
-  font-size: var(--t-sm);
+  font-size: var(--t-xs);
   color: var(--ink-dim);
   background: transparent;
   border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  height: 20px;
-  padding: 0 8px;
+  border-radius: var(--r-sm);
+  height: 17px;
+  padding: 0 6px;
   cursor: pointer;
 }
 .nw-symopen:hover { color: var(--ink); border-color: var(--ink-faint); }
@@ -198,13 +193,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   margin-left: auto;
   color: var(--ink-faint);
   background: transparent;
   border: 0;
-  border-radius: var(--r);
   cursor: pointer;
 }
 .nw-symx:hover { color: var(--ink); background: var(--sel); }
@@ -231,6 +225,7 @@
    with a min-height of zero - was collapsing to a single pixel while holding twenty rows of
    thirty-four. Twenty sources, none of them on screen, between a heading and a Show-more link. */
 .nw-panel > * { flex: 0 0 auto; }
+
 .nw-panel[hidden] { display: none; }
 
 .nw-prow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -263,10 +258,11 @@
 .nw-plink:hover:not(:disabled) { color: var(--ink); }
 .nw-plink:disabled { color: var(--ink-faint); cursor: default; text-decoration: none; }
 
-.nw-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+/* A segmented control inside one frame: the members carry no frame of their own, only the rule
+   between them. Face, hover and latch are the system's; the corner is the small one, not the
+   surface one, so the strip stays square wherever the app is square. */
+.nw-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
 
-/* A segment inside one frame: the members carry no frame of their own, only the rule between
-   them. Face, hover and latch are the system's. */
 .nw-segbtn {
   border: 0;
   border-right: 1px solid var(--line);
@@ -348,7 +344,7 @@
   color: var(--ink);
   background: var(--panel-3);
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--r-sm);
   height: 24px;
   padding: 0 8px;
   outline: none;
@@ -365,105 +361,23 @@
   color: var(--ink-faint);
   background: transparent;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--r-sm);
   cursor: pointer;
   flex: 0 0 auto;
 }
 .nw-trigx:hover { color: var(--sell-hi); border-color: var(--line-2); }
-
-/* ------------------------------------------------------------------- list */
-
-.nw-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-}
-
-.nw-stack { display: flex; flex-direction: column; }
-
-.nw-empty { padding: 22px 16px; color: var(--ink-faint); font-size: var(--t-md); }
-
-.nw-older {
-  padding: 0;
-  text-align: center;
-  color: var(--ink-faint);
-  font-size: var(--t-xs);
-  height: 0;
-  overflow: hidden;
-}
-.nw-older.on { height: auto; padding: 12px 0 16px; }
-
-/* ------------------------------------------------------------------- rows */
-
-.nw-row {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: 9px;
-  /* TIGHT, deliberately. The first cut of this had ten pixels of padding and three of gap between
-     every part, and beside the reference tool it read airy - the owner's word was sloppy. A wire
-     is scanned, and scanning wants the rows close enough that the eye travels down them without
-     stopping. This is the rhythm that fits fourteen stories in the height that used to hold ten,
-     with the headline still the loudest thing in the row. */
-  padding: 7px 14px 8px;
-  border-bottom: 1px solid var(--line);
-  border-left: 2px solid transparent;
-  outline: none;
-}
-.nw-row.opens { cursor: pointer; }
-.nw-row:hover { background: var(--panel-2); }
-.nw-row.sel { background: var(--panel-2); border-left-color: var(--line-2); }
-
-/* A keyword the reader asked to be told about. One rule down the left edge and a warmer ground:
-   it must be findable while scrolling past and must not turn the row into a banner. */
-.nw-row.hit { border-left-color: #c9a227; background: color-mix(in srgb, #c9a227 6%, transparent); }
-.nw-row.hit:hover { background: color-mix(in srgb, #c9a227 10%, transparent); }
-
-/* The rest of a squawk line. Text, not a chevron: a triangle that rotates is the decoration every
-   template ships, and this has to sit under a headline without competing with it. Dim until wanted,
-   the same as every other quiet control here. */
-.nw-more {
-  font: inherit;
-  font-size: var(--t-sm);
-  color: var(--ink-dim);
-  background: transparent;
-  border: 0;
-  padding: 2px 0 0;
-  cursor: pointer;
-  align-self: flex-start;
-}
-.nw-more:hover { color: var(--ink); text-decoration: underline; }
-
-/* Open, the cap comes off. The clamp is what keeps a four line headline from owning the screen;
-   a row somebody has just asked to read in full is the one case where that is not wanted. */
-.nw-row.open .nw-title-line { -webkit-line-clamp: unset; }
-
-/* A price that just moved: NOTHING happens to it now (owner 20u) - the number is plain text in
-   the default type, white, and the only event is the value itself changing. The old roll, the
-   cell tint and the direction colour are all gone; the rule below only keeps the pill's padding
-   so the row does not shift. */
-.nw-pill-px {
-  border-radius: var(--r-sm);
-  padding: 0 2px;
-  margin: 0 -2px;
-}
 
 /* THE SOURCE LIST: one row per source, alphabetical, with a switch on the right.
  *
  * It replaced a grid of chips grouped by how each source is READ, which is a fact about the
  * plumbing rather than something a reader knows - looking for Watcher Guru meant knowing it comes
  * from Telegram. A single scannable column is what every settings panel worth copying does.
- *
- * IT SCROLLS ON ITS OWN. Forty-odd sources under a filter popup pushed the keyword triggers and
- * the category chips off the bottom of the screen, so the list gets its own height and its own
- * scrollbar and everything above it stays reachable.
  */
 .nw-srclist {
   display: flex;
   flex-direction: column;
   /* No scroll of its own. A list that scrolls inside a panel that scrolls is two wheels under one
-     pointer, and it was also what let this collapse - see the rule above. The panel carries it. */
+     pointer, and it was also what let this collapse. The panel carries it. */
   /* The rule between rows, not around them: a box around a list inside a popup is one frame too
      many, and the popup already has an edge. */
   border-top: 1px solid var(--line);
@@ -491,7 +405,7 @@
 }
 .nw-srcrow .nw-srcmark img { width: 18px; height: 18px; border-radius: var(--r-sm); }
 
-.nw-srcname { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.nw-srcrow .nw-srcname { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .nw-srctitle {
   font-size: var(--t-md);
   color: var(--ink);
@@ -521,47 +435,153 @@
   padding-right: 4px;
 }
 
-/* A headline arriving. THE MOTION IS THE SIGNAL, and it is the only signal.
+/* ------------------------------------------------------------------- list */
+
+.nw-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  /* The scrollbar is the shared one (style.css): thin, dark, square - nothing local. */
+}
+
+.nw-stack { display: flex; flex-direction: column; }
+
+/* EMPTY, IN THIS VIEW'S VOICE: the shared list-state component with its figure folded away -
+   plain small gray text at the grid's own margin, no illustration, no spinner. */
+.nw-list .lstate { flex-direction: row; align-items: center; gap: 8px; padding: 10px 12px; text-align: left; }
+.nw-list .lstate-fig { display: none; }
+.nw-list .lstate-msg { font-size: var(--t-sm); }
+
+/* The one line under the feed: a quiet row-height strip of small gray text, top-left. */
+.nw-older {
+  padding: 0 12px;
+  height: 0;
+  overflow: hidden;
+  color: var(--ink-faint);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+.nw-older.on { height: auto; padding: 6px 12px; }
+
+/* ------------------------------------------------------------------- rows
  *
- * THE MOVEMENT IS NOT HERE. The list slides down by exactly the height of what arrived, in one
- * compositor transform - see arrive() in news-view.js.
- *
- * There used to be a green wash on the new row underneath that slide, fading over three seconds.
- * The owner's word for the result was cheap, and he was describing something this project had
- * already learned once: the reference feed he asked this to match has NO coloured row grounds at
- * all, colour lives on the numbers, and a washed row was the single thing that made our own flows
- * feed read as generated. A row that arrives green is a template's idea of new.
- *
- * So an arrival is now one movement and nothing else: the list glides, the row fades up with it on
- * the same curve and the same clock, and when it stops there is simply a feed with a new top line -
- * which is what a wire looks like. Being newest is already said by being first.
+ * A ROW IS A LINE IN A GRID, not a card: time, source, headline, tags, left to right, one
+ * 24px line, nothing wrapping, no gaps between rows. The wrappers the builder hangs the
+ * parts on (.nw-body, .nw-meta) are display:contents, so the four parts are grid items of
+ * the row itself and the two fixed columns stay aligned down the whole feed the way a
+ * native list's do. Fixed tracks rather than content-sized ones because each row is its
+ * own grid - a content-sized track aligns with nothing above it (the flows grid's rule).
  */
 
-/* EXCEPT when motion is off, where the movement cannot be the signal because there is no movement.
-   A reader who has turned it down gets the quiet ground instead - the one case the wash is right,
-   because it is now carrying the whole message rather than decorating a slide it was competing
-   with. Background only: `.hit` owns the left edge, and repainting that rule would take a keyword
-   match's gold away for a few seconds and hand it back, a flicker on the one row a reader asked
-   to be told about. */
-@media (prefers-reduced-motion: reduce) {
-  .nw-row.fresh { animation: nw-arrive 2s cubic-bezier(.33, 1, .68, 1) 1; }
-  @keyframes nw-arrive {
-    0% { background: color-mix(in srgb, var(--buy) 10%, transparent); }
-    30% { background: color-mix(in srgb, var(--buy) 7%, transparent); }
-    100% { background: transparent; }
-  }
+.nw-row {
+  display: grid;
+  grid-template-columns: 52px 96px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  height: 24px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  outline: none;
+  font-size: var(--t-md);
+}
+.nw-row.opens { cursor: pointer; }
+
+/* THE SYSTEM'S LIST-ROW HOVER: --panel-3, the same ground ctx rows and every other list row
+   in the app hover on - a step toward dark, never a light gray. */
+.nw-row:hover { background: var(--panel-3); }
+
+/* The picked row (j/k): the system's selection plate. Under Terminal this is the dark steel
+   a Windows list spends on the row you picked; text keeps its own ink either way. */
+.nw-row.sel { background: var(--sel); }
+
+/* A keyword the reader asked to be told about: the gold rule down the left edge, and no
+   ground - a coloured row is a banner, and the colour lives on data, never on chrome. */
+.nw-row.hit { border-left-color: #c9a227; }
+
+/* The wrappers carry no box of their own; their children are the row's cells. */
+.nw-body, .nw-meta { display: contents; }
+
+/* The mark/logo column is gone from the feed (the source column says the same thing in
+   words); the SETTINGS list still shows its marks, where they identify rows to switch. */
+.nw-mark { display: none; }
+
+/* TIME, the fixed leading column - tabular digits (the whole interface already runs them) so
+   the column is a straight edge. Faint: it is the coordinate, not the content. */
+.nw-age {
+  grid-column: 1;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.nw-mark {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
+/* SOURCE, the second fixed column: dim, truncating. The row's menu and the settings list
+   both answer the full name when it does not fit, and the cell carries it as its tooltip. */
+.nw-src {
+  grid-column: 2;
+  font-size: var(--t-xs);
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.nw-mark img { width: 16px; height: 16px; border-radius: var(--r-sm); object-fit: cover; display: block; }
+
+/* THE HEADLINE IS THE ROW: the flexible column, one line, ellipsis, the workhorse weight at
+   the data-row size. The full text is the cell's own tooltip (set in the builder); the marks
+   a search leaves inside it are a tint on the words, square like everything else here. */
+.nw-title-line {
+  grid-column: 3;
+  margin: 0;
+  font-family: var(--ui-display);
+  font-size: var(--t-md);
+  font-weight: var(--w-medium);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tr-none);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nw-title-text { white-space: inherit; }
+
+.nw-hit {
+  background: color-mix(in srgb, var(--focus) 30%, transparent);
+  color: inherit;
+  padding: 0 1px;
+}
+
+/* THE REST OF A CUT LINE: a quiet trailing cell after the tags (only rows whose sentence the
+   wire cut carry it - see the builder). Pressing it grows the row: the one line that may wrap. */
+.nw-more {
+  grid-column: 5;
+  font: inherit;
+  font-size: var(--t-xs);
+  color: var(--ink-faint);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.nw-more:hover { color: var(--ink); text-decoration: underline; }
+
+/* OPEN, the cap comes off: the row lets go of its height and the sentence wraps in its
+   column. Everything else keeps its cell. */
+.nw-row.open { height: auto; min-height: 24px; }
+.nw-row.open .nw-title-line { white-space: normal; text-overflow: clip; overflow: visible; }
+
+/* AN ARRIVAL: one subtle wash, once, gone in under a second - and ONE TOKEN turns it off
+   (--nw-fresh to 0s) without touching anything else. No slide, no flash; the row is simply
+   there, newest at the top, the way a wire is. */
+.nw-root { --nw-fresh: 900ms; }
+.nw-row.fresh { animation: nw-fresh var(--nw-fresh) ease-out 1; }
+@keyframes nw-fresh {
+  0% { background: color-mix(in srgb, var(--sel) 80%, transparent); }
+  100% { background: transparent; }
+}
 
 .nw-mono {
   display: inline-flex;
@@ -581,125 +601,67 @@
 }
 .nw-mono.sm { width: 14px; height: 14px; font-size: 7px; /* type-exempt: see above */ }
 
-.nw-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-
-.nw-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: var(--lh-tight); }
-
-/* The attribution, at the size of the timestamp beside it on the same line. It was 11px against
-   the age's 10 - two quiet labels on one line, a pixel apart, which reads as an oversight rather
-   than a distinction. */
-.nw-src {
-  font-size: var(--t-xs);
-  color: var(--ink-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nw-age {
-  margin-left: auto;
-  font-size: var(--t-xs);
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex: 0 0 auto;
-}
-
-/* THE HEADLINE, BY THE TYPE SYSTEM'S OWN RULES.
+/* ------------------------------------------------------------------- tags
  *
- * This was 600 with negative tracking at 12px, and style.css explicitly rules out both. `--w-semi`
- * is defined as the weight for something that LABELS other content - "NOT every name in a list...
- * twelve semibold rows in a column emphasise nothing" - and a headline is not a label for its row,
- * it IS the row. A hundred of them in a column was a wall of bold with no hierarchy in it, which
- * is what "AI sloppy" was describing. `--tr-tight` is documented as "--t-lg and above, where the
- * face's own spacing is too open"; at 12px the face is already right, and closing it further is
- * what made the text read muddy rather than crisp.
- *
- * So the headline takes the workhorse 500 at the face's own spacing, and stays the loudest thing
- * in the row through COLOUR against dimmed 10px metadata - which is how a wire does it, and it
- * costs no density. */
-.nw-title-line {
-  margin: 0;
-  font-family: var(--ui-display);
-  font-size: var(--t-md);
-  font-weight: var(--w-medium);
-  line-height: var(--lh-ui);
-  letter-spacing: var(--tr-none);
-  color: var(--ink);
-  /* Four lines is a squawk paragraph; past that the row is a page. */
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+ * THE TAG COLUMN: what the story moves, as small square labels at the row's right edge - a
+ * thin 1px outlined box with the small system corner, the ticker in the ink, the numbers a
+ * step dimmer, tabular so they do not fidget when they tick. The pill modes the settings
+ * offer (symbol / % / price / both) are honored by the builder; the shape is the same in
+ * all of them, and no tag carries a face at rest.
+ */
+
+.nw-pills {
+  grid-column: 4;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
-
-.nw-title-text { white-space: normal; }
-
-.nw-hit {
-  background: color-mix(in srgb, var(--focus) 30%, transparent);
-  color: inherit;
-  border-radius: 2px;
-  padding: 0 1px;
-}
-
-.nw-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 
 .nw-pill {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 4px;
   font: inherit;
   font-size: var(--t-xs);
   color: var(--ink-dim);
-  background: var(--panel-3);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 1px solid var(--line-2);
   border-radius: var(--r-sm);
   height: 17px;
-  padding: 0 7px;
+  padding: 0 5px;
   cursor: pointer;
   white-space: nowrap;
 }
-.nw-pill:hover { border-color: var(--line-2); color: var(--ink); }
+.nw-pill:hover { border-color: var(--ink-faint); color: var(--ink); }
 
-/* A pill the story IMPLIED rather than named - "Red Sea" meaning crude - is drawn quieter, so a
-   reader can tell a claim from an inference without reading the tooltip.
- *
- * IT USED TO DROP THE GROUND ENTIRELY, and two pills side by side on the same row then had two
- * different shapes - one filled, one an outline - which reads as an unfinished control rather than
- * as a distinction anybody could name. His words: one has a grey and one has a line around it.
- *
- * Same ground, same border, same height for every pill. The distinction survives where it belongs,
- * in the weight of the text: an inferred symbol is dimmer than a named one, which is the difference
- * between a claim and a guess said quietly rather than said with a different chip. */
-.nw-pill.soft { background: var(--panel-3); }
+/* An instrument the story IMPLIED rather than named: the same box at the same height, dimmer
+   ink - a claim and a guess said at different volumes, not drawn as two shapes. */
+.nw-pill.soft { color: var(--ink-faint); }
+.nw-pill.soft .nw-pill-sym { color: var(--ink-dim); }
 
-/* The venue's own mark, at the size a pill can carry one: big enough to be recognised, small
-   enough that the row is still a line of text with a chip on it rather than a card. */
-.nw-pill-logo {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: block;
-  align-self: center;
-  flex: 0 0 auto;
-}
+/* No venue marks in the grid: a tag is a word in a box, not a badge with a picture. */
+.nw-pill-logo { display: none; }
 
-.nw-pill-sym { font-weight: var(--w-semi); letter-spacing: var(--tr-ticker); color: var(--ink); }
-.nw-pill.soft .nw-pill-sym { color: var(--ink-dim); font-weight: var(--w-semi); }
+.nw-pill-sym { font-weight: var(--w-medium); letter-spacing: var(--tr-ticker); color: var(--ink); }
 
-.nw-pill-pct { font-variant-numeric: tabular-nums; font-weight: var(--w-semi); color: var(--ink); }
+.nw-pill-pct { font-variant-numeric: tabular-nums; font-weight: var(--w-medium); color: var(--ink-dim); }
 
-/* THE NUMBER IS THE SYMBOL'S SIZE. Both inherit --t-xs, but the symbol carried the semibold
-   while the price ran regular - and at eleven pixels regular reads a step smaller, which read as
-   "the number is smaller than the ticker". Same weight, same look, one typography. */
-.nw-pill-px { font-variant-numeric: tabular-nums; font-weight: var(--w-semi); color: var(--ink); }
+/* THE NUMBER IS THE SYMBOL'S SIZE: same rung, same weight - a tag reads as one run of type. */
+.nw-pill-px { font-variant-numeric: tabular-nums; font-weight: var(--w-medium); color: var(--ink-dim); }
 .nw-pill-px.dim { color: var(--ink-faint); }
+
+/* THE HIDDEN ATTRIBUTE MUST WIN over any display the modes set (verify:hidden): JS hides the
+   pct slot when a quote has no change, and this rule is what makes that toggle take. */
+.nw-pill-pct[hidden] { display: none !important; }
 
 /* ------------------------------------------------------------------- jump */
 
+/* Back to the wire / N new stories: a flat square button floating over the list's top - one
+   hairline frame, the dark face, no shadow. */
 .nw-jump {
   position: absolute;
-  top: 42px;
+  top: 48px;
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
@@ -711,10 +673,9 @@
   background: var(--panel-3);
   border: 1px solid var(--line-2);
   border-radius: var(--r-sm);
-  height: 24px;
-  padding: 0 12px;
+  height: 22px;
+  padding: 0 10px;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
   z-index: 3;
 }
 .nw-jump:hover { border-color: var(--ink-faint); }
@@ -722,31 +683,29 @@
 
 /* ---------------------------------------------------------------- density */
 
-.nw-root[data-density="compact"] .nw-row { padding: 4px 12px 5px; gap: 8px; }
-.nw-root[data-density="compact"] .nw-title-line { font-size: var(--t-md); line-height: var(--lh-ui); -webkit-line-clamp: 3; }
-.nw-root[data-density="compact"] .nw-pills { margin-top: 3px; }
-.nw-root[data-density="compact"] .nw-body { gap: 0; }
+.nw-root[data-density="compact"] .nw-row { height: 21px; }
 
 /* ----------------------------------------------------------------- narrow
  *
- * A news feed in a quarter of a split grid is a real layout, not an edge case - it is the layout
- * this was asked for. Under 420px the search box gives up its width first, then the category
- * chips scroll, and the row itself never changes shape: mark, name, sentence, markets, in that
- * order, at every width. */
+ * A news feed in a quarter of a split grid is a real layout, not an edge case - it is the
+ * layout this was asked for. Under 420 the search box gives up its width first, then the
+ * source column goes (the who is in the row's menu, and the sentence is why the pane is
+ * open), and the time, headline and tags keep their cells at every width. */
 @media (max-width: 520px) {
   .nw-search { width: 90px; }
   .nw-status { display: none; }
 }
 
 @media (max-width: 420px) {
-  .nw-head { gap: 6px; padding: 0 6px 0 8px; }
+  .nw-head { gap: 6px; }
   .nw-searchwrap { display: none; }
-  .nw-row { padding: 9px 10px; }
-  /* The five category chips are the control this view is used through, so at phone width they get
-     the space instead of the title: the tab strip directly above already says News, and a chip
-     cut off mid-word ("Ma...") reads as a layout that gave up. */
   .nw-name { display: none; }
   .nw-chip { padding: 0 6px; font-size: var(--t-xs); }
+  .nw-row { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .nw-src { display: none; }
+  .nw-title-line { grid-column: 2; }
+  .nw-pills { grid-column: 3; }
+  .nw-more { grid-column: 4; }
 }
 
 /* NO FLOATING WINDOW ON A PHONE.
@@ -780,8 +739,8 @@
  * exactly one at a time. Everything that moves is a transform on the strip - no width, no top,
  * nothing that can reflow the row it sits in.
  *
- * Tabular figures are not decoration here: a 1 narrower than a 7 would make the pill change width
- * mid-roll, and a row of pills would breathe every time a price ticked. */
+ * Tabular figures are not decoration here: a 1 narrower than a 7 would make the tag change width
+ * mid-roll, and a row of tags would breathe every time a price ticked. */
 .od {
   display: inline-flex;
   align-items: baseline;
@@ -794,8 +753,8 @@
 /* THE CALENDAR. See lib/day-picker.js for why this is drawn rather than asked of the platform.
  *
  * The box, the hairline and the shadow are the menu's - showPanelAt puts this inside .ctxmenu, so
- * the calendar cannot drift from every other dropdown in the product. What is here is only what is
- * local to a month grid. */
+ * the calendar cannot drift from every other dropdown in the product. What is here is only what
+ * is local to a month grid. */
 .ctxpanel { padding: 8px; }
 
 .dp { width: 232px; user-select: none; }
@@ -888,97 +847,4 @@
   font-size: var(--t-2xs);
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
-}
-
-/* ==================================================================== CALM
- *
- * HIS ASK: the feed was overwhelming - too much per row to read, logos and tickers
- * everywhere, type hard on the eyes. This block re-voices the row as a PAGE rather
- * than a tape: the source mark column goes away (the source still says its name in
- * the meta line), the headline gets bigger and slower to read, the separator fades,
- * and a pill becomes a quiet word - symbol only, no logo, no price, no percent. The
- * price lives in the chart one click away; the feed's job is the headline. */
-
-/* One column. The mark chip is the row's noisiest square centimetre and it carried
-   no information the meta line does not already carry. */
-.nw-row,
-.nw-root[data-density] .nw-row {
-  grid-template-columns: 1fr;
-  padding: 10px 16px 11px !important;
-  gap: 0;
-  /* The rule between rows was a full line; at half strength the rows group by
-     whitespace alone, which is how a reader pages rather than scans a table. */
-  border-bottom-color: color-mix(in srgb, var(--line) 45%, transparent);
-}
-.nw-mark { display: none; }
-
-/* WHO SAID IT AND WHEN, on one quiet line: the source in the dim ink, the age
-   fainter still. Nothing else above the headline. */
-.nw-meta { gap: 7px; margin-bottom: 3px; }
-.nw-src { color: var(--ink-faint); letter-spacing: .015em; }
-
-/* THE HEADLINE IS THE ROW. Bigger, wider leading, normal tracking - the face's
-   own spacing at a reading size, not a compressed label. Three lines, not four:
-   a headline that runs longer than that is a story, and stories open. */
-.nw-title-line,
-.nw-root[data-density] .nw-title-line {
-  font-size: var(--t-lg) !important;
-  line-height: 1.45 !important;
-  -webkit-line-clamp: 3 !important;
-  letter-spacing: .005em;
-  color: var(--ink);
-}
-
-/* THE PILL IS A TAG, not a ticker. Logo out, price out, percent out: a pill reads
-   as a word - BTC - in the dim ink, underlined by nothing, and it is still a
-   button that opens the chart. Everything the numbers said, the chart says better. */
-.nw-pills,
-.nw-root[data-density] .nw-pills { margin-top: 7px; gap: 10px; }
-.nw-pill,
-.nw-root[data-density] .nw-pill {
-  background: transparent;
-  border: 0;
-  height: auto;
-  padding: 0;
-  gap: 0;
-  color: var(--ink-faint);
-}
-.nw-pill:hover { color: var(--ink); background: transparent; border: 0; }
-.nw-pill-logo { display: none !important; }
-/* THE NUMBERS ARE A CHOICE, not a default. The calm feed reads the symbol alone; the Market-pills
-   setting brings the price and the day's % back, and when it does they arrive at text size in the
-   dim ink the pill already speaks - the old ticker's information without the old ticker's shout. */
-.nw-root[data-pill='plain'] .nw-pill-px,
-.nw-root[data-pill='plain'] .nw-pill-pct { display: none !important; }
-.nw-root:not([data-pill='plain']) .nw-pill-px,
-.nw-root:not([data-pill='plain']) .nw-pill-pct {
-  display: inline !important;
-  /* SAME TYPE AS THE SYMBOL (owner: "why arent the numbers same typography and size as the
-     asset like BRENTOIL? its smaller numbers"). The old --t-sm here shrank the number a step
-     below the word beside it; inherit the pill's size and carry the symbol's weight, so a pill
-     reads as one run of type. */
-  font-size: inherit;
-  font-weight: var(--w-medium);
-}
-/* THE HIDDEN ATTRIBUTE MUST WIN over the !important display above: JS hides the pct slot when a
-   quote has no change (or the mode says price-only), and this rule is what made that toggle
-   actually take - without it the slot stayed on screen showing a stale number (verify:hidden). */
-.nw-pill-pct[hidden] { display: none !important; }
-.nw-pill-sym,
-.nw-root[data-density] .nw-pill-sym {
-  font-weight: var(--w-medium);
-  letter-spacing: .03em;
-  color: inherit;
-}
-
-/* THE TICKER, SIZED TO THE SENTENCE. The calm pill kept its shape - one dim word, no logo, no
-   numbers - but the headline grew a rung and the word beside it stayed small, which read as a
-   footnote rather than a tag. The pill now takes the headline's own size, so a row reads at one
-   voice from edge to edge. */
-
-.nw-pill,
-.nw-root[data-density] .nw-pill {
-  font-size: var(--t-lg);
-  height: auto;
-  align-items: baseline;
 }

@@ -1396,6 +1396,8 @@
      fit the strip, and re-widening them here pushed World off the end. Height is this file's
      business; width is that rule's. */
   .ctl.nw-tool { min-width: var(--m-ctl); min-height: var(--m-ctl); }
+  /* The feed row is a desktop list's height now; a thumb needs a wider lane than 24px. */
+  .nw-row { height: 34px; }
   /* The pill stays a word in a headline; the press area grows around it instead. */
   .nw-pill { padding: 5px 8px; }
 

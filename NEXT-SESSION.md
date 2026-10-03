@@ -1,3 +1,25 @@
+## 2026-10-03, ZCode lane: 21z.105 - THE NEWS FEED IS A NATIVE DATA GRID (owner: restyle only, no feature changes)
+
+Rows are one line on a fixed grid now: time (52px, tabular, faint) | source (96px, dim, truncating)
+| headline (1fr, single line, ellipsis, FULL text on the native tooltip) | tags (thin 1px outlined
+square boxes, logos gone) - 24px rows (21 compact, 34 on phones via mobile.css), 1px --line
+separators, hover --panel-3, picked row --sel, keyword hit = gold LEFT RULE ONLY (wash dropped).
+.nw-body/.nw-meta are display:contents so the cells are grid items; the wrappers carry no box.
+The head rides the shared .panel-head base (its local --panel-2 band and height override are
+gone), the tools gained the dark --sel plate hover, the chip-strip edge fade + jump-button
+shadow are deleted, and empty/loading are plain small gray text (listState with its figure
+folded away). ARRIVALS ARE CALM: the 460ms counter-scroll glide + row fade are DELETED (the
+wheel/pointer cancel listeners went with them); a fresh row gets one 900ms wash - ONE TOKEN
+(--nw-fresh on .nw-root, set 0s) turns it off - and while the pointer is over the list the
+scroller is pinned by the arrived height so the hovered row NEVER shifts. Data, filters, sort,
+links, context menus, keyboard, stream cadence untouched (verify:news green). STAMPS SPENT, do
+not reuse: news.css + mobile.css ?v=20261003nw (both pages), __REL sb1 -> 20261003nwgrid.
+Gates: verify:css + verify:type byte-identical to the pre-change baseline (the lp-*/lv-* and
+squawk/liqbars failures are pre-existing, not from 21z.105); news/hidden/exoparity green.
+NOTE: my first application of these bytes on /opt was wiped by the 103b/103c deploys at ~00:00Z
+before it was committed - if you rebase over this, grep the SERVED news.css for
+'grid-template-columns: 52px 96px' before assuming the grid is live.
+
 ## 2026-10-03, ZCode lane: 21z.103 - THE STATUS BAR GOES BLACK, NATIVE, FIVE ITEMS (owner order)
 
 Owner pass, presentation only - no chart logic touched. THE BAR: pure #000 with a crisp 1px
