@@ -22,7 +22,7 @@
  */
 
 import { PALETTE, AVWAP_BLUE, full, DASH_PATTERNS as NAMED_DASHES } from './draw.js';
-import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects, histogramLayout } from './frvp.js';
+import { drawFrvp, optOf as frvpOpt, axisLevelsOf, drawsUnderPrice, occlusionRects, histogramLayout, snapFrvpPoints } from './frvp.js';
 import { snapTo, deviceRatio, crispStroke } from './draw.js';
 import { maxOf } from './extent.js';
 import { drawPosition } from './position-draw.js';
@@ -428,6 +428,23 @@ export function clearAll(opts = {}) {
 
 const px = (g, p) => ({ x: g.xOfTime(p.t), y: g.yOf(p.price) });
 
+/** One anchor, snapped to the candle it landed in. The drafting half of the profile's placement
+    physics; the committed half is snapFrvpPoints in frvp.js, which also clamps and holds the
+    two-candle minimum. The price rides along untouched - it is never read for extent. */
+function snapFrvpAnchor(anchor, g) {
+  const src = g && (g.allBars || g.bars);
+  if (!src || !src.length) return anchor;
+  let lo = 0;
+  let hi = src.length - 1;
+  const t = anchor.t;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (src[m].timeStart <= t) lo = m;
+    else hi = m - 1;
+  }
+  return { ...anchor, t: src[lo].timeStart };
+}
+
 /** Snap a price to the nearest bar extreme when magnet mode is on. */
 function snap(anchor, g) {
   if (!state.magnet || !g.bars || !g.bars.length) return anchor;
@@ -540,12 +557,9 @@ export function hitTest(x, y, g, opts = {}) {
     } else if (d.type === 'vline') {
       if (Math.abs(x - pts[0].x) <= GRAB) return { id: d.id, handle: -1 };
     } else if (d.type === 'frvp') {
-      /* The two vertical boundaries, at ANY height. Testing the rectangle between the anchors
-         would make the shape grabbable only across whatever vertical band the drag happened to
-         cover - which is not where it looks like it is. Edges rather than fill, for the same
-         reason as a rectangle: a band that swallows every click over it makes the chart
-         underneath unreachable. (A V2 drawing's prices are its box now, but the EDGE grabs time
-         on either flavour; the corner handles carry the price.) */
+      /* The two vertical boundaries, at ANY height - an anchor is a moment, so the whole line is
+         its handle. Edges rather than fill, for the same reason as a rectangle: a band that
+         swallows every click over it makes the chart underneath unreachable. */
       const xa = Math.min(pts[0].x, pts[1].x);
       const xb = Math.max(pts[0].x, pts[1].x);
       /* A BOUNDARY RESIZES THE RANGE. THE BODY MOVES IT.
@@ -843,10 +857,12 @@ function commit(type, points, g) {
     d.points = [...points, { t: points[1].t, price: stop }];
   }
   if (type === 'hray') d.extendRight = true;
-  /* Every NEW fixed-range profile is box-bounded (the reference's physics): the rectangle the two
-     anchors describe governs the tint, the row grid and which volume counts. Profiles drawn
-     before the flag keep their data-extent behaviour - see frvp.js boxExtentOf. */
-  if (type === 'frvp') d.frvpBoxV2 = true;
+  /* A fixed-range profile is committed in CANDLES (2026-10-03, TradingView's model): both anchors
+     snap to the opening stamps of the bars they landed in, clamped into the loaded window and
+     held at least two candles apart. Nothing pixel-shaped and no price is stored - the click's
+     height is thrown away on purpose, so the profile cannot help but stay on its candles through
+     every pan, zoom and resize. */
+  if (type === 'frvp') points = snapFrvpPoints(points, g && (g.allBars || g.bars)) || points;
   /* A default template is what "every new one of these comes out like the last good one" means,
      and it is the reason the reference's Template menu has a Set default at all. Applied before
      the drawing is pushed, so the first frame it appears in already wears it - and never over the
@@ -876,7 +892,11 @@ export function finishMulti() {
 
 export function pointerDown(x, y, g, e) {
   if (state.hidden) return false;
-  const anchor = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
+  let anchor = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
+  /* A PROFILE'S ANCHOR IS A CANDLE, mid-draft as well as committed: the rubber band snaps bar to
+     bar under the cursor (the magnet is not consulted - this tool has no use for prices), so the
+     preview IS the picture that arrives when the button comes up. */
+  if (state.active === 'frvp') anchor = snapFrvpAnchor(anchor, g);
 
   if (state.active === 'cursor') {
     const hit = hitTest(x, y, g);
@@ -954,6 +974,59 @@ export function pointerMove(x, y, g) {
     const to = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
     const dt = to.t - state.drag.from.t;
     const dp = to.price - state.drag.from.price;
+    /* THE PROFILE DRAGS IN CANDLES (2026-10-03, TradingView's physics).
+     *
+     * A HANDLE moves only its anchor, HORIZONTALLY, snapping candle by candle - the pointer's
+     * height does nothing at all, because the anchor is a moment, not a point. The BODY moves
+     * both anchors by the same NUMBER OF CANDLES, so the range's width in bars survives the move
+     * and the profile is rebuilt for exactly the new window. Counting bars rather than adding a
+     * millisecond delta is also the only version that is right on tick and range charts, where
+     * the clock means nothing.
+     *
+     * Both clamp inside the loaded window, and the two-candle minimum is held by snapping the
+     * pair after the move - the same function the commit runs, so a drag can never leave the
+     * anchors in a state a fresh drawing could not have. */
+    if (d.type === 'frvp') {
+      const src = g.allBars || g.bars;
+      if (src && src.length >= 2) {
+        const at = (t) => {
+          let lo = 0;
+          let hi = src.length - 1;
+          while (lo < hi) {
+            const m = (lo + hi + 1) >> 1;
+            if (src[m].timeStart <= t) lo = m;
+            else hi = m - 1;
+          }
+          return lo;
+        };
+        if (state.drag.handle >= 0) {
+          const other = 1 - state.drag.handle;
+          const moved = Math.max(0, Math.min(src.length - 1, at(to.t)));
+          const otherIdx = at(state.drag.startPts[other].t);
+          /* Hold the two-candle minimum WITHOUT a swap ceremony: the dragged anchor pushes up
+             against the other one and stops one bar short of crossing it, which is also what
+             the reference's handle does at the crossing. */
+          let clamped = moved;
+          if (Math.abs(clamped - otherIdx) < 1) {
+            clamped = to.t >= src[otherIdx].timeStart ? Math.min(src.length - 1, otherIdx + 1)
+              : Math.max(0, otherIdx - 1);
+          }
+          d.points[state.drag.handle] = { ...state.drag.startPts[state.drag.handle], t: src[clamped].timeStart };
+        } else {
+          const n = Math.abs(at(state.drag.startPts[1].t) - at(state.drag.startPts[0].t)) || 1;
+          const di = at(to.t) - at(state.drag.from.t);
+          const i0 = Math.min(at(state.drag.startPts[0].t), at(state.drag.startPts[1].t));
+          const next0 = Math.max(0, Math.min(src.length - 1 - n, i0 + di));
+          const forward = state.drag.startPts[0].t <= state.drag.startPts[1].t;
+          d.points = forward
+            ? [{ ...state.drag.startPts[0], t: src[next0].timeStart },
+              { ...state.drag.startPts[1], t: src[next0 + n].timeStart }]
+            : [{ ...state.drag.startPts[0], t: src[next0 + n].timeStart },
+              { ...state.drag.startPts[1], t: src[next0].timeStart }];
+        }
+        return true;
+      }
+    }
     if (state.drag.handle >= 0) {
       const p = state.drag.startPts[state.drag.handle];
       d.points[state.drag.handle] = { t: p.t + dt, price: p.price + dp };
@@ -992,7 +1065,8 @@ export function pointerMove(x, y, g) {
   }
 
   if (state.draft) {
-    const at = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
+    let at = snap({ t: g.timeOfX(x), price: g.priceOfY(y) }, g);
+    if (state.draft.type === 'frvp') at = snapFrvpAnchor(at, g);
     if (state.draft.freehand) {
       const last = state.draft.points[state.draft.points.length - 1];
       // thin the stroke: a point every frame makes a 4000-point path nobody can hit-test
@@ -1701,12 +1775,10 @@ function frvpRailY(d, g) {
 }
 
 function applyFrvpRail(d, g, pts) {
-  /* A V2 DRAWING KEEPS ITS CORNERS. The rail exists because the anchors' prices were ignored -
-     handles that sat where they were dropped would hover at meaningless heights. A box-bounded
-     profile's prices MEAN something now: they are the box's top and bottom, so each handle sits
-     on its own corner, exactly like the reference's, and dragging it moves that corner in both
-     axes. */
-  if (d.frvpBoxV2 === true) return;
+  /* The anchors' prices are ignored by design - handles that sat where they were dropped would
+     hover at meaningless heights, and two dots at unrelated heights with a line between them
+     reads as a trend line, the one shape this tool must not draw. Both sit LEVEL, at the middle
+     of the range the profile is built over, on the two boundary lines, beside the histogram. */
   const y = frvpRailY(d, g);
   if (y === null || !Number.isFinite(y)) return;
   for (let i = 0; i < pts.length; i++) pts[i] = { ...pts[i], y };
@@ -2950,26 +3022,31 @@ function paintOne(ctx, d, g, selected, hovered, layer) {
      stroke as a chain of beads and buries the ink under its own grips - and there is nothing
      to grab mid-stroke anyway: freehand points move together, not one by one. */
   const grips = (d.type === 'brush' || d.type === 'highlight') && pts.length > 2 ? [pts[0], pts[pts.length - 1]] : pts;
-  /* A FIXED-RANGE PROFILE KEEPS ITS HANDLES.
-   *
-   * Every other drawing is its own outline - a trend line shows where to grab it by BEING a line -
-   * but a profile's body is a histogram off to one side of the span it describes, so with the
-   * handles hidden there is nothing marking the two moments it is actually about. Reload the page
-   * and nothing is selected: the owner's report, twice, was a profile that came back with no dots
-   * and no boundaries until he clicked it. Quiet at rest, full weight when it is worked on. */
-  if (d.type === 'frvp' && !hovered && !selected && !d.locked && layer !== 'under') {
-    ctx.globalAlpha = A() * 0.4;
-    for (const p of grips) {
-      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, HANDLE - 0.5, 0, Math.PI * 2);
-      ctx.fillStyle = PALETTE.bg;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = d.color || PALETTE.inkDim;
-      ctx.stroke();
+  /* THE PROFILE'S HANDLES ARE SQUARES, and they appear only while the drawing is selected or
+   * hovered - the reference's own affordance, one at each end of the range on the two boundary
+   * lines. At rest the tint rectangle alone says where the range is (the owner's order,
+   * 2026-10-03: handles and lines visible on select/hover, hidden otherwise, "like
+   * TradingView"); a square is the reference's shape and reads as a stop on a rail, which is
+   * what it is - an anchor that slides candle by candle. Device-aligned, because a resampled
+   * square is the blurriest shape there is. */
+  if (d.type === 'frvp') {
+    if ((hovered || selected) && !d.locked && layer !== 'under') {
+      const dpr2 = DPR > 0 ? DPR : 1;
+      const off = Math.max(2, snapTo(3, dpr2));
+      for (const p of grips) {
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        const px2 = snapTo(p.x, dpr2) - off;
+        const py2 = snapTo(p.y, dpr2) - off;
+        ctx.globalAlpha = selected ? 1 : 0.55;
+        ctx.fillStyle = PALETTE.bg;
+        ctx.fillRect(px2, py2, off * 2, off * 2);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = selected ? (d.color || PALETTE.ink) : (d.color || PALETTE.inkDim);
+        ctx.strokeRect(px2 + 0.5, py2 + 0.5, off * 2 - 1, off * 2 - 1);
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
+    return;
   }
   // a locked drawing shows no handles, because there is nothing to grab
   if (hovered && !selected && !d.locked) {
@@ -3180,6 +3257,24 @@ export function render(ctx, g, layer) {
       lastT: src[src.length - 1].timeStart, tfMs: g.tfMs, count: src.length, tick: g.tickSize,
     };
   }
+  /* ONE-TIME MIGRATION TO CANDLE ANCHORS. A profile drawn before 2026-10-03 carries its anchors
+   * at whatever raw time the click landed on, and a profile saved by the corner-box era carries
+   * prices that mean nothing now. The first frame that has bars snaps both anchors onto candle
+   * openings (clamped, two candles apart) and persists - a drawing can never sit BETWEEN candles,
+   * and once snapped it never moves again. Runs before any painting, so the first frame a loaded
+   * profile is seen in is already the new physics. */
+  if (src && src.length >= 2 && state.items.some((d) => d.type === 'frvp')) {
+    let migrated = false;
+    for (const d of state.items) {
+      if (d.type !== 'frvp' || !d.points || d.points.length < 2) continue;
+      const snapped = snapFrvpPoints(d.points, src);
+      if (snapped !== d.points) {
+        d.points = snapped;
+        migrated = true;
+      }
+    }
+    if (migrated) persist();
+  }
   if (state.hidden) return;
   /* Before the axis is drawn, which is between this layer's two passes. */
   if (layer !== 'over') publishAvwapLevels(g);
@@ -3241,12 +3336,8 @@ export function render(ctx, g, layer) {
         ctx.globalAlpha = 0.7;
         ctx.setLineDash([4, 3]);
       }
-      /* The draft wears the flag a committed profile will carry, so the preview IS the picture
-         that arrives: box-bounded, corner-anchored, not a legacy ghost swapped for the real thing
-         the moment the button comes up. */
       paintOne(ctx, {
         type: state.draft.type, points: pts,
-        ...(raw ? { frvpBoxV2: true } : {}),
         width: state.draft.type === 'brush' ? 3 : state.draft.type === 'highlight' ? 12 : 2,
       }, g, false);
       ctx.setLineDash([]);

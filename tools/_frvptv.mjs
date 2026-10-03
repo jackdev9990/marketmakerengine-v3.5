@@ -1,10 +1,11 @@
-/* THE TV-PARITY PROBE: draw a box-bounded profile, work it the way a hand does, and read back
- * what the painter actually did. 2026-10-02, the one-to-one pass.
+/* THE TV-PARITY PROBE (2026-10-03 model): draw a time-anchored profile, work it the way a hand
+ * does, and read back what the painter actually did.
  *
- *   1. draw diagonally (corner to corner, the reference's gesture)
- *   2. drag the bottom-right CORNER: time AND price must both follow
- *   3. drag the histogram BODY: the whole box travels
- *   4. read __frvpDiag after each step - box bounds, row count, handle chrome
+ *   1. draw by dragging horizontally at ANY height - anchors snap to candles
+ *   2. drag an anchor handle VERTICALLY: nothing may move (price is not an input)
+ *   3. drag the same handle HORIZONTALLY: the range follows, candle by candle
+ *   4. drag the histogram BODY: both anchors move by the same number of candles
+ *   5. read __frvpDiag after each step - anchors, row count, volume check, chrome
  */
 import { chromium } from 'playwright-core';
 import { readdirSync, existsSync } from 'node:fs';
@@ -26,69 +27,94 @@ const browser = await chromium.launch({ executablePath: findChromium() });
 const page = await browser.newPage({ viewport: { width: 1680, height: 1050 }, deviceScaleFactor: 1 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.goto('http://localhost:8080/', { waitUntil: 'domcontentloaded' });
-await page.waitForSelector('iframe', { timeout: 30_000 });
-const fh = await page.waitForFunction(() => {
-  for (const f of document.querySelectorAll('iframe')) {
-    const d = f.contentDocument;
-    if (d && d.body && d.body.classList.contains('chart-ready') && d.getElementById('chart')) return f;
-  }
-  return null;
-}, null, { timeout: 60_000 });
-const frame = await (await fh.asElement().contentFrame());
+await page.goto((process.env.FRVP_ORIGIN || 'http://localhost:8080') + '/chart.html?panel=p1', { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => document.body.classList.contains('chart-ready') && document.getElementById('chart'), null, { timeout: 60_000 });
 await page.waitForTimeout(3000);
 
-const box = await frame.locator('#chart').boundingBox();
-const diag = () => frame.evaluate(() => JSON.stringify(window.__frvpDiag || null));
+const box = await page.locator('#chart').boundingBox();
+const diag = () => page.evaluate(() => JSON.stringify(window.__frvpDiag || null));
+const anchors = () => page.evaluate(() => {
+  const T = window.__frvpToolsProbe;
+  return T ? T.anchors() : null;
+});
 
-// 1. draw diagonally
-await frame.evaluate(() => document.getElementById('frvpBtn').click());
+/* Expose the live drawing's anchors through the same module instance app.js runs. */
+await page.evaluate(async () => {
+  const T = await import('/lib/tools.js');
+  window.__frvpToolsProbe = {
+    items: () => T.items().filter((d) => d.type === 'frvp'),
+    anchors: () => {
+      const d = T.items().find((x) => x.type === 'frvp');
+      return d ? d.points.map((p) => p.t) : null;
+    },
+    hoverId: () => T.hoveredId && T.hoveredId(),
+  };
+});
+
+// 1. arm the tool and drag horizontally at mid-height
+await page.evaluate(async () => { const T = await import('/lib/tools.js'); T.setActive('frvp'); });
 await page.waitForTimeout(250);
 const x0 = box.x + box.width * 0.35;
-const y0 = box.y + box.height * 0.28;
 const x1 = box.x + box.width * 0.62;
-const y1 = box.y + box.height * 0.60;
-await page.mouse.move(x0, y0);
+const yMid = box.y + box.height * 0.45;
+await page.mouse.move(x0, yMid);
 await page.mouse.down();
-await page.mouse.move(x1, y1, { steps: 10 });
+await page.mouse.move(x1, yMid, { steps: 10 });
 await page.mouse.up();
 await page.mouse.move(box.x + 60, box.y + 30);
 await page.waitForTimeout(900);
 const d0 = JSON.parse(await diag());
-console.log('drawn  :', JSON.stringify({ box: d0.box, step: d0.step, rows: d0.rows, selected: d0.selected }));
+const a0 = await anchors();
+console.log('drawn  :', JSON.stringify({ rows: d0.rows, bars: d0.bars, i0: d0.i0, i1: d0.i1, candleVol: d0.candleVolume, rowVol: d0.rowVolume }));
 
-// 2. drag the bottom-right CORNER (handle sits at the second anchor) down and left
-const grip = await frame.evaluate(() => {
-  const dd = window.__frvpDiag;
-  return { x: dd.vx1, y: dd.y1 };
-});
+// 2. grab the right anchor's handle; drag it STRAIGHT DOWN - nothing may change
+const grip = { x: d0.vx1, y: (d0.y0 + d0.y1) / 2 };
 await page.mouse.move(grip.x, grip.y);
+await page.waitForTimeout(250);
 await page.mouse.down();
-await page.mouse.move(grip.x - 120, grip.y + 90, { steps: 8 });
+await page.mouse.move(grip.x, grip.y + 140, { steps: 8 });
 await page.mouse.up();
 await page.mouse.move(box.x + 60, box.y + 30);
 await page.waitForTimeout(700);
-const d1 = JSON.parse(await diag());
-console.log('corner :', JSON.stringify({
-  vx1: d1.vx1, box: d1.box,
-  movedTime: Math.abs(d1.vx1 - d0.vx1) > 40, movedPrice: d1.box && d0.box && d1.box[1] !== d0.box[1],
-}));
+const a1 = await anchors();
+console.log('vert   :', JSON.stringify({ changed: JSON.stringify(a1) !== JSON.stringify(a0), anchors: a1 }));
 
-// 3. drag the histogram BODY by its middle
-const mid = await frame.evaluate(() => {
-  const dd = window.__frvpDiag;
-  return { x: dd.x0 + (dd.vx1 - dd.x0) * 0.12, y: (dd.y0 + dd.y1) / 2 };
-});
-await page.mouse.move(mid.x, mid.y);
+// 3. the same handle dragged HORIZONTALLY moves the range end, candle by candle
+await page.mouse.move(grip.x, (JSON.parse(await diag()).y0 + JSON.parse(await diag()).y1) / 2);
+await page.waitForTimeout(250);
 await page.mouse.down();
-await page.mouse.move(mid.x + 130, mid.y - 40, { steps: 8 });
+await page.mouse.move(grip.x + 150, grip.y, { steps: 8 });
 await page.mouse.up();
+await page.mouse.move(box.x + 60, box.y + 30);
 await page.waitForTimeout(700);
 const d2 = JSON.parse(await diag());
+const a2 = await anchors();
+console.log('horiz  :', JSON.stringify({ moved: a2[1] !== a1[1], bars: d2.bars, i1: d2.i1, rowVol: d2.rowVolume }));
+
+// 4. the histogram BODY moves both anchors by the same number of candles
+const mid = { x: d2.x0 + (d2.vx1 - d2.x0) * 0.12, y: (d2.y0 + d2.y1) / 2 };
+await page.mouse.move(mid.x, mid.y);
+await page.waitForTimeout(250);
+await page.mouse.down();
+await page.mouse.move(mid.x + 130, mid.y, { steps: 8 });
+await page.mouse.up();
+await page.mouse.move(box.x + 60, box.y + 30);
+await page.waitForTimeout(700);
+const a3 = await anchors();
+const spanBefore = a2[1] - a2[0];
+const spanAfter = a3[1] - a3[0];
 console.log('body   :', JSON.stringify({
-  vx0: d2.vx0, box: d2.box,
-  moved: Math.abs(d2.vx0 - d1.vx0) > 40,
+  moved: a3[0] !== a2[0] && a3[1] !== a2[1],
+  spanKept: spanBefore === spanAfter,
 }));
+
+// 5. the hover chrome: lines + square handles only under the pointer
+await page.mouse.move(d2.x0 + (d2.vx1 - d2.x0) * 0.2, (d2.y0 + d2.y1) / 2);
+await page.waitForTimeout(600);
+const dH = JSON.parse(await diag());
+console.log('hover  :', JSON.stringify({ chrome: dH.chrome, hovered: dH.hovered }));
+await page.mouse.move(box.x + 60, box.y + 30);
+await page.waitForTimeout(400);
 
 await page.screenshot({ path: '_shots/tv-interact.png' });
 console.log(errors.length ? `PAGE ERRORS: ${errors.slice(0, 5).join(' | ')}` : 'no page errors');

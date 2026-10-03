@@ -55,10 +55,11 @@ const frameEl = fh.asElement();
 const frame = await frameEl.contentFrame();
 await page.waitForTimeout(3000);
 
-/* Clicked in the page rather than through the pointer: the toolbar scrolls its overflow, so
-   whether #frvpBtn is on screen at a given width is a race this shot has no reason to run. */
+/* Clicked in the page rather than through the pointer: the tool lives on the left rail now
+   (21z.77), and arming through the module - the unstamped URL is the same instance app.js runs -
+   reaches the live state without hunting the rail. */
 const box = await frame.locator('#chart').boundingBox();
-await frame.evaluate(() => document.getElementById('frvpBtn').click());
+await frame.evaluate(async () => { const T = await import('/lib/tools.js'); T.setActive('frvp'); });
 await page.waitForTimeout(300);
 const y = box.y + box.height * 0.45;
 await page.mouse.move(box.x + box.width * F0, y);

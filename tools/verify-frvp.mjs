@@ -24,7 +24,7 @@ import { PALETTE } from '../web/lib/draw.js';
 import {
   VOLUME_MODES, PLACEMENTS, ROW_LAYOUTS, LINE_STYLES, TEXT_TYPES, CANDLE_TYPES,
   DEFAULTS, optOf, rowStepFor, buildProfile, developingSeries, infoRows, drawFrvp, axisLevelsOf, profileBuilds,
-  histogramLayout, occlusionRects,
+  histogramLayout, occlusionRects, snapFrvpPoints, frvpHoverInfo, FRVP_MIN_BARS,
 } from '../web/lib/frvp.js';
 import { frvpCovers } from '../web/lib/draw.js';
 import { valueAreaOf } from '../web/lib/profile.js';
@@ -200,8 +200,16 @@ if (!unread) ok('the painter consults every setting it declares');
   const coarse = rowStepFor(geomFor(0.05), d, lo, hi);
   const fine = rowStepFor(geomFor(4), d, lo, hi);
 
-  if (coarse % 10 === 0 && fine % 10 === 0) ok('the row step is a whole multiple of the chart tick');
-  else bad('the row step is a whole multiple of the chart tick', `got ${fine} and ${coarse} on a tick of 10`);
+  /* THE SHIPPED LAYOUT IS NUMBER OF ROWS (2026-10-03) - TradingView's - so the default grid is an
+     EQUAL DIVISION of the span: 500 / 24 = 20.833, exactly the count asked for, on every zoom
+     until the pixel governor coarsens it. The whole-tick rule below belongs to the tick-aligned
+     layouts only; an equal division of an arbitrary span cannot promise it and must not. */
+  if (Math.abs((hi - lo) / fine - DEFAULTS.rowSize) < 1e-6) {
+    ok(`the default layout divides the span into exactly ${DEFAULTS.rowSize} rows`);
+  } else {
+    bad('the default layout divides the span into the count asked for',
+      `${(hi - lo) / fine} rows at ${fine}`);
+  }
 
   if (coarse >= fine) ok('zooming out only ever coarsens the grid');
   else bad('zooming out only ever coarsens the grid', `${coarse} < ${fine}`);
@@ -210,14 +218,15 @@ if (!unread) ok('the painter consults every setting it declares');
   if (px >= 2) ok('no row is drawn thinner than it can be read');
   else bad('no row is drawn thinner than it can be read', `${px.toFixed(2)}px rows at 0.05 px/price`);
 
-  /* NAMED, not left to the default. This used to read `drawing({ frvpRowSize: 24 })` and the
-     shipped layout was Number Of Rows, so it tested what it said. The shipped layout is Automatic
-     now, and Automatic over this fixture happens to land on 25 rows - one inside the tolerance -
-     so the check went on passing while testing a different code path entirely. A layout test has
-     to name its layout. */
+  /* THE TICK-ALIGNED LAYOUTS still land on whole multiples of the tick they count. */
+  const tickFine = rowStepFor(geomFor(4), drawing({ frvpRowsLayout: 'Automatic' }), lo, hi);
+  if (tickFine % 10 === 0) ok('the tick-aligned layouts step in whole multiples of the chart tick');
+  else bad('the tick-aligned layouts step in whole multiples of the chart tick', `got ${tickFine} on a tick of 10`);
+
+  /* NAMED, not left to the default. A layout test has to name its layout. */
   const byRows = rowStepFor(geomFor(4),
     drawing({ frvpRowsLayout: 'Number Of Rows', frvpRowSize: 24 }), lo, hi);
-  if (Math.abs((hi - lo) / byRows - 24) <= 2) ok('"Number Of Rows" lands on the count asked for');
+  if (Math.abs((hi - lo) / byRows - 24) <= 0.01) ok('"Number Of Rows" lands on the count asked for');
   else bad('"Number Of Rows" lands on the count asked for', `${(hi - lo) / byRows} rows for 24 requested`);
 
   /* ---- Automatic ----
@@ -316,23 +325,134 @@ if (!unread) ok('the painter consults every setting it declares');
   if (buildProfile([], 50, 68) === null) ok('an empty range builds no profile');
   else bad('an empty range builds no profile', 'buildProfile returned something');
 
-  /* THE BOX EXCLUDES WHAT IT EXCLUDES. A boxed profile is built from the cells inside the box
-     only - volume above the ceiling or below the floor does not enter a row, the POC or the value
-     area - and the rows it does build stay inside the box's own extent. */
+  /* THE ROWS MUST ANSWER TO THE CANDLES (2026-10-03). "Total volume across all rows must equal
+     the sum of the candles' volume in the range" - on the footprint path exact, by construction;
+     this is the check that keeps it exact, plus the two sums the debug log prints. */
   {
-    const all = buildProfile(bars, 10, 68);
-    const boxed = buildProfile(bars, 10, 68, [64100, 64200]);
-    const sum = (vp) => (vp ? vp.rows.reduce((s, r) => s + r.total, 0) : NaN);
-    if (all && boxed && sum(boxed) < sum(all)) ok(`a box excludes the volume outside it (${Math.round(sum(boxed) / 1000)}k of ${Math.round(sum(all) / 1000)}k)`);
-    else bad('a box excludes the volume outside it', `boxed ${sum(boxed)} vs all ${sum(all)}`);
-    if (boxed && boxed.lo >= 64100 - 1e-9 && boxed.hi <= 64200 + 10 + 1e-9) {
-      ok('the boxed profile stays inside its box');
+    const vp = buildProfile(bars, 50, 68);
+    const candleSum = bars.reduce((s, b) => s + b.volume, 0);
+    if (vp && Math.abs(vp.totalVolume - candleSum) < 1e-6 && Math.abs(vp.candleVolume - candleSum) < 1e-6) {
+      ok(`the rows sum to the candles' volume exactly (${Math.round(candleSum / 1000)}k)`);
     } else {
-      bad('the boxed profile stays inside its box', boxed ? `${boxed.lo}..${boxed.hi}` : 'no profile');
+      bad('the rows sum to the candles\' volume',
+        vp ? `rows ${vp.totalVolume} vs candles ${candleSum}` : 'no profile');
     }
-    if (buildProfile(bars, 10, 68, [64101, 64104]) === null) ok('a box holding no volume builds no profile');
-    else bad('a box holding no volume builds no profile', 'buildProfile returned something');
   }
+
+  /* THE OHLCV FALLBACK. A bar with no cells must not vanish and must not land whole on one row:
+     spread evenly across the rows its own high-to-low range overlaps, the volume conserved. This
+     is the path a venue without a footprint takes, and the fault it guards against is the one
+     that makes a profile read as a spiky low-volume ghost of itself. */
+  {
+    const naked = bars.map((b) => ({ ...b, cells: [] }));
+    const vp = buildProfile(naked, 50, 68);
+    const candleSum = naked.reduce((s, b) => s + b.volume, 0);
+    if (vp && Math.abs(vp.totalVolume - candleSum) < 1e-6) {
+      ok(`a venue without cells conserves the candles' volume (${Math.round(candleSum / 1000)}k)`);
+    } else {
+      bad('a venue without cells conserves the candles\' volume',
+        vp ? `rows ${vp.totalVolume} vs candles ${candleSum}` : 'no profile');
+    }
+    /* The fixture's bars each span $130 of a $500 range: at $50 a bar touches 3-4 rows, so the
+       whole range must fill far more rows than one-per-close would. */
+    if (vp && vp.rows.length > 4) ok(`the fallback spreads across the rows it traded (${vp.rows.length} rows)`);
+    else bad('the fallback spreads across the rows it traded', vp ? `${vp.rows.length} rows` : 'no profile');
+    /* ...and every row it fills is inside some candle's range, never dumped at the close alone. */
+    if (vp && vp.rows.every((r) => r.total > 0)) ok('every fallback row carries its share of volume');
+    else bad('every fallback row carries its share of volume', 'an empty row survived the filter');
+  }
+
+  /* THE GRID SPANS THE CANDLES. Rows run from the range's low to its high - the boundaries the
+     painter draws and the extent the tint fills - not from traded cell to traded cell. */
+  {
+    const lo = Math.min(...bars.map((b) => b.low));
+    const hi = Math.max(...bars.map((b) => b.high));
+    const step = (hi - lo) / 24;
+    const vp = buildProfile(bars, step, 68, false);
+    if (vp && vp.rows.length <= 24) ok(`an equal division lands on at most the count asked for (${vp.rows.length})`);
+    else bad('an equal division lands on the count asked for', vp ? `${vp.rows.length} rows` : 'no profile');
+    if (vp && vp.lo >= lo - 1e-9 && vp.hi <= hi + step + 1e-9) ok('the rows stay inside the candles\' extent');
+    else bad('the rows stay inside the candles\' extent', vp ? `${vp.lo}..${vp.hi} vs ${lo}..${hi}` : 'no profile');
+  }
+}
+
+/* -------------------------------------------- 2b. the anchors are candles */
+
+/* Snap, clamp, and the two-candle minimum - the whole of the placement physics, checked at
+   every edge that matters: between candles, past the first bar, past the last bar, on one bar,
+   and the idempotence that says a snapped range is stable. */
+{
+  const b0 = bars[0].timeStart;
+  const b1 = bars[1].timeStart;
+  const b44 = bars[44].timeStart;
+  const mid = b0 + (b1 - b0) / 2;
+
+  const at = (t0, t1) => snapFrvpPoints([{ t: t0, price: 0 }, { t: t1, price: 0 }], bars);
+  const idx = (t) => bars.findIndex((b) => b.timeStart === t);
+
+  const snappedMid = at(mid, b44);
+  if (idx(snappedMid[0].t) === 0 && idx(snappedMid[1].t) === 44) {
+    ok('a click between candles takes the candle it landed in');
+  } else {
+    bad('a click between candles takes the candle it landed in', JSON.stringify(snappedMid));
+  }
+
+  const clamped = at(b0 - 10 * 900_000, b44 + 10 * 900_000);
+  if (idx(clamped[0].t) === 0 && idx(clamped[1].t) === 44) {
+    ok('anchors clamp inside the loaded window - no empty space, no future');
+  } else {
+    bad('anchors clamp inside the loaded window', JSON.stringify(clamped));
+  }
+
+  const tiny = at(b0 + 5, b0 + 10);
+  const nTiny = Math.abs(idx(tiny[1].t) - idx(tiny[0].t)) + 1;
+  if (nTiny >= FRVP_MIN_BARS) ok(`a one-candle gesture is held to the two-candle minimum (${nTiny})`);
+  else bad('a one-candle gesture is held to the two-candle minimum', `${nTiny} candles`);
+
+  const stable = snapFrvpPoints(at(b0, b44), bars);
+  if (stable === at(b0, b44) || (stable[0].t === b0 && stable[1].t === b44)) {
+    ok('a snapped range is stable - snapping it again changes nothing');
+  } else {
+    bad('a snapped range is stable', JSON.stringify(stable));
+  }
+
+  const bare = snapFrvpPoints([{ t: 1, price: 0 }, { t: 2, price: 0 }], []);
+  if (Array.isArray(bare) && bare.length === 2 && bare[0].t === 1) {
+    ok('a range with no bars behind it survives unchanged');
+  } else {
+    bad('a range with no bars behind it survives unchanged', JSON.stringify(bare));
+  }
+}
+
+/* THE SHIPPED DEFAULTS ARE THE REFERENCE'S. 24 rows on Number of Rows, 70% of the anchor
+   distance, the label off and the numbers on the tooltip - the picture has to come out looking
+   right with no settings visit at all. */
+{
+  const WANTS = [
+    ['rowsLayout', 'Number Of Rows'], ['rowSize', 24], ['widthPct', 70], ['vaPct', 70],
+    ['volume', 'Up/Down'], ['placement', 'Left'], ['extendRight', false], ['showInfo', false],
+    ['showPoc', true], ['showVah', true], ['showVal', true], ['showValues', false],
+  ];
+  const wrong = WANTS.filter(([k, v]) => DEFAULTS[k] !== v);
+  if (!wrong.length) ok('the shipped defaults are the reference\'s (24 rows, 70%, quiet labels)');
+  else bad('the shipped defaults are the reference\'s', wrong.map(([k, v]) => `${k}=${DEFAULTS[k]} wanted ${v}`).join(' '));
+}
+
+/* THE HOVER READOUT - where the numbers live now. It must carry the range's readings (volume,
+   delta, POC/VAH/VAL) on the tool's own geometry, and say nothing for a range that is not there. */
+{
+  const geom = geomFor(0.4, { oiSeries, rekt, xOfTime: (ms) => 300 + ((ms - T0) / (T1 - T0)) * 480 });
+  const text = frvpHoverInfo(drawing(), geom);
+  if (text && /Vol /.test(text) && /POC /.test(text) && /VAH /.test(text) && /VAL /.test(text)) {
+    ok('the hover readout carries volume, delta and the three levels');
+  } else {
+    bad('the hover readout carries volume, delta and the three levels', JSON.stringify(text));
+  }
+  if (text && text.includes('45 bars')) ok('the hover readout names the range in bars');
+  else bad('the hover readout names the range in bars', JSON.stringify(text && text.split('\n')[0]));
+  const gone = frvpHoverInfo(drawing(), geomFor(0.4, { xOfTime: () => -5000 }));
+  if (!gone) ok('a range off the plot has no readout');
+  else bad('a range off the plot has no readout', JSON.stringify(gone));
 }
 
 /* ------------------------------------------------- the developing pair */
@@ -439,13 +559,6 @@ combos.push(['everything off', {
   frvpShowInfo: false, frvpShowVa: false, frvpShowPoc: false,
   frvpShowVah: false, frvpShowVal: false, frvpShowProfile: false,
 }]);
-/* THE BOX-BOUNDED DRAWINGS - the reference's physics, shipped 2026-10-02. The second one is a
-   deliberately shallow box so the bounded row grid and the box-clamped rows both get exercised. */
-combos.push(['box-bounded', { frvpBoxV2: true }]);
-combos.push(['box-bounded, thin box', {
-  frvpBoxV2: true, points: [{ t: T0, price: 64100 }, { t: T1, price: 64250 }],
-}]);
-combos.push(['box-bounded, right', { frvpBoxV2: true, frvpPlacement: 'Right' }]);
 
 for (const [label, extra] of combos) {
   const ctx = stubCtx();
@@ -456,12 +569,12 @@ for (const [label, extra] of combos) {
     continue;
   }
   if (label === 'everything off') {
-    /* Every reading switched off still leaves the SPAN: two quiet boundaries saying where the
-       range begins and ends. They are the drawing's identity rather than one of its readings -
-       without them a profile with its histogram hidden is nothing at all, and there would be
-       nothing on the chart to find or grab. One stroke, and no more. */
-    if (ctx.ops === 1) ok('draws: everything off still leaves the span boundaries');
-    else bad('draws: everything off', `${ctx.ops} ops with every switch off, expected 1`);
+    /* Every reading switched off paints NOTHING at rest (2026-10-03): the boundary lines and
+       handles are hover chrome now, like the reference's, and at rest the tint alone says where
+       the range is - with the tint switched off too, there is honestly nothing to draw. The
+       object is still findable (the edges stay grabbable) and still listed in the object tree. */
+    if (ctx.ops === 0) ok('draws: everything off paints nothing at rest (the chrome is hover-only)');
+    else bad('draws: everything off', `${ctx.ops} ops with every switch off, expected 0`);
     continue;
   }
   if (ctx.ops > 0) ok(`draws: ${label} (${ctx.ops} ops)`);

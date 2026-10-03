@@ -514,8 +514,12 @@ function openFrvpDialog(id, onChange) {
     page.appendChild(row('Row Size', sizeField));
     if (auto) {
       const note = el('div', 'dd-note dd-sub',
-        'One row per tick of the chart\'s own grid - Exocharts\' model, the finest honest answer. The shipped layout is Ticks Per Row (TradingView\'s "Row Size"); switch back here to read the profile one tick at a time.');
+        'One row per tick of the chart\'s own grid - Exocharts\' model, the finest honest answer. The shipped layout is Number of Rows (TradingView\'s own default); switch back here to read the profile one tick at a time.');
       page.appendChild(note);
+    }
+    if (get('rowsLayout') === 'Number Of Rows') {
+      page.appendChild(el('div', 'dd-note dd-sub',
+        'The range\'s high-to-low span cut into this many equal rows - TradingView\'s layout and number (24 by default).'));
     }
     if (get('rowsLayout') === 'Ticks Per Row') {
       /* The number counts the VENUE'S OWN TICKS now - TradingView's unit - so his number means

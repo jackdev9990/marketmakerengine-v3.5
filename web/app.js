@@ -37,7 +37,7 @@ import { maSeries, rsiSeries, macdSeries, bollingerSeries, stochSeries, drawRsi,
 import { drawLucide, lucide } from './lib/icons.js';
 import { cursorCss } from './lib/cursors.js';
 import * as Tools from './lib/tools.js';
-import { optOf as frvpOpt } from './lib/frvp.js?v=20261002n';
+import { optOf as frvpOpt, frvpHoverInfo } from './lib/frvp.js?v=20261003frvp3';
 import { setPositionContext } from './lib/position-draw.js';
 import { assetOf, tickerParts, hueOf } from './lib/ticker.js';
 import { hasArt, wantArt, retryArt, artUrl, forgetArt, onArt } from './lib/logo-cache.js';
@@ -5112,6 +5112,7 @@ function draw() {
    * thousand-point series every frame to prove it would cost more than it protects. */
   toolGeom.oiSeries = S.oi;
   toolGeom.rekt = S.rekt;
+  toolGeom.rektFrom = S.rektFrom || null;
   /* ...and where the pointer is. The profile's row readout that read it is gone (owner,
    * 2026-10-01: the hover highlight was an effect he did not want), but the pointer stays for
    * the next drawing that needs to answer a question about the exact place it is asked about. */
@@ -8714,6 +8715,9 @@ async function loadRektHistory() {
   const from = addDays(S.date, -(S.windowBack - 1));
   const q = new URLSearchParams({ symbol: S.symbol, venue: S.venue, from, to: S.date });
   const r = await fetch('/api/rekt/history?' + q).then((x) => x.json()).catch(() => null);
+  /* `first` is the recorder's era start: the difference between a range with no liquidations
+     (an honest 0) and a range from before anyone was recording (a dash). */
+  if (r && r.first) S.rektFrom = r.first;
   if (!r || !Array.isArray(r.rekt) || !r.rekt.length) return;
 
   /* Merge rather than replace: the live stream may already have delivered prints the recorder
@@ -9158,7 +9162,7 @@ function hoverAt(x, y) {
   }
 }
 
-cv.addEventListener('pointerdown', (e) => {
+cv.addEventListener('pointerdown', (e) => { frvpTipHide();
   /* THE HAND WINS. A camera move still in flight when a finger lands would fight the drag for
      the next tenth of a second, and a chart that argues with the hand is worse than one that
      never moved. Before the button test, because a right-click is also the hand arriving. */
@@ -9449,6 +9453,48 @@ cv.addEventListener('pointerdown', (e) => {
   cv.style.cursor = 'grabbing';
 });
 
+/* THE PROFILE'S HOVER READOUT - where the numbers live now (2026-10-03).
+ *
+ * The boxed info label is off by default and the bars carry none: the exact numbers travel on
+ * the product's own tooltip card (.tipcard - the same fixed-black card every `title` in the app
+ * shows), positioned beside the pointer, carrying the range's own readings: the two stamps and
+ * the bar count, volume and delta, up/down, POC / VAH / VAL, and the OI change and both rekt
+ * totals when the feeds are loaded. It follows a drag too, so pulling an anchor reads the
+ * profile rebuilding live. Cold-start delay matches the tip library's intent test; once up, the
+ * content follows the pointer with no delay. */
+let frvpTipEl = null;
+let frvpTipTimer = 0;
+let frvpTipShownFor = null;
+function frvpTipHide() {
+  clearTimeout(frvpTipTimer);
+  frvpTipTimer = 0;
+  frvpTipShownFor = null;
+  if (frvpTipEl && !frvpTipEl.hasAttribute('hidden')) frvpTipEl.setAttribute('hidden', '');
+}
+function frvpTipAt(x, y) {
+  const id = Tools.hoveredId && Tools.hoveredId();
+  const d = id ? Tools.items().find((it) => it.id === id) : null;
+  if (!d || d.type !== 'frvp' || !S.toolGeom || Tools.active() !== 'cursor') { frvpTipHide(); return; }
+  const show = () => {
+    if (frvpTipShownFor !== id) return;   // the pointer moved on while the delay ran
+    const text = frvpHoverInfo(d, S.toolGeom);
+    if (!text) { frvpTipHide(); return; }
+    if (!frvpTipEl || !frvpTipEl.isConnected) {
+      frvpTipEl = document.createElement('div');
+      frvpTipEl.className = 'tipcard';
+      frvpTipEl.setAttribute('hidden', '');
+      document.body.appendChild(frvpTipEl);
+    }
+    frvpTipEl.textContent = text;
+    frvpTipEl.removeAttribute('hidden');
+    frvpTipEl.style.left = Math.max(6, Math.min(x + 14, innerWidth - 310)) + 'px';
+    frvpTipEl.style.top = Math.max(6, Math.min(y + 16, innerHeight - 130)) + 'px';
+  };
+  if (frvpTipShownFor === id) { show(); return; }   // already up: the content follows
+  frvpTipHide();
+  frvpTipShownFor = id;
+  frvpTipTimer = setTimeout(show, 260);
+}
 cv.addEventListener('pointermove', (e) => {
   globalThis.__dbgMove = (globalThis.__dbgMove || 0) + 1;
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -9712,6 +9758,7 @@ cv.addEventListener('pointermove', (e) => {
      * prices: dragging one up or down does nothing, and a four-way arrow would offer it. */
     const h = Tools.hoveredHandle ? Tools.hoveredHandle() : null;
     const onEdge = h != null && h >= 0 && Tools.typeOf && Tools.typeOf(Tools.hoveredId()) === 'frvp';
+    if (Tools.typeOf && Tools.typeOf(Tools.hoveredId()) === 'frvp') frvpTipAt(x, y);
     /* THE HAND, NOT THE FOUR-WAY ARROW. `move` paints the OS's cross-with-triangles, which on a
        chart reads as a second crosshair sitting on top of the real one. Every other grabbable
        thing on the page answers with the native pointing hand, and so does a drawing. */
@@ -9882,7 +9929,7 @@ const dropCursor = () => {
   S.markHover = null;
   infoRow(null);
 };
-cv.addEventListener('pointerleave', () => {
+cv.addEventListener('pointerleave', () => { frvpTipHide();
   endDrag();
   dropCursor();
 });
@@ -10430,7 +10477,9 @@ const domKey = () => JSON.stringify([cfg('cprSettings.show'), cfg('cprSettings.p
  * numbers the recorder had on disk - a label saying "none" where it meant "not asked for". A
  * drawing that shows the label is a reason to open the feed, and closing the last such label
  * closes it again, because this runs through the same key every other feed is synced by. */
-const frvpLabelOn = () => Tools.items().some((d) => d.type === 'frvp' && frvpOpt(d, 'showInfo'));
+// Any placed profile can raise the hover readout now (the tooltip is where the numbers live),
+// so any visible profile is a reason to open the OI and liquidation feeds - not only a labelled one.
+const frvpLabelOn = () => Tools.items().some((d) => d.type === 'frvp' && !d.hidden);
 const rektWanted = () => !!cfg('rekt.show') || frvpLabelOn();
 const rektKey = () => JSON.stringify([cfg('rekt.show'), frvpLabelOn(), S.venue, S.symbol]);
 
