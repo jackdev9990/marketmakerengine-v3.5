@@ -9854,7 +9854,14 @@ const endDrag = (e) => {
     if (a && !moved) alertDialog(a);
     return;
   }
-  if (Tools.pointerUp()) schedule();
+  if (Tools.pointerUp()) {
+    /* A COMMITTED PROFILE IS A REASON TO OPEN THE FEEDS (the 21z.74 wiring, restored): the hover
+       readout prints dOI and both rekt totals, and they were dashes on a freshly drawn range
+       because nothing re-ran the feed sync after the commit - the fetch only fired on the next
+       settings change or reload. Both are key-cached no-ops when nothing changed. */
+    if (Tools.items().some((dd) => dd.type === 'frvp' && !dd.hidden)) { syncFeeds(); syncOi(); }
+    schedule();
+  }
   if (e && pointers.has(e.pointerId)) pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   const wasDragging = !!drag;
