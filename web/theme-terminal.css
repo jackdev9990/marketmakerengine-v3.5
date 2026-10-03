@@ -399,6 +399,10 @@
 
 /* ---- SCROLLBARS: the measured 14px dark lane ---------------------------- */
 :root[data-appearance='terminal'] * {
+  /* scrollbar-width:auto: a set scrollbar-width makes Chromium ignore the
+     ::-webkit-scrollbar lane entirely - thin would hold the lane at 10px,
+     the measured lane is 14px. */
+  scrollbar-width: auto;
   scrollbar-color: var(--tc-thumb) var(--tc-track);
 }
 :root[data-appearance='terminal'] ::-webkit-scrollbar { width: 14px; height: 14px; }
