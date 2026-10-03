@@ -1,3 +1,28 @@
+## 2026-10-03, ZCode lane: 21z.102+103 - CPL WHITE + ONE POC + DOM ABSOLUTE SIZE CURVE (owner order: CPL must be white #FFFFFF, POC stays yellow; CPR bars all maxed, cannot tell 4M from 18M)
+
+(1) THE CPL WAS YELLOW FOR TWO REASONS. (a) cpl.color shipped defaulting to C.vwap; default now
+#ffffff (its own setting; cpl.pocColor untouched) + one-shot migration orderflow.migrated.cplWhite21z102
+sweeping ONLY legacy defaults (#fbc200 #7aa2f7 #edbf62 #9db1f0 #2962ff #1f4fa8 #d7dee8) - saveSettings
+freezes whole-tree defaults into every saved install, a default change alone reaches nobody.
+(b) THE REAL ONE: drawCpr band loop recorded every band OWN busiest row as a POC, so isPoc held for
+EVERY band and the CPL POC styling (pocFill 0.35 yellow + yellow border, both on there) painted the
+WHOLE column yellow over whatever the bars carried - white bars still read yellow (pixel probe: solid
+#fff978 rows). isPoc is now the ONE band containing profile.poc; per-band poc/best bookkeeping
+deleted. CPR defaults (pocFill/pocBorder false) unaffected.
+(2) DOM BAR WIDTH was linear against the on-screen 90th-percentile peak decay, clamped at the top -
+every level at/above ordinary depth drew the same full-length bar. Now ABSOLUTE: frac(size) =
+DOM_BAR_CAP*(1-exp(-(size/DOM_BAR_REF)**DOM_BAR_POWER)), DOM_BAR_CAP 0.97 / DOM_BAR_REF 9.5e6 /
+DOM_BAR_POWER 0.85 named at the TOP of web/lib/cpr.js. 100K=2%, 500K=8%, 1M=13%, 4M=37%, 10M=63%,
+18M=80%, 30M=90%, 100M=97%; asymptote, never spans; scrolling/new data cannot move other bars; the
+width setting scales the span proportionally. domPeak decay retired (nothing screen-relative left).
+STAMPS SPENT: __REL 20261003dsize (21z.102), 20261003poc (21z.103). Probe kept: tools/_probe-cplwhite.mjs
+(boots chart.html direct, seeds legacy gold + Live DOM, wheel +120 zoom-out, classifies CPL bar pixels
+and CPR DOM run lengths; vision-confirmed: white mountain, ONE yellow POC row, DOM ladder varied, none
+at cap). PROBE GOTCHAS: a fresh install boots at vp.count=4 (near-empty profiles - zoom out first or
+the CPL looks missing); fresh contexts still see count=4 so ALWAYS wheel-zoom before judging columns;
+stale-mirror near-miss on chart.html caught pre-commit (old style stamps) - rebuild page files from
+origin/main, never from a local scp copy.
+
 ## 2026-10-03, ZCode lane: 21z.105 - THE NEWS FEED IS A NATIVE DATA GRID (owner: restyle only, no feature changes)
 
 Rows are one line on a fixed grid now: time (52px, tabular, faint) | source (96px, dim, truncating)
