@@ -1,0 +1,39 @@
+# sandbox — deterministic mock venue, no network, replays byte-exact.
+# CI runs this config end-to-end on every PR.
+
+environment: sandbox
+venue: mock-1
+feed_url: mock://sandbox
+order_url: mock://sandbox
+instruments_file: configs/instruments.yaml
+
+risk:
+  max_position: 2000
+  max_order_notional: 50000
+  max_open_notional: 200000
+  fat_finger_bps: 150
+  soft_cap_fraction: 0.20
+  dedup_resting: true
+
+kill:
+  drawdown_usd: 5000
+  drawdown_window_s: 120
+  feed_stale_ms: 2000
+  cooldown_sec: 10
+
+quoting:
+  gamma: 0.30
+  kappa: 1.8
+  sigma_halflife_s: 20
+  skew_halflife_s: 60
+  skew_ticks_per_unit: 0.01
+  spread_floor_ticks: 2
+  spread_ceiling_ticks: 10
+  clip_qty: 25
+  vol_spike_sigma_mult: 2.5
+  sigma_floor: 0.00010
+  sigma_cap: 0.05
+
+session_dir: /tmp/mme-sandbox-sessions
+metrics_port: 9101
+sdm_port: 7902
