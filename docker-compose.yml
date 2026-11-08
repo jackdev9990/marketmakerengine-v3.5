@@ -1,0 +1,24 @@
+services:
+  engine:
+    build: .
+    command: ["--config", "configs/engine.sandbox.yaml"]
+    volumes:
+      - ./configs:/app/configs:ro
+      - sessions:/app/sessions
+    ports:
+      - "9101:9101"   # metrics (sandbox)
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "50m", max-file: "5" }
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports: ["3000:3000"]
+    volumes:
+      - grafana:/var/lib/grafana
+    profiles: ["ops"]   # docker compose --profile ops up
+
+volumes:
+  sessions:
+  grafana:
