@@ -1,0 +1,2 @@
+# operator tooling — deliberately stdlib-only so the desk box needs nothing
+# replay.py shells out to the engine binary; pnl_report.py reads binlogs raw
