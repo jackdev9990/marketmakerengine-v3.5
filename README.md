@@ -4,7 +4,7 @@
 
 ![CI](https://github.com/jackdev9990/marketmakerengine-v3.5/actions/workflows/ci.yml/badge.svg)
 ![rust](https://img.shields.io/badge/rust-1.79.0-informational?logo=rust)
-![license](https://img.shields.io/badge/license-BSL--1.1-blue)
+![license](https://img.shields.io/badge/license-MIT-blue.svg)
 
 marketmakerengine runs continuous two-sided quoting on perpetual futures venues
 from a single process: an event-driven core fed by normalized market data, an
@@ -96,5 +96,5 @@ Methodology and reproducers: `docs/benchmarks.md`.
 
 ## License
 
-Business Source License 1.1 — free to inspect, not free to run in production.
-Change date: 2029-01-01 → GPL-3.0-or-later. See `LICENSE`.
+Released under the MIT License — see `LICENSE`. Inspect and adapt freely;
+running it against real markets is on you.

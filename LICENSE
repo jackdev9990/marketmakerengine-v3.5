@@ -1,30 +1,22 @@
-Business Source License 1.1
+MIT License
 
-Licensor:       Metastable Trading Systems Ltd.
-Licensed Work:  marketmakerengine v3.5 (the "Work")
-Change Date:    2029-01-01
-Change License: GPL-3.0-or-later
+Copyright (c) 2026 Metastable Trading Systems Ltd.
 
-Terms
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-The Licensor grants you the right to copy, modify, create derivative works,
-and distribute the Work for any purpose, subject to the Non-Production Use
-Grant below.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-Non-Production Use Grant
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
-"Production Use" means running the Work (or any derivative of it) to place,
-route, or manage orders in any financial market, live or paper, on your own
-behalf or on behalf of any third party. You may make Production Use of the
-Work only if you have a separate written agreement with the Licensor.
-
-You may use, modify, and redistribute the Work for research, evaluation,
-education, and internal non-trading purposes without such an agreement.
-
-Notices
-
-This Work is provided "as is". The Licensor disclaims all warranties and
-liability arising from its use, including, without limitation, any trading
-losses.
-
-For a production license: licensing@metastable-trading.example
